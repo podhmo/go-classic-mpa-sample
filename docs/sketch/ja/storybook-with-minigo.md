@@ -24,6 +24,8 @@ make storybook      # http://127.0.0.1:6006 で storybook 的 UI が立つ
 
 > 2026-11-29 更新: minigo main（9fc8d93）で全 story の `Render`・app mount・export・watch endpoint を再確認した。`x/storybook` に fixture 生成と `//storybook:group` 明示指定が入ったが、consumer 側の取り込み方式は従来どおり third_party clone + nested module + replace を維持する。markdown cache key は `[32]byte` へ戻せたが、host-bound `sha256.Sum256` の array return だけは minigo 側の隙間（podhmo/minigo#1456）があるため explicit conversion を残す。
 
+> 2026-11-30 更新: minigo#1460 の `x/testkit` を consumer 側に取り込み、`internal/web/contract_story_test.go` の tag 付き `TestXxx` を `make test-storybook` 内で minigo interpreter 実行するようにした。story 描画 check は引き続き `x/storybook.Book.Check`、tag 付き `TestXxx` は `x/testkit` の分担。minigo の取り込み方式は third_party clone + nested module + replace のまま変えない。
+
 ## 何を作ったか
 
 ```
@@ -223,4 +225,4 @@ print 型と使い分け: **見た目（マークアップ）の確認は print 
 - 詳細ページでは goldmark の GFM task list・goldmark-alert callout も実物変換で描画されている。
 - story 描画は warm で ~70-110ms/req（従来 ~100-200ms/req より低下。共有キャッシュの効果）。`/static/` は FileServer なので ~1ms。
 - variants grid: `/grid/renderIssueList` 等、render メソッド単位で全状態を横並び表示。`?w=` の幅固定も効く。
-- `go test ./...` `go vet ./...` `gofmt -l .` はルート module で全グリーン。`cmd/storybook` 側は `make test-storybook`（内部で `go test -count=1 ./...`）で app mount（index/status・CSP・partial/redirect POST）の smoke test が通る（~2s）。全 story の描画・grid・export を網羅するわけではないので、見た目の回帰は storybook/grid か visual-diff で確認する。story は実行時解釈なので cache を効かせない。
+- `cmd/storybook` 側は `make test-storybook`（内部で `go test -count=1 ./...`）で、`Book.Check` による全 story 描画と group hygiene、`x/testkit` による tag 付き `TestXxx`（storyStore contract）の interpreter 実行、app mount（index/status・CSP・partial/redirect POST・SSE）の smoke test が通る。grid・export・visual 差分は必要に応じて別途確認する。story は実行時解釈なので cache を効かせない。

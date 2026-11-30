@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"io"
 	"net/http"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	"github.com/podhmo/minigo/x/storybook"
+	"github.com/podhmo/minigo/x/testkit"
 )
 
 const webDir = "../../internal/web"
@@ -18,6 +20,33 @@ func newBook() *Book {
 	b := &Book{Book: &storybook.Book{Dir: webDir, Tag: "story", Setup: bindApp}}
 	b.Fallback = b.appHandler()
 	return b
+}
+
+func TestStoryStoreContracts(t *testing.T) {
+	var report bytes.Buffer
+	err := testkit.Run(t.Context(), testkit.Options{
+		Dir:         webDir,
+		Out:         &report,
+		Verbose:     true,
+		Run:         `Test(Issue|Discussion)ContractStoryStore`,
+		Tagged:      "story",
+		Timeout:     30 * time.Second,
+		TestTimeout: 10 * time.Second,
+		Isolate:     true,
+		Setup:       bindApp,
+	})
+	reportText := report.String()
+	if err != nil {
+		t.Fatalf("minigo tagged tests: %v\n%s", err, reportText)
+	}
+	for _, want := range []string{
+		"--- PASS: TestIssueContractStoryStore",
+		"--- PASS: TestDiscussionContractStoryStore",
+	} {
+		if !strings.Contains(reportText, want) {
+			t.Fatalf("minigo tagged tests missing %q:\n%s", want, reportText)
+		}
+	}
 }
 
 func TestWatchRequiresHTTP(t *testing.T) {

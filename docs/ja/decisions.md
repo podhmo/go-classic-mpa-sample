@@ -907,3 +907,9 @@ go-spa-sample#23 で修正された SPA 側の comment mutation regression を M
 - **render-all loop は upstream `Book.Check` に委譲する**（minigo#1458、検証対象 minigo main `e0a3471`）: consumer 側で残す per-story 判定は明示 group marker の hygiene だけにする。`Book.Check` は 4xx を意図した error page story として許容するため、具体的な status の正しさは引き続き handler test で確認する。
 - **app mount の SSE は recorder を通さない**: 通常ページは live-reload script を注入するため `httptest.ResponseRecorder` にいったん描くが、`/events` は長寿命 stream であり、buffer すると応答が完了せず write deadline も外せない。events route だけ実 `ResponseWriter` へ直接書き、最初の retry frame を回帰テストする。
 - **gofmt 確認は tracked file に限定し、終了コードも見る**: `third_party/minigo` は ignore された upstream clone であり、`gofmt -l .` が consumer の未コミット前確認を upstream 側の testdata で落とす。AGENTS の確認コマンドは `git ls-files '*.go'` 経由にしつつ、command substitution 内の gofmt 失敗を `test -z` が隠さないよう一旦変数へ受ける。
+
+## tag 付き story test は x/testkit で storybook テストへ統合する（2026-11-30、minigo#1460 追従）
+
+- **`x/testkit` を tagged `TestXxx` の実行経路に採用する**: `internal/web/contract_story_test.go` は従来 `go test -tags story ./internal/web -run ...` を個別に実行する必要があり、それでも gc コンパイル済みコードの確認だった。`testkit.Options{Tagged: "story", Setup: bindApp, Isolate: true}` にすると、`modernc.org/sqlite` の empty bind と goldmark の host bind を storybook と同じ状態で適用しつつ、tag 付きファイル内の `TestXxx` を minigo interpreter 上で実行できる。discovery・isolation・report・timeout は consumer 側へ複製しない。
+- **story render check との分担は変えない**: `StoryXxx` / `StoryHttpXxx` の描画は `x/testkit` の対象外なので、引き続き `x/storybook.Book.Check` が全 story render を担う。`x/testkit` は generic な `TestXxx` だけを担い、両者を `make test-storybook` から実行する。
+- **minigo の取り込み方式は継続する**: `make setup-minigo` による `third_party/minigo` の git clone / fast-forward、nested module、`replace github.com/podhmo/minigo => ../../third_party/minigo` は変えない。`x/testkit` はその clone から import するだけで、root module に minigo 依存を追加しない。
