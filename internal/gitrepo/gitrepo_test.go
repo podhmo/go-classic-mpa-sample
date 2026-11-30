@@ -134,6 +134,10 @@ func TestParseVersion(t *testing.T) {
 func TestResolveAutoDetect(t *testing.T) {
 	ctx := context.Background()
 	dir := initRepo(t)
+	dir, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	// db in a subdirectory of the repo resolves to the toplevel.
 	sub := filepath.Join(dir, "sub")
