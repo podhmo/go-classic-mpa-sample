@@ -126,12 +126,12 @@ func TestWorkspaceSliceUsesLaravelRoutesAndLegacyFallback(t *testing.T) {
 		t.Errorf("workspace index does not contain created workspace")
 	}
 
-	res, err = client.Get(srv.URL + "/w/default/discussions")
+	res, err = client.Get(srv.URL + "/w/default/discussions/new")
 	if err != nil {
-		t.Fatalf("GET legacy discussions: %v", err)
+		t.Fatalf("GET legacy discussion form: %v", err)
 	}
 	legacy := readBody(t, res)
-	if res.StatusCode != http.StatusOK || !strings.Contains(legacy, "Discussions") {
+	if res.StatusCode != http.StatusOK || !strings.Contains(legacy, "<form") {
 		t.Fatalf("legacy fallback status/body = %d/%.80q", res.StatusCode, legacy)
 	}
 	for _, cookie := range res.Cookies() {
@@ -1475,5 +1475,232 @@ func TestLabelCreatePartialPostReturnsReplacementContent(t *testing.T) {
 	body = readBody(t, res)
 	if res.StatusCode != http.StatusUnprocessableEntity || !strings.Contains(body, "A label with this name already exists in that scope.") {
 		t.Fatalf("duplicate partial status/body = %d/%.200q, want 422 duplicate form", res.StatusCode, body)
+	}
+}
+
+func TestDiscussionListLaravelFiltersPaginationAndLiveWiring(t *testing.T) {
+	srv, st := newExperimentServer(t)
+	defer srv.Close()
+	client := experimentClient(t)
+
+	categories, err := st.ListDiscussionCategories(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var generalID, qaID int64
+	for _, category := range categories {
+		switch category.Slug {
+		case "general":
+			generalID = category.ID
+		case "qa":
+			qaID = category.ID
+		}
+	}
+	labelID, err := st.CreateLabel(t.Context(), 1, store.KindLabelDiscussion, store.LabelInput{Name: "migration", Color: "#123456"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var firstID int64
+	for i := 0; i < 21; i++ {
+		labels := []int64(nil)
+		if i == 20 {
+			labels = []int64{labelID}
+		}
+		id, err := st.CreateDiscussion(t.Context(), 1, store.DiscussionInput{Title: fmt.Sprintf("filter-me discussion-%02d", i), Body: "body", CategoryID: generalID, LabelIDs: labels}, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if i == 0 {
+			firstID = id
+		}
+	}
+	qaDiscussionID, err := st.CreateDiscussion(t.Context(), 1, store.DiscussionInput{Title: "question in qa", Body: "body", CategoryID: qaID}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	threadID, err := st.CreateDiscussionThread(t.Context(), qaDiscussionID, "the answer", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SetThreadAnswer(t.Context(), qaDiscussionID, threadID, true); err != nil {
+		t.Fatal(err)
+	}
+
+	res, err := client.Get(srv.URL + "/w/default/discussions")
+	if err != nil {
+		t.Fatalf("GET discussions: %v", err)
+	}
+	body := readBody(t, res)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("discussions status = %d, want 200", res.StatusCode)
+	}
+	for _, want := range []string{
+		"Showing 1–20 of 22 discussions",
+		"Page 1 of 2",
+		`href="/w/default/discussions?page=2"`,
+		`data-live-discussions`,
+		`/w/default/discussions/events`,
+		`/w/default/discussions/fragments/list`,
+		`live-discussions.js`,
+		`search-highlight.js`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("discussion list missing %q", want)
+		}
+	}
+	if got := res.Header.Get("Speculation-Rules"); !strings.HasPrefix(got, `"/static/speculation-rules.json?v=`) {
+		t.Errorf("Speculation-Rules = %q, want quoted static rules URL", got)
+	}
+
+	res, err = client.Get(srv.URL + "/w/default/discussions?sort=oldest&page=2")
+	if err != nil {
+		t.Fatalf("GET page 2: %v", err)
+	}
+	body = readBody(t, res)
+	if !strings.Contains(body, "Showing 21–22 of 22 discussions") || !strings.Contains(body, "Page 2 of 2") {
+		t.Errorf("oldest page 2 pagination mismatch:\n%s", body)
+	}
+	res, err = client.Get(srv.URL + "/w/default/discussions?sort=oldest")
+	if err != nil {
+		t.Fatalf("GET oldest page 1: %v", err)
+	}
+	if !strings.Contains(readBody(t, res), fmt.Sprintf("/w/default/discussions/%d", firstID)) {
+		t.Errorf("oldest page 1 does not contain the first-created discussion")
+	}
+
+	for path, want := range map[string]struct {
+		count, text string
+	}{
+		"/w/default/discussions?category=qa":    {"Showing 1–1 of 1 discussions", "question in qa"},
+		"/w/default/discussions?answered=yes":   {"Showing 1–1 of 1 discussions", "question in qa"},
+		"/w/default/discussions?answered=no":    {"Showing 1–20 of 21 discussions", "filter-me discussion-20"},
+		"/w/default/discussions?q=filter-me":    {"Showing 1–20 of 21 discussions", "filter-me discussion-20"},
+		"/w/default/discussions?answered=bogus": {"Showing 1–20 of 22 discussions", "filter-me discussion-20"},
+	} {
+		res, err = client.Get(srv.URL + path)
+		if err != nil {
+			t.Fatalf("GET %s: %v", path, err)
+		}
+		body = readBody(t, res)
+		if !strings.Contains(body, want.count) || !strings.Contains(body, want.text) {
+			t.Errorf("%s mismatch:\n%s", path, body)
+		}
+	}
+
+	res, err = client.Get(srv.URL + "/w/default/discussions?page=999")
+	if err != nil {
+		t.Fatalf("GET clamped page: %v", err)
+	}
+	body = readBody(t, res)
+	if !strings.Contains(body, "Showing 21–22 of 22 discussions") || !strings.Contains(body, "Page 2 of 2") {
+		t.Errorf("page 999 was not clamped to the last page:\n%s", body)
+	}
+
+	res, err = client.Get(srv.URL + "/w/default/discussions/fragments/list?answered=yes")
+	if err != nil {
+		t.Fatalf("GET discussion fragment: %v", err)
+	}
+	fragment := readBody(t, res)
+	if !strings.Contains(fragment, `id="discussion-list"`) || !strings.Contains(fragment, "question in qa") || !strings.Contains(fragment, "badge-answered") {
+		t.Errorf("answered fragment mismatch: %.160q", fragment)
+	}
+	if strings.Contains(fragment, "<!DOCTYPE") || strings.Contains(fragment, "site-header") {
+		t.Errorf("fragment should not include the page layout")
+	}
+}
+
+func TestDiscussionDeleteUsesLaravelRoutes(t *testing.T) {
+	srv, st := newExperimentServer(t)
+	defer srv.Close()
+	client := experimentClient(t)
+
+	categories, err := st.ListDiscussionCategories(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	discussionID, err := st.CreateDiscussion(t.Context(), 1, store.DiscussionInput{Title: "delete me", Body: "body", CategoryID: categories[0].ID}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := fmt.Sprintf("/w/default/discussions/%d/delete", discussionID)
+	res, err := client.Get(srv.URL + path)
+	if err != nil {
+		t.Fatalf("GET delete confirm: %v", err)
+	}
+	form := readBody(t, res)
+	if res.StatusCode != http.StatusOK || !strings.Contains(form, "Are you sure you want to delete") {
+		t.Fatalf("delete confirm status/body = %d/%.160q", res.StatusCode, form)
+	}
+	token := csrfToken(t, form)
+
+	res, err = client.PostForm(srv.URL+path, url.Values{"_token": {token}})
+	if err != nil {
+		t.Fatalf("POST delete: %v", err)
+	}
+	_ = readBody(t, res)
+	if res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("delete status = %d, want 303", res.StatusCode)
+	}
+	if got := res.Header.Get("Location"); got != "/w/default/discussions" {
+		t.Errorf("delete redirect = %q, want /w/default/discussions", got)
+	}
+	if _, err := st.GetDiscussion(t.Context(), discussionID); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("GetDiscussion after delete error = %v, want ErrNotFound", err)
+	}
+}
+
+func TestDiscussionEventsUsesLaravelEventStream(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	if err := st.SeedMasterData(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	hub := events.NewHub()
+	legacy := legacyweb.New(st)
+	app, err := New(st, legacy, false, hub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer app.Close()
+	srv := httptest.NewServer(app)
+	defer srv.Close()
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL+"/w/default/discussions/events", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := srv.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK || res.Header.Get("Content-Type") != "text/event-stream" {
+		t.Fatalf("events status/content-type = %d/%q", res.StatusCode, res.Header.Get("Content-Type"))
+	}
+
+	frames := make(chan string, 1)
+	go func() {
+		buf := make([]byte, 256)
+		n, err := res.Body.Read(buf)
+		if err != nil {
+			frames <- err.Error()
+			return
+		}
+		frames <- string(buf[:n])
+	}()
+	hub.Publish(events.Change{Topic: events.DiscussionsTopic, Kind: events.KindEdit, Target: 99})
+
+	select {
+	case frame := <-frames:
+		if !strings.Contains(frame, "event: edit") {
+			t.Fatalf("SSE frame = %q, want edit hint on discussions", frame)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for SSE frame")
 	}
 }
