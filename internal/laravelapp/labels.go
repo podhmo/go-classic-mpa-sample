@@ -84,7 +84,7 @@ func (h *Labels) page(r *lweb.Request) (labelsPage, error) {
 	if err != nil {
 		return labelsPage{}, err
 	}
-	return labelsPage{workspacePage: workspacePage{Workspace: ws, User: base.User}}, nil
+	return labelsPage{workspacePage: workspacePage{Section: "labels", Workspace: ws, User: base.User}}, nil
 }
 
 func (h *Labels) listPage(r *lweb.Request) (labelsPage, error) {
