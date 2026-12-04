@@ -69,11 +69,16 @@ func TestListChangesOrdersAfterSeq(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(changes) != 1 || changes[0].Kind != events.KindEdit {
-		t.Fatalf("want just the edit, got %+v", changes)
+	if len(changes) != 2 {
+		t.Fatalf("want detail and list edit hints, got %+v", changes)
 	}
-	if changes[0].Seq <= last {
-		t.Fatalf("seq %d not after %d", changes[0].Seq, last)
+	for _, c := range changes {
+		if c.Kind != events.KindEdit || (c.Topic != events.IssueTopic(id) && c.Topic != events.IssuesTopic) {
+			t.Fatalf("unexpected edit hint %+v", c)
+		}
+		if c.Seq <= last {
+			t.Fatalf("seq %d not after %d", c.Seq, last)
+		}
 	}
 }
 
@@ -237,4 +242,38 @@ func mustOpen(t *testing.T, path string) *Store {
 	}
 	t.Cleanup(func() { s.Close() })
 	return s
+}
+
+// Issue status changes appear both on the detail topic and the list topic:
+// the list renders status badges and open/closed tabs, so a detail-only hint
+// would leave migrated list rows stale.
+func TestIssueStatusRecordsListChange(t *testing.T) {
+	s := newTestStore(t)
+	ctx := context.Background()
+
+	id, err := s.CreateIssue(ctx, 1, IssueInput{Title: "n"}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	last, err := s.LatestChangeSeq(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetIssueStatus(ctx, id, StatusClosed); err != nil {
+		t.Fatal(err)
+	}
+
+	changes, err := s.ListChanges(ctx, last)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]bool{}
+	for _, c := range changes {
+		if c.Kind == events.KindStatus && c.Target == id {
+			seen[c.Topic] = true
+		}
+	}
+	if !seen[events.IssueTopic(id)] || !seen[events.IssuesTopic] {
+		t.Fatalf("status changes = %+v, want detail and list topics", changes)
+	}
 }

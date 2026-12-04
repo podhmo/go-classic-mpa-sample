@@ -6,6 +6,12 @@
 - **最初の auth slice は login/logout**: session 表示は workspace slice で済んでおり、register より小さく session 発行・safe next redirect・revocation・CSRF を検証できる。register は残課題。
 - **shared cookie contract は変えない**: `session` は plaintext、HttpOnly、SameSite=Lax、Secure なし、browser-session cookie。Laravel `EncryptCookies` 例外のままにし、legacy/laravel どちらの renderer でも同じ login state を表示する。
 
+## Laravel issues list scope（2026-12-05、Laravel Go 移植実験）
+
+- **discussions より issues list を先に移す**: handler/store 行数が小さく、status/label/filter/pagination/delete/live invalidation を1 resource で比較できるため。create/edit/detail/comment は legacy fallback に残し、list・fragment・SSE・delete だけを Laravel ownership にする。
+- **list invalidation はworkspace scoped endpoint + global issue topic**: payload は volatile hint なので別 workspace の更新で余分な refetch が起きてもよい。correctness は fragment 再取得が担保し、topic schema を変える design は pulls/discussions list を含めて後で行う。
+- **issue edit/status も `issues` list topicへ記録する**: 既存 schema は create/delete だけ list topicへ出し、edit/status は detail topicのみだったが、list row は title/label/status badge/tab countを表示するため不足していた。store mutation と同じ transaction で detail/list 両方の hintを書く。
+
 このドキュメントは実装中に行った設計・作業上の決定を記録する。
 
 ## 作業分担・プロセス

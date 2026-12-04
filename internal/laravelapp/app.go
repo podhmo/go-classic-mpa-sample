@@ -28,6 +28,7 @@ import (
 type appStore interface {
 	authStore
 	labelStore
+	issueStore
 }
 
 // securityHeaders applies the same policy as the legacy application to routes
@@ -79,6 +80,7 @@ func NewWithLogger(st appStore, legacy http.Handler, pullsOn bool, hub *events.H
 
 	workspaces := &Workspaces{store: st, hub: hub}
 	labels := &Labels{store: st}
+	issues := &Issues{store: st, hub: hub}
 	auth := &Auth{store: st}
 
 	return laravel.New(laravel.Options{
@@ -96,6 +98,11 @@ func NewWithLogger(st appStore, legacy http.Handler, pullsOn bool, hub *events.H
 				localized(route.Get("/workspaces/events", workspaces.Events)).Name("workspaces.events")
 				localized(route.Get("/w/{workspace}/delete", workspaces.Delete)).Name("workspaces.delete")
 				localized(route.Post("/w/{workspace}/delete", workspaces.Destroy)).Name("workspaces.destroy")
+				localized(route.Get("/w/{workspace}/issues", issues.Index)).Name("issues.index")
+				localized(route.Get("/w/{workspace}/issues/fragments/list", issues.ListFragment)).Name("issues.fragments.list")
+				localized(route.Get("/w/{workspace}/issues/events", issues.Events)).Name("issues.events")
+				localized(route.Get("/w/{workspace}/issues/{id}/delete", issues.Delete)).Name("issues.delete")
+				localized(route.Post("/w/{workspace}/issues/{id}/delete", issues.Destroy)).Name("issues.destroy")
 				localized(route.Get("/w/{workspace}/labels", labels.Index)).Name("labels.index")
 				localized(route.Post("/w/{workspace}/labels", labels.Store)).Name("labels.store")
 				localized(route.Get("/w/{workspace}/labels/{id}/edit", labels.Edit)).Name("labels.edit")

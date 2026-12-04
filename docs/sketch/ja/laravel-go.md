@@ -201,3 +201,16 @@ ownership は段階移行中も legacy `internal/store` の `users` / `sessions`
 - login 成功は 303 で sanitized same-site `next` へ。unsafe/empty target は `/issues`。
 - validation error と credential mismatch は Laravel の redirect-back + old input を使う。password は framework の DontFlash により戻さない。credential mismatch は従来どおり name/password のどちらが wrongかを伏せ、200ms の遅延を残す。
 - logout は POST + CSRF で session row を消し、cookie を expire して `/issues` へ 303。Laravel layout の logout form には `csrfField` が必要になった。
+
+## 11. 第3 resource: issues list（2026-12-05）
+
+issues と discussions を比較し、handler/store 行数が小さい issues list を先に移した。対象は list、list fragment、list SSE、delete confirmation/delete POST。create/edit/detail/comment は引き続き legacy fallback。
+
+既存 contract との比較結果:
+
+- filter は open default、`is:open` / `is:closed` search qualifier、label ID、newest/oldest sort、invalid status fallback、invalid page fallbackを legacy と同じ正規化に写した。URL は implicit `status=open` を省略し、status tab/label click は page を 1 に戻す。
+- pagination は 20件/page、total pages を超えた page は last page へ clamp して再取得する。`Showing x–y of z` / `Page x of y` / prev/next URL contract を feature testで固定した。
+- delete は legacy と同じく GET confirm → POST → 303 `/w/{workspace}/issues`。違いは Laravel route になったため CSRF `_token` が必須になったことで、ブラウザ form は `csrfField` を出す。cross-site POST は legacy の CrossOriginProtection に加えて token でも拒否される。
+- list live update は `/w/{workspace}/issues/events` + `/w/{workspace}/issues/fragments/list`。SSE payload は従来どおり invalidation hint で HTML を流さず、client は現在の filter query を保った fragment URL を再取得する。hidden tab では disconnectし、visible 復帰後の open resyncで missed hint を回復する。
+- store の changes table は既に issue create/delete を `issues` topicへ記録していたが、edit/status は detail topic だけだった。list は title/label/status badge/tab count を表示するため、Update/Patch/SetStatus でも `issues` topic へ hint を記録するようにした。topic はworkspace scopedではないので別workspaceの mutationでも余分なrefreshが起きうるが、hint は volatile で correctness には影響しない。
+- issue create/edit/status/detail 自体は未移行なので、mutation 後の full page navigation は legacy pageへ戻る。list と detail の renderer が混在するのは strangler 期間の意図した状態。

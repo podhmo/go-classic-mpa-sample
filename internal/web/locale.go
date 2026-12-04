@@ -91,7 +91,7 @@ func messageFuncs(funcs template.FuncMap, lang string) {
 	// Locale-bound helpers shared with funcMap names: fmtTime and
 	// authorName vary by locale, so parsePages overrides them after
 	// cloning the shared map.
-	funcs["fmtTime"] = func(t time.Time) string { return fmtTimeFor(lang, t) }
+	funcs["fmtTime"] = func(t time.Time) string { return FmtTimeFor(lang, t) }
 	funcs["authorName"] = func(u *store.User) string { return authorNameFor(lang, u) }
 	funcs["hideReasonLabel"] = func(code string) string { return hideReasonLabelFor(lang, code) }
 	funcs["noun"] = func(key string) string { return nounFor(lang, key) }
@@ -162,8 +162,8 @@ func messageText(lang, name string) string {
 	return msg
 }
 
-// fmtTimeFor renders a timestamp in the locale's compact form.
-func fmtTimeFor(lang string, t time.Time) string {
+// FmtTimeFor renders a timestamp in the locale's compact form.
+func FmtTimeFor(lang string, t time.Time) string {
 	if t.IsZero() {
 		return ""
 	}
