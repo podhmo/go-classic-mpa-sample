@@ -4,6 +4,8 @@
 package laravelapp
 
 import (
+	"context"
+	"html/template"
 	"net/http"
 	"strings"
 
@@ -48,7 +50,7 @@ func PreserveLegacyTrailingSlash(app, legacy http.Handler) http.Handler {
 // is intentionally ephemeral: the experiment does not persist Laravel session
 // state across restarts, while the legacy application keeps its own separate
 // session cookie.
-func New(st *store.Store, legacy http.Handler) (*laravel.App, error) {
+func New(st *store.Store, legacy http.Handler, pullsOn bool) (*laravel.App, error) {
 	cfg := config.Default()
 	cfg.App.Name = "Zatudan"
 	cfg.App.Env = config.Local
@@ -66,22 +68,26 @@ func New(st *store.Store, legacy http.Handler) (*laravel.App, error) {
 		Config: cfg,
 		Routes: laravel.Routes{
 			Web: func(route *routing.Router, cfg *config.Config) {
-				route.Get("/workspaces", workspaces.Index).Name("workspaces.index")
-				route.Get("/workspaces/new", workspaces.Create).Name("workspaces.create")
-				route.Post("/workspaces", workspaces.Store).Name("workspaces.store")
-				route.Get("/w/{workspace}/delete", workspaces.Delete).Name("workspaces.delete")
-				route.Post("/w/{workspace}/delete", workspaces.Destroy).Name("workspaces.destroy")
+				localized(route.Get("/workspaces", workspaces.Index)).Name("workspaces.index")
+				localized(route.Get("/workspaces/new", workspaces.Create)).Name("workspaces.create")
+				localized(route.Post("/workspaces", workspaces.Store)).Name("workspaces.store")
+				localized(route.Get("/w/{workspace}/delete", workspaces.Delete)).Name("workspaces.delete")
+				localized(route.Post("/w/{workspace}/delete", workspaces.Destroy)).Name("workspaces.destroy")
 
 				route.Handle("/{fallback...}", legacy).Without(lmiddleware.EncryptCookies{}, lmiddleware.StartSession{}, lmiddleware.ValidateCSRFToken{})
 			},
 		},
 		Views: resources.Views,
+		ViewFuncs: func(ctx context.Context) template.FuncMap {
+			return viewFuncs(ctx, pullsOn)
+		},
 		Middleware: func(m *laravel.Middleware, cfg *config.Config) {
 			// The legacy application has no method spoofing or browser CORS
 			// surface. Laravel's zero-value CORS middleware opens /api/* to
 			// every origin, so keeping framework defaults here would change
 			// the fallback API's security posture.
 			m.Global.Remove(lmiddleware.SecurityHeaders{}, lmiddleware.HandleCORS{}, lmiddleware.SpoofMethods{})
+			m.Replace(lmiddleware.EncryptCookies{Except: []string{"session", "lang"}})
 			m.Global.Prepend(lweb.MiddlewareFunc(securityHeaders))
 		},
 	})

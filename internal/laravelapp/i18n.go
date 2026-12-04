@@ -1,0 +1,63 @@
+package laravelapp
+
+import (
+	"context"
+	"html/template"
+	"net/http"
+
+	"go.laravel.com/routing"
+	lweb "go.laravel.com/web"
+
+	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
+)
+
+type localeContextKey struct{}
+
+type localeState struct {
+	Lang        string
+	CurrentPath string
+}
+
+func defaultLocaleState() localeState {
+	return localeState{Lang: "en", CurrentPath: "/"}
+}
+
+func localeStateFrom(ctx context.Context) localeState {
+	if state, ok := ctx.Value(localeContextKey{}).(localeState); ok {
+		return state
+	}
+
+	return defaultLocaleState()
+}
+
+// localize applies the legacy locale resolution rules to routes owned by
+// Laravel. /locale itself remains a legacy fallback route; this middleware
+// only needs to make the same cookie/Accept-Language choice visible to views.
+func localize(r *lweb.Request, next lweb.Next) *lweb.Response {
+	resolution := legacyweb.ResolveLocale(r.Request)
+	if resolution.RedirectTarget != "" {
+		return lweb.Redirect(resolution.RedirectTarget).
+			WithStatus(http.StatusSeeOther).
+			WithCookie(legacyweb.LangCookie(resolution.Lang))
+	}
+
+	state := localeState{Lang: resolution.Lang, CurrentPath: r.URL.RequestURI()}
+	return next(r.WithContext(context.WithValue(r.Context(), localeContextKey{}, state)))
+}
+
+func localized(route *routing.Route) *routing.Route {
+	return route.Middleware(lweb.MiddlewareFunc(localize))
+}
+
+func viewFuncs(ctx context.Context, pullsOn bool) template.FuncMap {
+	lang := func() string { return localeStateFrom(ctx).Lang }
+	funcs := template.FuncMap{
+		"lang":        lang,
+		"currentPath": func() string { return localeStateFrom(ctx).CurrentPath },
+		"staticURL":   legacyweb.StaticURL,
+		"pullsOn":     func() bool { return pullsOn },
+	}
+	legacyweb.DynamicMessageFuncs(funcs, lang)
+
+	return funcs
+}

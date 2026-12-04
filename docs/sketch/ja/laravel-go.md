@@ -140,4 +140,7 @@ version-matched docs のうち特に参照したもの:
 - production mode では `APP_URL` と異なる host を 400 にする。zatudan は operator が `-addr` を決める self-hosted app で、`httptest` も random port なので、現段階では local mode + debug false が適合した。
 - Laravel kernel は trailing slashを routing 前に削る。legacy mux は `/w/default/issues/` を 404 にするため、互換性が必要な間は `PreserveLegacyTrailingSlash` で Laravel の外側から legacy へ直送する。
 - workspace slice では Laravel session/CSRF validation、`{{block}}` layout、`old` / `error` helper、custom `rule.Func` の slug uniqueness check、legacy session user の表示まで動作確認できた。
-- 残る大きな差分は i18n/template funcs/storybook/partial update/SSE と、Unix timestamp schema を持つ既存 DB を Laravel ORM に載せるかどうかである。
+- parity 回収として、legacy の `ResolveLocale` / message catalog / `staticURL` を共有し、Laravel view 側でも i18n、language switcher、login/register の `next` URL、pulls navigation、content-versioned static asset URL を出せるようにした。validation message も legacy catalog の日本語/英語文言へ寄せた。
+- `Options.ViewFuncs` は startup 時に空 context で一度呼ばれ function name discovery に使われる。そのため locale を closure へ固定せず、返した template func が呼ばれるたびに request context から locale を引く dynamic function にする必要があった。
+- `EncryptCookies` は response の custom cookie も暗号化する。legacy と共有する `lang` / `session` cookie は middleware replacement の `Except` に入れないと legacy 側が読めない暗号化 cookie になる。
+- 残る大きな差分は storybook/partial update/SSE と、Unix timestamp schema を持つ既存 DB を Laravel ORM に載せるかどうか、auth/session の所有者をどちらへ寄せるかである。

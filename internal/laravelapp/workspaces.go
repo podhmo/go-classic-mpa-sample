@@ -3,6 +3,7 @@ package laravelapp
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 
 	"go.laravel.com/validation"
@@ -21,10 +22,10 @@ type Workspaces struct {
 }
 
 type workspacePage struct {
-	Workspace  *store.Workspace
-	Workspaces []*store.Workspace
-	User       *store.User
-	Error      string
+	Workspace          *store.Workspace
+	Workspaces         []*store.Workspace
+	User               *store.User
+	LastWorkspaceError bool
 }
 
 type workspaceInput struct {
@@ -33,6 +34,7 @@ type workspaceInput struct {
 	Description string `json:"description"`
 
 	store *store.Store
+	lang  string
 }
 
 func (f *workspaceInput) Rules() validation.Rules {
@@ -45,13 +47,21 @@ func (f *workspaceInput) Rules() validation.Rules {
 			return err
 		}
 
-		return field.Fail("The slug has already been taken.")
+		return field.Fail(legacyweb.MessageText(f.lang, "ErrSlugTaken"))
 	})
 
 	return validation.For(f,
-		rule.Field(&f.Slug, rule.Required, rule.Regex(store.WorkspaceSlugPattern()), uniqueSlug),
-		rule.Field(&f.Name, rule.Max(store.MaxTitleRunes)),
-		rule.Field(&f.Description, rule.Max(store.MaxBodyRunes)),
+		rule.Field(&f.Slug,
+			rule.Required.Message(legacyweb.MessageText(f.lang, "SlugRequired")),
+			rule.Regex(store.WorkspaceSlugPattern()).Message(fmt.Sprintf(legacyweb.MessageText(f.lang, "ErrSlugPattern"), store.WorkspaceSlugPattern())),
+			uniqueSlug,
+		),
+		rule.Field(&f.Name,
+			rule.Max(store.MaxTitleRunes).Message(fmt.Sprintf(legacyweb.MessageText(f.lang, "ErrTooLong"), legacyweb.FieldLabel(f.lang, "name"), store.MaxTitleRunes)),
+		),
+		rule.Field(&f.Description,
+			rule.Max(store.MaxBodyRunes).Message(fmt.Sprintf(legacyweb.MessageText(f.lang, "ErrTooLong"), legacyweb.FieldLabel(f.lang, "description"), store.MaxBodyRunes)),
+		),
 	)
 }
 
@@ -100,7 +110,8 @@ func (h *Workspaces) Create(r *lweb.Request) *lweb.Response {
 }
 
 func (h *Workspaces) Store(r *lweb.Request) *lweb.Response {
-	form := workspaceInput{store: h.store}
+	lang := localeStateFrom(r.Context()).Lang
+	form := workspaceInput{store: h.store, lang: lang}
 	if err := r.ValidateInto(&form); err != nil {
 		return lweb.Fail(err)
 	}
@@ -108,7 +119,7 @@ func (h *Workspaces) Store(r *lweb.Request) *lweb.Response {
 	in := store.WorkspaceInput{Slug: form.Slug, Name: form.Name, Description: form.Description}
 	if _, err := h.store.CreateWorkspace(r, in); err != nil {
 		if errors.Is(err, store.ErrDuplicateSlug) {
-			return lweb.Invalid("slug", "The slug has already been taken.")
+			return lweb.Invalid("slug", legacyweb.MessageText(lang, "ErrSlugTaken"))
 		}
 
 		return lweb.Fail(err)
@@ -146,7 +157,7 @@ func (h *Workspaces) Destroy(r *lweb.Request) *lweb.Response {
 				return lweb.Fail(pageErr)
 			}
 			page.Workspace = workspace
-			page.Error = "The last remaining workspace cannot be deleted."
+			page.LastWorkspaceError = true
 
 			return lweb.View("workspaces.delete", page).WithStatus(http.StatusUnprocessableEntity)
 		}

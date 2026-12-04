@@ -146,6 +146,12 @@ func staticURL(name string) string {
 	return "/static/" + name + "?v=" + staticBuildVersion()
 }
 
+// StaticURL returns the content-versioned embedded static asset URL for
+// renderers outside the legacy template set.
+func StaticURL(name string) string {
+	return staticURL(name)
+}
+
 func versionedStaticBody(name string, body []byte) []byte {
 	if path.Ext(name) != ".js" {
 		return body

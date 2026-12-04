@@ -923,3 +923,8 @@ go-spa-sample#23 で修正された SPA 側の comment mutation regression を M
 - **security headers の値は `internal/web.ApplySecurityHeaders` を共有する**: Laravel response 側へコピーせず、header policy の drift を防ぐ。`Vary` は legacy middleware 側だけが足し、fallback response で二重化しない。
 - **trailing slash は outer wrapper で legacy へ直送する**: Laravel kernel は path の trailing slashを routing 前に削るが、legacy ServeMux は `/w/default/issues/` を別 path として 404 にする。この差分だけは `PreserveLegacyTrailingSlash` で front controller の外側に逃がす。
 - **認証の所有者はまだ legacy のまま**: Laravel workspace view は表示のため legacy session cookie を `web.ResolveSessionUser` で読むが、login/logout/register と session issuance は既存 route に残す。
+
+## Laravel workspace slice の表示層も legacy catalog/locale helper を共有する（2026-12-04）
+
+- **i18n の正は既存 message catalog のまま**: Laravel views 用に訳文を複製せず、`internal/web` の locale resolution/message funcs/field labels を export して共有する。Laravel の `ViewFuncs` は startup context で呼ばれるため、request context から言語を都度解決する dynamic function だけを Laravel 側に用意する。
+- **locale cookie・static asset URL の contract も legacy と一致させる**: `lang` / `session` cookie は `EncryptCookies` の例外にし、`?lang=` の redirect/cookie 保存と login/register の `next` URL は legacy と同じ規則にする。`staticURL` は同じ content hash を参照し、Laravel view だけ cache busting が退行しないようにする。
