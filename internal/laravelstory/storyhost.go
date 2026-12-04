@@ -24,6 +24,16 @@ var workspaces = []*store.Workspace{
 	{ID: 2, Slug: "labs", Name: "Labs", Description: "Experimental projects.", IssueCount: 12, DiscussionCount: 4},
 }
 
+var fixtureDiscussionCategories = []*store.DiscussionCategory{
+	{ID: 21, Name: "General", Slug: "general", Format: store.CategoryFormatOpen},
+	{ID: 22, Name: "Q&A", Slug: "qa", Format: store.CategoryFormatQA},
+}
+
+var fixtureDiscussions = []*store.Discussion{
+	{ID: 201, WorkspaceID: 1, Category: store.DiscussionCategory{ID: 21, Name: "General", Slug: "general", Format: store.CategoryFormatOpen}, Title: "Compare discussion filters", Body: "Laravel fixture.", Answered: false, CreatedAt: time.Date(2026, 12, 5, 8, 0, 0, 0, time.UTC), UpdatedAt: time.Date(2026, 12, 5, 8, 0, 0, 0, time.UTC)},
+	{ID: 202, WorkspaceID: 1, Category: store.DiscussionCategory{ID: 22, Name: "Q&A", Slug: "qa", Format: store.CategoryFormatQA}, Title: "How should answer invalidation work?", Body: "Question fixture.", Answered: true, CreatedAt: time.Date(2026, 12, 4, 8, 0, 0, 0, time.UTC), UpdatedAt: time.Date(2026, 12, 4, 8, 0, 0, 0, time.UTC)},
+}
+
 var fixtureIssues = []*store.Issue{
 	{ID: 101, WorkspaceID: 1, Title: "Migrate the issue list", Body: "Laravel vertical slice fixture.", Status: store.StatusOpen, Version: 1, CreatedAt: time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC), UpdatedAt: time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC)},
 	{ID: 102, WorkspaceID: 1, Title: "Compare pagination contracts", Body: "Fixture.", Status: store.StatusOpen, Version: 1, CreatedAt: time.Date(2026, 12, 4, 9, 0, 0, 0, time.UTC), UpdatedAt: time.Date(2026, 12, 4, 9, 0, 0, 0, time.UTC)},
@@ -171,6 +181,47 @@ func (fixtureStore) GetIssueInWorkspace(_ context.Context, wsID, id int64) (*sto
 	return nil, store.ErrNotFound
 }
 func (fixtureStore) DeleteIssue(context.Context, int64) error {
+	return errors.New("storybook fixture is read-only")
+}
+
+func (fixtureStore) ListDiscussionCategories(context.Context) ([]*store.DiscussionCategory, error) {
+	return fixtureDiscussionCategories, nil
+}
+func (fixtureStore) ListDiscussions(_ context.Context, wsID int64, f store.DiscussionListFilter) ([]*store.Discussion, int, error) {
+	out := make([]*store.Discussion, 0, len(fixtureDiscussions))
+	for _, discussion := range fixtureDiscussions {
+		if discussion.WorkspaceID != wsID || (f.CategorySlug != "" && discussion.Category.Slug != f.CategorySlug) ||
+			(f.Answered == "yes" && !discussion.Answered) || (f.Answered == "no" && discussion.Answered) {
+			continue
+		}
+		if f.Query != "" {
+			q := strings.ToLower(f.Query)
+			if !strings.Contains(strings.ToLower(discussion.Title), q) && !strings.Contains(strings.ToLower(discussion.Body), q) {
+				continue
+			}
+		}
+		copyDiscussion := *discussion
+		if discussion.ID == 202 {
+			copyDiscussion.Labels = []store.Label{*fixtureLabels[2]}
+		}
+		out = append(out, &copyDiscussion)
+	}
+	if f.Sort == "oldest" {
+		for i, j := 0, len(out)-1; i < j; i, j = i+1, j-1 {
+			out[i], out[j] = out[j], out[i]
+		}
+	}
+	return out, len(out), nil
+}
+func (fixtureStore) GetDiscussion(_ context.Context, id int64) (*store.Discussion, error) {
+	for _, discussion := range fixtureDiscussions {
+		if discussion.ID == id {
+			return discussion, nil
+		}
+	}
+	return nil, store.ErrNotFound
+}
+func (fixtureStore) DeleteDiscussion(context.Context, int64) error {
 	return errors.New("storybook fixture is read-only")
 }
 

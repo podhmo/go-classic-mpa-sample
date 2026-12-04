@@ -57,6 +57,21 @@ func StoryLaravelIssueDelete() {
 	fmt.Print(laravelstory.RenderPage("/w/default/issues/101/delete", "default"))
 }
 
+// StoryLaravelDiscussionList renders the migrated discussion list with
+// category/answer filters, labels, and live-update wiring.
+//
+//storybook:group renderLaravelDiscussionIndex
+func StoryLaravelDiscussionList() {
+	fmt.Print(laravelstory.RenderPage("/w/default/discussions", "default"))
+}
+
+// StoryLaravelDiscussionDelete renders the migrated delete confirmation.
+//
+//storybook:group renderLaravelDiscussionDelete
+func StoryLaravelDiscussionDelete() {
+	fmt.Print(laravelstory.RenderPage("/w/default/discussions/201/delete", "default"))
+}
+
 // StoryLaravelWorkspaceList renders the migrated workspace index with
 // several rows, counts, and the live-update fragment/script wiring.
 //
