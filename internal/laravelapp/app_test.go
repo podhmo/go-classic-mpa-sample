@@ -43,7 +43,7 @@ func newExperimentServer(t *testing.T) (*httptest.Server, *store.Store) {
 		}
 	})
 
-	return httptest.NewServer(PreserveLegacyTrailingSlash(app, legacy)), st
+	return httptest.NewServer(FrontController(app, legacy)), st
 }
 
 func experimentClient(t *testing.T) *http.Client {
@@ -1373,6 +1373,63 @@ func TestIssueEventsUsesLaravelEventStream(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("timed out waiting for issue event")
+	}
+}
+
+func TestDiscussionEventsOutliveServerWriteTimeout(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	if err := st.SeedMasterData(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	hub := events.NewHub()
+	legacy := legacyweb.New(st)
+	app, err := New(st, legacy, false, hub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer app.Close()
+
+	srv := httptest.NewUnstartedServer(FrontController(app, legacy))
+	srv.Config.WriteTimeout = 25 * time.Millisecond
+	srv.Start()
+	defer srv.Close()
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL+"/w/default/discussions/events", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := srv.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+
+	time.Sleep(3 * srv.Config.WriteTimeout)
+	frames := make(chan string, 1)
+	go func() {
+		buf := make([]byte, 256)
+		n, err := res.Body.Read(buf)
+		if err != nil {
+			frames <- err.Error()
+			return
+		}
+		frames <- string(buf[:n])
+	}()
+	hub.Publish(events.Change{Topic: events.DiscussionsTopic, Kind: events.KindNew, Target: 100})
+
+	select {
+	case frame := <-frames:
+		if !strings.Contains(frame, "event: new") {
+			t.Fatalf("SSE frame after write timeout = %q, want new event", frame)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for SSE frame after write timeout")
 	}
 }
 

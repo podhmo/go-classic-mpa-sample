@@ -150,12 +150,11 @@ func main() {
 
 	srv := &http.Server{
 		Addr:              *addr,
-		Handler:           laravelapp.PreserveLegacyTrailingSlash(laravelApp, legacyHandler),
+		Handler:           laravelapp.FrontController(laravelApp, legacyHandler),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       15 * time.Second,
-		// WriteTimeout covers SSE too, but each events handler lifts its
-		// own write deadline via ResponseController — a global 15s cap is
-		// still right for ordinary responses.
+		// WriteTimeout covers SSE too, but the front controller lifts it for
+		// events routes — a global 15s cap is still right for ordinary responses.
 		WriteTimeout: 15 * time.Second,
 		IdleTimeout:  60 * time.Second,
 	}
