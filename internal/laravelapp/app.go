@@ -6,6 +6,7 @@ package laravelapp
 import (
 	"context"
 	"html/template"
+	"log/slog"
 	"net/http"
 	"strings"
 
@@ -16,8 +17,8 @@ import (
 	"go.laravel.com/routing"
 	lweb "go.laravel.com/web"
 
+	"github.com/podhmo/go-classic-mpa-sample/internal/events"
 	"github.com/podhmo/go-classic-mpa-sample/internal/laravelapp/resources"
-	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
 )
 
@@ -50,7 +51,13 @@ func PreserveLegacyTrailingSlash(app, legacy http.Handler) http.Handler {
 // is intentionally ephemeral: the experiment does not persist Laravel session
 // state across restarts, while the legacy application keeps its own separate
 // session cookie.
-func New(st *store.Store, legacy http.Handler, pullsOn bool) (*laravel.App, error) {
+func New(st workspaceStore, legacy http.Handler, pullsOn bool, hub *events.Hub) (*laravel.App, error) {
+	return NewWithLogger(st, legacy, pullsOn, hub, nil)
+}
+
+// NewWithLogger is New with an explicit framework logger. The storybook uses
+// it to keep request logs out of the captured story body.
+func NewWithLogger(st workspaceStore, legacy http.Handler, pullsOn bool, hub *events.Hub, logger *slog.Logger) (*laravel.App, error) {
 	cfg := config.Default()
 	cfg.App.Name = "Zatudan"
 	cfg.App.Env = config.Local
@@ -62,15 +69,18 @@ func New(st *store.Store, legacy http.Handler, pullsOn bool) (*laravel.App, erro
 	cfg.App.Key = crypt.GenerateKey(cfg.App.Cipher)
 	cfg.Session.Cookie = "zatudan_laravel_session"
 
-	workspaces := &Workspaces{store: st}
+	workspaces := &Workspaces{store: st, hub: hub}
 
 	return laravel.New(laravel.Options{
 		Config: cfg,
+		Logger: logger,
 		Routes: laravel.Routes{
 			Web: func(route *routing.Router, cfg *config.Config) {
 				localized(route.Get("/workspaces", workspaces.Index)).Name("workspaces.index")
 				localized(route.Get("/workspaces/new", workspaces.Create)).Name("workspaces.create")
 				localized(route.Post("/workspaces", workspaces.Store)).Name("workspaces.store")
+				localized(route.Get("/workspaces/fragments/list", workspaces.ListFragment)).Name("workspaces.fragments.list")
+				localized(route.Get("/workspaces/events", workspaces.Events)).Name("workspaces.events")
 				localized(route.Get("/w/{workspace}/delete", workspaces.Delete)).Name("workspaces.delete")
 				localized(route.Post("/w/{workspace}/delete", workspaces.Destroy)).Name("workspaces.destroy")
 

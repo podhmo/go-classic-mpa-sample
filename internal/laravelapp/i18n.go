@@ -54,6 +54,7 @@ func viewFuncs(ctx context.Context, pullsOn bool) template.FuncMap {
 	funcs := template.FuncMap{
 		"lang":        lang,
 		"currentPath": func() string { return localeStateFrom(ctx).CurrentPath },
+		"jsDict":      func() template.HTMLAttr { return legacyweb.JSDictFor(lang()) },
 		"staticURL":   legacyweb.StaticURL,
 		"pullsOn":     func() bool { return pullsOn },
 	}

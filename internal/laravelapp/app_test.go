@@ -1,6 +1,7 @@
 package laravelapp
 
 import (
+	"context"
 	"io"
 	"net/http"
 	"net/http/cookiejar"
@@ -13,6 +14,7 @@ import (
 	"time"
 
 	"github.com/podhmo/go-classic-mpa-sample/internal/auth"
+	"github.com/podhmo/go-classic-mpa-sample/internal/events"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
 )
@@ -29,7 +31,7 @@ func newExperimentServer(t *testing.T) (*httptest.Server, *store.Store) {
 	}
 
 	legacy := legacyweb.New(st, legacyweb.WithAPIToken("test-token"))
-	app, err := New(st, legacy, false)
+	app, err := New(st, legacy, false, events.NewHub())
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -440,5 +442,97 @@ func TestWorkspaceStoreValidationUsesLegacyLocale(t *testing.T) {
 	body := readBody(t, res)
 	if !strings.Contains(body, "このスラッグはすでに使われています。") {
 		t.Errorf("redirect-back form does not include the Japanese slug error:\n%s", body)
+	}
+}
+
+func TestWorkspaceListFragmentAndLiveWiring(t *testing.T) {
+	srv, _ := newExperimentServer(t)
+	defer srv.Close()
+	client := experimentClient(t)
+
+	res, err := client.Get(srv.URL + "/workspaces")
+	if err != nil {
+		t.Fatal(err)
+	}
+	full := readBody(t, res)
+	for _, want := range []string{`data-live-workspaces`, `/workspaces/events`, `/workspaces/fragments/list`, `live-workspaces.js`, `data-i18n`} {
+		if !strings.Contains(full, want) {
+			t.Errorf("full workspace page missing %q", want)
+		}
+	}
+
+	res, err = client.Get(srv.URL + "/workspaces/fragments/list")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fragment := readBody(t, res)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("fragment status = %d, want 200", res.StatusCode)
+	}
+	if !strings.Contains(fragment, `id="workspace-list"`) || !strings.Contains(fragment, `w/default`) {
+		t.Errorf("fragment missing workspace list markup: %.160q", fragment)
+	}
+	if strings.Contains(fragment, "<!DOCTYPE") || strings.Contains(fragment, "site-header") {
+		t.Errorf("fragment should not include the page layout: %.160q", fragment)
+	}
+}
+
+func TestWorkspaceEventsUsesLaravelEventStream(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	if err := st.SeedMasterData(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	hub := events.NewHub()
+	legacy := legacyweb.New(st)
+	app, err := New(st, legacy, false, hub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer app.Close()
+	srv := httptest.NewServer(app)
+	defer srv.Close()
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL+"/workspaces/events", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := srv.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("events status = %d, want 200", res.StatusCode)
+	}
+	if ct := res.Header.Get("Content-Type"); ct != "text/event-stream" {
+		t.Fatalf("events content type = %q, want text/event-stream", ct)
+	}
+
+	frames := make(chan string, 1)
+	go func() {
+		buf := make([]byte, 256)
+		n, err := res.Body.Read(buf)
+		if err != nil {
+			frames <- err.Error()
+			return
+		}
+		frames <- string(buf[:n])
+	}()
+	hub.Publish(events.Change{Topic: events.WorkspacesTopic, Kind: events.KindNew, Target: 99})
+	select {
+	case frame := <-frames:
+		for _, want := range []string{"event: new\n", `data: {"seq":1,"kind":"new","target":99,"parent":0}`, "id: 1\n"} {
+			if !strings.Contains(frame, want) {
+				t.Fatalf("frame missing %q: %q", want, frame)
+			}
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for workspace event")
 	}
 }

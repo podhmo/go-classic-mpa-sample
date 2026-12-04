@@ -928,3 +928,9 @@ go-spa-sample#23 で修正された SPA 側の comment mutation regression を M
 
 - **i18n の正は既存 message catalog のまま**: Laravel views 用に訳文を複製せず、`internal/web` の locale resolution/message funcs/field labels を export して共有する。Laravel の `ViewFuncs` は startup context で呼ばれるため、request context から言語を都度解決する dynamic function だけを Laravel 側に用意する。
 - **locale cookie・static asset URL の contract も legacy と一致させる**: `lang` / `session` cookie は `EncryptCookies` の例外にし、`?lang=` の redirect/cookie 保存と login/register の `next` URL は legacy と同じ規則にする。`staticURL` は同じ content hash を参照し、Laravel view だけ cache busting が退行しないようにする。
+
+## Laravel workspace slice の storybook / partial / SSE 境界（2026-12-05）
+
+- Laravel view の storybook は `internal/laravelapp/story_pages.go` に置き、framework 起動と fixture は compiled host boundary (`internal/laravelstory`) へ寄せる。Laravel の依存が低レイヤ syscall へ到達するため、strangler 期間は minigo に framework 全体を解釈させない。
+- storybook は当面 `internal/web` (:6006) と `internal/laravelapp` (:6007) の 2 lane。統合 index は upstream の multi-book 対応か依存方向整理が要る。
+- workspace の live update は POST partial ではなく、Laravel `Response.Fragment` の GET endpoint + `web.StreamEvents` の invalidation hint に切り分ける。form-driven `X-Partial` POST は validation contract を含めて別途設計する。

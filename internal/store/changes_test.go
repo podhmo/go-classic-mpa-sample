@@ -30,13 +30,16 @@ func TestCommitTxRecordsChange(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(changes) != 2 {
-		t.Fatalf("want 2 changes, got %d: %+v", len(changes), changes)
+	if len(changes) != 3 {
+		t.Fatalf("want 3 changes, got %d: %+v", len(changes), changes)
 	}
 	if c := changes[0]; c.Topic != events.IssuesTopic || c.Kind != events.KindNew || c.Target != id {
 		t.Fatalf("got %+v", c)
 	}
-	if c := changes[1]; c.Topic != events.IssueTopic(id) || c.Kind != events.KindComment || c.Target != cid {
+	if c := changes[1]; c.Topic != events.WorkspacesTopic || c.Kind != events.KindEdit || c.Target != 1 {
+		t.Fatalf("got %+v", c)
+	}
+	if c := changes[2]; c.Topic != events.IssueTopic(id) || c.Kind != events.KindComment || c.Target != cid {
 		t.Fatalf("got %+v", c)
 	}
 }
