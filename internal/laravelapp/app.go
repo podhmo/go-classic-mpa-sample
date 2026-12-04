@@ -1,0 +1,68 @@
+// Package laravelapp is the Laravel Go front-controller experiment.
+// It migrates routes incrementally while delegating everything else to the
+// existing net/http handler.
+package laravelapp
+
+import (
+	"net/http"
+
+	laravel "go.laravel.com"
+	"go.laravel.com/config"
+	"go.laravel.com/crypt"
+	lmiddleware "go.laravel.com/middleware"
+	"go.laravel.com/routing"
+	lweb "go.laravel.com/web"
+
+	"github.com/podhmo/go-classic-mpa-sample/internal/laravelapp/resources"
+	"github.com/podhmo/go-classic-mpa-sample/internal/store"
+	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
+)
+
+// securityHeaders applies the same policy as the legacy application to routes
+// served by Laravel. Fallback responses also pass through the legacy standard
+// middleware; setting the headers here keeps migrated routes covered without
+// depending on response-body buffering.
+func securityHeaders(r *lweb.Request, next lweb.Next) *lweb.Response {
+	res := next(r)
+	legacyweb.ApplySecurityHeaders(res.Header)
+
+	return res
+}
+
+// New builds the experimental Laravel application. The session encryption key
+// is intentionally ephemeral: the experiment does not persist Laravel session
+// state across restarts, while the legacy application keeps its own separate
+// session cookie.
+func New(st *store.Store, legacy http.Handler) (*laravel.App, error) {
+	cfg := config.Default()
+	cfg.App.Name = "Zatudan"
+	cfg.App.Env = config.Local
+	// zatudan is a self-hosted local server and already accepts loopback or
+	// operator-chosen bind addresses, so Laravel production host pinning cannot
+	// know the deployment host here. Keep host checks in local mode, but never
+	// enable debug error pages unconditionally.
+	cfg.App.Debug = false
+	cfg.App.Key = crypt.GenerateKey(cfg.App.Cipher)
+	cfg.Session.Cookie = "zatudan_laravel_session"
+
+	workspaces := &Workspaces{store: st}
+
+	return laravel.New(laravel.Options{
+		Config: cfg,
+		Routes: laravel.Routes{
+			Web: func(route *routing.Router, cfg *config.Config) {
+				route.Get("/workspaces", workspaces.Index).Name("workspaces.index")
+				route.Get("/workspaces/new", workspaces.Create).Name("workspaces.create")
+				route.Post("/workspaces", workspaces.Store).Name("workspaces.store")
+				route.Get("/w/{workspace}/delete", workspaces.Delete).Name("workspaces.delete")
+				route.Post("/w/{workspace}/delete", workspaces.Destroy).Name("workspaces.destroy")
+
+				route.Fallback(lweb.WrapHandler(legacy)).Without(lmiddleware.EncryptCookies{}, lmiddleware.StartSession{}, lmiddleware.ValidateCSRFToken{})
+			},
+		},
+		Views: resources.Views,
+		Middleware: func(m *laravel.Middleware, cfg *config.Config) {
+			m.Global.Prepend(lweb.MiddlewareFunc(securityHeaders))
+		},
+	})
+}

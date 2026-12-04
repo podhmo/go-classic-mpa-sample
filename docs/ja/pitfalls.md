@@ -74,7 +74,6 @@
 - **`Document.parseHTML` は既定 Sanitizer を通す**: `Document.parseHTML(html)` で作った DOM は `class`/`id`（と `data-*` 系）が削られる（Chromium 156 実測 — `<li class="card comment" id="x">` が `<li>` になる）。同一オリジンのサーバー fragment なら `<template>` innerHTML でパースするのが正解（属性を保持し `<script>` も不活性のまま）。「safe parser だから使おう」とすると静かに属性が消えるので注意。
 - **fetch の body に `FormData` をそのまま渡すと multipart になる**: 通常フォーム送信は `application/x-www-form-urlencoded` なので、JS 側だけ multipart だとサーバー側が「もう1つのパーサ経路」を持つことになる。`new URLSearchParams(new FormData(form))` で urlencoded に揃える。
 - **「multipart の `ParseMultipartForm` が空を返す」は minigo のバグではなく標準 net/http 挙動だった**: `parseForm` が `r.ParseForm()` を無条件に呼ぶと `r.Form` が非 nil になり、`PostFormValue` が `ParseMultipartForm` を起動しないため multipart のフィールドが全て `""` になる — **コンパイル済みバイナリでも同じ**。対策は `parseForm` で Content-Type を見て multipart なら `r.ParseMultipartForm` を呼ぶこと（bugs.md #7、minigo#1084 の調査で判明）。
-（随時追記）
 - **SQLite で FK CASCADE 付きの親テーブルを `DROP TABLE` すると子が全滅する**: `DROP TABLE` は暗黙 `DELETE` を発行し、子テーブルの `REFERENCES ... ON DELETE CASCADE` が発火する（migration 内でも同じ）。テーブル再構築（`_new` → `DROP` → `RENAME`）で親を作り直すときは `PRAGMA foreign_keys=OFF` を効かせる必要があるが、この PRAGMA はトランザクション内では no-op。接続専有 (`db.Conn`) → conn 上で OFF → `conn.BeginTx` → `pragma_foreign_key_check` で検証 → ON が正攻法（`internal/store/migrateWithFKOff` 参照、version 単位で `rebuildNeedsFKOff` に登録）。
 - **context キーに `contextKey int` + iota を使ってはいけない**: iota はファイルではなく const ブロック単位で 0 始まりなので、別ファイルに `const x contextKey = iota` を足すと既存キーと同値に衝突し、片方の Set がもう片方の Get を上書きする。context のキーは (type, value) で比較されるため、**キーごとに `type fooContextKey struct{}` と専用型を切って `fooContextKey{}` で参照**すれば衝突が構造的に起きない。数値や文字列を共有型で回す方式（iota 連番、`contextKey("foo")` 等）はすべてこの罠を抱える（i18n プロトタイプで `userContextKey` と `localeContextKey` が衝突して発覚、2026-11-20）。
 - **テンプレートの関数値は引数位置では呼ばれない**: `{{if eq lang "en"}}` は func 値と文字列の比較になり常に不等。`{{if eq (lang) "en"}}` と括弧で 1 度評価する（同上）。
@@ -82,3 +81,7 @@
 - **storybook 長時間稼働後の renderer crash は先に空きメモリを疑う**: `cmd/storybook` は visual-diff を繰り返すと RSS の high-water が大きくなり、32GB VM で available memory がほぼ無くなって Playwright 側 page crash に見えることがある。browser 自体を疑う前に storybook を再起動してメモリを戻す。
 - **POSIX sh の function 内変数は既定で global**: 呼び出し側と同じ `fail` のような名前を使うと、function が呼び出し側の集計値を上書きする。`local` は POSIX ではないので、集計用と function 内用で名前を分ける。
 - **`||` や `if` 経由で呼んだ function 内では `set -e` が効かない**: 失敗集計のために `compare_mode || failed=1` とすると、その内部の `false` 相当のコマンドでも shell が止まらず後続へ進む。expected failure は戻り値ではなく変数へ記録し、function は通常コマンドとして呼ぶ。
+
+- **Laravel Go の production mode は `APP_URL` host pinning をする**: そのまま `config.Production` にすると、self-hosted server の実 bind address や `httptest` の random port を untrusted host として 400 にする。legacy app と同じく operator 指定 address を受ける構成では、host pinning を無効化する local/testing mode を選び、debug error page だけは無効にする。
+- **Laravel fallback へそのまま web middleware group を通すと legacy と cookie/session/CSRF が二重化する**: `route.Fallback(web.WrapHandler(legacy)).Without(middleware.EncryptCookies{}, middleware.StartSession{}, middleware.ValidateCSRFToken{})` のように fallback だけ外さないと、静的ファイルにも Laravel session cookie が付き、legacy POST が framework の CSRF 前提に巻き込まれる。
+（随時追記）

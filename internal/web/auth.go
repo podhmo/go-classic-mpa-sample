@@ -280,6 +280,27 @@ const sessionTTL = 30 * 24 * time.Hour
 // iota-numbered type can.
 type userContextKey struct{}
 
+// ResolveSessionUser resolves the legacy session cookie on r to its user.
+// Missing, unknown, and expired sessions are anonymous; only unexpected store
+// failures are returned as errors.
+func ResolveSessionUser(ctx context.Context, st interface {
+	SessionUser(context.Context, string, time.Duration) (*store.User, error)
+}, r *http.Request) (*store.User, error) {
+	c, err := r.Cookie(sessionCookieName)
+	if err != nil {
+		return nil, nil
+	}
+	u, err := st.SessionUser(ctx, c.Value, sessionTTL)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+
+	return u, nil
+}
+
 // userFromContext returns the logged-in user resolved by withUser, or nil
 // for an anonymous request.
 func userFromContext(ctx context.Context) *store.User {
@@ -305,18 +326,14 @@ func authorIDFromContext(ctx context.Context) int64 {
 // author.
 func withUser(h *handler, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if c, err := r.Cookie(sessionCookieName); err == nil {
-			u, err := h.store.SessionUser(r.Context(), c.Value, sessionTTL)
-			switch {
-			case err == nil:
-				r = r.WithContext(context.WithValue(r.Context(), userContextKey{}, u))
-			case errors.Is(err, store.ErrNotFound):
-				// Unknown/expired session: continue anonymously.
-			default:
-				h.renderError(w, r, http.StatusInternalServerError,
-					msgFor(r).ErrInternalH, msgFor(r).ErrSessionVerify)
-				return
-			}
+		u, err := ResolveSessionUser(r.Context(), h.store, r)
+		if err != nil {
+			h.renderError(w, r, http.StatusInternalServerError,
+				msgFor(r).ErrInternalH, msgFor(r).ErrSessionVerify)
+			return
+		}
+		if u != nil {
+			r = r.WithContext(context.WithValue(r.Context(), userContextKey{}, u))
 		}
 		next.ServeHTTP(w, r)
 	})

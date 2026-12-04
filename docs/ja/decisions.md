@@ -913,3 +913,11 @@ go-spa-sample#23 で修正された SPA 側の comment mutation regression を M
 - **`x/testkit` を tagged `TestXxx` の実行経路に採用する**: `internal/web/contract_story_test.go` は従来 `go test -tags story ./internal/web -run ...` を個別に実行する必要があり、それでも gc コンパイル済みコードの確認だった。`testkit.Options{Tagged: "story", Setup: bindApp, Isolate: true}` にすると、`modernc.org/sqlite` の empty bind と goldmark の host bind を storybook と同じ状態で適用しつつ、tag 付きファイル内の `TestXxx` を minigo interpreter 上で実行できる。discovery・isolation・report・timeout は consumer 側へ複製しない。
 - **story render check との分担は変えない**: `StoryXxx` / `StoryHttpXxx` の描画は `x/testkit` の対象外なので、引き続き `x/storybook.Book.Check` が全 story render を担う。`x/testkit` は generic な `TestXxx` だけを担い、両者を `make test-storybook` から実行する。
 - **minigo の取り込み方式は継続する**: `make setup-minigo` による `third_party/minigo` の git clone / fast-forward、nested module、`replace github.com/podhmo/minigo => ../../third_party/minigo` は変えない。`x/testkit` はその clone から import するだけで、root module に minigo 依存を追加しない。
+
+## Laravel Go 移植実験は strangler fig の front controller 方式にする（2026-12-04）
+
+- **既存 `cmd/zatudan` の起動・flag・server lifecycle を残し、`laravel.New` が返す `http.Handler` を server handler にする**: `laravel.Run` の CLI entrypoint へ全面移行せず、`internal/laravelapp` が移行済み route だけを握り、`route.Fallback(web.WrapHandler(legacy))` で残りを現行 `internal/web` へ流す。
+- **fallback route では Laravel の cookie/session/CSRF middleware を外す**: legacy POST form・API・独自 session cookie の semantics を変えないため。移行済み Laravel route では framework の session/CSRF を使う。
+- **最初の vertical slice は workspaces に限定し、既存 `internal/store` を直接使う**: Laravel ORM へ移すには Unix timestamp INTEGER schema の conversion が必要なため、model migration は後続判断に分離する。
+- **security headers の値は `internal/web.ApplySecurityHeaders` を共有する**: Laravel response 側へコピーせず、header policy の drift を防ぐ。`Vary` は legacy middleware 側だけが足し、fallback response で二重化しない。
+- **認証の所有者はまだ legacy のまま**: Laravel workspace view は表示のため legacy session cookie を `web.ResolveSessionUser` で読むが、login/logout/register と session issuance は既存 route に残す。
