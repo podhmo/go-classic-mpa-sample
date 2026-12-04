@@ -961,3 +961,9 @@ go-spa-sample#23 で修正された SPA 側の comment mutation regression を M
 - **register の入力 contract は legacy と同じ境界値にする**: name は trim して100文字まで、password は Unicode rune で8–256文字、duplicate name は store の case-insensitive な一意制約に任せる。境界値は `internal/web` の exported constant を Laravel validation から参照し、2箇所で数値を写さない。
 - **register validation error は Laravel の redirect-back + old input に寄せる**: legacy は422即時描画だったが、login slice で採用した Laravel 側 contract と揃える。framework は raw request input を flash するため、name は trim 後、next は sanitize 後だけを handler から flash し直す。password は framework の standard excluded fieldなので session/old input に残さない。
 - **register 成功は即時 login 状態を作る**: legacy と同じく argon2 hash で user を作り、fresh session row を発行し、plaintext `session` cookie（HttpOnly、SameSite=Lax、Secureなし、browser-session cookie）を返して safe same-site `next` へ303する。unsafe/empty next は `/issues`。
+
+## discussions list も issues list と同じ invalidation-only live update にする（2026-12-05）
+
+Laravel 移行した discussions list では SSE payload を HTML にせず、`discussions` topic の hint だけを流し、client が現在 URL と同じ filter query を保った server-rendered fragment を再取得する。issues 用に作った client を resource ごと複製するのではなく、DOM 差し替え・debounce・visibility resync は shared `live-list.js` に置き、issues/discussions の entry point は target id と event kind だけを渡す。
+
+store 側は create/delete だけでなく、list row に表示される title/category/labels/answered を変える mutation でも `discussions` topic へ hint を記録する。answered thread を消す場合だけ list hintを追加するのは、削除される threadが answer でなければ list-visible state が変わらないためである。topic は workspace scoped ではないので別 workspace の更新でも余分な refresh が起きうるが、hint は volatile で correctness には影響しない。
