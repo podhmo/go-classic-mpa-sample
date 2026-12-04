@@ -119,9 +119,45 @@ func (h *Labels) Index(r *lweb.Request) *lweb.Response {
 	return lweb.View("labels.index", page)
 }
 
+func wantsPartial(r *lweb.Request) bool {
+	return r.Header.Get("X-Partial") == "1"
+}
+
+func labelOldInput(form labelInput) map[string]any {
+	return map[string]any{
+		"name":  form.Name,
+		"color": form.Color,
+		"kind":  form.Kind,
+		"scope": form.Scope,
+	}
+}
+
+func validationInputError(err error) *lweb.InputError {
+	var inputErr *lweb.InputError
+	if errors.As(err, &inputErr) {
+		return inputErr
+	}
+	return nil
+}
+
+func (h *Labels) createFormInvalid(r *lweb.Request, invalid *lweb.InputError, form labelInput) *lweb.Response {
+	r.Session().FlashInput(labelOldInput(form))
+	page, err := h.listPage(r)
+	if err != nil {
+		return lweb.Fail(err)
+	}
+	return lweb.View("labels.index", page).
+		Fragment("label-create-form").
+		WithErrors(invalid).
+		WithStatus(http.StatusUnprocessableEntity)
+}
+
 func (h *Labels) Store(r *lweb.Request) *lweb.Response {
 	form := labelInput{lang: localeStateFrom(r.Context()).Lang}
 	if err := r.ValidateInto(&form); err != nil {
+		if invalid := validationInputError(err); invalid != nil && wantsPartial(r) {
+			return h.createFormInvalid(r, invalid, form)
+		}
 		return lweb.Fail(err)
 	}
 	ws, err := h.store.WorkspaceBySlug(r, r.PathValue("workspace"))
@@ -132,12 +168,28 @@ func (h *Labels) Store(r *lweb.Request) *lweb.Response {
 	if form.Scope == "shared" {
 		wsID = 0
 	}
-	_, err = h.store.CreateLabel(r, wsID, form.Kind, store.LabelInput{Name: form.Name, Color: form.Color})
+	createWsID := wsID
+	if form.Scope == "shared" {
+		createWsID = 0
+	}
+	_, err = h.store.CreateLabel(r, createWsID, form.Kind, store.LabelInput{Name: form.Name, Color: form.Color})
 	if errors.Is(err, store.ErrDuplicateLabel) {
-		return lweb.Invalid("name", legacyweb.MessageText(form.lang, "ErrLabelDup"))
+		message := legacyweb.MessageText(form.lang, "ErrLabelDup")
+		if wantsPartial(r) {
+			invalid := &lweb.InputError{Fields: validation.Errors{{Field: "name", Messages: []string{message}}}}
+			return h.createFormInvalid(r, invalid, form)
+		}
+		return lweb.Invalid("name", message)
 	}
 	if err != nil {
 		return lweb.Fail(err)
+	}
+	if wantsPartial(r) {
+		page, err := h.listPage(r)
+		if err != nil {
+			return lweb.Fail(err)
+		}
+		return lweb.View("labels.index", page).Fragment("labels-content")
 	}
 	return lweb.Redirect("/w/" + ws.Slug + "/labels").WithStatus(http.StatusSeeOther)
 }

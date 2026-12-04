@@ -12,6 +12,14 @@
 - **list invalidation はworkspace scoped endpoint + global issue topic**: payload は volatile hint なので別 workspace の更新で余分な refetch が起きてもよい。correctness は fragment 再取得が担保し、topic schema を変える design は pulls/discussions list を含めて後で行う。
 - **issue edit/status も `issues` list topicへ記録する**: 既存 schema は create/delete だけ list topicへ出し、edit/status は detail topicのみだったが、list row は title/label/status badge/tab countを表示するため不足していた。store mutation と同じ transaction で detail/list 両方の hintを書く。
 
+
+## Laravel form partial POST contract（2026-12-05、Laravel Go 移植実験）
+
+- **`X-Partial` でも server-rendered HTML fragment を返し、JSON API化しない**: legacy `partial-submit.js` の contract を維持し、JSなしでは同じ route が classic POST → 303 PRG で動く。
+- **422 は redirect-back せず form fragment を即時 render する**: Laravel `InputError` は通常 browser request では redirect-back + flashed old input に流れるが、partial request では `View(...).Fragment(...).WithErrors(...).WithStatus(422)` を使う。入力保持は render 前に session へ必要 field を flash する。
+- **成功時は更新後 container fragment を返す**: create form は reset すべきなので form単体ではなく formを含む `labels-content` を返し、client の id-based replace に任せる。
+- **最初の対象は labels create**: kind/scope/color/name、required error、duplicate error、成功更新を最小面積で検証できるため。scope 解釈は legacy contract（`shared` は workspace ID 0）に揃える。
+
 このドキュメントは実装中に行った設計・作業上の決定を記録する。
 
 ## 作業分担・プロセス
