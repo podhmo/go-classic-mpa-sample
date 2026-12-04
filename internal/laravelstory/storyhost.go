@@ -5,6 +5,7 @@ package laravelstory
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -24,6 +25,7 @@ var workspaces = []*store.Workspace{
 
 type fixtureStore struct {
 	workspaces []*store.Workspace
+	labels     []*store.Label
 }
 
 func (s fixtureStore) ListWorkspaces(context.Context) ([]*store.Workspace, error) {
@@ -51,6 +53,47 @@ func (s fixtureStore) DeleteWorkspace(context.Context, string) error {
 	panic("storybook: DeleteWorkspace not implemented")
 }
 
+var fixtureLabels = []*store.Label{
+	{ID: 11, WorkspaceID: 1, Kind: store.KindLabelIssue, Name: "bug", Color: "#d73a4a", Version: 1},
+	{ID: 12, WorkspaceID: 0, Kind: store.KindLabelIssue, Name: "documentation", Color: "#0075ca", Version: 1},
+	{ID: 13, WorkspaceID: 1, Kind: store.KindLabelDiscussion, Name: "question", Color: "#d4a72c", Version: 1},
+	{ID: 14, WorkspaceID: 1, Kind: store.KindLabelIssue, Name: "wontfix", Color: "#8250df", Version: 1, Archived: true},
+}
+
+func listFixtureLabels(labels []*store.Label, wsID int64, kind string, archived bool) []*store.Label {
+	out := make([]*store.Label, 0, len(labels))
+	for _, label := range labels {
+		if label.Kind == kind && label.Archived == archived && (label.WorkspaceID == 0 || label.WorkspaceID == wsID) {
+			out = append(out, label)
+		}
+	}
+	return out
+}
+
+func (s fixtureStore) ListLabels(_ context.Context, wsID int64, kind string) ([]*store.Label, error) {
+	return listFixtureLabels(s.labels, wsID, kind, false), nil
+}
+func (s fixtureStore) ListArchivedLabels(_ context.Context, wsID int64, kind string) ([]*store.Label, error) {
+	return listFixtureLabels(s.labels, wsID, kind, true), nil
+}
+func (s fixtureStore) GetLabel(_ context.Context, id int64) (*store.Label, error) {
+	for _, label := range s.labels {
+		if label.ID == id {
+			return label, nil
+		}
+	}
+	return nil, store.ErrNotFound
+}
+func (fixtureStore) CreateLabel(context.Context, int64, string, store.LabelInput) (int64, error) {
+	return 0, errors.New("storybook fixture is read-only")
+}
+func (fixtureStore) UpdateLabel(context.Context, int64, store.LabelInput) error {
+	return errors.New("storybook fixture is read-only")
+}
+func (fixtureStore) ArchiveLabel(context.Context, int64, bool) error {
+	return errors.New("storybook fixture is read-only")
+}
+
 func (s fixtureStore) SessionUser(context.Context, string, time.Duration) (*store.User, error) {
 	return nil, store.ErrNotFound
 }
@@ -63,7 +106,7 @@ func fixture(name string) []*store.Workspace {
 }
 
 func appFor(fixtureName string) (*laravelappShim, error) {
-	app, err := laravelapp.NewWithLogger(fixtureStore{workspaces: fixture(fixtureName)}, http.NotFoundHandler(), false, events.NewHub(), slog.New(slog.NewTextHandler(io.Discard, nil)))
+	app, err := laravelapp.NewWithLogger(fixtureStore{workspaces: fixture(fixtureName), labels: fixtureLabels}, http.NotFoundHandler(), false, events.NewHub(), slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		return nil, err
 	}

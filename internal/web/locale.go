@@ -253,6 +253,12 @@ func repliesClauseFor(lang string, n int) string {
 	return fmt.Sprintf(" and its %d replies", n)
 }
 
+// LabelKindText exposes the locale-aware label kind text to the Laravel view layer.
+func LabelKindText(lang, kind string) string { return labelKindFor(lang, kind) }
+
+// LabelScopeText exposes the locale-aware label scope text to the Laravel view layer.
+func LabelScopeText(lang string, wsID int64) string { return labelScopeFor(lang, wsID) }
+
 // labelKindFor renders a label kind ("issue"/"discussion") for display.
 func labelKindFor(lang, kind string) string {
 	if lang == "ja" {

@@ -52,11 +52,14 @@ func localized(route *routing.Route) *routing.Route {
 func viewFuncs(ctx context.Context, pullsOn bool) template.FuncMap {
 	lang := func() string { return localeStateFrom(ctx).Lang }
 	funcs := template.FuncMap{
-		"lang":        lang,
-		"currentPath": func() string { return localeStateFrom(ctx).CurrentPath },
-		"jsDict":      func() template.HTMLAttr { return legacyweb.JSDictFor(lang()) },
-		"staticURL":   legacyweb.StaticURL,
-		"pullsOn":     func() bool { return pullsOn },
+		"lang":           lang,
+		"currentPath":    func() string { return localeStateFrom(ctx).CurrentPath },
+		"jsDict":         func() template.HTMLAttr { return legacyweb.JSDictFor(lang()) },
+		"staticURL":      legacyweb.StaticURL,
+		"modulePreloads": legacyweb.ModulePreloads,
+		"labelKind":      func(kind string) string { return legacyweb.LabelKindText(lang(), kind) },
+		"labelScope":     func(wsID int64) string { return legacyweb.LabelScopeText(lang(), wsID) },
+		"pullsOn":        func() bool { return pullsOn },
 	}
 	legacyweb.DynamicMessageFuncs(funcs, lang)
 

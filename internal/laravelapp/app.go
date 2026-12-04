@@ -51,13 +51,13 @@ func PreserveLegacyTrailingSlash(app, legacy http.Handler) http.Handler {
 // is intentionally ephemeral: the experiment does not persist Laravel session
 // state across restarts, while the legacy application keeps its own separate
 // session cookie.
-func New(st workspaceStore, legacy http.Handler, pullsOn bool, hub *events.Hub) (*laravel.App, error) {
+func New(st labelStore, legacy http.Handler, pullsOn bool, hub *events.Hub) (*laravel.App, error) {
 	return NewWithLogger(st, legacy, pullsOn, hub, nil)
 }
 
 // NewWithLogger is New with an explicit framework logger. The storybook uses
 // it to keep request logs out of the captured story body.
-func NewWithLogger(st workspaceStore, legacy http.Handler, pullsOn bool, hub *events.Hub, logger *slog.Logger) (*laravel.App, error) {
+func NewWithLogger(st labelStore, legacy http.Handler, pullsOn bool, hub *events.Hub, logger *slog.Logger) (*laravel.App, error) {
 	cfg := config.Default()
 	cfg.App.Name = "Zatudan"
 	cfg.App.Env = config.Local
@@ -70,6 +70,7 @@ func NewWithLogger(st workspaceStore, legacy http.Handler, pullsOn bool, hub *ev
 	cfg.Session.Cookie = "zatudan_laravel_session"
 
 	workspaces := &Workspaces{store: st, hub: hub}
+	labels := &Labels{store: st}
 
 	return laravel.New(laravel.Options{
 		Config: cfg,
@@ -83,6 +84,11 @@ func NewWithLogger(st workspaceStore, legacy http.Handler, pullsOn bool, hub *ev
 				localized(route.Get("/workspaces/events", workspaces.Events)).Name("workspaces.events")
 				localized(route.Get("/w/{workspace}/delete", workspaces.Delete)).Name("workspaces.delete")
 				localized(route.Post("/w/{workspace}/delete", workspaces.Destroy)).Name("workspaces.destroy")
+				localized(route.Get("/w/{workspace}/labels", labels.Index)).Name("labels.index")
+				localized(route.Post("/w/{workspace}/labels", labels.Store)).Name("labels.store")
+				localized(route.Get("/w/{workspace}/labels/{id}/edit", labels.Edit)).Name("labels.edit")
+				localized(route.Post("/w/{workspace}/labels/{id}/edit", labels.Update)).Name("labels.update")
+				localized(route.Post("/w/{workspace}/labels/{id}/archive", labels.Archive)).Name("labels.archive")
 
 				route.Handle("/{fallback...}", legacy).Without(lmiddleware.EncryptCookies{}, lmiddleware.StartSession{}, lmiddleware.ValidateCSRFToken{})
 			},

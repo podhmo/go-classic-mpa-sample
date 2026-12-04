@@ -175,3 +175,15 @@ workspace slice に対して、移行後の UI 検証と live update を次の�
 - `/workspaces` 以外の list topic は未移行。issues/discussions/pulls では、対象 workspace scope、filter、pagination、delete の扱いが入るため、workspace list の単純な全件置換をそのまま写経しない。
 - storybook は 2 lane で、app corpus と Laravel corpus の統合 index は未実装。
 - form-driven partial POST (`X-Partial`) は未移行。legacy detail pages は引き続き fallback 側の実装を使う。
+
+### 9.5 第2 resource: labels（2026-12-05）
+
+workspace live-update slice の次に labels 管理を移した。対象は list/create/edit/update/archive で、URL は legacy と同じ `/w/{workspace}/labels*` を保つ。
+
+- store/schema は変えず、handler/view だけを `internal/laravelapp/labels.go` と `resources/views/labels/` へ移す。shared/workspace scope、kind、archive/restore、optimistic locking の意味は legacy のまま。
+- form validation は `validation.For` + `rule.Field` で表し、validation error は Laravel の redirect-back + flashed old input に寄せる。duplicate name だけ store error を `InputError` へ写像する。
+- inline archive/restore form も Laravel route へ移したため、CSRF token は一覧の各行 form にも必要。一覧は GET、mutation は POST + 303 を保つ。
+- storybook fixture store は workspace だけでなく label の read model も持つ。story は label list と edit formを追加し、shared/workspace/archived row を同時に確認できるようにする。
+- legacy template の `modulePreloads`、`labelKind`、`labelScope` は view-layer の表示関数であり、framework 移行対象の business logic ではない。必要なものだけ `internal/web` から narrow export して Laravel `ViewFuncs` に供給する。
+
+残る差分: label list 自体はまだ live update 対象ではない。label mutation が issue/discussion picker/filter に及ぼす invalidation topic を設計してから、picker 側移行と一緒に扱う。

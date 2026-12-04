@@ -114,6 +114,9 @@ func loadStaticManifest() {
 	staticManifest.imports = imports
 }
 
+// ModulePreloads exposes JS module preloads to the Laravel view layer.
+func ModulePreloads(entry string) []string { return modulePreloads(entry) }
+
 // modulePreloads returns the direct and transitive relative imports of an
 // entry module in deterministic dependency-first order. The static directory
 // is flat, so matching embedded "./name.js" specifiers is enough for the
