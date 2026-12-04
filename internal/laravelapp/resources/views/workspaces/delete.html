@@ -5,8 +5,7 @@
 {{define "content"}}
 <h1>Delete workspace w/{{.Workspace.Slug}}</h1>
 <p>This deletes the workspace together with its {{.Workspace.IssueCount}} issues and {{.Workspace.DiscussionCount}} discussions.</p>
-<p>The last remaining workspace cannot be deleted.</p>
-{{if .Error}}<p class="field-error">{{.Error}}</p>{{end}}
+{{if .Error}}<p class="field-error">{{.Error}}</p>{{else}}<p>The last remaining workspace cannot be deleted.</p>{{end}}
 <form method="post" action="/w/{{.Workspace.Slug}}/delete" class="form-actions">
   {{csrfField}}
   <a class="btn btn-quiet" href="/workspaces">Cancel</a>

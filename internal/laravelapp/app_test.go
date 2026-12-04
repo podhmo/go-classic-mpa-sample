@@ -28,7 +28,8 @@ func newExperimentServer(t *testing.T) (*httptest.Server, *store.Store) {
 		t.Fatalf("SeedMasterData: %v", err)
 	}
 
-	app, err := New(st, legacyweb.New(st))
+	legacy := legacyweb.New(st, legacyweb.WithAPIToken("test-token"))
+	app, err := New(st, legacy)
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -38,7 +39,7 @@ func newExperimentServer(t *testing.T) (*httptest.Server, *store.Store) {
 		}
 	})
 
-	return httptest.NewServer(app), st
+	return httptest.NewServer(PreserveLegacyTrailingSlash(app, legacy)), st
 }
 
 func experimentClient(t *testing.T) *http.Client {
@@ -133,6 +134,15 @@ func TestWorkspaceSliceUsesLaravelRoutesAndLegacyFallback(t *testing.T) {
 		if cookie.Name == "zatudan_laravel_session" {
 			t.Errorf("legacy fallback response carries a Laravel session cookie")
 		}
+	}
+
+	res, err = client.Get(srv.URL + "/")
+	if err != nil {
+		t.Fatalf("GET root fallback: %v", err)
+	}
+	_ = readBody(t, res)
+	if res.StatusCode != http.StatusFound {
+		t.Fatalf("root fallback status = %d, want 302", res.StatusCode)
 	}
 
 	res, err = client.PostForm(srv.URL+"/w/default/issues", url.Values{
@@ -258,5 +268,78 @@ func TestWorkspaceDestroyRejectsLastWorkspace(t *testing.T) {
 	}
 	if !strings.Contains(body, "The last remaining workspace cannot be deleted.") {
 		t.Errorf("delete form does not include the last-workspace error")
+	}
+	if count := strings.Count(body, "The last remaining workspace cannot be deleted."); count != 1 {
+		t.Errorf("last-workspace message count = %d, want 1", count)
+	}
+}
+
+func TestFallbackDoesNotInheritLaravelCORSOrMethodSpoofing(t *testing.T) {
+	srv, _ := newExperimentServer(t)
+	defer srv.Close()
+	client := experimentClient(t)
+
+	req, err := http.NewRequest(http.MethodOptions, srv.URL+"/api/v1/workspaces", nil)
+	if err != nil {
+		t.Fatalf("NewRequest: %v", err)
+	}
+	req.Header.Set("Origin", "https://evil.example")
+	req.Header.Set("Access-Control-Request-Method", "POST")
+	res, err := client.Do(req)
+	if err != nil {
+		t.Fatalf("OPTIONS API: %v", err)
+	}
+	_ = readBody(t, res)
+	if got := res.Header.Get("Access-Control-Allow-Origin"); got != "" {
+		t.Errorf("API fallback inherits Laravel CORS header %q", got)
+	}
+
+	res, err = client.PostForm(srv.URL+"/w/default/issues", url.Values{
+		"_method": {"DELETE"},
+		"title":   {"method override must stay inert"},
+		"body":    {"body"},
+	})
+	if err != nil {
+		t.Fatalf("POST legacy issue with _method: %v", err)
+	}
+	_ = readBody(t, res)
+	if res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("legacy POST with _method status = %d, want 303", res.StatusCode)
+	}
+}
+
+func TestFallbackKeepsLegacyJSONErrorsAndTrailingSlashNotFound(t *testing.T) {
+	srv, _ := newExperimentServer(t)
+	defer srv.Close()
+	client := experimentClient(t)
+
+	req, err := http.NewRequest(http.MethodPost, srv.URL+"/api/v1/workspaces", strings.NewReader("{"))
+	if err != nil {
+		t.Fatalf("NewRequest: %v", err)
+	}
+	req.Header.Set("Authorization", "Bearer test-token")
+	req.Header.Set("Content-Type", "application/json")
+	res, err := client.Do(req)
+	if err != nil {
+		t.Fatalf("POST malformed JSON: %v", err)
+	}
+	body := readBody(t, res)
+	if res.StatusCode != http.StatusBadRequest {
+		t.Fatalf("malformed JSON status = %d, want 400", res.StatusCode)
+	}
+	if ct := res.Header.Get("Content-Type"); !strings.Contains(ct, "application/json") {
+		t.Errorf("malformed JSON Content-Type = %q, want JSON", ct)
+	}
+	if !strings.Contains(body, "Invalid JSON body.") {
+		t.Errorf("malformed JSON body = %.120q, want legacy error contract", body)
+	}
+
+	res, err = client.Get(srv.URL + "/w/default/issues/")
+	if err != nil {
+		t.Fatalf("GET trailing slash legacy page: %v", err)
+	}
+	_ = readBody(t, res)
+	if res.StatusCode != http.StatusNotFound {
+		t.Errorf("trailing slash status = %d, want 404", res.StatusCode)
 	}
 }

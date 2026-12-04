@@ -100,7 +100,7 @@ Laravel testing は `tests.New(t)` + feature test が中心。現在は store co
 
 1. `internal/laravelapp` に Laravel app wiring を置く。
 2. Laravel route は原則として新規/移行済み route だけ登録する。
-3. `route.Fallback(web.WrapHandler(legacy))` で現行 `internal/web.New` を残す。
+3. `route.Handle("/{fallback...}", legacy)` で現行 `internal/web.New` を残す。
 4. 既存 `cmd/zatudan` は flag/store/repo/hub 初期化を保持し、`http.Server.Handler` だけ Laravel app へ差し替える。
 5. 最初の vertical slice は UI 依存の薄い workspace 一覧などを Laravel handler + Laravel view で実装し、route を legacy から切り離す。
 6. その後は resource ごとに store service → validation → template function → partial/SSE の順で置き換える。
@@ -133,9 +133,11 @@ version-matched docs のうち特に参照したもの:
 ## 8. vertical slice 実装で分かったこと（2026-12-04）
 
 - `laravel.New` を既存 `http.Server` の handler に据える構成は成立した。`cmd/zatudan` の flag/store/SSE/repo 初期化を変えずに、Laravel が front controller になっている。
-- `route.Fallback(web.WrapHandler(legacy))` は GET/POST の両方を既存 app へ流せた。issue 作成 POST も body が欠けず 303 で保存された。
+- `route.Fallback(web.WrapHandler(legacy))` でも GET/POST の両方を既存 app へ流せたが、route handler 前の `ParseInput()` により malformed JSON が legacy API の JSON error contract ではなく Laravel HTML 400 になった。最終的には standard handler 扱いになる `route.Handle("/{fallback...}", legacy)` が必要だった。
 - ただし fallback に Laravel web middleware group をそのまま適用すると、静的ファイルへ Laravel session cookie が付く、legacy POST が Laravel CSRF で 419 になる、といった干渉がある。fallback route では `EncryptCookies` / `StartSession` / `ValidateCSRFToken` を外す必要があった。
+- legacy wildcard route の `.Without` は web group 用で、global middleware は対象外。`HandleCORS` は zero value で `/api/*` を全 origin に開き、`SpoofMethods` は `_method` で legacy POST の routing を変えるため、strangler fig 期間は `m.Global.Remove` で外す必要があった。
 - Laravel 側で render した route には legacy の security header middleware が自動では効かない。header policy は `internal/web.ApplySecurityHeaders` に集約し、Laravel middleware から同じ値を response header へ書く形にした。
 - production mode では `APP_URL` と異なる host を 400 にする。zatudan は operator が `-addr` を決める self-hosted app で、`httptest` も random port なので、現段階では local mode + debug false が適合した。
+- Laravel kernel は trailing slashを routing 前に削る。legacy mux は `/w/default/issues/` を 404 にするため、互換性が必要な間は `PreserveLegacyTrailingSlash` で Laravel の外側から legacy へ直送する。
 - workspace slice では Laravel session/CSRF validation、`{{block}}` layout、`old` / `error` helper、custom `rule.Func` の slug uniqueness check、legacy session user の表示まで動作確認できた。
 - 残る大きな差分は i18n/template funcs/storybook/partial update/SSE と、Unix timestamp schema を持つ既存 DB を Laravel ORM に載せるかどうかである。
