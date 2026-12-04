@@ -37,6 +37,7 @@ type Workspaces struct {
 }
 
 type workspacePage struct {
+	Section            string
 	Workspace          *store.Workspace
 	Workspaces         []*store.Workspace
 	User               *store.User
@@ -109,6 +110,7 @@ func (h *Workspaces) listPage(r *lweb.Request) (workspacePage, error) {
 		nav = workspaces[0]
 	}
 
+	page.Section = "workspaces"
 	page.Workspace = nav
 	page.Workspaces = workspaces
 	return page, nil
@@ -140,6 +142,7 @@ func (h *Workspaces) Create(r *lweb.Request) *lweb.Response {
 	if err != nil {
 		return lweb.Fail(err)
 	}
+	page.Section = "workspaces"
 
 	return lweb.View("workspaces.create", page)
 }
@@ -173,6 +176,7 @@ func (h *Workspaces) Delete(r *lweb.Request) *lweb.Response {
 		return workspaceError(err)
 	}
 
+	page.Section = "workspaces"
 	page.Workspace = workspace
 
 	return lweb.View("workspaces.delete", page)

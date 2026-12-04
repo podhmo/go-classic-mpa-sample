@@ -212,6 +212,37 @@ func TestWorkspaceLayoutShowsLegacySessionUser(t *testing.T) {
 	}
 }
 
+func TestLaravelNavMarksCurrentSection(t *testing.T) {
+	srv, _ := newExperimentServer(t)
+	defer srv.Close()
+	client := experimentClient(t)
+
+	for _, tt := range []struct {
+		path    string
+		current string
+		other   string
+	}{
+		{"/workspaces", `href="/workspaces" aria-current="page"`, `href="/w/default/issues" aria-current="page"`},
+		{"/w/default/issues", `href="/w/default/issues" aria-current="page"`, `href="/w/default/labels" aria-current="page"`},
+		{"/w/default/labels", `href="/w/default/labels" aria-current="page"`, `href="/workspaces" aria-current="page"`},
+	} {
+		res, err := client.Get(srv.URL + tt.path)
+		if err != nil {
+			t.Fatalf("GET %s: %v", tt.path, err)
+		}
+		body := readBody(t, res)
+		if res.StatusCode != http.StatusOK {
+			t.Fatalf("GET %s status = %d, want 200", tt.path, res.StatusCode)
+		}
+		if !strings.Contains(body, tt.current) {
+			t.Errorf("GET %s does not mark current nav %q", tt.path, tt.current)
+		}
+		if strings.Contains(body, tt.other) {
+			t.Errorf("GET %s also marks unrelated nav %q", tt.path, tt.other)
+		}
+	}
+}
+
 func TestWorkspaceStoreValidationRedirectsBackWithErrorsAndOldInput(t *testing.T) {
 	srv, _ := newExperimentServer(t)
 	defer srv.Close()

@@ -17,12 +17,12 @@
         <a class="site-title" href="/">Zatudan</a>
         <nav class="site-nav" aria-label="{{LayoutNavMain}}">
           {{with .Workspace}}
-          <a href="/w/{{.Slug}}/issues">{{LayoutNavIssues}}</a>
-          <a href="/w/{{.Slug}}/discussions">{{LayoutNavDiscussions}}</a>
-          <a href="/w/{{.Slug}}/labels">{{LayoutNavLabels}}</a>
+          <a href="/w/{{.Slug}}/issues"{{if eq $.Section "issues"}} aria-current="page"{{end}}>{{LayoutNavIssues}}</a>
+          <a href="/w/{{.Slug}}/discussions"{{if eq $.Section "discussions"}} aria-current="page"{{end}}>{{LayoutNavDiscussions}}</a>
+          <a href="/w/{{.Slug}}/labels"{{if eq $.Section "labels"}} aria-current="page"{{end}}>{{LayoutNavLabels}}</a>
           {{end}}
-          {{if pullsOn}}<a href="/pulls">{{LayoutNavPulls}}</a>{{end}}
-          <a href="/workspaces" aria-current="page">{{LayoutNavWorkspaces}}</a>
+          {{if pullsOn}}<a href="/pulls"{{if eq .Section "pulls"}} aria-current="page"{{end}}>{{LayoutNavPulls}}</a>{{end}}
+          <a href="/workspaces"{{if eq .Section "workspaces"}} aria-current="page"{{end}}>{{LayoutNavWorkspaces}}</a>
           {{with .User}}
           <span class="user-handle">@{{.Name}}</span>
           <form method="post" action="/logout" class="inline-form">

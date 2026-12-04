@@ -155,6 +155,7 @@ func (h *Issues) workspacePage(r *lweb.Request) (workspacePage, error) {
 	if err != nil {
 		return workspacePage{}, err
 	}
+	base.Section = "issues"
 	base.Workspace = ws
 	return base, nil
 }
