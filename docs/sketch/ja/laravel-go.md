@@ -216,7 +216,19 @@ issues と discussions を比較し、handler/store 行数が小さい issues li
 - store の changes table は既に issue create/delete を `issues` topicへ記録していたが、edit/status は detail topic だけだった。list は title/label/status badge/tab count を表示するため、Update/Patch/SetStatus でも `issues` topic へ hint を記録するようにした。topic はworkspace scopedではないので別workspaceの mutationでも余分なrefreshが起きうるが、hint は volatile で correctness には影響しない。
 - issue create/edit/status/detail 自体は未移行なので、mutation 後の full page navigation は legacy pageへ戻る。list と detail の renderer が混在するのは strangler 期間の意図した状態。
 
-## 12. form-driven partial POST と validation fragment（2026-12-05）
+## 12. 第4 resource: discussions list（2026-12-05）
+
+issues list と対称になるよう、discussions も list、list fragment、list SSE、delete confirmation/delete POST を Laravel へ移した。create/edit/detail/thread/comment は引き続き legacy fallback。
+
+legacy contract との比較結果:
+
+- filter は category slug、answered yes/no、trimmed q substring、newest/oldest sort、invalid page fallbackを `internal/web/discussions.go` と同じ正規化に写した。answered は yes/no 以外を空扱いし、sort は oldest 以外を newest default へ戻す。
+- pagination は 20件/page、total pages を超えた page は last page へ clamp して再取得する。fragment URL は現在の filter query を保つ。
+- delete は GET confirm → POST → 303 `/w/{workspace}/discussions`。discussion は global ID lookup 後に workspace ID を照合し、別 workspace の URL では 404 にする。
+- list live update は `/w/{workspace}/discussions/events` + `/w/default/discussions/fragments/list` 相当の resource 別 endpoint。issues 用だった client logic は `live-list.js` の shared refresher に分け、`live-issues.js` / `live-discussions.js` が target id と購読 kind だけを渡す薄い entry point になった。CSP 上 inline script は増やさず、全て `/static/` module のまま。
+- store hint は create/delete に加えて、list-visible state を変える mutation で `discussions` topic へ記録するようにした。具体的には discussion edit（title/category/labels）、answer mark/unmark、answered thread の delete。thread/reply 作成は updated_at と detail にだけ影響し、現在の list は title/category/labels/answered/created_at を表示するため list hint は増やしていない。
+
+## 13. form-driven partial POST と validation fragment（2026-12-05）
 
 `X-Partial` は browser 向け JSON API にせず、通常 form POST の progressive enhancement として HTML fragment を返す既存 contract を維持する。JS が無効なら同じ route が classic POST → 303 PRG で動き、JS が有効なら `partial-submit.js` が `X-Partial: 1` を付けて fetch する。
 
