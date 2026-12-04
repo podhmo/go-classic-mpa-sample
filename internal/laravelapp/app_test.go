@@ -2,6 +2,7 @@ package laravelapp
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -704,5 +705,181 @@ func TestLabelCreateValidationAndDuplicateUseRedirectBack(t *testing.T) {
 	body = readBody(t, res)
 	if !strings.Contains(body, "A label with this name already exists in that scope.") {
 		t.Fatalf("duplicate error missing: %.300q", body)
+	}
+}
+
+func TestLaravelLoginIssuesLegacySession(t *testing.T) {
+	srv, st := newExperimentServer(t)
+	defer srv.Close()
+	client := experimentClient(t)
+
+	hash, err := auth.HashPassword("password")
+	if err != nil {
+		t.Fatalf("HashPassword: %v", err)
+	}
+	if _, err := st.CreateUser(t.Context(), "alice", hash); err != nil {
+		t.Fatalf("CreateUser: %v", err)
+	}
+
+	res, err := client.Get(srv.URL + "/login?next=" + url.QueryEscape("/w/default/issues"))
+	if err != nil {
+		t.Fatalf("GET login: %v", err)
+	}
+	form := readBody(t, res)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("GET login status = %d, want 200", res.StatusCode)
+	}
+	if !strings.Contains(form, `autocomplete="current-password"`) || !strings.Contains(form, `autocomplete="username"`) {
+		t.Errorf("login form does not preserve password-manager autocomplete contract")
+	}
+	token := csrfToken(t, form)
+
+	res, err = client.PostForm(srv.URL+"/login", url.Values{
+		"_token":   {token},
+		"name":     {"alice"},
+		"password": {"password"},
+		"next":     {"/w/default/issues"},
+	})
+	if err != nil {
+		t.Fatalf("POST login: %v", err)
+	}
+	_ = readBody(t, res)
+	if res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("POST login status = %d, want 303", res.StatusCode)
+	}
+	if got := res.Header.Get("Location"); got != "/w/default/issues" {
+		t.Errorf("login redirect = %q, want /w/default/issues", got)
+	}
+	var sessionCookie *http.Cookie
+	for _, cookie := range res.Cookies() {
+		if cookie.Name == "session" {
+			sessionCookie = cookie
+		}
+	}
+	if sessionCookie == nil || sessionCookie.Value == "" || !sessionCookie.HttpOnly || sessionCookie.SameSite != http.SameSiteLaxMode {
+		t.Fatalf("session cookie = %#v, want plaintext legacy session cookie", sessionCookie)
+	}
+
+	req, err := http.NewRequest(http.MethodGet, srv.URL+"/workspaces", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.AddCookie(sessionCookie)
+	res, err = client.Do(req)
+	if err != nil {
+		t.Fatalf("GET workspaces with session: %v", err)
+	}
+	body := readBody(t, res)
+	if !strings.Contains(body, "@alice") {
+		t.Errorf("Laravel layout does not resolve the newly issued legacy session")
+	}
+}
+
+func TestLaravelLoginValidationAndFailureUseRedirectBack(t *testing.T) {
+	srv, st := newExperimentServer(t)
+	defer srv.Close()
+	client := experimentClient(t)
+
+	hash, err := auth.HashPassword("password")
+	if err != nil {
+		t.Fatalf("HashPassword: %v", err)
+	}
+	if _, err := st.CreateUser(t.Context(), "alice", hash); err != nil {
+		t.Fatalf("CreateUser: %v", err)
+	}
+
+	res, err := client.Get(srv.URL + "/login")
+	if err != nil {
+		t.Fatalf("GET login: %v", err)
+	}
+	token := csrfToken(t, readBody(t, res))
+	res, err = client.PostForm(srv.URL+"/login", url.Values{
+		"_token":   {token},
+		"name":     {"alice"},
+		"password": {"wrong"},
+		"next":     {"https://evil.example/"},
+	})
+	if err != nil {
+		t.Fatalf("POST bad login: %v", err)
+	}
+	_ = readBody(t, res)
+	if res.StatusCode != http.StatusFound {
+		t.Fatalf("bad login status = %d, want redirect-back 302", res.StatusCode)
+	}
+
+	res, err = client.Get(res.Header.Get("Location"))
+	if err != nil {
+		t.Fatalf("GET redirect-back login: %v", err)
+	}
+	body := readBody(t, res)
+	if !strings.Contains(body, "Name or password is incorrect.") {
+		t.Errorf("redirect-back login does not include credential error")
+	}
+	if !strings.Contains(body, `value="alice"`) {
+		t.Errorf("redirect-back login does not preserve old name input")
+	}
+	if strings.Contains(body, `value="wrong"`) {
+		t.Errorf("password input was flashed back into the form")
+	}
+	if !strings.Contains(body, `name="next" value="/issues"`) {
+		t.Errorf("unsafe next value was not sanitized to /issues")
+	}
+}
+
+func TestLaravelLogoutDeletesLegacySession(t *testing.T) {
+	srv, st := newExperimentServer(t)
+	defer srv.Close()
+	client := experimentClient(t)
+
+	hash, err := auth.HashPassword("password")
+	if err != nil {
+		t.Fatalf("HashPassword: %v", err)
+	}
+	userID, err := st.CreateUser(t.Context(), "alice", hash)
+	if err != nil {
+		t.Fatalf("CreateUser: %v", err)
+	}
+	token, err := st.CreateSession(t.Context(), userID, 30*24*time.Hour)
+	if err != nil {
+		t.Fatalf("CreateSession: %v", err)
+	}
+
+	req, err := http.NewRequest(http.MethodGet, srv.URL+"/workspaces", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.AddCookie(&http.Cookie{Name: "session", Value: token})
+	res, err := client.Do(req)
+	if err != nil {
+		t.Fatalf("GET workspaces: %v", err)
+	}
+	body := readBody(t, res)
+	csrf := csrfToken(t, body)
+
+	req, err = http.NewRequest(http.MethodPost, srv.URL+"/logout", strings.NewReader(url.Values{"_token": {csrf}}.Encode()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.AddCookie(&http.Cookie{Name: "session", Value: token})
+	res, err = client.Do(req)
+	if err != nil {
+		t.Fatalf("POST logout: %v", err)
+	}
+	_ = readBody(t, res)
+	if res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("logout status = %d, want 303", res.StatusCode)
+	}
+	if _, err := st.SessionUser(t.Context(), token, 30*24*time.Hour); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("SessionUser after logout error = %v, want ErrNotFound", err)
+	}
+	var expired bool
+	for _, cookie := range res.Cookies() {
+		if cookie.Name == "session" && cookie.MaxAge < 0 {
+			expired = true
+		}
+	}
+	if !expired {
+		t.Errorf("logout response does not expire the legacy session cookie")
 	}
 }

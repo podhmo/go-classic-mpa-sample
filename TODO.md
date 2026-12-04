@@ -19,8 +19,9 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
   - [x] **workspace live-update slice**: Laravel view の storybook coverage、`Response.Fragment` による workspace list partial、`web.StreamEvents` による SSE invalidation を小さい vertical slice で検証する。
   - [x] **labels 管理の Laravel 移行**: list/create/edit/update/archive/restore を legacy URL のまま移し、storybook coverage を追加する。
   - [ ] **storybook lane 統合**: legacy app corpus と Laravel corpus を1つの index で見られるようにする。依存方向整理か minigo storybook の multi-book 対応が必要。
+  - [x] **auth login/logout slice**: auth/session ownership を legacy store に残す方針を決め、`/login` GET/POST と `/logout` POST を Laravel route/view へ移し、safe next、shared session cookie、validation redirect-back/old input、CSRF logout を検証する。
   - [ ] **form-driven partial POST の移行設計**: `X-Partial` POST、Laravel validation の `InputError`/`WithErrors`/422 fragment、redirect-back/old-input contract の対応を決める。
-  - [ ] **次 resource の移行判断**: auth/session/ORM/schema conversion の方針を決め、次に移す小さい resource を選ぶ。
+  - [-] **次 resource の移行判断**: auth/session/ORM/schema conversion の方針を決め、次に移す小さい resource を選ぶ。auth ownership は legacy store 維持、最初の auth slice は login/logout と決定済み。register と issue/discussion list は未移行。
 - [x] **minigo storybook 更新追従**: 最新の `x/storybook`（fixture generation 等）で全 story / app mount / export が動くことを確認し、古い制限由来の迂回実装や手順を素直な使い方へ整理する。見つかった upstream 側の不足は minigo issue へ返す。
 
 Guides referenced below are in the `modern-web-guidance` catalog (`.agents/skills/modern-web-guidance/`): run `npx -y modern-web-guidance@latest retrieve "<id>"` before implementing. Prefer declarative HTML/CSS; JavaScript is allowed only when its behavior can be verified via the storybook (`docs/ja/decisions.md` "JavaScript 方針") — entries marked **JS** need a `/static/` external file (CSP `script-src 'self'`; inline `<script>` stays blocked). When the first JS file lands, update the "No JavaScript." claim in `layout.html`'s footer.

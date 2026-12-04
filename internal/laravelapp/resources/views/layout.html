@@ -26,6 +26,7 @@
           {{with .User}}
           <span class="user-handle">@{{.Name}}</span>
           <form method="post" action="/logout" class="inline-form">
+            {{csrfField}}
             <button type="submit" class="btn btn-quiet">{{LayoutNavLogout}}</button>
           </form>
           {{else}}
