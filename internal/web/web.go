@@ -682,6 +682,8 @@ func New(st Store, opts ...Option) http.Handler {
 	// EventSource client that refetches fragments on pushed change hints
 	// (imported by page-detail.js).
 	registerStatic("/static/live-updates.js", "live-updates.js")
+	// Workspace-list EventSource client used by the Laravel migration slice.
+	registerStatic("/static/live-workspaces.js", "live-workspaces.js")
 	// Per-page-type module entries: the single <script type="module"> tag
 	// on the detail pages and the create/edit form pages.
 	registerStatic("/static/page-detail.js", "page-detail.js")

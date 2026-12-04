@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"time"
 
+	"github.com/podhmo/go-classic-mpa-sample/internal/events"
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
 	lweb "go.laravel.com/web"
@@ -14,11 +16,24 @@ import (
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
 )
 
+// workspaceStore is the narrow store surface consumed by the Laravel
+// workspace slice. Keeping this an interface lets the storybook render the
+// same routes against fixture data without opening SQLite.
+type workspaceStore interface {
+	ListWorkspaces(context.Context) ([]*store.Workspace, error)
+	WorkspaceRefBySlug(context.Context, string) (*store.Workspace, error)
+	WorkspaceBySlug(context.Context, string) (*store.Workspace, error)
+	CreateWorkspace(context.Context, store.WorkspaceInput) (int64, error)
+	DeleteWorkspace(context.Context, string) error
+	SessionUser(context.Context, string, time.Duration) (*store.User, error)
+}
+
 // Workspaces is the first vertical slice migrated from internal/web to
 // Laravel Go. It intentionally reuses the existing store while schema/model
 // migration is still undecided (docs/sketch/ja/laravel-go.md).
 type Workspaces struct {
-	store *store.Store
+	store workspaceStore
+	hub   *events.Hub
 }
 
 type workspacePage struct {
@@ -33,7 +48,7 @@ type workspaceInput struct {
 	Name        string `json:"name"`
 	Description string `json:"description"`
 
-	store *store.Store
+	store workspaceStore
 	lang  string
 }
 
@@ -74,14 +89,14 @@ func (h *Workspaces) page(r *lweb.Request) (workspacePage, error) {
 	return workspacePage{User: user}, nil
 }
 
-func (h *Workspaces) Index(r *lweb.Request) *lweb.Response {
+func (h *Workspaces) listPage(r *lweb.Request) (workspacePage, error) {
 	page, err := h.page(r)
 	if err != nil {
-		return lweb.Fail(err)
+		return workspacePage{}, err
 	}
 	workspaces, err := h.store.ListWorkspaces(r)
 	if err != nil {
-		return lweb.Fail(err)
+		return workspacePage{}, err
 	}
 
 	var nav *store.Workspace
@@ -96,8 +111,28 @@ func (h *Workspaces) Index(r *lweb.Request) *lweb.Response {
 
 	page.Workspace = nav
 	page.Workspaces = workspaces
+	return page, nil
+}
+
+func (h *Workspaces) Index(r *lweb.Request) *lweb.Response {
+	page, err := h.listPage(r)
+	if err != nil {
+		return lweb.Fail(err)
+	}
 
 	return lweb.View("workspaces.index", page)
+}
+
+// ListFragment is the partial-update endpoint for the workspace list. It
+// renders the same named block as the full page, so the browser never
+// depends on a second, diverging list template.
+func (h *Workspaces) ListFragment(r *lweb.Request) *lweb.Response {
+	page, err := h.listPage(r)
+	if err != nil {
+		return lweb.Fail(err)
+	}
+
+	return lweb.View("workspaces.index", page).Fragment("workspace-list")
 }
 
 func (h *Workspaces) Create(r *lweb.Request) *lweb.Response {

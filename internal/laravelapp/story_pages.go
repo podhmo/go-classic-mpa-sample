@@ -1,0 +1,51 @@
+//go:build story
+
+// Stories for the Laravel Go workspace slice. minigo interprets only this
+// thin story layer; the application and fixtures stay compiled behind
+// internal/laravelstory because Laravel's dependency graph uses low-level
+// host facilities that source interpretation does not need to cover here.
+package laravelapp
+
+import (
+	"fmt"
+	"net/http"
+
+	"github.com/podhmo/go-classic-mpa-sample/internal/laravelstory"
+)
+
+// StoryLaravelWorkspaceList renders the migrated workspace index with
+// several rows, counts, and the live-update fragment/script wiring.
+//
+//storybook:group renderLaravelWorkspaceIndex
+func StoryLaravelWorkspaceList() {
+	fmt.Print(laravelstory.RenderPage("/workspaces", "default"))
+}
+
+// StoryLaravelWorkspaceListEmpty renders the empty state that the same
+// workspace-list fragment must be able to swap in after the last removable
+// workspace disappears.
+//
+//storybook:group renderLaravelWorkspaceIndex
+func StoryLaravelWorkspaceListEmpty() {
+	fmt.Print(laravelstory.RenderPage("/workspaces", "empty"))
+}
+
+// StoryLaravelWorkspaceCreate renders the migrated creation form.
+//
+//storybook:group renderLaravelWorkspaceCreate
+func StoryLaravelWorkspaceCreate() {
+	fmt.Print(laravelstory.RenderPage("/workspaces/new", "default"))
+}
+
+// StoryLaravelWorkspaceDelete renders the delete confirmation state.
+//
+//storybook:group renderLaravelWorkspaceDelete
+func StoryLaravelWorkspaceDelete() {
+	fmt.Print(laravelstory.RenderPage("/w/labs/delete", "default"))
+}
+
+// StoryHttpLaravelWorkspaceListFragment replays the fragment endpoint that
+// live-workspaces.js refetches after an SSE invalidation hint.
+func StoryHttpLaravelWorkspaceListFragment(w http.ResponseWriter, r *http.Request) {
+	laravelstory.ServeFragment(w, r)
+}

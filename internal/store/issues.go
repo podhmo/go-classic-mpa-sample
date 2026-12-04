@@ -224,7 +224,9 @@ func (s *Store) CreateIssue(ctx context.Context, wsID int64, in IssueInput, auth
 	if err := setIssueLabels(ctx, tx, id, wsID, in.LabelIDs); err != nil {
 		return 0, err
 	}
-	if err := s.commitTx(ctx, tx, events.Change{Topic: events.IssuesTopic, Kind: events.KindNew, Target: id}); err != nil {
+	if err := s.commitTx(ctx, tx,
+		events.Change{Topic: events.IssuesTopic, Kind: events.KindNew, Target: id},
+		workspaceCountsChange(wsID)); err != nil {
 		return 0, err
 	}
 	return id, nil
@@ -258,7 +260,9 @@ func (s *Store) UpdateIssue(ctx context.Context, id int64, in IssueInput) error 
 		return err
 	}
 	var wsID int64
-	if err := tx.QueryRowContext(ctx, "SELECT workspace_id FROM issues WHERE id = ?", id).Scan(&wsID); err != nil {
+	if err := tx.QueryRowContext(ctx, "SELECT workspace_id FROM issues WHERE id = ?", id).Scan(&wsID); errors.Is(err, sql.ErrNoRows) {
+		return ErrNotFound
+	} else if err != nil {
 		return err
 	}
 	if err := setIssueLabels(ctx, tx, id, wsID, in.LabelIDs); err != nil {
@@ -370,6 +374,12 @@ func (s *Store) DeleteIssue(ctx context.Context, id int64) error {
 	}
 	defer tx.Rollback()
 
+	var wsID int64
+	if err := tx.QueryRowContext(ctx, "SELECT workspace_id FROM issues WHERE id = ?", id).Scan(&wsID); errors.Is(err, sql.ErrNoRows) {
+		return ErrNotFound
+	} else if err != nil {
+		return err
+	}
 	res, err := tx.ExecContext(ctx, "DELETE FROM issues WHERE id = ?", id)
 	if err != nil {
 		return err
@@ -379,7 +389,8 @@ func (s *Store) DeleteIssue(ctx context.Context, id int64) error {
 	}
 	return s.commitTx(ctx, tx,
 		events.Change{Topic: events.IssueTopic(id), Kind: events.KindDelete, Target: id},
-		events.Change{Topic: events.IssuesTopic, Kind: events.KindDelete, Target: id})
+		events.Change{Topic: events.IssuesTopic, Kind: events.KindDelete, Target: id},
+		workspaceCountsChange(wsID))
 }
 
 // ListComments returns comments for an issue in chronological order.

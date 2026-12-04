@@ -558,6 +558,12 @@ func fieldLabelFor(lang, field string) string {
 
 var jsDictCache sync.Map
 
+// JSDictFor exposes the locale-specific client dictionary to renderers
+// outside package web.
+func JSDictFor(lang string) template.HTMLAttr {
+	return jsDictFor(lang)
+}
+
 // jsDictFor marshals the JS-layer strings for lang into the JSON blob the
 // <html data-i18n> attribute carries; /static/i18n.js parses it. The
 // catalogs are immutable, so the JSON form is shared per locale instead of

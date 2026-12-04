@@ -5,6 +5,7 @@ import (
 	"github.com/podhmo/minigo/runtime"
 	"github.com/podhmo/minigo/x/storybook"
 
+	"github.com/podhmo/go-classic-mpa-sample/internal/laravelstory"
 	alert "github.com/yuin/goldmark-alert"
 	"github.com/yuin/goldmark/v2/extension"
 	gmparser "github.com/yuin/goldmark/v2/parser"
@@ -33,6 +34,14 @@ type Book struct {
 //     them bound avoids interpreting a large third-party dependency.
 func bindApp(e *minigo.Engine) error {
 	e.Bind("modernc.org/sqlite", map[string]runtime.Value{})
+
+	// Laravel's dependency graph reaches low-level host facilities (for
+	// example syscall.Signal through terminal detection). The storybook keeps
+	// that framework boundary compiled and interprets only the thin stories.
+	e.Bind("github.com/podhmo/go-classic-mpa-sample/internal/laravelstory", map[string]runtime.Value{
+		"RenderPage":    laravelstory.RenderPage,
+		"ServeFragment": laravelstory.ServeFragment,
+	})
 
 	e.Bind("github.com/yuin/goldmark/v2/parser", map[string]runtime.Value{
 		"New":            gmparser.New,

@@ -1,4 +1,4 @@
-.PHONY: test test-storybook todo-gc ensure-minigo setup-minigo storybook storybook-watch
+.PHONY: test test-storybook todo-gc ensure-minigo setup-minigo storybook storybook-watch storybook-laravel storybook-laravel-watch
 
 ## test: run all tests
 test:
@@ -36,6 +36,14 @@ storybook: setup-minigo
 ## storybook-watch: storybook + live reload (open pages refresh on file changes)
 storybook-watch: setup-minigo
 	cd cmd/storybook && go run . -http 127.0.0.1:6006 -watch ../../internal/web
+
+## storybook-laravel: serve the Laravel migration stories on :6007
+storybook-laravel: setup-minigo
+	cd cmd/storybook && go run . -http 127.0.0.1:6007 ../../internal/laravelapp
+
+## storybook-laravel-watch: Laravel storybook + live reload
+storybook-laravel-watch: setup-minigo
+	cd cmd/storybook && go run . -http 127.0.0.1:6007 -watch ../../internal/laravelapp
 
 ## todo-gc: move [x] entries from TODO.md to TODO-archive.md, one line per item
 todo-gc:

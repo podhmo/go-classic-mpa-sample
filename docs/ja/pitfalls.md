@@ -89,3 +89,8 @@
 - **Laravel `Options.ViewFuncs` は startup 時に空 context で呼ばれる**: request dependent な値を map 構築時に capture すると常に startup の値になる。返した function の中で `ctx.Value` を読む dynamic function にする。
 - **Laravel `EncryptCookies` は app が付けた custom cookie も暗号化する**: legacy と共有する `session` / `lang` のような plaintext contract を持つ cookie は `middleware.EncryptCookies{Except: ...}` へ置き換えて除外しないと、もう片方の renderer が読めない cookie になる。
 （随時追記）
+
+## Laravel storybook / SSE
+
+- `go.laravel.com` を minigo source interpretation に任せると、起動時の terminal detection 経由で `x/sys` の `syscall.Signal` 初期化に到達して story render が落ちる。framework 境界は compiled host として bind し、story 側は薄い print/replay だけにする。
+- Laravel `web.Event` v0.2.0 には `retry:` field がない。legacy SSE の先頭 `retry: 3000` は写経できないので、browser default（3秒）に依存する差分として明示する。

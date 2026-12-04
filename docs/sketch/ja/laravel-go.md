@@ -144,3 +144,34 @@ version-matched docs のうち特に参照したもの:
 - `Options.ViewFuncs` は startup 時に空 context で一度呼ばれ function name discovery に使われる。そのため locale を closure へ固定せず、返した template func が呼ばれるたびに request context から locale を引く dynamic function にする必要があった。
 - `EncryptCookies` は response の custom cookie も暗号化する。legacy と共有する `lang` / `session` cookie は middleware replacement の `Except` に入れないと legacy 側が読めない暗号化 cookie になる。
 - 残る大きな差分は storybook/partial update/SSE と、Unix timestamp schema を持つ既存 DB を Laravel ORM に載せるかどうか、auth/session の所有者をどちらへ寄せるかである。
+
+## 9. storybook / partial update / SSE の vertical slice 設計（2026-12-05）
+
+workspace slice に対して、移行後の UI 検証と live update を次の責務に分ける。
+
+### 9.1 storybook coverage
+
+- Laravel view の story は `internal/laravelapp/story_pages.go` に置く。story 自体は minigo で解釈するが、Laravel app の構築と fixture store は compiled host boundary (`internal/laravelstory`) へ寄せる。
+- これは覆盖率を落とすためではなく、framework 境界の分離。Laravel は起動時の terminal detection 経由で `syscall.Signal` など低レイヤ依存へ到達し、minigo source interpretation の対象にすると storybook 本来の fixture/template 検証より runtime 互換性の問題が前面に出る。`laravelstory.RenderPage` は production と同じ `laravelapp.NewWithLogger` + embedded views を通し、story 側は返ってきた HTML を print するだけにする。
+- 現段階では `make storybook` (`internal/web`, :6006) と `make storybook-laravel` (`internal/laravelapp`, :6007) を分ける。single index に統合するには、legacy `internal/web` から Laravel app への import cycle を作らずに両方を列挙する multi-book 機構が要る。これは minigo storybook 側の upstream 論点として扱い、strangler 期間は2 lane を明示的に残す。
+- print story は full page の状態違い（一覧、empty、作成フォーム、削除確認）を見る。handler story は `/workspaces/fragments/list` を replay し、layout を含まないことと status/header を確認できるようにする。
+
+### 9.2 partial update の移行方針
+
+- Laravel では既存の `X-Partial` POST を写経せず、まず view の named block を `Response.Fragment(...)` で返す GET endpoint に分ける。workspace slice では full page と fragment の両方が `workspace-list` block を使うため、fragment 用 template の二重管理はしない。
+- 最初の vertical slice は form submit の partial 化ではなく、SSE invalidation 後の list fragment 再取得に絞る。workspace create/delete は従来どおり POST → 303 → GET の PRG を保つ。`X-Partial` form POST は validation error の redirect-back/old-input contract と結合しており、Laravel 側の `InputError` / `WithErrors` / 422 fragment を設計してから別 resource で扱う。
+- クライアント側も「fragment をどう DOM へ反映するか」は既存資産 (`parseFragment`, scoped transition helper) を再利用する。Laravel/React/Inertia へは移さず、classic MPA + progressive enhancement を保つ。
+
+### 9.3 SSE の移行方針
+
+- SSE endpoint は Laravel handler で `web.StreamEvents` を返す。最初の対象は `/workspaces/events`。
+- event payload は既存 contract と同じく invalidation hint (`kind/target`) で、HTML や render 済み data は流さない。client は `/workspaces/fragments/list` を再取得して `#workspace-list` を置き換える。
+- store の changes table には `workspaces` topic を追加し、workspace create/delete と、件数表示が変わる issue/discussion create/delete を記録する。cross-process writer は既存どおり `WatchChanges` で拾う。
+- Laravel `web.Event` は `id` と `event` を送れるが、既存実装が先頭に送っていた `retry:` directive は v0.2.0 の API では出せない。browser default の reconnect delay は 3 秒で現行値と同じなので、実害が出た場合に upstream API の要否を判断する。
+- client (`live-workspaces.js`) は hidden tab で EventSource を閉じ、visible への復帰後は subscription 後に fragment resync する。missed hint の replay はしない。
+
+### 9.4 この slice で残す限界
+
+- `/workspaces` 以外の list topic は未移行。issues/discussions/pulls では、対象 workspace scope、filter、pagination、delete の扱いが入るため、workspace list の単純な全件置換をそのまま写経しない。
+- storybook は 2 lane で、app corpus と Laravel corpus の統合 index は未実装。
+- form-driven partial POST (`X-Partial`) は未移行。legacy detail pages は引き続き fallback 側の実装を使う。

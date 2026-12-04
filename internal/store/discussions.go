@@ -266,7 +266,9 @@ func (s *Store) CreateDiscussion(ctx context.Context, wsID int64, in DiscussionI
 	if err := setDiscussionLabels(ctx, tx, id, wsID, in.LabelIDs); err != nil {
 		return 0, err
 	}
-	if err := s.commitTx(ctx, tx, events.Change{Topic: events.DiscussionsTopic, Kind: events.KindNew, Target: id}); err != nil {
+	if err := s.commitTx(ctx, tx,
+		events.Change{Topic: events.DiscussionsTopic, Kind: events.KindNew, Target: id},
+		workspaceCountsChange(wsID)); err != nil {
 		return 0, err
 	}
 	return id, nil
@@ -307,7 +309,9 @@ func (s *Store) UpdateDiscussion(ctx context.Context, id int64, in DiscussionInp
 		return err
 	}
 	var wsID int64
-	if err := tx.QueryRowContext(ctx, "SELECT workspace_id FROM discussions WHERE id = ?", id).Scan(&wsID); err != nil {
+	if err := tx.QueryRowContext(ctx, "SELECT workspace_id FROM discussions WHERE id = ?", id).Scan(&wsID); errors.Is(err, sql.ErrNoRows) {
+		return ErrNotFound
+	} else if err != nil {
 		return err
 	}
 	if err := setDiscussionLabels(ctx, tx, id, wsID, in.LabelIDs); err != nil {
@@ -410,6 +414,12 @@ func (s *Store) DeleteDiscussion(ctx context.Context, id int64) error {
 	}
 	defer tx.Rollback()
 
+	var wsID int64
+	if err := tx.QueryRowContext(ctx, "SELECT workspace_id FROM discussions WHERE id = ?", id).Scan(&wsID); errors.Is(err, sql.ErrNoRows) {
+		return ErrNotFound
+	} else if err != nil {
+		return err
+	}
 	res, err := tx.ExecContext(ctx, "DELETE FROM discussions WHERE id = ?", id)
 	if err != nil {
 		return err
@@ -419,7 +429,8 @@ func (s *Store) DeleteDiscussion(ctx context.Context, id int64) error {
 	}
 	return s.commitTx(ctx, tx,
 		events.Change{Topic: events.DiscussionTopic(id), Kind: events.KindDelete, Target: id},
-		events.Change{Topic: events.DiscussionsTopic, Kind: events.KindDelete, Target: id})
+		events.Change{Topic: events.DiscussionsTopic, Kind: events.KindDelete, Target: id},
+		workspaceCountsChange(wsID))
 }
 
 // ListDiscussionThreads returns the threads of a discussion in

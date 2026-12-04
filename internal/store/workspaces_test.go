@@ -32,3 +32,29 @@ func TestWorkspaceRefBySlugSkipsCounts(t *testing.T) {
 		t.Fatalf("full counts = %d/%d, want 1/1", full.IssueCount, full.DiscussionCount)
 	}
 }
+
+func TestWorkspaceMutationsRecordChanges(t *testing.T) {
+	s := newTestStore(t)
+	ctx := context.Background()
+
+	id, err := s.CreateWorkspace(ctx, WorkspaceInput{Slug: "second"})
+	if err != nil {
+		t.Fatalf("CreateWorkspace: %v", err)
+	}
+	if err := s.DeleteWorkspace(ctx, "second"); err != nil {
+		t.Fatalf("DeleteWorkspace: %v", err)
+	}
+	changes, err := s.ListChanges(ctx, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(changes) != 2 {
+		t.Fatalf("want create/delete workspace changes, got %+v", changes)
+	}
+	if changes[0].Topic != "workspaces" || changes[0].Kind != "new" || changes[0].Target != id {
+		t.Fatalf("create change = %+v", changes[0])
+	}
+	if changes[1].Topic != "workspaces" || changes[1].Kind != "delete" || changes[1].Target != id {
+		t.Fatalf("delete change = %+v", changes[1])
+	}
+}

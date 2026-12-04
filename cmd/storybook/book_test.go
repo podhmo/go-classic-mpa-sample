@@ -78,6 +78,25 @@ func TestRenderAllStories(t *testing.T) {
 	}
 }
 
+func TestRenderAllLaravelStories(t *testing.T) {
+	b := &Book{Book: &storybook.Book{Dir: "../../internal/laravelapp", Tag: "story", Setup: bindApp}}
+	stories, err := b.Stories()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(stories) == 0 {
+		t.Fatal("no Laravel stories discovered")
+	}
+	for _, story := range stories {
+		if story.Kind != storybook.KindHTTP && (story.Group == "" || story.GroupInferred) {
+			t.Errorf("%s group = %q inferred=%v; declare //storybook:group", story.Name, story.Group, story.GroupInferred)
+		}
+	}
+	if err := b.Check(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // The catch-all mount routes every non-storybook path through the app's
 // real mux via StoryHttpApp — the storybook doubles as a fake-data
 // instance of the app, so browser JS has live endpoints to hit.
