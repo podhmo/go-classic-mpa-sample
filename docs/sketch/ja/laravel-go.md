@@ -192,15 +192,16 @@ workspace live-update slice の次に labels 管理を移した。対象は list
 
 ownership は段階移行中も legacy `internal/store` の `users` / `sessions` に残す。Laravel Go 標準の `auth.Session` / model-backed users は password hash（現行 argon2、Laravel 標準 bcrypt）と session schema の両方を要求し、workspace/issue/comment の author 解決まで同時に書き換える必要がある。strangler 期間に2系統の login state を作るほうが危険なので、Laravel 側は browser route と view だけを所有し、認証判定・session 発行・失効は legacy store API を呼ぶ。
 
-最初に移す対象は login/logout とする。session 表示は既に workspace slice で legacy session cookie を読めており、register は password policy と重複名処理を伴う一方、login は credential check、session issuance、safe `next` redirect、logout の session revocation という最小の ownership 境界を検証できる。register は login/logout の contract が安定してから移す。
+最初に移した対象は login/logout で、session 表示は既に workspace slice で legacy session cookie を読めていた。その後 register も同じ ownership 境界で移した。login は credential check、session issuance、safe `next` redirect、logout の session revocation、register は password policy・重複名処理・即時 session issuance を検証できる。
 
 実装上の contract:
 
-- `/login` GET/POST と `/logout` POST は Laravel route。`/register` はまだ legacy fallback。
+- `/login` GET/POST、`/logout` POST、`/register` GET/POST は Laravel route。
 - session cookie 名 `session`、plaintext value、HttpOnly、SameSite=Lax、Secure なし、browser-session cookie、server-side TTL 30日は legacy と同一。
 - login 成功は 303 で sanitized same-site `next` へ。unsafe/empty target は `/issues`。
 - validation error と credential mismatch は Laravel の redirect-back + old input を使う。password は framework の DontFlash により戻さない。credential mismatch は従来どおり name/password のどちらが wrongかを伏せ、200ms の遅延を残す。
 - logout は POST + CSRF で session row を消し、cookie を expire して `/issues` へ 303。Laravel layout の logout form には `csrfField` が必要になった。
+- register は name を trim し、100文字上限、password 8–256文字、重複 name を legacy message catalog で検証する。成功時は legacy `users` row を作り、すぐ legacy session row/cookie を発行して sanitized same-site `next` へ 303 する。validation/duplicate error は Laravel の redirect-back + old input に寄せるが、framework は raw request input を flash するため、name は trim 済み値、next は sanitize 済み値だけを明示的に flash する。password は flash しない。
 
 ## 11. 第3 resource: issues list（2026-12-05）
 

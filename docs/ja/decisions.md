@@ -942,7 +942,7 @@ go-spa-sample#23 で修正された SPA 側の comment mutation regression を M
 - **最初の vertical slice は workspaces に限定し、既存 `internal/store` を直接使う**: Laravel ORM へ移すには Unix timestamp INTEGER schema の conversion が必要なため、model migration は後続判断に分離する。
 - **security headers の値は `internal/web.ApplySecurityHeaders` を共有する**: Laravel response 側へコピーせず、header policy の drift を防ぐ。`Vary` は legacy middleware 側だけが足し、fallback response で二重化しない。
 - **trailing slash は outer wrapper で legacy へ直送する**: Laravel kernel は path の trailing slashを routing 前に削るが、legacy ServeMux は `/w/default/issues/` を別 path として 404 にする。この差分だけは `PreserveLegacyTrailingSlash` で front controller の外側に逃がす。
-- **認証の所有者はまだ legacy のまま**: Laravel workspace view は表示のため legacy session cookie を `web.ResolveSessionUser` で読むが、login/logout/register と session issuance は既存 route に残す。
+- **認証データの所有者は legacy のまま**: Laravel workspace view は表示のため legacy session cookie を `web.ResolveSessionUser` で読む。login/logout/register の browser route は後続 slice で Laravel へ移しても、users/sessions/password hash/session issuance の system of record は既存 store に残す。
 
 ## Laravel workspace slice の表示層も legacy catalog/locale helper を共有する（2026-12-04）
 
@@ -954,3 +954,10 @@ go-spa-sample#23 で修正された SPA 側の comment mutation regression を M
 - Laravel view の storybook は `internal/laravelapp/story_pages.go` に置き、framework 起動と fixture は compiled host boundary (`internal/laravelstory`) へ寄せる。Laravel の依存が低レイヤ syscall へ到達するため、strangler 期間は minigo に framework 全体を解釈させない。
 - storybook は当面 `internal/web` (:6006) と `internal/laravelapp` (:6007) の 2 lane。統合 index は upstream の multi-book 対応か依存方向整理が要る。
 - workspace の live update は POST partial ではなく、Laravel `Response.Fragment` の GET endpoint + `web.StreamEvents` の invalidation hint に切り分ける。form-driven `X-Partial` POST は validation contract を含めて別途設計する。
+
+## Laravel auth slice は login/logout/register の browser routeだけを移す（2026-12-05）
+
+- **users/sessions/password hash は legacy store に残す**: Laravel Go 標準 auth へ寄せると password hash 形式と session schema を同時移行する必要があるため、strangler 期間は Laravel が browser route/view/CSRF だけを所有し、credential check・user creation・session issuance/revocation は legacy store API を呼ぶ。
+- **register の入力 contract は legacy と同じ境界値にする**: name は trim して100文字まで、password は Unicode rune で8–256文字、duplicate name は store の case-insensitive な一意制約に任せる。境界値は `internal/web` の exported constant を Laravel validation から参照し、2箇所で数値を写さない。
+- **register validation error は Laravel の redirect-back + old input に寄せる**: legacy は422即時描画だったが、login slice で採用した Laravel 側 contract と揃える。framework は raw request input を flash するため、name は trim 後、next は sanitize 後だけを handler から flash し直す。password は framework の standard excluded fieldなので session/old input に残さない。
+- **register 成功は即時 login 状態を作る**: legacy と同じく argon2 hash で user を作り、fresh session row を発行し、plaintext `session` cookie（HttpOnly、SameSite=Lax、Secureなし、browser-session cookie）を返して safe same-site `next` へ303する。unsafe/empty next は `/issues`。
