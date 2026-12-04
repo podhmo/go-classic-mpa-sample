@@ -268,7 +268,9 @@ func (s *Store) UpdateIssue(ctx context.Context, id int64, in IssueInput) error 
 	if err := setIssueLabels(ctx, tx, id, wsID, in.LabelIDs); err != nil {
 		return err
 	}
-	if err := s.commitTx(ctx, tx, events.Change{Topic: events.IssueTopic(id), Kind: events.KindEdit, Target: id}); err != nil {
+	if err := s.commitTx(ctx, tx,
+		events.Change{Topic: events.IssueTopic(id), Kind: events.KindEdit, Target: id},
+		events.Change{Topic: events.IssuesTopic, Kind: events.KindEdit, Target: id}); err != nil {
 		return err
 	}
 	return nil
@@ -330,7 +332,9 @@ func (s *Store) PatchIssueInWorkspace(ctx context.Context, wsID, id int64, patch
 			return err
 		}
 	}
-	if err := s.commitTx(ctx, tx, events.Change{Topic: events.IssueTopic(id), Kind: events.KindEdit, Target: id}); err != nil {
+	if err := s.commitTx(ctx, tx,
+		events.Change{Topic: events.IssueTopic(id), Kind: events.KindEdit, Target: id},
+		events.Change{Topic: events.IssuesTopic, Kind: events.KindEdit, Target: id}); err != nil {
 		return err
 	}
 	return nil
@@ -362,7 +366,9 @@ func (s *Store) SetIssueStatus(ctx context.Context, id int64, status string) err
 	if err := checkAffected(res); err != nil {
 		return err
 	}
-	return s.commitTx(ctx, tx, events.Change{Topic: events.IssueTopic(id), Kind: events.KindStatus, Target: id})
+	return s.commitTx(ctx, tx,
+		events.Change{Topic: events.IssueTopic(id), Kind: events.KindStatus, Target: id},
+		events.Change{Topic: events.IssuesTopic, Kind: events.KindStatus, Target: id})
 }
 
 // DeleteIssue removes the issue along with its comments and label links.

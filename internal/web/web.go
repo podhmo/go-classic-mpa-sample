@@ -687,6 +687,7 @@ func New(st Store, opts ...Option) http.Handler {
 	registerStatic("/static/live-updates.js", "live-updates.js")
 	// Workspace-list EventSource client used by the Laravel migration slice.
 	registerStatic("/static/live-workspaces.js", "live-workspaces.js")
+	registerStatic("/static/live-issues.js", "live-issues.js")
 	// Per-page-type module entries: the single <script type="module"> tag
 	// on the detail pages and the create/edit form pages.
 	registerStatic("/static/page-detail.js", "page-detail.js")

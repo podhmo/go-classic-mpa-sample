@@ -4,6 +4,7 @@ import (
 	"context"
 	"html/template"
 	"net/http"
+	"time"
 
 	"go.laravel.com/routing"
 	lweb "go.laravel.com/web"
@@ -61,6 +62,9 @@ func viewFuncs(ctx context.Context, pullsOn bool) template.FuncMap {
 		"labelScope":     func(wsID int64) string { return legacyweb.LabelScopeText(lang(), wsID) },
 		"pullsOn":        func() bool { return pullsOn },
 		"authURL":        legacyweb.AuthURL,
+		"fmtTime":        func(t time.Time) string { return legacyweb.FmtTimeFor(lang(), t) },
+		"issueStatusURL": issueStatusURL,
+		"issueLabelURL":  issueLabelURL,
 	}
 	legacyweb.DynamicMessageFuncs(funcs, lang)
 

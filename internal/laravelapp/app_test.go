@@ -126,12 +126,12 @@ func TestWorkspaceSliceUsesLaravelRoutesAndLegacyFallback(t *testing.T) {
 		t.Errorf("workspace index does not contain created workspace")
 	}
 
-	res, err = client.Get(srv.URL + "/w/default/issues")
+	res, err = client.Get(srv.URL + "/w/default/discussions")
 	if err != nil {
-		t.Fatalf("GET legacy issues: %v", err)
+		t.Fatalf("GET legacy discussions: %v", err)
 	}
 	legacy := readBody(t, res)
-	if res.StatusCode != http.StatusOK || !strings.Contains(legacy, "Issues") {
+	if res.StatusCode != http.StatusOK || !strings.Contains(legacy, "Discussions") {
 		t.Fatalf("legacy fallback status/body = %d/%.80q", res.StatusCode, legacy)
 	}
 	for _, cookie := range res.Cookies() {
@@ -881,5 +881,235 @@ func TestLaravelLogoutDeletesLegacySession(t *testing.T) {
 	}
 	if !expired {
 		t.Errorf("logout response does not expire the legacy session cookie")
+	}
+}
+
+func TestIssueListLaravelFiltersPaginationAndLiveWiring(t *testing.T) {
+	srv, st := newExperimentServer(t)
+	defer srv.Close()
+	client := experimentClient(t)
+
+	labelID, err := st.CreateLabel(t.Context(), 1, store.KindLabelIssue, store.LabelInput{Name: "migration", Color: "#123456"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var firstID int64
+	for i := 0; i < 21; i++ {
+		labels := []int64(nil)
+		if i == 20 {
+			labels = []int64{labelID}
+		}
+		id, err := st.CreateIssue(t.Context(), 1, store.IssueInput{Title: fmt.Sprintf("filter-me issue-%02d", i), Body: "body", LabelIDs: labels}, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if i == 0 {
+			firstID = id
+		}
+	}
+	for i := 0; i < 2; i++ {
+		id, err := st.CreateIssue(t.Context(), 1, store.IssueInput{Title: fmt.Sprintf("closed issue-%02d", i)}, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := st.SetIssueStatus(t.Context(), id, store.StatusClosed); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	res, err := client.Get(srv.URL + "/w/default/issues")
+	if err != nil {
+		t.Fatalf("GET issues: %v", err)
+	}
+	body := readBody(t, res)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("issues status = %d, want 200", res.StatusCode)
+	}
+	for _, want := range []string{
+		"Showing 1–20 of 21 issues",
+		"Page 1 of 2",
+		`href="/w/default/issues?page=2"`,
+		`href="/w/default/issues?status=closed"`,
+		`data-live-issues`,
+		`/w/default/issues/events`,
+		`/w/default/issues/fragments/list`,
+		`live-issues.js`,
+		`search-highlight.js`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("issue list missing %q", want)
+		}
+	}
+	if strings.Contains(body, "closed issue-00") {
+		t.Errorf("default open list leaks closed issues")
+	}
+	if got := res.Header.Get("Speculation-Rules"); !strings.HasPrefix(got, `"/static/speculation-rules.json?v=`) {
+		t.Errorf("Speculation-Rules = %q, want quoted static rules URL", got)
+	}
+
+	res, err = client.Get(srv.URL + "/w/default/issues?status=all&sort=oldest&page=2")
+	if err != nil {
+		t.Fatalf("GET page 2: %v", err)
+	}
+	body = readBody(t, res)
+	if !strings.Contains(body, "Showing 21–23 of 23 issues") || !strings.Contains(body, "Page 2 of 2") {
+		t.Errorf("all/oldest page 2 pagination mismatch:\n%s", body)
+	}
+	res, err = client.Get(srv.URL + "/w/default/issues?status=all&sort=oldest")
+	if err != nil {
+		t.Fatalf("GET oldest page 1: %v", err)
+	}
+	oldestFirst := readBody(t, res)
+	if !strings.Contains(oldestFirst, fmt.Sprintf("/w/default/issues/%d", firstID)) {
+		t.Errorf("oldest page 1 does not contain the first-created issue")
+	}
+
+	res, err = client.Get(srv.URL + fmt.Sprintf("/w/default/issues?status=all&label=%d", labelID))
+	if err != nil {
+		t.Fatalf("GET label filter: %v", err)
+	}
+	body = readBody(t, res)
+	if !strings.Contains(body, "Showing 1–1 of 1 issues") || !strings.Contains(body, "filter-me issue-20") {
+		t.Errorf("label filter mismatch:\n%s", body)
+	}
+
+	res, err = client.Get(srv.URL + "/w/default/issues?q=" + url.QueryEscape("is:closed"))
+	if err != nil {
+		t.Fatalf("GET query status filter: %v", err)
+	}
+	body = readBody(t, res)
+	if !strings.Contains(body, "Showing 1–2 of 2 issues") || !strings.Contains(body, "closed issue-00") {
+		t.Errorf("is:closed query filter mismatch:\n%s", body)
+	}
+
+	res, err = client.Get(srv.URL + "/w/default/issues?status=all&page=999")
+	if err != nil {
+		t.Fatalf("GET clamped page: %v", err)
+	}
+	body = readBody(t, res)
+	if !strings.Contains(body, "Showing 21–23 of 23 issues") || !strings.Contains(body, "Page 2 of 2") {
+		t.Errorf("page 999 was not clamped to the last page:\n%s", body)
+	}
+
+	res, err = client.Get(srv.URL + "/w/default/issues/fragments/list?status=closed")
+	if err != nil {
+		t.Fatalf("GET issue fragment: %v", err)
+	}
+	fragment := readBody(t, res)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("fragment status = %d, want 200", res.StatusCode)
+	}
+	if !strings.Contains(fragment, `id="issue-list"`) || !strings.Contains(fragment, "closed issue-00") {
+		t.Errorf("closed fragment mismatch: %.160q", fragment)
+	}
+	if strings.Contains(fragment, "<!DOCTYPE") || strings.Contains(fragment, "site-header") {
+		t.Errorf("fragment should not include the page layout")
+	}
+}
+
+func TestIssueDeleteUsesLaravelRoutes(t *testing.T) {
+	srv, st := newExperimentServer(t)
+	defer srv.Close()
+	client := experimentClient(t)
+
+	issueID, err := st.CreateIssue(t.Context(), 1, store.IssueInput{Title: "delete me", Body: "body"}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := fmt.Sprintf("/w/default/issues/%d/delete", issueID)
+	res, err := client.Get(srv.URL + path)
+	if err != nil {
+		t.Fatalf("GET delete confirm: %v", err)
+	}
+	form := readBody(t, res)
+	if res.StatusCode != http.StatusOK || !strings.Contains(form, "Are you sure you want to delete") {
+		t.Fatalf("delete confirm status/body = %d/%.160q", res.StatusCode, form)
+	}
+	token := csrfToken(t, form)
+
+	res, err = client.PostForm(srv.URL+path, url.Values{"_token": {token}})
+	if err != nil {
+		t.Fatalf("POST delete: %v", err)
+	}
+	_ = readBody(t, res)
+	if res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("delete status = %d, want 303", res.StatusCode)
+	}
+	if got := res.Header.Get("Location"); got != "/w/default/issues" {
+		t.Errorf("delete redirect = %q, want /w/default/issues", got)
+	}
+	if _, err := st.GetIssue(t.Context(), issueID); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("GetIssue after delete error = %v, want ErrNotFound", err)
+	}
+
+	changes, err := st.ListChanges(t.Context(), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var listDelete bool
+	for _, change := range changes {
+		if change.Topic == events.IssuesTopic && change.Kind == events.KindDelete && change.Target == issueID {
+			listDelete = true
+		}
+	}
+	if !listDelete {
+		t.Errorf("delete did not record an issues-list invalidation hint: %+v", changes)
+	}
+}
+
+func TestIssueEventsUsesLaravelEventStream(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	if err := st.SeedMasterData(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	hub := events.NewHub()
+	legacy := legacyweb.New(st)
+	app, err := New(st, legacy, false, hub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer app.Close()
+	srv := httptest.NewServer(app)
+	defer srv.Close()
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL+"/w/default/issues/events", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := srv.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK || res.Header.Get("Content-Type") != "text/event-stream" {
+		t.Fatalf("events status/content-type = %d/%q", res.StatusCode, res.Header.Get("Content-Type"))
+	}
+
+	frames := make(chan string, 1)
+	go func() {
+		buf := make([]byte, 256)
+		n, err := res.Body.Read(buf)
+		if err != nil {
+			frames <- err.Error()
+			return
+		}
+		frames <- string(buf[:n])
+	}()
+	hub.Publish(events.Change{Topic: events.IssuesTopic, Kind: events.KindStatus, Target: 42})
+	select {
+	case frame := <-frames:
+		for _, want := range []string{"event: status\n", `data: {"seq":1,"kind":"status","target":42,"parent":0}`, "id: 1\n"} {
+			if !strings.Contains(frame, want) {
+				t.Fatalf("frame missing %q: %q", want, frame)
+			}
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for issue event")
 	}
 }

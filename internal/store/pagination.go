@@ -1,6 +1,8 @@
 package store
 
 const (
+	// DefaultListPerPage is the HTML list page size.
+	DefaultListPerPage = 20
 	// MaxListPage bounds accepted page numbers so huge query values cannot
 	// overflow pagination arithmetic.
 	MaxListPage = 1_000_000
@@ -16,7 +18,7 @@ func normalizePage(page, perPage int) (int, int) {
 		page = 1
 	}
 	if perPage <= 0 {
-		perPage = 20
+		perPage = DefaultListPerPage
 	} else if perPage > MaxListPerPage {
 		perPage = MaxListPerPage
 	}

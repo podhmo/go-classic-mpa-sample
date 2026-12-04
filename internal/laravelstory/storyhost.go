@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"time"
 
 	"github.com/podhmo/go-classic-mpa-sample/internal/events"
@@ -21,6 +22,69 @@ import (
 var workspaces = []*store.Workspace{
 	{ID: 1, Slug: "default", Name: "default", Description: "Storybook workspace.", IssueCount: 3, DiscussionCount: 2},
 	{ID: 2, Slug: "labs", Name: "Labs", Description: "Experimental projects.", IssueCount: 12, DiscussionCount: 4},
+}
+
+var fixtureIssues = []*store.Issue{
+	{ID: 101, WorkspaceID: 1, Title: "Migrate the issue list", Body: "Laravel vertical slice fixture.", Status: store.StatusOpen, Version: 1, CreatedAt: time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC), UpdatedAt: time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC)},
+	{ID: 102, WorkspaceID: 1, Title: "Compare pagination contracts", Body: "Fixture.", Status: store.StatusOpen, Version: 1, CreatedAt: time.Date(2026, 12, 4, 9, 0, 0, 0, time.UTC), UpdatedAt: time.Date(2026, 12, 4, 9, 0, 0, 0, time.UTC)},
+	{ID: 103, WorkspaceID: 1, Title: "Close the migration loop", Body: "Fixture.", Status: store.StatusClosed, Version: 1, CreatedAt: time.Date(2026, 12, 3, 9, 0, 0, 0, time.UTC), UpdatedAt: time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)},
+}
+
+func fixtureIssueList(wsID int64, f store.ListFilter) []*store.Issue {
+	search := store.ParseIssueSearchQuery(f.Query)
+	out := make([]*store.Issue, 0, len(fixtureIssues))
+	for _, issue := range fixtureIssues {
+		if issue.WorkspaceID != wsID {
+			continue
+		}
+		status := f.Status
+		if status == "" {
+			status = store.StatusOpen
+			if len(search.Statuses) > 0 {
+				status = "all"
+			}
+		}
+		if status != "all" && issue.Status != status {
+			continue
+		}
+		if len(search.Statuses) == 1 && issue.Status != search.Statuses[0] {
+			continue
+		}
+		matched := true
+		for _, term := range search.Terms {
+			if !strings.Contains(strings.ToLower(issue.Title), strings.ToLower(term)) && !strings.Contains(strings.ToLower(issue.Body), strings.ToLower(term)) {
+				matched = false
+				break
+			}
+		}
+		if !matched {
+			continue
+		}
+		copyIssue := *issue
+		for _, label := range fixtureLabels {
+			if issue.ID == 101 && label.ID == 11 {
+				copyIssue.Labels = append(copyIssue.Labels, *label)
+			}
+		}
+		if f.LabelID != 0 {
+			matched = false
+			for _, label := range copyIssue.Labels {
+				if label.ID == f.LabelID {
+					matched = true
+				}
+			}
+			if !matched {
+				continue
+			}
+		}
+		out = append(out, &copyIssue)
+	}
+	if f.Sort == "oldest" {
+		for i, j := 0, len(out)-1; i < j; i, j = i+1, j-1 {
+			out[i], out[j] = out[j], out[i]
+		}
+	}
+	return out
 }
 
 type fixtureStore struct {
@@ -91,6 +155,22 @@ func (fixtureStore) UpdateLabel(context.Context, int64, store.LabelInput) error 
 	return errors.New("storybook fixture is read-only")
 }
 func (fixtureStore) ArchiveLabel(context.Context, int64, bool) error {
+	return errors.New("storybook fixture is read-only")
+}
+
+func (fixtureStore) ListIssues(_ context.Context, wsID int64, f store.ListFilter) ([]*store.Issue, int, error) {
+	issues := fixtureIssueList(wsID, f)
+	return issues, len(issues), nil
+}
+func (fixtureStore) GetIssueInWorkspace(_ context.Context, wsID, id int64) (*store.Issue, error) {
+	for _, issue := range fixtureIssues {
+		if issue.WorkspaceID == wsID && issue.ID == id {
+			return issue, nil
+		}
+	}
+	return nil, store.ErrNotFound
+}
+func (fixtureStore) DeleteIssue(context.Context, int64) error {
 	return errors.New("storybook fixture is read-only")
 }
 

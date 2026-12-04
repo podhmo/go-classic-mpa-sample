@@ -28,6 +28,28 @@ func StoryLaravelLabelEdit() {
 	fmt.Print(laravelstory.RenderPage("/w/default/labels/11/edit", "default"))
 }
 
+// StoryLaravelIssueList renders the migrated issue list with open rows,
+// filters, and live-update wiring.
+//
+//storybook:group renderLaravelIssueIndex
+func StoryLaravelIssueList() {
+	fmt.Print(laravelstory.RenderPage("/w/default/issues", "default"))
+}
+
+// StoryLaravelIssueListClosed renders the status-filtered empty state.
+//
+//storybook:group renderLaravelIssueIndex
+func StoryLaravelIssueListClosed() {
+	fmt.Print(laravelstory.RenderPage("/w/default/issues?q=missing", "default"))
+}
+
+// StoryLaravelIssueDelete renders the migrated delete confirmation.
+//
+//storybook:group renderLaravelIssueDelete
+func StoryLaravelIssueDelete() {
+	fmt.Print(laravelstory.RenderPage("/w/default/issues/101/delete", "default"))
+}
+
 // StoryLaravelWorkspaceList renders the migrated workspace index with
 // several rows, counts, and the live-update fragment/script wiring.
 //
