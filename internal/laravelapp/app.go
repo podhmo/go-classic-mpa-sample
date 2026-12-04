@@ -5,6 +5,7 @@ package laravelapp
 
 import (
 	"net/http"
+	"strings"
 
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
@@ -27,6 +28,20 @@ func securityHeaders(r *lweb.Request, next lweb.Next) *lweb.Response {
 	legacyweb.ApplySecurityHeaders(res.Header)
 
 	return res
+}
+
+// PreserveLegacyTrailingSlash routes trailing-slash requests directly to the
+// legacy handler. Laravel's kernel normalizes those paths before routing,
+// while the legacy ServeMux treats them as distinct (usually 404).
+func PreserveLegacyTrailingSlash(app, legacy http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/" && strings.HasSuffix(r.URL.Path, "/") {
+			legacy.ServeHTTP(w, r)
+			return
+		}
+
+		app.ServeHTTP(w, r)
+	})
 }
 
 // New builds the experimental Laravel application. The session encryption key
@@ -57,11 +72,16 @@ func New(st *store.Store, legacy http.Handler) (*laravel.App, error) {
 				route.Get("/w/{workspace}/delete", workspaces.Delete).Name("workspaces.delete")
 				route.Post("/w/{workspace}/delete", workspaces.Destroy).Name("workspaces.destroy")
 
-				route.Fallback(lweb.WrapHandler(legacy)).Without(lmiddleware.EncryptCookies{}, lmiddleware.StartSession{}, lmiddleware.ValidateCSRFToken{})
+				route.Handle("/{fallback...}", legacy).Without(lmiddleware.EncryptCookies{}, lmiddleware.StartSession{}, lmiddleware.ValidateCSRFToken{})
 			},
 		},
 		Views: resources.Views,
 		Middleware: func(m *laravel.Middleware, cfg *config.Config) {
+			// The legacy application has no method spoofing or browser CORS
+			// surface. Laravel's zero-value CORS middleware opens /api/* to
+			// every origin, so keeping framework defaults here would change
+			// the fallback API's security posture.
+			m.Global.Remove(lmiddleware.SecurityHeaders{}, lmiddleware.HandleCORS{}, lmiddleware.SpoofMethods{})
 			m.Global.Prepend(lweb.MiddlewareFunc(securityHeaders))
 		},
 	})

@@ -916,8 +916,10 @@ go-spa-sample#23 で修正された SPA 側の comment mutation regression を M
 
 ## Laravel Go 移植実験は strangler fig の front controller 方式にする（2026-12-04）
 
-- **既存 `cmd/zatudan` の起動・flag・server lifecycle を残し、`laravel.New` が返す `http.Handler` を server handler にする**: `laravel.Run` の CLI entrypoint へ全面移行せず、`internal/laravelapp` が移行済み route だけを握り、`route.Fallback(web.WrapHandler(legacy))` で残りを現行 `internal/web` へ流す。
-- **fallback route では Laravel の cookie/session/CSRF middleware を外す**: legacy POST form・API・独自 session cookie の semantics を変えないため。移行済み Laravel route では framework の session/CSRF を使う。
+- **既存 `cmd/zatudan` の起動・flag・server lifecycle を残し、`laravel.New` が返す `http.Handler` を server handler にする**: `laravel.Run` の CLI entrypoint へ全面移行せず、`internal/laravelapp` が移行済み route だけを握り、`route.Handle("/{fallback...}", legacy)` で残りを現行 `internal/web` へ流す。`Fallback` ではなく standard handler route にし、Laravel が legacy API の body を先に parse しないようにする。
+- **legacy wildcard route では Laravel の cookie/session/CSRF middleware を外す**: legacy POST form・API・独自 session cookie の semantics を変えないため。移行済み Laravel route では framework の session/CSRF を使う。
+- **legacy に無い global middleware は外す**: `HandleCORS` は zero value で `/api/*` を全 origin へ開き、`SpoofMethods` は `_method` で legacy POST の routing を変えるため、strangler fig 期間は両方を外す。security headers も Laravel default ではなく legacy policy 側を使う。
 - **最初の vertical slice は workspaces に限定し、既存 `internal/store` を直接使う**: Laravel ORM へ移すには Unix timestamp INTEGER schema の conversion が必要なため、model migration は後続判断に分離する。
 - **security headers の値は `internal/web.ApplySecurityHeaders` を共有する**: Laravel response 側へコピーせず、header policy の drift を防ぐ。`Vary` は legacy middleware 側だけが足し、fallback response で二重化しない。
+- **trailing slash は outer wrapper で legacy へ直送する**: Laravel kernel は path の trailing slashを routing 前に削るが、legacy ServeMux は `/w/default/issues/` を別 path として 404 にする。この差分だけは `PreserveLegacyTrailingSlash` で front controller の外側に逃がす。
 - **認証の所有者はまだ legacy のまま**: Laravel workspace view は表示のため legacy session cookie を `web.ResolveSessionUser` で読むが、login/logout/register と session issuance は既存 route に残す。

@@ -150,7 +150,7 @@ func main() {
 
 	srv := &http.Server{
 		Addr:              *addr,
-		Handler:           laravelApp,
+		Handler:           laravelapp.PreserveLegacyTrailingSlash(laravelApp, legacyHandler),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		// WriteTimeout covers SSE too, but each events handler lifts its
