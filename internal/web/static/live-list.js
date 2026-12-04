@@ -63,6 +63,10 @@ export function startLiveList(root, targetID, kinds) {
       );
       const current = document.getElementById(targetID);
       if (!replacement || !current) return;
+      // Every stream open schedules a resync even when nothing changed.
+      // Leave an identical DOM in place: replacing it would needlessly
+      // restart element-scoped transitions and erase transient focus.
+      if (replacement.outerHTML === current.outerHTML) return;
       await runScopedTransition(current.parentElement, () => {
         current.replaceWith(replacement);
       });
