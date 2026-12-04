@@ -3,13 +3,16 @@ package laravelapp
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
 	lweb "go.laravel.com/web"
 
+	passwordauth "github.com/podhmo/go-classic-mpa-sample/internal/auth"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
 )
@@ -20,6 +23,7 @@ import (
 type authStore interface {
 	workspaceStore
 	AuthenticateUser(context.Context, string, string) (*store.User, error)
+	CreateUser(context.Context, string, string) (int64, error)
 	CreateSession(context.Context, int64, time.Duration) (string, error)
 	DeleteSession(context.Context, string) error
 }
@@ -32,6 +36,41 @@ type authPage struct {
 	workspacePage
 	Next     string
 	Register bool
+}
+
+type registerInput struct {
+	Name     string `json:"name"`
+	Password string `json:"password"`
+	Next     string `json:"next"`
+
+	lang string
+}
+
+func (f *registerInput) Rules() validation.Rules {
+	f.Name = strings.TrimSpace(f.Name)
+
+	return validation.For(f,
+		rule.Field(&f.Name,
+			rule.Bail,
+			rule.Required.Message(legacyweb.MessageText(f.lang, "NameRequired")),
+			rule.Max(legacyweb.MaxAuthNameRunes).Message(fmt.Sprintf(legacyweb.MessageText(f.lang, "AuthNameTooLong"), legacyweb.MaxAuthNameRunes)),
+		),
+		rule.Field(&f.Password,
+			rule.Bail,
+			rule.Required.Message(legacyweb.MessageText(f.lang, "PasswordRequired")),
+			rule.Min(legacyweb.MinAuthPasswordRunes).Message(fmt.Sprintf(legacyweb.MessageText(f.lang, "AuthPasswordShort"), legacyweb.MinAuthPasswordRunes)),
+			rule.Max(legacyweb.MaxAuthPasswordRunes).Message(fmt.Sprintf(legacyweb.MessageText(f.lang, "AuthPasswordTooLong"), legacyweb.MaxAuthPasswordRunes)),
+		),
+	)
+}
+
+func redirectRegisterInvalid(r *lweb.Request, invalid *lweb.InputError, form registerInput, next string) *lweb.Response {
+	r.Session().FlashErrors("", invalid.Fields)
+	r.Session().FlashInput(map[string]any{
+		"name": form.Name,
+		"next": next,
+	})
+	return lweb.Back()
 }
 
 type loginInput struct {
@@ -55,6 +94,53 @@ func (h *Auth) page(r *lweb.Request, next string) (authPage, error) {
 		return authPage{}, err
 	}
 	return authPage{workspacePage: base, Next: legacyweb.SafeNext(next)}, nil
+}
+
+func (h *Auth) RegisterForm(r *lweb.Request) *lweb.Response {
+	next := legacyweb.SafeNext(r.URL.Query().Get("next"))
+	page, err := h.page(r, next)
+	if err != nil {
+		return lweb.Fail(err)
+	}
+	if page.User != nil {
+		return lweb.Redirect(next).WithStatus(http.StatusSeeOther)
+	}
+	page.Register = true
+
+	return lweb.View("auth.register", page)
+}
+
+func (h *Auth) Register(r *lweb.Request) *lweb.Response {
+	form := registerInput{lang: localeStateFrom(r.Context()).Lang}
+	if err := r.ValidateInto(&form); err != nil {
+		if invalid := validationInputError(err); invalid != nil {
+			return redirectRegisterInvalid(r, invalid, form, legacyweb.SafeNext(form.Next))
+		}
+		return lweb.Fail(err)
+	}
+	next := legacyweb.SafeNext(form.Next)
+
+	hash, err := passwordauth.HashPassword(form.Password)
+	if err != nil {
+		return lweb.Fail(err)
+	}
+	userID, err := h.store.CreateUser(r, form.Name, hash)
+	if errors.Is(err, store.ErrDuplicateName) {
+		invalid := &lweb.InputError{Fields: validation.Errors{{Field: "name", Messages: []string{legacyweb.MessageText(form.lang, "AuthNameTaken")}}}}
+		return redirectRegisterInvalid(r, invalid, form, next)
+	}
+	if err != nil {
+		return lweb.Fail(err)
+	}
+
+	token, err := h.store.CreateSession(r, userID, legacyweb.SessionTTL)
+	if err != nil {
+		return lweb.Fail(err)
+	}
+
+	return lweb.Redirect(next).
+		WithStatus(http.StatusSeeOther).
+		WithCookie(legacyweb.SessionCookie(token))
 }
 
 func (h *Auth) LoginForm(r *lweb.Request) *lweb.Response {

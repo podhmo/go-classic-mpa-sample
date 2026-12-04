@@ -90,6 +90,8 @@ func NewWithLogger(st appStore, legacy http.Handler, pullsOn bool, hub *events.H
 			Web: func(route *routing.Router, cfg *config.Config) {
 				localized(route.Get("/login", auth.LoginForm)).Name("login")
 				localized(route.Post("/login", auth.Login)).Name("login.store")
+				localized(route.Get("/register", auth.RegisterForm)).Name("register")
+				localized(route.Post("/register", auth.Register)).Name("register.store")
 				localized(route.Post("/logout", auth.Logout)).Name("logout")
 				localized(route.Get("/workspaces", workspaces.Index)).Name("workspaces.index")
 				localized(route.Get("/workspaces/new", workspaces.Create)).Name("workspaces.create")

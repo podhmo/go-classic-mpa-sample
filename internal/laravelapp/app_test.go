@@ -739,6 +739,237 @@ func TestLabelCreateValidationAndDuplicateUseRedirectBack(t *testing.T) {
 	}
 }
 
+func registerSessionCookie(t *testing.T, res *http.Response) *http.Cookie {
+	t.Helper()
+	for _, cookie := range res.Cookies() {
+		if cookie.Name == "session" {
+			return cookie
+		}
+	}
+	t.Fatalf("response has no legacy session cookie")
+	return nil
+}
+
+func TestLaravelRegisterFlowIssuesLegacySession(t *testing.T) {
+	srv, st := newExperimentServer(t)
+	defer srv.Close()
+	client := experimentClient(t)
+
+	res, err := client.Get(srv.URL + "/register?next=" + url.QueryEscape("/w/default/issues/3"))
+	if err != nil {
+		t.Fatalf("GET register: %v", err)
+	}
+	form := readBody(t, res)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("GET register status = %d, want 200", res.StatusCode)
+	}
+	for _, want := range []string{
+		`action="/register?next=%2Fw%2Fdefault%2Fissues%2F3"`,
+		`name="next" value="/w/default/issues/3"`,
+		`autocomplete="new-password"`,
+		`autocomplete="username"`,
+		`minlength="8"`,
+		`maxlength="256"`,
+		`href="/login?next=%2Fw%2Fdefault%2Fissues%2F3"`,
+	} {
+		if !strings.Contains(form, want) {
+			t.Errorf("register form missing %q", want)
+		}
+	}
+	token := csrfToken(t, form)
+
+	res, err = client.PostForm(srv.URL+"/register", url.Values{
+		"_token":   {token},
+		"name":     {"  alice  "},
+		"password": {strings.Repeat("ぱ", 256)},
+		"next":     {"/w/default/issues/3"},
+	})
+	if err != nil {
+		t.Fatalf("POST register: %v", err)
+	}
+	_ = readBody(t, res)
+	if res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("POST register status = %d, want 303", res.StatusCode)
+	}
+	if got := res.Header.Get("Location"); got != "/w/default/issues/3" {
+		t.Errorf("register redirect = %q, want /w/default/issues/3", got)
+	}
+	user, err := st.UserByName(t.Context(), "alice")
+	if err != nil {
+		t.Fatalf("UserByName alice: %v", err)
+	}
+	if user.Name != "alice" {
+		t.Errorf("created user name = %q, want trimmed alice", user.Name)
+	}
+	cookie := registerSessionCookie(t, res)
+	if cookie.Value == "" || !cookie.HttpOnly || cookie.Secure || cookie.SameSite != http.SameSiteLaxMode || cookie.MaxAge != 0 {
+		t.Errorf("session cookie attributes mismatch: %#v", cookie)
+	}
+
+	req, err := http.NewRequest(http.MethodGet, srv.URL+"/workspaces", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.AddCookie(cookie)
+	res, err = client.Do(req)
+	if err != nil {
+		t.Fatalf("GET workspaces with register session: %v", err)
+	}
+	body := readBody(t, res)
+	if !strings.Contains(body, "@alice") {
+		t.Errorf("registered user is not logged in immediately")
+	}
+
+	req, err = http.NewRequest(http.MethodGet, srv.URL+"/register?next="+url.QueryEscape("/workspaces"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.AddCookie(cookie)
+	res, err = client.Do(req)
+	if err != nil {
+		t.Fatalf("GET register while logged in: %v", err)
+	}
+	_ = readBody(t, res)
+	if res.StatusCode != http.StatusSeeOther || res.Header.Get("Location") != "/workspaces" {
+		t.Errorf("logged-in GET register = %d %q, want 303 /workspaces", res.StatusCode, res.Header.Get("Location"))
+	}
+}
+
+func TestLaravelRegisterRejectsUnsafeNext(t *testing.T) {
+	srv, _ := newExperimentServer(t)
+	defer srv.Close()
+	client := experimentClient(t)
+
+	res, err := client.Get(srv.URL + "/register")
+	if err != nil {
+		t.Fatalf("GET register: %v", err)
+	}
+	token := csrfToken(t, readBody(t, res))
+	res, err = client.PostForm(srv.URL+"/register", url.Values{
+		"_token":   {token},
+		"name":     {"mallory"},
+		"password": {"ぱ1234567"},
+		"next":     {"https://evil.example/"},
+	})
+	if err != nil {
+		t.Fatalf("POST register: %v", err)
+	}
+	_ = readBody(t, res)
+	if res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("POST register status = %d, want 303", res.StatusCode)
+	}
+	if got := res.Header.Get("Location"); got != "/issues" {
+		t.Errorf("unsafe next redirect = %q, want /issues", got)
+	}
+}
+
+func postLaravelRegister(t *testing.T, client *http.Client, rawURL, token string, form url.Values) *http.Response {
+	t.Helper()
+	form.Set("_token", token)
+	res, err := client.PostForm(rawURL, form)
+	if err != nil {
+		t.Fatalf("POST register: %v", err)
+	}
+	return res
+}
+
+func followRegisterError(t *testing.T, client *http.Client, res *http.Response) string {
+	t.Helper()
+	_ = readBody(t, res)
+	if res.StatusCode != http.StatusFound {
+		t.Fatalf("invalid register status = %d, want redirect-back 302", res.StatusCode)
+	}
+	res, err := client.Get(res.Header.Get("Location"))
+	if err != nil {
+		t.Fatalf("GET register redirect-back: %v", err)
+	}
+	body := readBody(t, res)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("redirect-back status = %d, want 200", res.StatusCode)
+	}
+	return body
+}
+
+func TestLaravelRegisterValidationContract(t *testing.T) {
+	srv, st := newExperimentServer(t)
+	defer srv.Close()
+	client := experimentClient(t)
+
+	hash, err := auth.HashPassword("password123")
+	if err != nil {
+		t.Fatalf("HashPassword: %v", err)
+	}
+	if _, err := st.CreateUser(t.Context(), "alice", hash); err != nil {
+		t.Fatalf("CreateUser: %v", err)
+	}
+
+	res, err := client.Get(srv.URL + "/register?next=" + url.QueryEscape("/w/default/issues"))
+	if err != nil {
+		t.Fatalf("GET register: %v", err)
+	}
+	token := csrfToken(t, readBody(t, res))
+
+	for _, tt := range []struct {
+		name     string
+		form     url.Values
+		want     string
+		oldName  string
+		password string
+	}{
+		{
+			name: "trimmed whitespace name is required",
+			form: url.Values{"name": {"   "}, "password": {"password123"}, "next": {"https://evil.example/"}},
+			want: "Name is required.",
+		},
+		{
+			name:     "short password",
+			form:     url.Values{"name": {"  bob  "}, "password": {strings.Repeat("あ", 7)}, "next": {"https://evil.example/"}},
+			want:     "Password must be 8 characters or more.",
+			oldName:  "bob",
+			password: strings.Repeat("あ", 7),
+		},
+		{
+			name:     "long password",
+			form:     url.Values{"name": {"bob"}, "password": {strings.Repeat("ぱ", 257)}, "next": {"/w/default/issues"}},
+			want:     "Password must be 256 characters or fewer.",
+			password: strings.Repeat("ぱ", 257),
+		},
+		{
+			name:    "long unicode name",
+			form:    url.Values{"name": {strings.Repeat("名", 101)}, "password": {"password123"}, "next": {"/w/default/issues"}},
+			want:    "Name must be 100 characters or fewer.",
+			oldName: strings.Repeat("名", 101),
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			res := postLaravelRegister(t, client, srv.URL+"/register", token, tt.form)
+			body := followRegisterError(t, client, res)
+			if !strings.Contains(body, tt.want) {
+				t.Errorf("register error missing %q", tt.want)
+			}
+			if tt.oldName != "" && !strings.Contains(body, `value="`+tt.oldName+`"`) {
+				t.Errorf("redirect-back does not preserve normalized old name %q", tt.oldName)
+			}
+			if tt.password != "" && strings.Contains(body, `value="`+tt.password+`"`) {
+				t.Errorf("password was flashed back into the form")
+			}
+			if !strings.Contains(body, `name="next" value="/issues"`) && !strings.Contains(body, `name="next" value="/w/default/issues"`) {
+				t.Errorf("redirect-back does not carry a sanitized next input")
+			}
+		})
+	}
+
+	res = postLaravelRegister(t, client, srv.URL+"/register", token, url.Values{
+		"name":     {"ALICE"},
+		"password": {"password123"},
+		"next":     {"/w/default/issues"},
+	})
+	body := followRegisterError(t, client, res)
+	if !strings.Contains(body, "That name is already taken.") {
+		t.Errorf("duplicate register error missing: %.200q", body)
+	}
+}
+
 func TestLaravelLoginIssuesLegacySession(t *testing.T) {
 	srv, st := newExperimentServer(t)
 	defer srv.Close()

@@ -13,6 +13,13 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/internal/laravelstory"
 )
 
+// StoryLaravelRegister renders the migrated account registration form.
+//
+//storybook:group renderLaravelRegister
+func StoryLaravelRegister() {
+	fmt.Print(laravelstory.RenderPage("/register?next=%2Fw%2Fdefault%2Fissues", "default"))
+}
+
 // StoryLaravelLabelList renders migrated label management with workspace,
 // shared, and archived labels.
 //
