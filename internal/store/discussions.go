@@ -317,7 +317,10 @@ func (s *Store) UpdateDiscussion(ctx context.Context, id int64, in DiscussionInp
 	if err := setDiscussionLabels(ctx, tx, id, wsID, in.LabelIDs); err != nil {
 		return err
 	}
-	changes := []events.Change{{Topic: events.DiscussionTopic(id), Kind: events.KindEdit, Target: id}}
+	changes := []events.Change{
+		{Topic: events.DiscussionTopic(id), Kind: events.KindEdit, Target: id},
+		{Topic: events.DiscussionsTopic, Kind: events.KindEdit, Target: id},
+	}
 	var cleared int64
 	if format != CategoryFormatQA {
 		res, err := tx.ExecContext(ctx,
@@ -659,7 +662,9 @@ func (s *Store) SetThreadAnswer(ctx context.Context, discussionID, threadID int6
 		time.Now().UTC().Unix(), discussionID); err != nil {
 		return err
 	}
-	return s.commitTx(ctx, tx, events.Change{Topic: events.DiscussionTopic(discussionID), Kind: events.KindAnswer, Target: threadID, Parent: prev})
+	return s.commitTx(ctx, tx,
+		events.Change{Topic: events.DiscussionTopic(discussionID), Kind: events.KindAnswer, Target: threadID, Parent: prev},
+		events.Change{Topic: events.DiscussionsTopic, Kind: events.KindEdit, Target: discussionID})
 }
 
 func scanDiscussion(s scanner) (*Discussion, error) {

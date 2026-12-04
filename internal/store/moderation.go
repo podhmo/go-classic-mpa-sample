@@ -211,6 +211,13 @@ func (s *Store) DeleteDiscussionThread(ctx context.Context, discussionID, thread
 		return err
 	}
 	defer tx.Rollback()
+	var wasAnswer bool
+	if err := tx.QueryRowContext(ctx,
+		"SELECT is_answer FROM discussion_threads WHERE id = ? AND discussion_id = ?", threadID, discussionID).Scan(&wasAnswer); errors.Is(err, sql.ErrNoRows) {
+		return ErrNotFound
+	} else if err != nil {
+		return err
+	}
 	res, err := tx.ExecContext(ctx,
 		"DELETE FROM discussion_threads WHERE id = ? AND discussion_id = ?", threadID, discussionID)
 	if err != nil {
@@ -219,8 +226,11 @@ func (s *Store) DeleteDiscussionThread(ctx context.Context, discussionID, thread
 	if err := checkAffected(res); err != nil {
 		return err
 	}
-	return s.commitTx(ctx, tx,
-		events.Change{Topic: events.DiscussionTopic(discussionID), Kind: events.KindRemove, Target: threadID})
+	changes := []events.Change{{Topic: events.DiscussionTopic(discussionID), Kind: events.KindRemove, Target: threadID}}
+	if wasAnswer {
+		changes = append(changes, events.Change{Topic: events.DiscussionsTopic, Kind: events.KindEdit, Target: discussionID})
+	}
+	return s.commitTx(ctx, tx, changes...)
 }
 
 // SetDiscussionThreadHidden minimizes a thread with a required reason,
