@@ -29,7 +29,7 @@ func newExperimentServer(t *testing.T) (*httptest.Server, *store.Store) {
 	}
 
 	legacy := legacyweb.New(st, legacyweb.WithAPIToken("test-token"))
-	app, err := New(st, legacy)
+	app, err := New(st, legacy, false)
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -238,7 +238,7 @@ func TestWorkspaceStoreValidationRedirectsBackWithErrorsAndOldInput(t *testing.T
 		t.Fatalf("GET redirect-back form: %v", err)
 	}
 	body := readBody(t, res)
-	if !strings.Contains(body, "The slug has already been taken.") {
+	if !strings.Contains(body, "This slug is already taken.") {
 		t.Errorf("redirect-back form does not include the slug error")
 	}
 	if !strings.Contains(body, `value="default"`) {
@@ -341,5 +341,104 @@ func TestFallbackKeepsLegacyJSONErrorsAndTrailingSlashNotFound(t *testing.T) {
 	_ = readBody(t, res)
 	if res.StatusCode != http.StatusNotFound {
 		t.Errorf("trailing slash status = %d, want 404", res.StatusCode)
+	}
+}
+
+func TestWorkspacesI18NAndAuthLinks(t *testing.T) {
+	srv, _ := newExperimentServer(t)
+	defer srv.Close()
+	client := experimentClient(t)
+
+	req, err := http.NewRequest(http.MethodGet, srv.URL+"/workspaces", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Accept-Language", "ja,en;q=0.8")
+	res, err := client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	bodyBytes, err := io.ReadAll(res.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := string(bodyBytes)
+	for _, want := range []string{`<html lang="ja"`, "ワークスペース", "/locale?lang=en", `/static/app.css?v=`} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("Japanese response missing %q in body:\n%s", want, body)
+		}
+	}
+
+	res, err = client.Get(srv.URL + "/workspaces?lang=ja")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("lang switch status: got %d want %d", res.StatusCode, http.StatusSeeOther)
+	}
+	if location := res.Header.Get("Location"); location != "/workspaces" {
+		t.Fatalf("lang switch location: got %q want %q", location, "/workspaces")
+	}
+	var langCookie *http.Cookie
+	for _, c := range res.Cookies() {
+		if c.Name == "lang" {
+			langCookie = c
+		}
+	}
+	if langCookie == nil || langCookie.Value != "ja" {
+		t.Fatalf("lang cookie not persisted as plaintext legacy cookie: %#v", langCookie)
+	}
+
+	res, err = client.Get(srv.URL + "/workspaces/new")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	bodyBytes, err = io.ReadAll(res.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body = string(bodyBytes)
+	for _, want := range []string{`/login?next=%2Fworkspaces%2Fnew`, `/register?next=%2Fworkspaces%2Fnew`} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("auth link missing %q in body:\n%s", want, body)
+		}
+	}
+}
+
+func TestWorkspaceStoreValidationUsesLegacyLocale(t *testing.T) {
+	srv, _ := newExperimentServer(t)
+	defer srv.Close()
+	client := experimentClient(t)
+
+	serverURL, err := url.Parse(srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.Jar.SetCookies(serverURL, []*http.Cookie{{Name: "lang", Value: "ja", Path: "/"}})
+	res, err := client.Get(srv.URL + "/workspaces/new")
+	if err != nil {
+		t.Fatalf("GET new: %v", err)
+	}
+	form := readBody(t, res)
+	token := csrfToken(t, form)
+
+	res, err = client.PostForm(srv.URL+"/workspaces", url.Values{
+		"_token": {token},
+		"slug":   {"default"},
+	})
+	if err != nil {
+		t.Fatalf("POST duplicate workspace: %v", err)
+	}
+	_ = readBody(t, res)
+	res, err = client.Get(res.Header.Get("Location"))
+	if err != nil {
+		t.Fatalf("GET redirect-back form: %v", err)
+	}
+	body := readBody(t, res)
+	if !strings.Contains(body, "このスラッグはすでに使われています。") {
+		t.Errorf("redirect-back form does not include the Japanese slug error:\n%s", body)
 	}
 }

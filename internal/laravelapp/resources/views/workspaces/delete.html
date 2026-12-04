@@ -1,14 +1,14 @@
 {{template "layout" .}}
 
-{{define "title"}}Delete workspace{{end}}
+{{define "title"}}{{DeleteWorkspace .Workspace.Slug}}{{end}}
 
 {{define "content"}}
-<h1>Delete workspace w/{{.Workspace.Slug}}</h1>
-<p>This deletes the workspace together with its {{.Workspace.IssueCount}} issues and {{.Workspace.DiscussionCount}} discussions.</p>
-{{if .Error}}<p class="field-error">{{.Error}}</p>{{else}}<p>The last remaining workspace cannot be deleted.</p>{{end}}
+<h1>{{DeleteWorkspaceH .Workspace.Slug}}</h1>
+<p>{{DeleteWorkspaceDHTML .Workspace.Slug .Workspace.IssueCount .Workspace.DiscussionCount}}</p>
+{{if .LastWorkspaceError}}<p class="field-error">{{DeleteLastWorkspace}}</p>{{else}}<p>{{DeleteLastWorkspace}}</p>{{end}}
 <form method="post" action="/w/{{.Workspace.Slug}}/delete" class="form-actions">
   {{csrfField}}
-  <a class="btn btn-quiet" href="/workspaces">Cancel</a>
-  <button type="submit" class="btn btn-danger">Delete workspace</button>
+  <a class="btn btn-quiet" href="/workspaces">{{BtnCancel}}</a>
+  <button type="submit" class="btn btn-danger">{{BtnDeleteWorkspace}}</button>
 </form>
 {{end}}
