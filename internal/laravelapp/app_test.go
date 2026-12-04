@@ -1113,3 +1113,105 @@ func TestIssueEventsUsesLaravelEventStream(t *testing.T) {
 		t.Fatal("timed out waiting for issue event")
 	}
 }
+
+func postPartialForm(t *testing.T, client *http.Client, rawURL string, form url.Values) *http.Response {
+	t.Helper()
+	req, err := http.NewRequest(http.MethodPost, rawURL, strings.NewReader(form.Encode()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("X-Partial", "1")
+	res, err := client.Do(req)
+	if err != nil {
+		t.Fatalf("POST partial %s: %v", rawURL, err)
+	}
+	return res
+}
+
+func TestLabelCreatePartialPostUses422FormFragment(t *testing.T) {
+	srv, _ := newExperimentServer(t)
+	defer srv.Close()
+	client := experimentClient(t)
+
+	res, err := client.Get(srv.URL + "/w/default/labels")
+	if err != nil {
+		t.Fatalf("GET labels: %v", err)
+	}
+	formHTML := readBody(t, res)
+	if !strings.Contains(formHTML, `data-partial`) || !strings.Contains(formHTML, `partial-submit.js`) {
+		t.Fatalf("label form is not wired for partial submit")
+	}
+	token := csrfToken(t, formHTML)
+
+	res = postPartialForm(t, client, srv.URL+"/w/default/labels", url.Values{
+		"_token": {token},
+		"name":   {""},
+		"color":  {"#ff0000"},
+		"kind":   {"discussion"},
+		"scope":  {"shared"},
+	})
+	body := readBody(t, res)
+	if res.StatusCode != http.StatusUnprocessableEntity {
+		t.Fatalf("invalid partial status = %d, want 422", res.StatusCode)
+	}
+	if !strings.HasPrefix(strings.TrimSpace(body), "<form") {
+		t.Fatalf("422 partial response must start with the re-rendered form: %.160q", body)
+	}
+	if strings.Contains(body, "<!DOCTYPE") || strings.Contains(body, "site-header") {
+		t.Errorf("422 partial response includes the page layout")
+	}
+	if !strings.Contains(body, "Name is required.") {
+		t.Errorf("422 partial form does not include the validation error: %s", body)
+	}
+	if !strings.Contains(body, `value="#ff0000"`) || !strings.Contains(body, `value="discussion" selected`) || !strings.Contains(body, `value="shared" selected`) {
+		t.Errorf("422 partial form does not preserve old input: %s", body)
+	}
+}
+
+func TestLabelCreatePartialPostReturnsReplacementContent(t *testing.T) {
+	srv, _ := newExperimentServer(t)
+	defer srv.Close()
+	client := experimentClient(t)
+
+	res, err := client.Get(srv.URL + "/w/default/labels")
+	if err != nil {
+		t.Fatalf("GET labels: %v", err)
+	}
+	token := csrfToken(t, readBody(t, res))
+	res = postPartialForm(t, client, srv.URL+"/w/default/labels", url.Values{
+		"_token": {token},
+		"name":   {"partial-migration"},
+		"color":  {"#123456"},
+		"kind":   {"issue"},
+		"scope":  {"workspace"},
+	})
+	body := readBody(t, res)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("successful partial status = %d, want 200", res.StatusCode)
+	}
+	if !strings.HasPrefix(strings.TrimSpace(body), `<div id="labels-content">`) {
+		t.Fatalf("success partial response must replace labels-content: %.160q", body)
+	}
+	if !strings.Contains(body, "partial-migration") || !strings.Contains(body, `<form method="post"`) {
+		t.Errorf("success partial content missing new label or pristine form: %s", body)
+	}
+	if strings.Contains(body, `value="partial-migration"`) {
+		t.Errorf("successful create form should be pristine, not old-input backed")
+	}
+	if strings.Contains(body, "<!DOCTYPE") || strings.Contains(body, "site-header") {
+		t.Errorf("success partial response includes the page layout")
+	}
+
+	res = postPartialForm(t, client, srv.URL+"/w/default/labels", url.Values{
+		"_token": {token},
+		"name":   {"partial-migration"},
+		"color":  {"#123456"},
+		"kind":   {"issue"},
+		"scope":  {"workspace"},
+	})
+	body = readBody(t, res)
+	if res.StatusCode != http.StatusUnprocessableEntity || !strings.Contains(body, "A label with this name already exists in that scope.") {
+		t.Fatalf("duplicate partial status/body = %d/%.200q, want 422 duplicate form", res.StatusCode, body)
+	}
+}

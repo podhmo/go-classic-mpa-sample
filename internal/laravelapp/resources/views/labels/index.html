@@ -5,47 +5,22 @@
 {{range modulePreloads "page-form.js"}}<link rel="modulepreload" href="{{staticURL .}}">
 {{end}}
 <script type="module" src="{{staticURL "page-form.js"}}"></script>
+<script type="module" src="{{staticURL "partial-submit.js"}}"></script>
 {{end}}
 
 {{define "content"}}
-{{$nameErr := error "name"}}
-{{$colorErr := error "color"}}
-{{$kindErr := error "kind"}}
 <div class="page-head">
   <h1>{{LayoutNavLabels}}</h1>
 </div>
 
+{{template "labels-content" .}}
+{{end}}
+
+{{define "labels-content"}}
+<div id="labels-content">
 <section class="label-admin-form card" aria-labelledby="new-label-heading">
   <h2 id="new-label-heading">{{LabelsNew}}</h2>
-  <form method="post" action="/w/{{.Workspace.Slug}}/labels" class="form form-inline" novalidate aria-labelledby="new-label-heading">
-    {{csrfField}}
-    <div class="field">
-      <label for="name">{{FieldName}}</label>
-      <input type="text" id="name" name="name" value="{{old "name"}}" required maxlength="64" pattern=".*\S.*" autocomplete="off" data-error="f-label-name-error"{{if $nameErr}} aria-invalid="true" aria-describedby="f-label-name-error" autofocus{{else}} aria-invalid="false"{{end}}>
-      <p class="field-error{{if not $nameErr}} field-error-pending{{end}}" id="f-label-name-error">{{or $nameErr (NameRequired)}}</p>
-    </div>
-    <div class="field">
-      <label for="color">{{FieldColor}}</label>
-      <input type="color" id="color" name="color" value="{{or (old "color") "#0075ca"}}" required data-error="f-label-color-error"{{if $colorErr}} aria-invalid="true" aria-describedby="f-label-color-error"{{if not $nameErr}} autofocus{{end}}{{else}} aria-invalid="false"{{end}}>
-      <p class="field-error{{if not $colorErr}} field-error-pending{{end}}" id="f-label-color-error">{{or $colorErr (ColorRequired)}}</p>
-    </div>
-    <div class="field">
-      <label for="kind">{{FieldKind}}</label>
-      <select id="kind" name="kind"{{if $kindErr}} aria-invalid="true" aria-describedby="f-label-kind-error"{{end}}>
-        <option value="issue"{{if ne (old "kind") "discussion"}} selected{{end}}>{{KindIssue}}</option>
-        <option value="discussion"{{if eq (old "kind") "discussion"}} selected{{end}}>{{KindDiscussion}}</option>
-      </select>
-      {{if $kindErr}}<p class="field-error" id="f-label-kind-error">{{$kindErr}}</p>{{end}}
-    </div>
-    <div class="field">
-      <label for="scope">{{FieldScope}}</label>
-      <select id="scope" name="scope">
-        <option value="workspace"{{if ne (old "scope") "shared"}} selected{{end}}>{{ScopeWorkspace}}</option>
-        <option value="shared"{{if eq (old "scope") "shared"}} selected{{end}}>{{ScopeShared}}</option>
-      </select>
-    </div>
-    <button type="submit" class="btn btn-primary">{{BtnCreateLabel}}</button>
-  </form>
+  {{template "label-create-form" .}}
 </section>
 
 <section aria-labelledby="issue-labels-heading">
@@ -112,4 +87,40 @@
   </ul>
 </section>
 {{end}}
+</div>
+{{end}}
+
+{{define "label-create-form"}}
+{{$nameErr := error "name"}}
+{{$colorErr := error "color"}}
+{{$kindErr := error "kind"}}
+<form method="post" action="/w/{{.Workspace.Slug}}/labels" class="form form-inline" novalidate aria-labelledby="new-label-heading" data-partial data-partial-mode="replace" data-partial-target="#labels-content">
+  {{csrfField}}
+  <div class="field">
+    <label for="name">{{FieldName}}</label>
+    <input type="text" id="name" name="name" value="{{old "name"}}" required maxlength="64" pattern=".*\S.*" autocomplete="off" data-error="f-label-name-error"{{if $nameErr}} aria-invalid="true" aria-describedby="f-label-name-error" autofocus{{else}} aria-invalid="false"{{end}}>
+    <p class="field-error{{if not $nameErr}} field-error-pending{{end}}" id="f-label-name-error">{{or $nameErr (NameRequired)}}</p>
+  </div>
+  <div class="field">
+    <label for="color">{{FieldColor}}</label>
+    <input type="color" id="color" name="color" value="{{or (old "color") "#0075ca"}}" required data-error="f-label-color-error"{{if $colorErr}} aria-invalid="true" aria-describedby="f-label-color-error"{{if not $nameErr}} autofocus{{end}}{{else}} aria-invalid="false"{{end}}>
+    <p class="field-error{{if not $colorErr}} field-error-pending{{end}}" id="f-label-color-error">{{or $colorErr (ColorRequired)}}</p>
+  </div>
+  <div class="field">
+    <label for="kind">{{FieldKind}}</label>
+    <select id="kind" name="kind"{{if $kindErr}} aria-invalid="true" aria-describedby="f-label-kind-error"{{end}}>
+      <option value="issue"{{if ne (old "kind") "discussion"}} selected{{end}}>{{KindIssue}}</option>
+      <option value="discussion"{{if eq (old "kind") "discussion"}} selected{{end}}>{{KindDiscussion}}</option>
+    </select>
+    {{if $kindErr}}<p class="field-error" id="f-label-kind-error">{{$kindErr}}</p>{{end}}
+  </div>
+  <div class="field">
+    <label for="scope">{{FieldScope}}</label>
+    <select id="scope" name="scope">
+      <option value="workspace"{{if ne (old "scope") "shared"}} selected{{end}}>{{ScopeWorkspace}}</option>
+      <option value="shared"{{if eq (old "scope") "shared"}} selected{{end}}>{{ScopeShared}}</option>
+    </select>
+  </div>
+  <button type="submit" class="btn btn-primary">{{BtnCreateLabel}}</button>
+</form>
 {{end}}

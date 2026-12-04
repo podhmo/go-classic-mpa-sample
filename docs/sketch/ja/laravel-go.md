@@ -214,3 +214,17 @@ issues と discussions を比較し、handler/store 行数が小さい issues li
 - list live update は `/w/{workspace}/issues/events` + `/w/{workspace}/issues/fragments/list`。SSE payload は従来どおり invalidation hint で HTML を流さず、client は現在の filter query を保った fragment URL を再取得する。hidden tab では disconnectし、visible 復帰後の open resyncで missed hint を回復する。
 - store の changes table は既に issue create/delete を `issues` topicへ記録していたが、edit/status は detail topic だけだった。list は title/label/status badge/tab count を表示するため、Update/Patch/SetStatus でも `issues` topic へ hint を記録するようにした。topic はworkspace scopedではないので別workspaceの mutationでも余分なrefreshが起きうるが、hint は volatile で correctness には影響しない。
 - issue create/edit/status/detail 自体は未移行なので、mutation 後の full page navigation は legacy pageへ戻る。list と detail の renderer が混在するのは strangler 期間の意図した状態。
+
+## 12. form-driven partial POST と validation fragment（2026-12-05）
+
+`X-Partial` は browser 向け JSON API にせず、通常 form POST の progressive enhancement として HTML fragment を返す既存 contract を維持する。JS が無効なら同じ route が classic POST → 303 PRG で動き、JS が有効なら `partial-submit.js` が `X-Partial: 1` を付けて fetch する。
+
+Laravel 側の対応は次の二分岐に固定する。
+
+- **validation/store error + `X-Partial`**: `InputError` を redirect-back へ流さず、`web.View(...).Fragment("...").WithErrors(invalid).WithStatus(422)` で form fragment だけを即時再描画する。old input は redirect では使われないため、同じ request の render 前に `Session.FlashInput` へ必要 field だけ写す。password のような秘情報を含む form では framework 側の scrubbed input 経路を使い、独自 map に平文を入れない。
+- **成功 + `X-Partial`**: 303 にせず、更新後の read model を `Fragment` で返す。client の `data-partial-mode="replace"` に合わせ、返却 fragment の root id は現在ページの置換対象 id と一致させる。form を reset したい create form は form 自体を含む container fragment を返す。
+- **no `X-Partial`**: Laravel 標準の redirect-back + flashed errors/old input + 303 PRG を変えない。これは fallback であり、partial 対応後も必ず feature test で確認する。
+
+最初の実装対象は labels create form。小さい1フォームで required validation、duplicate store error、成功時の一覧更新、scope/kind/color/name の old input を一通り検証できるため。`labels.index` は `label-create-form` と `labels-content` の2 fragment に分け、422 は前者、成功は後者を返す。labels create で見つかった既存差分として、Laravel 側が `scope=shared` を無視していたため legacy と同じく shared は workspace ID 0 で作成するよう修正した。
+
+この設計を第二 form へ広げるときは `wantsPartial`、old-input 写像、422 form fragment render を labels.go から shared helper へ引き上げる。現時点では contract を一般化しすぎず、1フォームで UX と a11y の挙動を確認する。
