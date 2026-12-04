@@ -22,6 +22,14 @@ import (
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
 )
 
+// appStore is the narrow persistence surface shared by all migrated Laravel
+// slices. It still aliases the legacy store; no Laravel ORM/schema ownership
+// is implied.
+type appStore interface {
+	authStore
+	labelStore
+}
+
 // securityHeaders applies the same policy as the legacy application to routes
 // served by Laravel. Fallback responses also pass through the legacy standard
 // middleware; setting the headers here keeps migrated routes covered without
@@ -51,13 +59,13 @@ func PreserveLegacyTrailingSlash(app, legacy http.Handler) http.Handler {
 // is intentionally ephemeral: the experiment does not persist Laravel session
 // state across restarts, while the legacy application keeps its own separate
 // session cookie.
-func New(st labelStore, legacy http.Handler, pullsOn bool, hub *events.Hub) (*laravel.App, error) {
+func New(st appStore, legacy http.Handler, pullsOn bool, hub *events.Hub) (*laravel.App, error) {
 	return NewWithLogger(st, legacy, pullsOn, hub, nil)
 }
 
 // NewWithLogger is New with an explicit framework logger. The storybook uses
 // it to keep request logs out of the captured story body.
-func NewWithLogger(st labelStore, legacy http.Handler, pullsOn bool, hub *events.Hub, logger *slog.Logger) (*laravel.App, error) {
+func NewWithLogger(st appStore, legacy http.Handler, pullsOn bool, hub *events.Hub, logger *slog.Logger) (*laravel.App, error) {
 	cfg := config.Default()
 	cfg.App.Name = "Zatudan"
 	cfg.App.Env = config.Local
@@ -71,12 +79,16 @@ func NewWithLogger(st labelStore, legacy http.Handler, pullsOn bool, hub *events
 
 	workspaces := &Workspaces{store: st, hub: hub}
 	labels := &Labels{store: st}
+	auth := &Auth{store: st}
 
 	return laravel.New(laravel.Options{
 		Config: cfg,
 		Logger: logger,
 		Routes: laravel.Routes{
 			Web: func(route *routing.Router, cfg *config.Config) {
+				localized(route.Get("/login", auth.LoginForm)).Name("login")
+				localized(route.Post("/login", auth.Login)).Name("login.store")
+				localized(route.Post("/logout", auth.Logout)).Name("logout")
 				localized(route.Get("/workspaces", workspaces.Index)).Name("workspaces.index")
 				localized(route.Get("/workspaces/new", workspaces.Create)).Name("workspaces.create")
 				localized(route.Post("/workspaces", workspaces.Store)).Name("workspaces.store")

@@ -60,6 +60,7 @@ func viewFuncs(ctx context.Context, pullsOn bool) template.FuncMap {
 		"labelKind":      func(kind string) string { return legacyweb.LabelKindText(lang(), kind) },
 		"labelScope":     func(wsID int64) string { return legacyweb.LabelScopeText(lang(), wsID) },
 		"pullsOn":        func() bool { return pullsOn },
+		"authURL":        legacyweb.AuthURL,
 	}
 	legacyweb.DynamicMessageFuncs(funcs, lang)
 

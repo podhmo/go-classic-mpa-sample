@@ -98,6 +98,16 @@ func (s fixtureStore) SessionUser(context.Context, string, time.Duration) (*stor
 	return nil, store.ErrNotFound
 }
 
+func (fixtureStore) AuthenticateUser(context.Context, string, string) (*store.User, error) {
+	return nil, store.ErrInvalidCredentials
+}
+func (fixtureStore) CreateSession(context.Context, int64, time.Duration) (string, error) {
+	return "", errors.New("storybook fixture is read-only")
+}
+func (fixtureStore) DeleteSession(context.Context, string) error {
+	return errors.New("storybook fixture is read-only")
+}
+
 func fixture(name string) []*store.Workspace {
 	if name == "empty" {
 		return nil

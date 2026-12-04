@@ -1,5 +1,11 @@
 # 決定事項（Decisions）
 
+## Laravel auth/session ownership（2026-12-05、Laravel Go 移植実験）
+
+- **strangler 期間の認証 system of record は legacy `users`/`sessions` に残す**: Laravel `auth.Session` と ORM users へ移すには password hash 形式（argon2 → bcrypt）と session schema の同時移行が必要で、fallback 側と login state が分かれる。Laravel 側は `/login`/`/logout` の browser route と view だけを持ち、credential check・session issuance/revocation は `internal/store` の既存 API を使う。
+- **最初の auth slice は login/logout**: session 表示は workspace slice で済んでおり、register より小さく session 発行・safe next redirect・revocation・CSRF を検証できる。register は残課題。
+- **shared cookie contract は変えない**: `session` は plaintext、HttpOnly、SameSite=Lax、Secure なし、browser-session cookie。Laravel `EncryptCookies` 例外のままにし、legacy/laravel どちらの renderer でも同じ login state を表示する。
+
 このドキュメントは実装中に行った設計・作業上の決定を記録する。
 
 ## 作業分担・プロセス

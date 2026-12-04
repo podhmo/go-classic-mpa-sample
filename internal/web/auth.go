@@ -29,6 +29,9 @@ const (
 	// gap between "no such user" and "wrong password". A real rate limit
 	// is out of scope.
 	failedLoginDelay = 200 * time.Millisecond
+	// FailedLoginDelay is exported for the Laravel auth slice so both
+	// implementations keep the same online brute-force slowdown.
+	FailedLoginDelay = failedLoginDelay
 )
 
 // authFormPage is the shared view model for the register and login forms.
@@ -54,62 +57,72 @@ func (p authFormPage) anyError() bool {
 	return p.Error != "" || p.NameError != "" || p.PasswordError != ""
 }
 
-// authURL carries the sanitized return target across the login/register
+// AuthURL carries the sanitized return target across the login/register
 // footer link so switching account modes does not lose it.
-func authURL(path, next string) string {
+func AuthURL(path, next string) string {
 	return path + "?next=" + url.QueryEscape(next)
 }
 
-// safeNext limits the post-login redirect to same-site paths; anything
+// SafeNext limits the post-login redirect to same-site paths; anything
 // else falls back to /issues. Backslashes are rejected because browsers
 // normalize "/\host" to "//host", which again resolves off-site.
-func safeNext(raw string) string {
+func SafeNext(raw string) string {
 	if raw != "" && strings.HasPrefix(raw, "/") && !strings.HasPrefix(raw, "//") && !strings.ContainsRune(raw, '\\') {
 		return raw
 	}
 	return "/issues"
 }
 
-// setSessionCookie issues the session cookie. Secure is deliberately
+func safeNext(raw string) string { return SafeNext(raw) }
+
+// SessionCookie returns the session cookie. Secure is deliberately
 // absent — the app runs on plain-HTTP localhost (record it if TLS ever
 // lands); HttpOnly + SameSite=Lax are the meaningful attributes here.
-func setSessionCookie(w http.ResponseWriter, token string) {
-	http.SetCookie(w, &http.Cookie{
+func SessionCookie(token string) *http.Cookie {
+	return &http.Cookie{
 		Name:     sessionCookieName,
 		Value:    token,
 		Path:     "/",
 		HttpOnly: true,
 		SameSite: http.SameSiteLaxMode,
-	})
+	}
 }
 
-// clearSessionCookie expires the session cookie.
-func clearSessionCookie(w http.ResponseWriter) {
-	http.SetCookie(w, &http.Cookie{
+func setSessionCookie(w http.ResponseWriter, token string) {
+	http.SetCookie(w, SessionCookie(token))
+}
+
+// ExpiredSessionCookie expires the session cookie.
+func ExpiredSessionCookie() *http.Cookie {
+	return &http.Cookie{
 		Name:     sessionCookieName,
 		Value:    "",
 		Path:     "/",
 		HttpOnly: true,
 		SameSite: http.SameSiteLaxMode,
 		MaxAge:   -1,
-	})
+	}
+}
+
+func clearSessionCookie(w http.ResponseWriter) {
+	http.SetCookie(w, ExpiredSessionCookie())
 }
 
 // registerForm renders GET /register; logged-in users are sent back.
 func (h *handler) registerForm(w http.ResponseWriter, r *http.Request) {
 	if userFromContext(r.Context()) != nil {
-		http.Redirect(w, r, safeNext(r.URL.Query().Get("next")), http.StatusSeeOther)
+		http.Redirect(w, r, SafeNext(r.URL.Query().Get("next")), http.StatusSeeOther)
 		return
 	}
 	h.r.renderAuthForm(w, http.StatusOK, authFormPage{
 		Title:       msgFor(r).AuthRegister,
 		Heading:     msgFor(r).AuthRegisterHeading,
-		Action:      authURL("/register", safeNext(r.URL.Query().Get("next"))),
+		Action:      AuthURL("/register", SafeNext(r.URL.Query().Get("next"))),
 		SubmitLabel: msgFor(r).AuthRegister,
-		Next:        safeNext(r.URL.Query().Get("next")),
+		Next:        SafeNext(r.URL.Query().Get("next")),
 		NewPassword: true,
 		OtherLabel:  msgFor(r).AuthOtherLogin,
-		OtherURL:    authURL("/login", safeNext(r.URL.Query().Get("next"))),
+		OtherURL:    AuthURL("/login", SafeNext(r.URL.Query().Get("next"))),
 	}, localeFromContext(r.Context()))
 
 }
@@ -122,18 +135,18 @@ func (h *handler) register(w http.ResponseWriter, r *http.Request) {
 	}
 	name := strings.TrimSpace(r.PostFormValue("name"))
 	password := r.PostFormValue("password")
-	next := safeNext(r.PostFormValue("next"))
+	next := SafeNext(r.PostFormValue("next"))
 
 	page := authFormPage{
 		Title:       msgFor(r).AuthRegister,
 		Heading:     msgFor(r).AuthRegisterHeading,
-		Action:      authURL("/register", next),
+		Action:      AuthURL("/register", next),
 		SubmitLabel: msgFor(r).AuthRegister,
 		Name:        name,
 		Next:        next,
 		NewPassword: true,
 		OtherLabel:  msgFor(r).AuthOtherLogin,
-		OtherURL:    authURL("/login", next),
+		OtherURL:    AuthURL("/login", next),
 	}
 	switch {
 	case name == "":
@@ -183,17 +196,17 @@ func (h *handler) register(w http.ResponseWriter, r *http.Request) {
 // loginForm renders GET /login; logged-in users are sent back.
 func (h *handler) loginForm(w http.ResponseWriter, r *http.Request) {
 	if userFromContext(r.Context()) != nil {
-		http.Redirect(w, r, safeNext(r.URL.Query().Get("next")), http.StatusSeeOther)
+		http.Redirect(w, r, SafeNext(r.URL.Query().Get("next")), http.StatusSeeOther)
 		return
 	}
 	h.r.renderAuthForm(w, http.StatusOK, authFormPage{
 		Title:       msgFor(r).AuthLogin,
 		Heading:     msgFor(r).AuthLogin,
-		Action:      authURL("/login", safeNext(r.URL.Query().Get("next"))),
+		Action:      AuthURL("/login", SafeNext(r.URL.Query().Get("next"))),
 		SubmitLabel: msgFor(r).AuthLogin,
-		Next:        safeNext(r.URL.Query().Get("next")),
+		Next:        SafeNext(r.URL.Query().Get("next")),
 		OtherLabel:  msgFor(r).AuthOtherRegister,
-		OtherURL:    authURL("/register", safeNext(r.URL.Query().Get("next"))),
+		OtherURL:    AuthURL("/register", SafeNext(r.URL.Query().Get("next"))),
 	}, localeFromContext(r.Context()))
 
 }
@@ -207,17 +220,17 @@ func (h *handler) login(w http.ResponseWriter, r *http.Request) {
 	}
 	name := strings.TrimSpace(r.PostFormValue("name"))
 	password := r.PostFormValue("password")
-	next := safeNext(r.PostFormValue("next"))
+	next := SafeNext(r.PostFormValue("next"))
 
 	page := authFormPage{
 		Title:       msgFor(r).AuthLogin,
 		Heading:     msgFor(r).AuthLogin,
-		Action:      authURL("/login", next),
+		Action:      AuthURL("/login", next),
 		SubmitLabel: msgFor(r).AuthLogin,
 		Name:        name,
 		Next:        next,
 		OtherLabel:  msgFor(r).AuthOtherRegister,
-		OtherURL:    authURL("/register", next),
+		OtherURL:    AuthURL("/register", next),
 	}
 	if name == "" {
 		page.NameError = msgFor(r).NameRequired
@@ -275,6 +288,10 @@ const sessionCookieName = "session"
 // browser still drops the session.
 const sessionTTL = 30 * 24 * time.Hour
 
+// SessionTTL is the server-side session lifetime used by both the legacy
+// handler and the Laravel auth slice.
+const SessionTTL = sessionTTL
+
 // context keys are distinct empty-struct types per key: keys compare by
 // (type, value), so separate types can never collide the way a shared
 // iota-numbered type can.
@@ -290,7 +307,7 @@ func ResolveSessionUser(ctx context.Context, st interface {
 	if err != nil {
 		return nil, nil
 	}
-	u, err := st.SessionUser(ctx, c.Value, sessionTTL)
+	u, err := st.SessionUser(ctx, c.Value, SessionTTL)
 	if errors.Is(err, store.ErrNotFound) {
 		return nil, nil
 	}

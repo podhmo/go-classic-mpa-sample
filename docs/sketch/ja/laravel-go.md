@@ -187,3 +187,17 @@ workspace live-update slice の次に labels 管理を移した。対象は list
 - legacy template の `modulePreloads`、`labelKind`、`labelScope` は view-layer の表示関数であり、framework 移行対象の business logic ではない。必要なものだけ `internal/web` から narrow export して Laravel `ViewFuncs` に供給する。
 
 残る差分: label list 自体はまだ live update 対象ではない。label mutation が issue/discussion picker/filter に及ぼす invalidation topic を設計してから、picker 側移行と一緒に扱う。
+
+## 10. auth/session ownership と最初の auth slice（2026-12-05）
+
+ownership は段階移行中も legacy `internal/store` の `users` / `sessions` に残す。Laravel Go 標準の `auth.Session` / model-backed users は password hash（現行 argon2、Laravel 標準 bcrypt）と session schema の両方を要求し、workspace/issue/comment の author 解決まで同時に書き換える必要がある。strangler 期間に2系統の login state を作るほうが危険なので、Laravel 側は browser route と view だけを所有し、認証判定・session 発行・失効は legacy store API を呼ぶ。
+
+最初に移す対象は login/logout とする。session 表示は既に workspace slice で legacy session cookie を読めており、register は password policy と重複名処理を伴う一方、login は credential check、session issuance、safe `next` redirect、logout の session revocation という最小の ownership 境界を検証できる。register は login/logout の contract が安定してから移す。
+
+実装上の contract:
+
+- `/login` GET/POST と `/logout` POST は Laravel route。`/register` はまだ legacy fallback。
+- session cookie 名 `session`、plaintext value、HttpOnly、SameSite=Lax、Secure なし、browser-session cookie、server-side TTL 30日は legacy と同一。
+- login 成功は 303 で sanitized same-site `next` へ。unsafe/empty target は `/issues`。
+- validation error と credential mismatch は Laravel の redirect-back + old input を使う。password は framework の DontFlash により戻さない。credential mismatch は従来どおり name/password のどちらが wrongかを伏せ、200ms の遅延を残す。
+- logout は POST + CSRF で session row を消し、cookie を expire して `/issues` へ 303。Laravel layout の logout form には `csrfField` が必要になった。
