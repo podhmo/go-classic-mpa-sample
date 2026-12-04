@@ -2,6 +2,7 @@ package laravelapp
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/cookiejar"
@@ -534,5 +535,174 @@ func TestWorkspaceEventsUsesLaravelEventStream(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("timed out waiting for workspace event")
+	}
+}
+
+func TestLabelManagementUsesLaravelRoutes(t *testing.T) {
+	srv, st := newExperimentServer(t)
+	defer srv.Close()
+	client := experimentClient(t)
+
+	labelID, err := st.CreateLabel(t.Context(), 1, store.KindLabelIssue, store.LabelInput{Name: "migration", Color: "#123456"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sharedID, err := st.CreateLabel(t.Context(), 0, store.KindLabelDiscussion, store.LabelInput{Name: "shared-question", Color: "#654321"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	res, err := client.Get(srv.URL + "/w/default/labels")
+	if err != nil {
+		t.Fatal(err)
+	}
+	list := readBody(t, res)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("labels status = %d, want 200; body %.200q", res.StatusCode, list)
+	}
+	for _, want := range []string{"migration", "shared-question", `action="/w/default/labels"`, `data-error="f-label-name-error"`} {
+		if !strings.Contains(list, want) {
+			t.Errorf("labels page missing %q", want)
+		}
+	}
+
+	res, err = client.Get(fmt.Sprintf("%s/w/default/labels/%d/edit", srv.URL, labelID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	edit := readBody(t, res)
+	if res.StatusCode != http.StatusOK || !strings.Contains(edit, `value="migration"`) {
+		t.Fatalf("edit status/body = %d/%.200q", res.StatusCode, edit)
+	}
+	token := csrfToken(t, edit)
+
+	res, err = client.PostForm(fmt.Sprintf("%s/w/default/labels/%d/edit", srv.URL, labelID), url.Values{
+		"_token":  {token},
+		"name":    {"migration-renamed"},
+		"color":   {"#abcdef"},
+		"kind":    {store.KindLabelIssue},
+		"version": {"1"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = readBody(t, res)
+	if res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("update status = %d, want 303", res.StatusCode)
+	}
+	updated, err := st.GetLabel(t.Context(), labelID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if updated.Name != "migration-renamed" || updated.Color != "#abcdef" {
+		t.Fatalf("updated label = %+v", updated)
+	}
+
+	res, err = client.PostForm(fmt.Sprintf("%s/w/default/labels/%d/archive", srv.URL, sharedID), url.Values{
+		"_token":   {token},
+		"archived": {"1"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = readBody(t, res)
+	if res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("archive status = %d, want 303", res.StatusCode)
+	}
+	archived, err := st.GetLabel(t.Context(), sharedID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !archived.Archived {
+		t.Fatal("shared label was not archived")
+	}
+
+	res, err = client.Get(srv.URL + "/w/default/labels/999999/edit")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = readBody(t, res)
+	if res.StatusCode != http.StatusNotFound {
+		t.Fatalf("missing label status = %d, want 404", res.StatusCode)
+	}
+}
+
+func TestLabelCreateValidationAndDuplicateUseRedirectBack(t *testing.T) {
+	srv, st := newExperimentServer(t)
+	defer srv.Close()
+	client := experimentClient(t)
+
+	res, err := client.Get(srv.URL + "/w/default/labels")
+	if err != nil {
+		t.Fatal(err)
+	}
+	list := readBody(t, res)
+	token := csrfToken(t, list)
+
+	res, err = client.PostForm(srv.URL+"/w/default/labels", url.Values{
+		"_token": {token},
+		"color":  {"not-a-color"},
+		"kind":   {store.KindLabelIssue},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = readBody(t, res)
+	if res.StatusCode != http.StatusFound {
+		t.Fatalf("invalid create status = %d, want 302", res.StatusCode)
+	}
+	res, err = client.Get(res.Header.Get("Location"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := readBody(t, res)
+	if !strings.Contains(body, "Name is required.") || !strings.Contains(body, "Color must be a hex color") {
+		t.Fatalf("redirect-back validation errors missing: %.300q", body)
+	}
+
+	res, err = client.Get(srv.URL + "/w/default/labels")
+	if err != nil {
+		t.Fatal(err)
+	}
+	token = csrfToken(t, readBody(t, res))
+	res, err = client.PostForm(srv.URL+"/w/default/labels", url.Values{
+		"_token": {token},
+		"name":   {"duplicate-check"},
+		"color":  {"#112233"},
+		"kind":   {store.KindLabelDiscussion},
+		"scope":  {"shared"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = readBody(t, res)
+	if res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("create status = %d, want 303", res.StatusCode)
+	}
+	if _, err := st.LabelByName(t.Context(), 1, store.KindLabelDiscussion, "duplicate-check"); err != nil {
+		t.Fatalf("created label lookup: %v", err)
+	}
+
+	res, err = client.PostForm(srv.URL+"/w/default/labels", url.Values{
+		"_token": {token},
+		"name":   {"duplicate-check"},
+		"color":  {"#112233"},
+		"kind":   {store.KindLabelDiscussion},
+		"scope":  {"shared"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = readBody(t, res)
+	if res.StatusCode != http.StatusFound {
+		t.Fatalf("duplicate status = %d, want 302", res.StatusCode)
+	}
+	res, err = client.Get(res.Header.Get("Location"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	body = readBody(t, res)
+	if !strings.Contains(body, "A label with this name already exists in that scope.") {
+		t.Fatalf("duplicate error missing: %.300q", body)
 	}
 }

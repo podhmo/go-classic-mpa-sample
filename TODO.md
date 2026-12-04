@@ -17,6 +17,7 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
   - [x] **workspace vertical slice**: `/workspaces` 一覧・作成・削除確認/削除を Laravel handler + view に移し、それ以外の route を legacy fallback で維持する。
   - [x] **workspace slice の parity 回収**: Laravel view 側の i18n、language switcher、pulls navigation、static cache busting、login/register の next URL など、legacy layout とずれている部分を埋める。
   - [x] **workspace live-update slice**: Laravel view の storybook coverage、`Response.Fragment` による workspace list partial、`web.StreamEvents` による SSE invalidation を小さい vertical slice で検証する。
+  - [x] **labels 管理の Laravel 移行**: list/create/edit/update/archive/restore を legacy URL のまま移し、storybook coverage を追加する。
   - [ ] **storybook lane 統合**: legacy app corpus と Laravel corpus を1つの index で見られるようにする。依存方向整理か minigo storybook の multi-book 対応が必要。
   - [ ] **form-driven partial POST の移行設計**: `X-Partial` POST、Laravel validation の `InputError`/`WithErrors`/422 fragment、redirect-back/old-input contract の対応を決める。
   - [ ] **次 resource の移行判断**: auth/session/ORM/schema conversion の方針を決め、次に移す小さい resource を選ぶ。

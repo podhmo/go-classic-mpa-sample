@@ -13,6 +13,21 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/internal/laravelstory"
 )
 
+// StoryLaravelLabelList renders migrated label management with workspace,
+// shared, and archived labels.
+//
+//storybook:group renderLaravelLabelIndex
+func StoryLaravelLabelList() {
+	fmt.Print(laravelstory.RenderPage("/w/default/labels", "default"))
+}
+
+// StoryLaravelLabelEdit renders the migrated label edit form.
+//
+//storybook:group renderLaravelLabelEdit
+func StoryLaravelLabelEdit() {
+	fmt.Print(laravelstory.RenderPage("/w/default/labels/11/edit", "default"))
+}
+
 // StoryLaravelWorkspaceList renders the migrated workspace index with
 // several rows, counts, and the live-update fragment/script wiring.
 //
