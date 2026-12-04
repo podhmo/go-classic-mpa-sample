@@ -112,10 +112,59 @@ func TestAnswerChangeReportsPreviousMark(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	last := changes[len(changes)-1]
-	if last.Topic != events.DiscussionTopic(did) || last.Kind != events.KindAnswer ||
-		last.Target != t2 || last.Parent != t1 {
-		t.Fatalf("got %+v, want answer target=%d parent=%d", last, t2, t1)
+	answer := changes[len(changes)-2]
+	if answer.Topic != events.DiscussionTopic(did) || answer.Kind != events.KindAnswer ||
+		answer.Target != t2 || answer.Parent != t1 {
+		t.Fatalf("got %+v, want answer target=%d parent=%d", answer, t2, t1)
+	}
+	list := changes[len(changes)-1]
+	if list.Topic != events.DiscussionsTopic || list.Kind != events.KindEdit || list.Target != did {
+		t.Fatalf("got %+v, want discussions-list edit hint for %d", list, did)
+	}
+}
+
+// List rows render fields changed by discussion edit, answer movement, and
+// removal of an answered thread, so those mutations must invalidate the
+// discussions list topic in addition to the detail topic.
+func TestDiscussionListInvalidationHints(t *testing.T) {
+	s := newTestStore(t)
+	ctx := context.Background()
+
+	qa := mustCategory(t, s, "Q&A", "qa", CategoryFormatQA)
+	did, err := s.CreateDiscussion(ctx, 1, DiscussionInput{Title: "d", CategoryID: qa}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tid, err := s.CreateDiscussionThread(ctx, did, "answer", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seq, err := s.LatestChangeSeq(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.UpdateDiscussion(ctx, did, DiscussionInput{Title: "renamed", CategoryID: qa}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetThreadAnswer(ctx, did, tid, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DeleteDiscussionThread(ctx, did, tid); err != nil {
+		t.Fatal(err)
+	}
+
+	changes, err := s.ListChanges(ctx, seq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var listEdits int
+	for _, c := range changes {
+		if c.Topic == events.DiscussionsTopic && c.Kind == events.KindEdit && c.Target == did {
+			listEdits++
+		}
+	}
+	if listEdits != 3 {
+		t.Fatalf("discussions list edit hints = %d, want 3: %+v", listEdits, changes)
 	}
 }
 
