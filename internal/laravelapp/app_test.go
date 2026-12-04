@@ -1600,6 +1600,10 @@ func TestDiscussionListLaravelFiltersPaginationAndLiveWiring(t *testing.T) {
 		`/w/default/discussions/fragments/list`,
 		`live-discussions.js`,
 		`search-highlight.js`,
+		`pagination-transition.js`,
+		`nav-menu.js`,
+		`@view-transition`,
+		`href="/w/default/discussions/new">New discussion</a>`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("discussion list missing %q", want)
