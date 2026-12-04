@@ -763,19 +763,27 @@ const contentSecurityPolicy = "default-src 'none'; " +
 const permissionsPolicy = "accelerometer=(), camera=(), geolocation=(), " +
 	"gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()"
 
+// ApplySecurityHeaders writes the application's defense-in-depth response
+// headers. Vary is left to the caller: the standard net/http middleware adds
+// it, while Laravel fallback responses already receive it from the legacy
+// handler itself.
+func ApplySecurityHeaders(h http.Header) {
+	h.Set("Content-Security-Policy", contentSecurityPolicy)
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("X-Frame-Options", "DENY")
+	h.Set("Referrer-Policy", "same-origin")
+	h.Set("Cross-Origin-Opener-Policy", "same-origin-allow-popups")
+	h.Set("Cross-Origin-Resource-Policy", "same-origin")
+	h.Set("Permissions-Policy", permissionsPolicy)
+}
+
 // securityHeaders adds defense-in-depth response headers. Vary mirrors the
 // request headers CrossOriginProtection inspects so shared caches cannot
 // serve a response keyed on another request's fetch metadata.
 func securityHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
-		h.Set("Content-Security-Policy", contentSecurityPolicy)
-		h.Set("X-Content-Type-Options", "nosniff")
-		h.Set("X-Frame-Options", "DENY")
-		h.Set("Referrer-Policy", "same-origin")
-		h.Set("Cross-Origin-Opener-Policy", "same-origin-allow-popups")
-		h.Set("Cross-Origin-Resource-Policy", "same-origin")
-		h.Set("Permissions-Policy", permissionsPolicy)
+		ApplySecurityHeaders(h)
 		h.Add("Vary", "Sec-Fetch-Site")
 		h.Add("Vary", "Origin")
 		// First-visit locale resolution reads Accept-Language, so shared caches
