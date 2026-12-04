@@ -32,6 +32,12 @@ const (
 	// FailedLoginDelay is exported for the Laravel auth slice so both
 	// implementations keep the same online brute-force slowdown.
 	FailedLoginDelay = failedLoginDelay
+	// MaxAuthNameRunes caps the account name in both auth implementations.
+	MaxAuthNameRunes = maxNameRunes
+	// MinAuthPasswordRunes is the minimum password length in both auth implementations.
+	MinAuthPasswordRunes = minPasswordRunes
+	// MaxAuthPasswordRunes is the maximum password length in both auth implementations.
+	MaxAuthPasswordRunes = maxPasswordRunes
 )
 
 // authFormPage is the shared view model for the register and login forms.

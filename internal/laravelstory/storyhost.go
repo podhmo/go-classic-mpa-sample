@@ -181,6 +181,9 @@ func (s fixtureStore) SessionUser(context.Context, string, time.Duration) (*stor
 func (fixtureStore) AuthenticateUser(context.Context, string, string) (*store.User, error) {
 	return nil, store.ErrInvalidCredentials
 }
+func (fixtureStore) CreateUser(context.Context, string, string) (int64, error) {
+	return 0, errors.New("storybook fixture is read-only")
+}
 func (fixtureStore) CreateSession(context.Context, int64, time.Duration) (string, error) {
 	return "", errors.New("storybook fixture is read-only")
 }
