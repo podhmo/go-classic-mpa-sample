@@ -72,6 +72,20 @@ func StoryLaravelIssueEdit() {
 	fmt.Print(laravelstory.RenderPage("/w/default/issues/101/edit", "default"))
 }
 
+// StoryLaravelIssueCommentEdit renders the migrated comment edit form.
+//
+//storybook:group renderLaravelIssueCommentEdit
+func StoryLaravelIssueCommentEdit() {
+	fmt.Print(laravelstory.RenderPage("/w/default/issues/101/comments/301/edit", "default"))
+}
+
+// StoryLaravelIssueCommentDelete renders the migrated comment delete confirmation.
+//
+//storybook:group renderLaravelIssueCommentDelete
+func StoryLaravelIssueCommentDelete() {
+	fmt.Print(laravelstory.RenderPage("/w/default/issues/101/comments/301/delete", "default"))
+}
+
 // StoryLaravelIssueDelete renders the migrated delete confirmation.
 //
 //storybook:group renderLaravelIssueDelete

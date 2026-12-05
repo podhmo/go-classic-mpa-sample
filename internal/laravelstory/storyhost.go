@@ -209,6 +209,23 @@ func (fixtureStore) ListComments(_ context.Context, issueID int64) ([]*store.Com
 func (fixtureStore) CreateComment(context.Context, int64, string, int64) (int64, error) {
 	return 0, errors.New("storybook fixture is read-only")
 }
+func (fixtureStore) GetComment(_ context.Context, issueID, commentID int64) (*store.Comment, error) {
+	for _, comment := range fixtureComments {
+		if comment.IssueID == issueID && comment.ID == commentID {
+			return comment, nil
+		}
+	}
+	return nil, store.ErrNotFound
+}
+func (fixtureStore) UpdateCommentVersion(context.Context, int64, int64, string, int64) error {
+	return errors.New("storybook fixture is read-only")
+}
+func (fixtureStore) DeleteComment(context.Context, int64, int64) error {
+	return errors.New("storybook fixture is read-only")
+}
+func (fixtureStore) SetCommentHidden(context.Context, int64, int64, string) error {
+	return errors.New("storybook fixture is read-only")
+}
 
 func (fixtureStore) ListDiscussionCategories(context.Context) ([]*store.DiscussionCategory, error) {
 	return fixtureDiscussionCategories, nil

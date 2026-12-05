@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"go.laravel.com/date"
 	"go.laravel.com/validation"
@@ -15,13 +16,13 @@ import (
 	lweb "go.laravel.com/web"
 
 	"github.com/podhmo/go-classic-mpa-sample/internal/events"
+	"github.com/podhmo/go-classic-mpa-sample/internal/export"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
 )
 
 // issueStore is the persistence surface for the migrated issue list, detail,
-// status toggle, and comment-create slice. Comment moderation and the markdown
-// export remain legacy fallback routes in this slice.
+// status toggle, flat-comment timeline, moderation, markdown export, and SSE slice.
 type issueStore interface {
 	workspaceStore
 	ListIssues(context.Context, int64, store.ListFilter) ([]*store.Issue, int, error)
@@ -32,7 +33,11 @@ type issueStore interface {
 	DeleteIssue(context.Context, int64) error
 	SetIssueStatus(context.Context, int64, string) error
 	ListComments(context.Context, int64) ([]*store.Comment, error)
+	GetComment(context.Context, int64, int64) (*store.Comment, error)
 	CreateComment(context.Context, int64, string, int64) (int64, error)
+	UpdateCommentVersion(context.Context, int64, int64, string, int64) error
+	DeleteComment(context.Context, int64, int64) error
+	SetCommentHidden(context.Context, int64, int64, string) error
 }
 
 type Issues struct {
@@ -83,6 +88,46 @@ type issueCommentInput struct {
 	Body string `json:"body"`
 
 	lang string
+}
+
+type issueCommentEditInput struct {
+	Body     string `json:"body"`
+	Version  int64  `json:"version"`
+	DraftKey string `json:"draft_key"`
+
+	lang string
+}
+
+func (f *issueCommentEditInput) Rules() validation.Rules {
+	return validation.For(f,
+		rule.Field(&f.Body,
+			rule.Required.Message(legacyweb.MessageText(f.lang, "BodyRequired")),
+			rule.Max(store.MaxBodyRunes).Message(fmt.Sprintf(legacyweb.MessageText(f.lang, "ErrTooLong"), legacyweb.FieldLabel(f.lang, "body"), store.MaxBodyRunes)),
+		),
+	)
+}
+
+type issueCommentPage struct {
+	workspacePage
+	Issue   *store.Issue
+	Comment *store.Comment
+}
+
+type issueCommentEditPage struct {
+	workspacePage
+	Heading   string
+	Action    string
+	CancelURL string
+	Body      string
+	Version   int64
+}
+
+type issueCommentDeletePage struct {
+	workspacePage
+	Heading   string
+	Preview   string
+	Action    string
+	CancelURL string
 }
 
 func (f *issueCommentInput) Rules() validation.Rules {
@@ -358,6 +403,51 @@ func (h *Issues) Show(r *lweb.Request) *lweb.Response {
 	return lweb.View("issues.show", page)
 }
 
+func (h *Issues) Markdown(r *lweb.Request) *lweb.Response {
+	page, err := h.detailPage(r)
+	if err != nil {
+		return workspaceError(err)
+	}
+	return lweb.Text(export.IssueMarkdown(page.Issue, page.Comments, page.Workspace.Slug)).
+		WithHeader("Content-Type", "text/markdown; charset=utf-8").
+		WithHeader("Content-Disposition", fmt.Sprintf("inline; filename=%q", fmt.Sprintf("issue-%d.md", page.Issue.ID)))
+}
+
+func (h *Issues) DetailEvents(r *lweb.Request) *lweb.Response {
+	if h.hub == nil {
+		return lweb.Abort(http.StatusNotFound)
+	}
+	base, err := h.workspacePage(r)
+	if err != nil {
+		return workspaceError(err)
+	}
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		return lweb.Abort(http.StatusNotFound)
+	}
+	issue, err := h.store.GetIssueInWorkspace(r, base.Workspace.ID, id)
+	if err != nil {
+		return workspaceError(err)
+	}
+	ch, unsub := h.hub.Subscribe(events.IssueTopic(issue.ID))
+	return lweb.EventStream{
+		KeepAlive: 25 * time.Second,
+		Stream: func(send func(lweb.Event) error) error {
+			defer unsub()
+			for {
+				select {
+				case <-r.Done():
+					return nil
+				case change := <-ch:
+					if err := send(lweb.Event{Name: change.Kind, Data: change, ID: strconv.FormatInt(change.Seq, 10)}); err != nil {
+						return err
+					}
+				}
+			}
+		},
+	}.Response()
+}
+
 func (h *Issues) UpdateStatus(r *lweb.Request) *lweb.Response {
 	page, err := h.detailPage(r)
 	if err != nil {
@@ -465,6 +555,164 @@ func (h *Issues) StoreComment(r *lweb.Request) *lweb.Response {
 		CreatedAt: date.Now(r).UTC(),
 	}
 	return lweb.View("issues.show", page).Fragment("issue_comment_append")
+}
+
+func (h *Issues) commentPage(r *lweb.Request) (issueCommentPage, error) {
+	base, err := h.workspacePage(r)
+	if err != nil {
+		return issueCommentPage{}, err
+	}
+	issueID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || issueID <= 0 {
+		return issueCommentPage{}, store.ErrNotFound
+	}
+	commentID, err := strconv.ParseInt(r.PathValue("cid"), 10, 64)
+	if err != nil || commentID <= 0 {
+		return issueCommentPage{}, store.ErrNotFound
+	}
+	issue, err := h.store.GetIssueInWorkspace(r, base.Workspace.ID, issueID)
+	if err != nil {
+		return issueCommentPage{}, err
+	}
+	comment, err := h.store.GetComment(r, issue.ID, commentID)
+	if err != nil {
+		return issueCommentPage{}, err
+	}
+	return issueCommentPage{workspacePage: base, Issue: issue, Comment: comment}, nil
+}
+
+func issueCommentEditModel(page issueCommentPage, lang string) issueCommentEditPage {
+	detailURL := fmt.Sprintf("/w/%s/issues/%d", page.Workspace.Slug, page.Issue.ID)
+	heading := fmt.Sprintf(legacyweb.MessageText(lang, "EditComment"), page.Comment.ID)
+	return issueCommentEditPage{
+		workspacePage: page.workspacePage,
+		Heading:       heading,
+		Action:        fmt.Sprintf("%s/comments/%d/edit", detailURL, page.Comment.ID),
+		CancelURL:     fmt.Sprintf("%s#comment-%d", detailURL, page.Comment.ID),
+		Body:          page.Comment.Body,
+		Version:       page.Comment.Version,
+	}
+}
+
+func (h *Issues) EditComment(r *lweb.Request) *lweb.Response {
+	page, err := h.commentPage(r)
+	if err != nil {
+		return workspaceError(err)
+	}
+	lang := localeStateFrom(r.Context()).Lang
+	return lweb.View("issues.comment_edit", issueCommentEditModel(page, lang))
+}
+
+func redirectWithDraftCleanup(location, draftKey string) *lweb.Response {
+	res := lweb.Redirect(location).WithStatus(http.StatusSeeOther)
+	if draftKey != "" {
+		res = res.WithCookie(&http.Cookie{
+			Name:     "zatudan_draft_posted",
+			Value:    draftKey,
+			Path:     "/",
+			MaxAge:   30,
+			SameSite: http.SameSiteLaxMode,
+		})
+	}
+	return res
+}
+
+func (h *Issues) UpdateComment(r *lweb.Request) *lweb.Response {
+	page, err := h.commentPage(r)
+	if err != nil {
+		return workspaceError(err)
+	}
+	lang := localeStateFrom(r.Context()).Lang
+	form := issueCommentEditInput{lang: lang}
+	if err := r.ValidateInto(&form); err != nil {
+		return lweb.Fail(err)
+	}
+	if err := h.store.UpdateCommentVersion(r, page.Issue.ID, page.Comment.ID, form.Body, form.Version); err != nil {
+		if errors.Is(err, store.ErrVersionConflict) {
+			return lweb.Abort(http.StatusConflict)
+		}
+		return workspaceError(err)
+	}
+	return redirectWithDraftCleanup(issueCommentEditModel(page, lang).CancelURL, form.DraftKey)
+}
+
+func commentExcerpt(s string) string {
+	const max = 160
+	runes := []rune(strings.Join(strings.Fields(s), " "))
+	if len(runes) <= max {
+		return string(runes)
+	}
+	return string(runes[:max]) + "…"
+}
+
+func (h *Issues) DeleteComment(r *lweb.Request) *lweb.Response {
+	page, err := h.commentPage(r)
+	if err != nil {
+		return workspaceError(err)
+	}
+	lang := localeStateFrom(r.Context()).Lang
+	detailURL := fmt.Sprintf("/w/%s/issues/%d", page.Workspace.Slug, page.Issue.ID)
+	return lweb.View("issues.comment_delete", issueCommentDeletePage{
+		workspacePage: page.workspacePage,
+		Heading:       fmt.Sprintf(legacyweb.MessageText(lang, "DeleteComment"), page.Comment.ID),
+		Preview:       commentExcerpt(page.Comment.Body),
+		Action:        fmt.Sprintf("%s/comments/%d/delete", detailURL, page.Comment.ID),
+		CancelURL:     fmt.Sprintf("%s#comment-%d", detailURL, page.Comment.ID),
+	})
+}
+
+func (h *Issues) DestroyComment(r *lweb.Request) *lweb.Response {
+	page, err := h.commentPage(r)
+	if err != nil {
+		return workspaceError(err)
+	}
+	if err := h.store.DeleteComment(r, page.Issue.ID, page.Comment.ID); err != nil {
+		return workspaceError(err)
+	}
+	return lweb.Redirect(fmt.Sprintf("/w/%s/issues/%d", page.Workspace.Slug, page.Issue.ID)).WithStatus(http.StatusSeeOther)
+}
+
+func (h *Issues) HideComment(r *lweb.Request) *lweb.Response {
+	return h.setCommentHidden(r, true)
+}
+
+func (h *Issues) UnhideComment(r *lweb.Request) *lweb.Response {
+	return h.setCommentHidden(r, false)
+}
+
+func (h *Issues) setCommentHidden(r *lweb.Request, hide bool) *lweb.Response {
+	page, err := h.commentPage(r)
+	if err != nil {
+		return workspaceError(err)
+	}
+	reason := ""
+	if hide {
+		var form struct {
+			Reason string `json:"reason"`
+		}
+		if err := r.BindInto(&form); err != nil {
+			return lweb.Fail(err)
+		}
+		reason = form.Reason
+		if !store.ValidHideReason(reason) {
+			return lweb.Abort(http.StatusBadRequest)
+		}
+	}
+	if err := h.store.SetCommentHidden(r, page.Issue.ID, page.Comment.ID, reason); err != nil {
+		if errors.Is(err, store.ErrInvalidHideReason) {
+			return lweb.Abort(http.StatusBadRequest)
+		}
+		return workspaceError(err)
+	}
+	anchor := fmt.Sprintf("/w/%s/issues/%d#comment-%d", page.Workspace.Slug, page.Issue.ID, page.Comment.ID)
+	if !wantsPartial(r) {
+		return lweb.Redirect(anchor).WithStatus(http.StatusSeeOther)
+	}
+	comment, err := h.store.GetComment(r, page.Issue.ID, page.Comment.ID)
+	if err != nil {
+		return workspaceError(err)
+	}
+	return lweb.View("issues.show", templateDict("C", comment, "Workspace", page.Workspace)).Fragment("issue_comment")
 }
 
 func (h *Issues) formPage(r *lweb.Request, input store.IssueInput, heading, action, submitLabel, detailURL string) (issueFormPage, error) {
