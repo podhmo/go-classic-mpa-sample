@@ -127,13 +127,17 @@ func TestWorkspaceSliceUsesLaravelRoutesAndLegacyFallback(t *testing.T) {
 		t.Errorf("workspace index does not contain created workspace")
 	}
 
-	legacyIssueID, err := st.CreateIssue(t.Context(), 1, store.IssueInput{Title: "legacy detail", Body: "body"}, 0)
+	legacyIssueID, err := st.CreateIssue(t.Context(), 1, store.IssueInput{Title: "legacy moderation", Body: "body"}, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	res, err = client.Get(srv.URL + fmt.Sprintf("/w/default/issues/%d", legacyIssueID))
+	legacyCommentID, err := st.CreateComment(t.Context(), legacyIssueID, "legacy comment", 0)
 	if err != nil {
-		t.Fatalf("GET legacy issue detail: %v", err)
+		t.Fatal(err)
+	}
+	res, err = client.Get(srv.URL + fmt.Sprintf("/w/default/issues/%d/comments/%d/edit", legacyIssueID, legacyCommentID))
+	if err != nil {
+		t.Fatalf("GET legacy comment edit: %v", err)
 	}
 	legacy := readBody(t, res)
 	if res.StatusCode != http.StatusOK || !strings.Contains(legacy, "<form") {
@@ -154,11 +158,11 @@ func TestWorkspaceSliceUsesLaravelRoutesAndLegacyFallback(t *testing.T) {
 		t.Fatalf("root fallback status = %d, want 302", res.StatusCode)
 	}
 
-	res, err = client.PostForm(srv.URL+fmt.Sprintf("/w/default/issues/%d/status", legacyIssueID), url.Values{
-		"status": {"closed"},
+	res, err = client.PostForm(srv.URL+fmt.Sprintf("/w/default/issues/%d/comments/%d/hide", legacyIssueID, legacyCommentID), url.Values{
+		"reason": {store.HideReasonSpam},
 	})
 	if err != nil {
-		t.Fatalf("POST legacy issue status: %v", err)
+		t.Fatalf("POST legacy comment hide: %v", err)
 	}
 	_ = readBody(t, res)
 	if res.StatusCode != http.StatusSeeOther {
@@ -2593,5 +2597,459 @@ func TestDiscussionEventsUsesLaravelEventStream(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("timed out waiting for SSE frame")
+	}
+}
+
+func TestIssueDetailUsesLaravelRouteAndRendersSharedContract(t *testing.T) {
+	srv, st := newExperimentServer(t)
+	defer srv.Close()
+	client := experimentClient(t)
+
+	linkedID, err := st.CreateIssue(t.Context(), 1, store.IssueInput{Title: "linked target", Body: "target"}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	issueID, err := st.CreateIssue(t.Context(), 1, store.IssueInput{
+		Title: "detail **title**",
+		Body:  "body with **bold** and #" + strconv.FormatInt(linkedID, 10),
+	}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	commentID, err := st.CreateComment(t.Context(), issueID, "existing **comment**", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	res, err := client.Get(srv.URL + fmt.Sprintf("/w/default/issues/%d", issueID))
+	if err != nil {
+		t.Fatalf("GET issue detail: %v", err)
+	}
+	body := readBody(t, res)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("GET issue detail status = %d, want 200", res.StatusCode)
+	}
+	for _, want := range []string{
+		`page-detail.js`,
+		`<article class="card issue-detail" id="issue-article">`,
+		`<span class="badge badge-open">Open</span>`,
+		`body with <strong>bold</strong>`,
+		fmt.Sprintf(`href="/w/default/issues/%d"`, linkedID),
+		`data-live-kind="issue"`,
+		fmt.Sprintf(`data-live-events="/w/default/issues/%d/events"`, issueID),
+		fmt.Sprintf(`action="/w/default/issues/%d/comments"`, issueID),
+		fmt.Sprintf(`id="comment-%d"`, commentID),
+		`existing <strong>comment</strong>`,
+		`name="_token"`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("issue detail missing %q", want)
+		}
+	}
+	if !strings.Contains(body, `href="/w/default/issues/`+strconv.FormatInt(issueID, 10)+`/markdown"`) &&
+		!strings.Contains(body, `data-url="/w/default/issues/`+strconv.FormatInt(issueID, 10)+`/markdown"`) {
+		t.Errorf("issue detail does not expose the legacy markdown endpoint")
+	}
+
+	var sawLaravelSession bool
+	for _, cookie := range res.Cookies() {
+		if cookie.Name == "zatudan_laravel_session" {
+			sawLaravelSession = true
+		}
+	}
+	if !sawLaravelSession {
+		t.Errorf("Laravel detail response did not establish its session")
+	}
+
+	res, err = client.Get(srv.URL + fmt.Sprintf("/w/default/issues/%d", issueID+999))
+	if err != nil {
+		t.Fatalf("GET missing issue detail: %v", err)
+	}
+	_ = readBody(t, res)
+	if res.StatusCode != http.StatusNotFound {
+		t.Fatalf("missing issue status = %d, want 404", res.StatusCode)
+	}
+}
+
+func TestIssueStatusUsesLaravelRouteWithCSRFAndPartialArticle(t *testing.T) {
+	srv, st := newExperimentServer(t)
+	defer srv.Close()
+	client := experimentClient(t)
+
+	issueID, err := st.CreateIssue(t.Context(), 1, store.IssueInput{Title: "toggle me", Body: "status **body**"}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	detailPath := fmt.Sprintf("/w/default/issues/%d", issueID)
+	res, err := client.Get(srv.URL + detailPath)
+	if err != nil {
+		t.Fatalf("GET detail: %v", err)
+	}
+	token := csrfToken(t, readBody(t, res))
+
+	res, err = client.PostForm(srv.URL+detailPath+"/status", url.Values{"status": {"closed"}})
+	if err != nil {
+		t.Fatalf("POST status without CSRF: %v", err)
+	}
+	_ = readBody(t, res)
+	if res.StatusCode != 419 {
+		t.Fatalf("status without CSRF = %d, want 419", res.StatusCode)
+	}
+
+	res, err = client.PostForm(srv.URL+detailPath+"/status", url.Values{
+		"_token": {token},
+		"status": {"closed"},
+	})
+	if err != nil {
+		t.Fatalf("POST status: %v", err)
+	}
+	_ = readBody(t, res)
+	if res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("status POST status = %d, want 303", res.StatusCode)
+	}
+	if got := res.Header.Get("Location"); got != detailPath {
+		t.Fatalf("status redirect = %q, want %q", got, detailPath)
+	}
+	issue, err := st.GetIssue(t.Context(), issueID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if issue.Status != store.StatusClosed {
+		t.Fatalf("issue status = %q, want closed", issue.Status)
+	}
+
+	res = postPartialForm(t, client, srv.URL+detailPath+"/status", url.Values{
+		"_token": {token},
+		"status": {"open"},
+	})
+	fragment := readBody(t, res)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("partial status = %d, want 200", res.StatusCode)
+	}
+	if !strings.HasPrefix(strings.TrimSpace(fragment), `<article class="card issue-detail" id="issue-article">`) {
+		t.Fatalf("partial status response is not the article fragment: %.160q", fragment)
+	}
+	if strings.Contains(fragment, "<!DOCTYPE") || strings.Contains(fragment, "site-header") {
+		t.Errorf("partial status response includes the page layout")
+	}
+	for _, want := range []string{
+		`<span class="badge badge-open">Open</span>`,
+		`status <strong>body</strong>`,
+		fmt.Sprintf(`action="/w/default/issues/%d/status"`, issueID),
+		`name="_token"`,
+		`id="delete-dialog"`,
+	} {
+		if !strings.Contains(fragment, want) {
+			t.Errorf("partial article fragment missing %q", want)
+		}
+	}
+	issue, err = st.GetIssue(t.Context(), issueID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if issue.Status != store.StatusOpen {
+		t.Fatalf("issue status after partial = %q, want open", issue.Status)
+	}
+
+	res, err = client.PostForm(srv.URL+detailPath+"/status", url.Values{
+		"_token": {token},
+		"status": {"bogus"},
+	})
+	if err != nil {
+		t.Fatalf("POST invalid status: %v", err)
+	}
+	_ = readBody(t, res)
+	if res.StatusCode != http.StatusBadRequest {
+		t.Fatalf("invalid status status = %d, want 400", res.StatusCode)
+	}
+}
+
+func TestIssueCommentCreateUsesLaravelRouteAndLegacyAuthorSession(t *testing.T) {
+	srv, st := newExperimentServer(t)
+	defer srv.Close()
+	client := experimentClient(t)
+
+	userID, err := st.CreateUser(t.Context(), "commenter", "hash")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sessionToken, err := st.CreateSession(t.Context(), userID, 30*24*time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	serverURL, err := url.Parse(srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.Jar.SetCookies(serverURL, []*http.Cookie{{Name: "session", Value: sessionToken}})
+
+	issueID, err := st.CreateIssue(t.Context(), 1, store.IssueInput{Title: "comment target", Body: "body"}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	detailPath := fmt.Sprintf("/w/default/issues/%d", issueID)
+	res, err := client.Get(srv.URL + detailPath)
+	if err != nil {
+		t.Fatalf("GET detail: %v", err)
+	}
+	formHTML := readBody(t, res)
+	if !strings.Contains(formHTML, "Posting as") {
+		t.Errorf("detail comment form does not show the legacy session author")
+	}
+	token := csrfToken(t, formHTML)
+
+	before, err := st.LatestChangeSeq(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err = client.PostForm(srv.URL+detailPath+"/comments", url.Values{
+		"_token": {token},
+		"body":   {"  first **comment**  "},
+	})
+	if err != nil {
+		t.Fatalf("POST comment: %v", err)
+	}
+	_ = readBody(t, res)
+	if res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("comment POST status = %d, want 303", res.StatusCode)
+	}
+	location := res.Header.Get("Location")
+	if !strings.HasPrefix(location, detailPath+"#comment-") {
+		t.Fatalf("comment redirect = %q, want detail anchor", location)
+	}
+
+	comments, err := st.ListComments(t.Context(), issueID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(comments) != 1 {
+		t.Fatalf("comments len = %d, want 1", len(comments))
+	}
+	comment := comments[0]
+	if comment.Body != "first **comment**" {
+		t.Errorf("comment body = %q, want trimmed body", comment.Body)
+	}
+	if comment.Author == nil || comment.Author.ID != userID || comment.Author.Name != "commenter" {
+		t.Errorf("comment author = %+v, want legacy session user", comment.Author)
+	}
+
+	changes, err := st.ListChanges(t.Context(), before)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(changes) != 1 || changes[0].Topic != events.IssueTopic(issueID) || changes[0].Kind != events.KindComment || changes[0].Target != comment.ID {
+		t.Errorf("changes = %+v, want one issue comment hint", changes)
+	}
+
+	res, err = client.PostForm(srv.URL+detailPath+"/comments", url.Values{"body": {"csrfless"}})
+	if err != nil {
+		t.Fatalf("POST comment without CSRF: %v", err)
+	}
+	_ = readBody(t, res)
+	if res.StatusCode != 419 {
+		t.Fatalf("comment without CSRF status = %d, want 419", res.StatusCode)
+	}
+}
+
+func TestIssueCommentPartialPostUsesAppendAndValidationFragments(t *testing.T) {
+	srv, st := newExperimentServer(t)
+	defer srv.Close()
+	client := experimentClient(t)
+
+	issueID, err := st.CreateIssue(t.Context(), 1, store.IssueInput{Title: "partial comment target", Body: "body"}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	detailPath := fmt.Sprintf("/w/default/issues/%d", issueID)
+	res, err := client.Get(srv.URL + detailPath)
+	if err != nil {
+		t.Fatalf("GET detail: %v", err)
+	}
+	token := csrfToken(t, readBody(t, res))
+
+	tooLong := strings.Repeat("x", store.MaxBodyRunes+1)
+	res = postPartialForm(t, client, srv.URL+detailPath+"/comments", url.Values{
+		"_token": {token},
+		"body":   {tooLong},
+	})
+	body := readBody(t, res)
+	if res.StatusCode != http.StatusUnprocessableEntity {
+		t.Fatalf("invalid partial status = %d, want 422", res.StatusCode)
+	}
+	if !strings.HasPrefix(strings.TrimSpace(body), `<form method="post"`) {
+		t.Fatalf("422 partial response must start with the comment form: %.160q", body)
+	}
+	if strings.Contains(body, "<!DOCTYPE") || strings.Contains(body, "site-header") {
+		t.Errorf("422 partial response includes the page layout")
+	}
+	for _, want := range []string{
+		"Body must be",
+		`aria-invalid="true"`,
+		strings.Repeat("x", 80),
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("422 partial form missing %q", want)
+		}
+	}
+
+	res, err = client.Get(srv.URL + detailPath)
+	if err != nil {
+		t.Fatalf("GET detail after partial validation: %v", err)
+	}
+	body = readBody(t, res)
+	if strings.Contains(body, strings.Repeat("x", 80)) {
+		t.Errorf("partial validation input leaked into the next full-page GET")
+	}
+
+	res = postPartialForm(t, client, srv.URL+detailPath+"/comments", url.Values{
+		"_token": {token},
+		"body":   {"partial **comment**"},
+	})
+	fragment := readBody(t, res)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("successful partial status = %d, want 200", res.StatusCode)
+	}
+	if !strings.HasPrefix(strings.TrimSpace(fragment), `<p class="issue-meta" id="issue-meta" data-swap>`) {
+		t.Fatalf("partial append does not start with the issue meta swap node: %.160q", fragment)
+	}
+	if strings.Contains(fragment, "<!DOCTYPE") || strings.Contains(fragment, "site-header") {
+		t.Errorf("partial append response includes the page layout")
+	}
+	for _, want := range []string{
+		`<li class="card comment" id="comment-`,
+		`partial <strong>comment</strong>`,
+		fmt.Sprintf(`data-url="/w/default/issues/%d#comment-`, issueID),
+	} {
+		if !strings.Contains(fragment, want) {
+			t.Errorf("partial append fragment missing %q", want)
+		}
+	}
+
+	comments, err := st.ListComments(t.Context(), issueID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(comments) != 1 || comments[0].Body != "partial **comment**" || comments[0].Author != nil {
+		t.Errorf("comments = %+v, want one anonymous partial comment", comments)
+	}
+}
+
+func TestIssueDetailFragmentsUseLaravelRenderers(t *testing.T) {
+	srv, st := newExperimentServer(t)
+	defer srv.Close()
+	client := experimentClient(t)
+
+	issueID, err := st.CreateIssue(t.Context(), 1, store.IssueInput{Title: "fragment target", Body: "fragment **body**"}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	commentA, err := st.CreateComment(t.Context(), issueID, "comment A", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	commentB, err := st.CreateComment(t.Context(), issueID, "comment B", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	detailPath := fmt.Sprintf("/w/default/issues/%d", issueID)
+
+	res, err := client.Get(srv.URL + detailPath + "/fragments/article")
+	if err != nil {
+		t.Fatalf("GET article fragment: %v", err)
+	}
+	article := readBody(t, res)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("article fragment status = %d, want 200", res.StatusCode)
+	}
+	if !strings.HasPrefix(strings.TrimSpace(article), `<article class="card issue-detail" id="issue-article">`) {
+		t.Fatalf("article fragment has unexpected shape: %.160q", article)
+	}
+	for _, want := range []string{`name="_token"`, `fragment <strong>body</strong>`, `id="delete-dialog"`} {
+		if !strings.Contains(article, want) {
+			t.Errorf("article fragment missing %q", want)
+		}
+	}
+	if strings.Contains(article, "<!DOCTYPE") || strings.Contains(article, "site-header") {
+		t.Errorf("article fragment includes the page layout")
+	}
+
+	res, err = client.Get(srv.URL + detailPath + "/fragments/comments?ids=" + strconv.FormatInt(commentB, 10))
+	if err != nil {
+		t.Fatalf("GET comments fragment: %v", err)
+	}
+	comments := readBody(t, res)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("comments fragment status = %d, want 200", res.StatusCode)
+	}
+	if !strings.HasPrefix(strings.TrimSpace(comments), `<p class="issue-meta" id="issue-meta" data-swap>`) {
+		t.Fatalf("comments fragment does not start with meta swap node: %.160q", comments)
+	}
+	if strings.Contains(comments, fmt.Sprintf(`id="comment-%d"`, commentA)) {
+		t.Errorf("comments fragment included unrequested comment %d", commentA)
+	}
+	if !strings.Contains(comments, fmt.Sprintf(`id="comment-%d"`, commentB)) || !strings.Contains(comments, "comment B") {
+		t.Errorf("comments fragment missing requested comment %d", commentB)
+	}
+
+	res, err = client.Get(srv.URL + detailPath + "/fragments/comments?ids=bogus")
+	if err != nil {
+		t.Fatalf("GET invalid comments fragment: %v", err)
+	}
+	_ = readBody(t, res)
+	if res.StatusCode != http.StatusBadRequest {
+		t.Fatalf("invalid ids status = %d, want 400", res.StatusCode)
+	}
+}
+
+func TestIssueCommentValidationRedirectsBackWithOldInput(t *testing.T) {
+	srv, st := newExperimentServer(t)
+	defer srv.Close()
+	client := experimentClient(t)
+
+	issueID, err := st.CreateIssue(t.Context(), 1, store.IssueInput{Title: "comment validation target", Body: "body"}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	detailPath := fmt.Sprintf("/w/default/issues/%d", issueID)
+	res, err := client.Get(srv.URL + detailPath)
+	if err != nil {
+		t.Fatalf("GET detail: %v", err)
+	}
+	token := csrfToken(t, readBody(t, res))
+
+	tooLong := strings.Repeat("x", store.MaxBodyRunes+1)
+	res, err = client.PostForm(srv.URL+detailPath+"/comments", url.Values{
+		"_token": {token},
+		"body":   {tooLong},
+	})
+	if err != nil {
+		t.Fatalf("POST invalid comment: %v", err)
+	}
+	_ = readBody(t, res)
+	if res.StatusCode != http.StatusFound {
+		t.Fatalf("invalid comment status = %d, want redirect-back 302", res.StatusCode)
+	}
+	location := res.Header.Get("Location")
+	if u, err := url.Parse(location); err != nil || u.Path != detailPath {
+		t.Fatalf("redirect-back Location = %q, want %s", location, detailPath)
+	}
+
+	backURL := location
+	if strings.HasPrefix(backURL, "/") {
+		backURL = srv.URL + backURL
+	}
+	res, err = client.Get(backURL)
+	if err != nil {
+		t.Fatalf("GET redirect-back: %v", err)
+	}
+	body := readBody(t, res)
+	for _, want := range []string{
+		"Body must be",
+		`aria-invalid="true"`,
+		strings.Repeat("x", 80),
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("validation re-render missing %q", want)
+		}
 	}
 }

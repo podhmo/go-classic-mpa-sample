@@ -34,6 +34,11 @@ var fixtureDiscussions = []*store.Discussion{
 	{ID: 202, WorkspaceID: 1, Category: store.DiscussionCategory{ID: 22, Name: "Q&A", Slug: "qa", Format: store.CategoryFormatQA}, Title: "How should answer invalidation work?", Body: "Question fixture.", Answered: true, Version: 1, CreatedAt: time.Date(2026, 12, 4, 8, 0, 0, 0, time.UTC), UpdatedAt: time.Date(2026, 12, 4, 8, 0, 0, 0, time.UTC)},
 }
 
+var fixtureComments = []*store.Comment{
+	{ID: 301, IssueID: 101, Body: "A **markdown** comment fixture.", CreatedAt: time.Date(2026, 12, 5, 9, 30, 0, 0, time.UTC)},
+	{ID: 302, IssueID: 101, Body: "Hidden comment fixture.", CreatedAt: time.Date(2026, 12, 5, 9, 45, 0, 0, time.UTC), Moderation: store.Moderation{Hidden: true, HiddenReason: store.HideReasonSpam}},
+}
+
 var fixtureIssues = []*store.Issue{
 	{ID: 101, WorkspaceID: 1, Title: "Migrate the issue list", Body: "Laravel vertical slice fixture.", Status: store.StatusOpen, Version: 1, CreatedAt: time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC), UpdatedAt: time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC)},
 	{ID: 102, WorkspaceID: 1, Title: "Compare pagination contracts", Body: "Fixture.", Status: store.StatusOpen, Version: 1, CreatedAt: time.Date(2026, 12, 4, 9, 0, 0, 0, time.UTC), UpdatedAt: time.Date(2026, 12, 4, 9, 0, 0, 0, time.UTC)},
@@ -188,6 +193,21 @@ func (fixtureStore) UpdateIssue(context.Context, int64, store.IssueInput) error 
 }
 func (fixtureStore) DeleteIssue(context.Context, int64) error {
 	return errors.New("storybook fixture is read-only")
+}
+func (fixtureStore) SetIssueStatus(context.Context, int64, string) error {
+	return errors.New("storybook fixture is read-only")
+}
+func (fixtureStore) ListComments(_ context.Context, issueID int64) ([]*store.Comment, error) {
+	out := make([]*store.Comment, 0, len(fixtureComments))
+	for _, comment := range fixtureComments {
+		if comment.IssueID == issueID {
+			out = append(out, comment)
+		}
+	}
+	return out, nil
+}
+func (fixtureStore) CreateComment(context.Context, int64, string, int64) (int64, error) {
+	return 0, errors.New("storybook fixture is read-only")
 }
 
 func (fixtureStore) ListDiscussionCategories(context.Context) ([]*store.DiscussionCategory, error) {

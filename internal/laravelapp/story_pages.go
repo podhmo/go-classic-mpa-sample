@@ -57,6 +57,14 @@ func StoryLaravelIssueCreate() {
 	fmt.Print(laravelstory.RenderPage("/w/default/issues/new", "default"))
 }
 
+// StoryLaravelIssueDetail renders the migrated detail page with markdown,
+// moderation controls, the status toggle, and the comment composer.
+//
+//storybook:group renderLaravelIssueDetail
+func StoryLaravelIssueDetail() {
+	fmt.Print(laravelstory.RenderPage("/w/default/issues/101", "default"))
+}
+
 // StoryLaravelIssueEdit renders the migrated edit form with versioned input.
 //
 //storybook:group renderLaravelIssueEdit
