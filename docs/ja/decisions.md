@@ -982,3 +982,10 @@ store 側は create/delete だけでなく、list row に表示される title/c
 - **discussion edit に author-only 制限を新設しない**: legacy edit contract には author 判定がなく、wiki-like な現行 contract では session user は表示/author 記録の context にすぎない。Laravel 移行で権限を変えると strangler 境界を越えるため、認可変更は別途仕様化するまで行わない。
 - **redirect fragment の成功入力は leave guard から同期解除する**: `data-partial-redirect` は form reset を経由せず別ページへ進むため、そのままでは dirty form の `beforeunload` が成功 navigation を止める。server が成功を返した時点で入力は unsent work ではないので、`partial-submit.js` が redirect 前に内部 event を送り、`leave-guard.js` が該当 form だけを dirty set から外す。
 - **partial 409 は version conflict 専用文言にする**: generic な comment post failure では optimistic lock の次操作（reloadして最新版を確認）が分からない。409 だけ JS message catalog の `version_conflict` を使い、他の network/server failure は従来文言に残す。
+
+## Laravel issue edit は detail/thread/comment より先に小さい form slice として移す（2026-12-05）
+
+- **detail/thread/comment より issues edit を優先する**: discussion detail は thread tree・composer・answer mark・detail SSE・fragment endpoints を束ね、thread/comment edit も nested lookup と detail renderer との整合が要る。issue edit は単一 form/update/optimistic lock/store event に閉じ、detail renderer を移さず成功後に legacy detail へ戻れるため strangler 境界が最も小さい。
+- **issue edit に author-only 制限を新設しない**: legacy edit contract には author 判定がなく、session user は layout 表示や author context の解決にすぎない。Laravel 移行で権限を変えない。
+- **live update topic は store commit の記録だけを信頼する**: `UpdateIssue` が `issue:{id}` と `issues` へ edit hintを記録するため、Laravel handler 側で topic を再発行しない。renderer の移行有無に関わらず write contract を同じに保つ。
+- **malformed version は Laravel input validation に寄せる**: legacy は malformed hidden `version` を 0 扱いして unconditional update にしていたが、Laravel typed input binding は field error にする。改ざん可能な hidden input への安全側の差分として許容し、正しい版付き form では legacy と同じ optimistic locking にする。
