@@ -976,7 +976,7 @@ store 側は create/delete だけでなく、list row に表示される title/c
 
 ## form-driven partial POST の shared helper と navigation-level create/edit（2026-12-05）
 
-- **422 validation fragment の共通部分だけ helper にする**: `wantsPartial`、`InputError` の識別、single-field error 組み立て、old input flash + 422 fragment 応答は `partial_forms.go` に置く。form 名・old-input shape・成功 fragment は resource 固有なので generic handler 化しない。
+- **422 validation fragment の共通部分だけ helper にする**: `wantsPartial`、`InputError` の識別、single-field error 組み立て、current-request-only の old input + 422 fragment 応答は `partial_forms.go` に置く。form 名・old-input shape・成功 fragment は resource 固有なので generic handler 化しない。
 - **create/edit の成功 partial は DOM 置換ではなく redirect instruction fragment にする**: 新規作成や版付き編集は成功後の canonical location が別 URL であり、form をその場に残す fragment 更新と PRG 成功遷移が両立しない。`data-partial-redirect` を持つ fragment を返し、client 側で same-origin のみ `location.assign` する。これは no-JS の 303 detail redirect と同じ最終地点を保ちつつ、validation だけ partial にする折衷案。
 - **draft_key の自動付与は opt-in にする**: labels create のような in-place reset form では success fragment 自体が server render 済みなので cleanup cookie は不要。discussion create/edit のように fragment から navigation する form だけ `data-partial-draft-key` を付け、`markdown-editor.js` が hidden `draft_key` を送信する。
 - **discussion edit に author-only 制限を新設しない**: legacy edit contract には author 判定がなく、wiki-like な現行 contract では session user は表示/author 記録の context にすぎない。Laravel 移行で権限を変えると strangler 境界を越えるため、認可変更は別途仕様化するまで行わない。
