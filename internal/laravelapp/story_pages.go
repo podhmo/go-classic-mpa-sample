@@ -50,6 +50,13 @@ func StoryLaravelIssueListClosed() {
 	fmt.Print(laravelstory.RenderPage("/w/default/issues?q=missing", "default"))
 }
 
+// StoryLaravelIssueEdit renders the migrated edit form with versioned input.
+//
+//storybook:group renderLaravelIssueEdit
+func StoryLaravelIssueEdit() {
+	fmt.Print(laravelstory.RenderPage("/w/default/issues/101/edit", "default"))
+}
+
 // StoryLaravelIssueDelete renders the migrated delete confirmation.
 //
 //storybook:group renderLaravelIssueDelete

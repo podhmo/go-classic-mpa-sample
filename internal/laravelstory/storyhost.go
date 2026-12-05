@@ -180,6 +180,9 @@ func (fixtureStore) GetIssueInWorkspace(_ context.Context, wsID, id int64) (*sto
 	}
 	return nil, store.ErrNotFound
 }
+func (fixtureStore) UpdateIssue(context.Context, int64, store.IssueInput) error {
+	return errors.New("storybook fixture is read-only")
+}
 func (fixtureStore) DeleteIssue(context.Context, int64) error {
 	return errors.New("storybook fixture is read-only")
 }
