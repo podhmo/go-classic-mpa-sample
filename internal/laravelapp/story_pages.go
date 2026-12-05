@@ -65,6 +65,13 @@ func StoryLaravelDiscussionList() {
 	fmt.Print(laravelstory.RenderPage("/w/default/discussions", "default"))
 }
 
+// StoryLaravelDiscussionCreate renders the migrated creation form.
+//
+//storybook:group renderLaravelDiscussionCreate
+func StoryLaravelDiscussionCreate() {
+	fmt.Print(laravelstory.RenderPage("/w/default/discussions/new", "default"))
+}
+
 // StoryLaravelDiscussionDelete renders the migrated delete confirmation.
 //
 //storybook:group renderLaravelDiscussionDelete

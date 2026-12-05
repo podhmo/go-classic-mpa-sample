@@ -9,6 +9,7 @@ import (
 	"go.laravel.com/routing"
 	lweb "go.laravel.com/web"
 
+	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
 )
 
@@ -63,6 +64,7 @@ func viewFuncs(ctx context.Context, pullsOn bool) template.FuncMap {
 		"pullsOn":        func() bool { return pullsOn },
 		"authURL":        legacyweb.AuthURL,
 		"fmtTime":        func(t time.Time) string { return legacyweb.FmtTimeFor(lang(), t) },
+		"maxTitleLen":    func() int { return store.MaxTitleRunes },
 		"issueStatusURL": issueStatusURL,
 		"issueLabelURL":  issueLabelURL,
 	}

@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -126,9 +127,9 @@ func TestWorkspaceSliceUsesLaravelRoutesAndLegacyFallback(t *testing.T) {
 		t.Errorf("workspace index does not contain created workspace")
 	}
 
-	res, err = client.Get(srv.URL + "/w/default/discussions/new")
+	res, err = client.Get(srv.URL + "/w/default/issues/new")
 	if err != nil {
-		t.Fatalf("GET legacy discussion form: %v", err)
+		t.Fatalf("GET legacy issue form: %v", err)
 	}
 	legacy := readBody(t, res)
 	if res.StatusCode != http.StatusOK || !strings.Contains(legacy, "<form") {
@@ -1667,6 +1668,143 @@ func TestDiscussionListLaravelFiltersPaginationAndLiveWiring(t *testing.T) {
 	}
 	if strings.Contains(fragment, "<!DOCTYPE") || strings.Contains(fragment, "site-header") {
 		t.Errorf("fragment should not include the page layout")
+	}
+}
+
+func TestDiscussionCreateUsesLaravelRoutes(t *testing.T) {
+	srv, st := newExperimentServer(t)
+	defer srv.Close()
+	client := experimentClient(t)
+
+	categories, err := st.ListDiscussionCategories(t.Context())
+	if err != nil || len(categories) == 0 {
+		t.Fatalf("ListDiscussionCategories: %v len=%d", err, len(categories))
+	}
+	categoryID := categories[0].ID
+
+	labelA, err := st.CreateLabel(t.Context(), 1, store.KindLabelDiscussion, store.LabelInput{Name: "migration-a", Color: "#123456"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	labelB, err := st.CreateLabel(t.Context(), 1, store.KindLabelDiscussion, store.LabelInput{Name: "migration-b", Color: "#654321"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	res, err := client.Get(srv.URL + "/w/default/discussions/new")
+	if err != nil {
+		t.Fatalf("GET new discussion: %v", err)
+	}
+	formHTML := readBody(t, res)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("GET new discussion status = %d, want 200", res.StatusCode)
+	}
+	for _, want := range []string{
+		`action="/w/default/discussions"`,
+		`page-form.js`,
+		`name="label_id[]"`,
+		`data-error="f-title-error"`,
+		`href="/w/default/discussions/new">New discussion</a>`,
+	} {
+		if !strings.Contains(formHTML, want) {
+			t.Errorf("new discussion form missing %q", want)
+		}
+	}
+	token := csrfToken(t, formHTML)
+
+	draftKey := "draft:anonymous:/w/default/discussions:f-body"
+	res, err = client.PostForm(srv.URL+"/w/default/discussions", url.Values{
+		"_token":      {token},
+		"title":       {"  Laravel discussion  "},
+		"body":        {"created **bold**"},
+		"category_id": {strconv.FormatInt(categoryID, 10)},
+		"label_id[]":  {strconv.FormatInt(labelA, 10), strconv.FormatInt(labelB, 10), "bogus"},
+		"draft_key":   {draftKey},
+	})
+	if err != nil {
+		t.Fatalf("POST discussion: %v", err)
+	}
+	_ = readBody(t, res)
+	if res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("create status = %d, want 303", res.StatusCode)
+	}
+	location := res.Header.Get("Location")
+	if !strings.HasPrefix(location, "/w/default/discussions/") {
+		t.Fatalf("create Location = %q, want discussion detail", location)
+	}
+	var cookie *http.Cookie
+	for _, c := range res.Cookies() {
+		if c.Name == "zatudan_draft_posted" {
+			cookie = c
+		}
+	}
+	if cookie == nil || cookie.Value != url.QueryEscape(draftKey) {
+		t.Fatalf("draft cookie = %#v, want escaped %q", cookie, draftKey)
+	}
+
+	id, err := strconv.ParseInt(strings.TrimPrefix(location, "/w/default/discussions/"), 10, 64)
+	if err != nil {
+		t.Fatalf("parse created id from %q: %v", location, err)
+	}
+	created, err := st.GetDiscussion(t.Context(), id)
+	if err != nil {
+		t.Fatalf("GetDiscussion: %v", err)
+	}
+	if created.Title != "Laravel discussion" || created.Body != "created **bold**" || created.Category.ID != categoryID {
+		t.Errorf("created discussion mismatch: %+v", created)
+	}
+	if len(created.Labels) != 2 {
+		t.Errorf("created labels = %+v, want two valid labels", created.Labels)
+	}
+}
+
+func TestDiscussionCreateValidationRedirectsBackWithOldInput(t *testing.T) {
+	srv, _ := newExperimentServer(t)
+	defer srv.Close()
+	client := experimentClient(t)
+
+	res, err := client.Get(srv.URL + "/w/default/discussions/new")
+	if err != nil {
+		t.Fatalf("GET new discussion: %v", err)
+	}
+	token := csrfToken(t, readBody(t, res))
+	res, err = client.PostForm(srv.URL+"/w/default/discussions", url.Values{
+		"_token":      {token},
+		"title":       {"   "},
+		"body":        {"keep me"},
+		"category_id": {""},
+	})
+	if err != nil {
+		t.Fatalf("POST invalid discussion: %v", err)
+	}
+	_ = readBody(t, res)
+	if res.StatusCode != http.StatusFound {
+		t.Fatalf("invalid create status = %d, want redirect-back 302", res.StatusCode)
+	}
+	location := res.Header.Get("Location")
+	if u, err := url.Parse(location); err != nil || u.Path != "/w/default/discussions/new" {
+		t.Fatalf("redirect-back Location = %q, want form path", location)
+	}
+	for _, c := range res.Cookies() {
+		if c.Name == "zatudan_draft_posted" {
+			t.Fatalf("invalid create set draft cookie: %#v", c)
+		}
+	}
+
+	res, err = client.Get(location)
+	if err != nil {
+		t.Fatalf("GET redirect-back: %v", err)
+	}
+	body := readBody(t, res)
+	for _, want := range []string{
+		"Title is required.",
+		"Category is required.",
+		`>keep me</textarea>`,
+		`aria-invalid="true"`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("validation re-render missing %q", want)
+		}
 	}
 }
 
