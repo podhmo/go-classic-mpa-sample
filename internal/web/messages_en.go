@@ -120,6 +120,7 @@ var messagesEN = messages{
 	JSUpdated:            "Updated.",
 	JSCommentPosted:      "Comment posted.",
 	JSCommentPostFailed:  "Comment could not be posted. Please try again.",
+	JSVersionConflict:    "Someone else updated this record. Reload to review the latest version before submitting again.",
 	JSCopied:             "Copied",
 	JSCopyFailed:         "Copy failed",
 	JSBackTo:             "Back to %s",

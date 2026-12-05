@@ -210,6 +210,7 @@ async function postPartial(form) {
   const progress = document.createElement("progress");
   progress.setAttribute("aria-label", t("posting"));
   form.append(progress);
+  let failureMessage = t("comment_post_failed");
   try {
     const res = await fetch(form.action, {
       method: "POST",
@@ -237,8 +238,12 @@ async function postPartial(form) {
       });
       return;
     }
+    if (res.status === 409) failureMessage = t("version_conflict");
     const redirectURL = partialRedirectURL(nodes);
     if (redirectURL) {
+      // The post succeeded, so the input is no longer unsent work. Tell
+      // leave-guard synchronously before starting navigation.
+      document.dispatchEvent(new CustomEvent("zatudan:partial-navigation", { detail: { form } }));
       location.assign(redirectURL);
       return;
     }
@@ -323,7 +328,7 @@ async function postPartial(form) {
     }
     toast(form.dataset.partialAnnounce || t("comment_posted"));
   } catch {
-    showSubmitError(form, t("comment_post_failed"));
+    showSubmitError(form, failureMessage);
   } finally {
     progress.remove();
     unlockControls();
