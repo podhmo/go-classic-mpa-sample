@@ -120,6 +120,7 @@ var messagesJA = messages{
 	JSUpdated:            "更新しました。",
 	JSCommentPosted:      "コメントを投稿しました。",
 	JSCommentPostFailed:  "コメントを投稿できませんでした。もう一度お試しください。",
+	JSVersionConflict:    "他の人がこのレコードを更新しました。再読み込みして最新内容を確認してから再投稿してください。",
 	JSCopied:             "コピーしました",
 	JSCopyFailed:         "コピーに失敗しました",
 	JSBackTo:             "%s に戻る",

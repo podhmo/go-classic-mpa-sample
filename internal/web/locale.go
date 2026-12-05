@@ -586,6 +586,7 @@ func jsDictFor(lang string) template.HTMLAttr {
 		"updated":             m.JSUpdated,
 		"comment_posted":      m.JSCommentPosted,
 		"comment_post_failed": m.JSCommentPostFailed,
+		"version_conflict":    m.JSVersionConflict,
 		"copied":              m.JSCopied,
 		"copy_failed":         m.JSCopyFailed,
 		"back_to":             m.JSBackTo,
