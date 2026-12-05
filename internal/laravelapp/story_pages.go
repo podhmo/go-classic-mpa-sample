@@ -72,6 +72,13 @@ func StoryLaravelDiscussionCreate() {
 	fmt.Print(laravelstory.RenderPage("/w/default/discussions/new", "default"))
 }
 
+// StoryLaravelDiscussionEdit renders the migrated edit form with versioned input.
+//
+//storybook:group renderLaravelDiscussionEdit
+func StoryLaravelDiscussionEdit() {
+	fmt.Print(laravelstory.RenderPage("/w/default/discussions/201/edit", "default"))
+}
+
 // StoryLaravelDiscussionDelete renders the migrated delete confirmation.
 //
 //storybook:group renderLaravelDiscussionDelete

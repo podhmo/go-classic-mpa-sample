@@ -1908,6 +1908,139 @@ func TestDiscussionCreatePartialPostReturnsRedirectFragment(t *testing.T) {
 	}
 }
 
+func TestDiscussionEditUsesLaravelRoutes(t *testing.T) {
+	srv, st := newExperimentServer(t)
+	defer srv.Close()
+	client := experimentClient(t)
+
+	categories, err := st.ListDiscussionCategories(t.Context())
+	if err != nil || len(categories) < 2 {
+		t.Fatalf("ListDiscussionCategories: %v len=%d", err, len(categories))
+	}
+	labelID, err := st.CreateLabel(t.Context(), 1, store.KindLabelDiscussion, store.LabelInput{Name: "edit-label", Color: "#123456"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	discussionID, err := st.CreateDiscussion(t.Context(), 1, store.DiscussionInput{Title: "before edit", Body: "before **body**", CategoryID: categories[0].ID, LabelIDs: []int64{labelID}}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := fmt.Sprintf("/w/default/discussions/%d/edit", discussionID)
+	res, err := client.Get(srv.URL + path)
+	if err != nil {
+		t.Fatalf("GET edit: %v", err)
+	}
+	formHTML := readBody(t, res)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("GET edit status = %d, want 200", res.StatusCode)
+	}
+	for _, want := range []string{
+		`action="/w/default/discussions/` + strconv.FormatInt(discussionID, 10) + `/edit"`,
+		`value="before edit"`,
+		`before **body**`,
+		`name="version" value="1"`,
+		`name="label_id[]"`,
+		`page-form.js`,
+		`partial-submit.js`,
+	} {
+		if !strings.Contains(formHTML, want) {
+			t.Errorf("edit form missing %q", want)
+		}
+	}
+	token := csrfToken(t, formHTML)
+
+	res, err = client.PostForm(srv.URL+path, url.Values{
+		"_token":      {token},
+		"title":       {"after edit"},
+		"body":        {"after **body**"},
+		"category_id": {strconv.FormatInt(categories[1].ID, 10)},
+		"version":     {"1"},
+		"draft_key":   {"draft:anonymous:/w/default/discussions/" + strconv.FormatInt(discussionID, 10) + "/edit:f-body"},
+	})
+	if err != nil {
+		t.Fatalf("POST edit: %v", err)
+	}
+	_ = readBody(t, res)
+	if res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("edit status = %d, want 303", res.StatusCode)
+	}
+	if got, want := res.Header.Get("Location"), fmt.Sprintf("/w/default/discussions/%d", discussionID); got != want {
+		t.Fatalf("edit redirect = %q, want %q", got, want)
+	}
+	updated, err := st.GetDiscussion(t.Context(), discussionID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if updated.Title != "after edit" || updated.Body != "after **body**" || updated.Category.ID != categories[1].ID || updated.Version != 2 {
+		t.Errorf("updated discussion mismatch: %+v", updated)
+	}
+	if len(updated.Labels) != 0 {
+		t.Errorf("unchecked labels should be replaced, got %+v", updated.Labels)
+	}
+}
+
+func TestDiscussionEditValidationAndConflict(t *testing.T) {
+	srv, st := newExperimentServer(t)
+	defer srv.Close()
+	client := experimentClient(t)
+
+	categories, err := st.ListDiscussionCategories(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	discussionID, err := st.CreateDiscussion(t.Context(), 1, store.DiscussionInput{Title: "validation target", Body: "before", CategoryID: categories[0].ID}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := fmt.Sprintf("/w/default/discussions/%d/edit", discussionID)
+	res, err := client.Get(srv.URL + path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	token := csrfToken(t, readBody(t, res))
+
+	res, err = client.PostForm(srv.URL+path, url.Values{
+		"_token":      {token},
+		"title":       {""},
+		"body":        {"edited draft"},
+		"category_id": {strconv.FormatInt(categories[0].ID, 10)},
+		"version":     {"1"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = readBody(t, res)
+	if res.StatusCode != http.StatusFound {
+		t.Fatalf("invalid edit status = %d, want redirect-back 302", res.StatusCode)
+	}
+	res, err = client.Get(res.Header.Get("Location"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := readBody(t, res)
+	if !strings.Contains(body, "Title is required.") || !strings.Contains(body, `>edited draft</textarea>`) {
+		t.Errorf("edit validation re-render missing error/old input")
+	}
+
+	if err := st.UpdateDiscussion(t.Context(), discussionID, store.DiscussionInput{Title: "someone else", Body: "concurrent", CategoryID: categories[0].ID}); err != nil {
+		t.Fatal(err)
+	}
+	res, err = client.PostForm(srv.URL+path, url.Values{
+		"_token":      {token},
+		"title":       {"stale write"},
+		"body":        {"stale"},
+		"category_id": {strconv.FormatInt(categories[0].ID, 10)},
+		"version":     {"1"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = readBody(t, res)
+	if res.StatusCode != http.StatusConflict {
+		t.Fatalf("stale edit status = %d, want 409", res.StatusCode)
+	}
+}
+
 func TestDiscussionDeleteUsesLaravelRoutes(t *testing.T) {
 	srv, st := newExperimentServer(t)
 	defer srv.Close()

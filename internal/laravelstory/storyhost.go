@@ -30,8 +30,8 @@ var fixtureDiscussionCategories = []*store.DiscussionCategory{
 }
 
 var fixtureDiscussions = []*store.Discussion{
-	{ID: 201, WorkspaceID: 1, Category: store.DiscussionCategory{ID: 21, Name: "General", Slug: "general", Format: store.CategoryFormatOpen}, Title: "Compare discussion filters", Body: "Laravel fixture.", Answered: false, CreatedAt: time.Date(2026, 12, 5, 8, 0, 0, 0, time.UTC), UpdatedAt: time.Date(2026, 12, 5, 8, 0, 0, 0, time.UTC)},
-	{ID: 202, WorkspaceID: 1, Category: store.DiscussionCategory{ID: 22, Name: "Q&A", Slug: "qa", Format: store.CategoryFormatQA}, Title: "How should answer invalidation work?", Body: "Question fixture.", Answered: true, CreatedAt: time.Date(2026, 12, 4, 8, 0, 0, 0, time.UTC), UpdatedAt: time.Date(2026, 12, 4, 8, 0, 0, 0, time.UTC)},
+	{ID: 201, WorkspaceID: 1, Category: store.DiscussionCategory{ID: 21, Name: "General", Slug: "general", Format: store.CategoryFormatOpen}, Title: "Compare discussion filters", Body: "Laravel fixture.", Answered: false, Version: 1, CreatedAt: time.Date(2026, 12, 5, 8, 0, 0, 0, time.UTC), UpdatedAt: time.Date(2026, 12, 5, 8, 0, 0, 0, time.UTC)},
+	{ID: 202, WorkspaceID: 1, Category: store.DiscussionCategory{ID: 22, Name: "Q&A", Slug: "qa", Format: store.CategoryFormatQA}, Title: "How should answer invalidation work?", Body: "Question fixture.", Answered: true, Version: 1, CreatedAt: time.Date(2026, 12, 4, 8, 0, 0, 0, time.UTC), UpdatedAt: time.Date(2026, 12, 4, 8, 0, 0, 0, time.UTC)},
 }
 
 var fixtureIssues = []*store.Issue{
@@ -226,6 +226,9 @@ func (fixtureStore) DeleteDiscussion(context.Context, int64) error {
 }
 func (fixtureStore) CreateDiscussion(context.Context, int64, store.DiscussionInput, int64) (int64, error) {
 	return 0, errors.New("storybook fixture is read-only")
+}
+func (fixtureStore) UpdateDiscussion(context.Context, int64, store.DiscussionInput) error {
+	return errors.New("storybook fixture is read-only")
 }
 
 func (s fixtureStore) SessionUser(context.Context, string, time.Duration) (*store.User, error) {
