@@ -2,11 +2,15 @@ package laravelapp
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
 
+	"go.laravel.com/validation"
+	"go.laravel.com/validation/rule"
 	lweb "go.laravel.com/web"
 
 	"github.com/podhmo/go-classic-mpa-sample/internal/events"
@@ -22,6 +26,7 @@ type issueStore interface {
 	ListIssues(context.Context, int64, store.ListFilter) ([]*store.Issue, int, error)
 	ListLabels(context.Context, int64, string) ([]*store.Label, error)
 	GetIssueInWorkspace(context.Context, int64, int64) (*store.Issue, error)
+	UpdateIssue(context.Context, int64, store.IssueInput) error
 	DeleteIssue(context.Context, int64) error
 }
 
@@ -49,6 +54,56 @@ type issueListPage struct {
 type issueDeletePage struct {
 	workspacePage
 	Issue *store.Issue
+}
+
+type issueFormPage struct {
+	workspacePage
+	Heading     string
+	Action      string
+	SubmitLabel string
+	Input       store.IssueInput
+	Labels      []*store.Label
+	DetailURL   string
+}
+
+type issueInput struct {
+	Title    string   `json:"title"`
+	Body     string   `json:"body"`
+	LabelIDs []string `json:"label_id"`
+	Version  int64    `json:"version"`
+	DraftKey string   `json:"draft_key"`
+
+	lang string
+}
+
+func (f *issueInput) Rules() validation.Rules {
+	return validation.For(f,
+		rule.Field(&f.Title,
+			rule.Required.Message(legacyweb.MessageText(f.lang, "TitleRequired")),
+			rule.Max(store.MaxTitleRunes).Message(fmt.Sprintf(legacyweb.MessageText(f.lang, "ErrTooLong"), legacyweb.FieldLabel(f.lang, "title"), store.MaxTitleRunes)),
+		),
+		rule.Field(&f.Body,
+			rule.Max(store.MaxBodyRunes).Message(fmt.Sprintf(legacyweb.MessageText(f.lang, "ErrTooLong"), legacyweb.FieldLabel(f.lang, "body"), store.MaxBodyRunes)),
+		),
+	)
+}
+
+func (f *issueInput) storeInput() store.IssueInput {
+	in := store.IssueInput{Title: f.Title, Body: f.Body, ExpectedVersion: f.Version}
+	for _, raw := range f.LabelIDs {
+		if id, err := strconv.ParseInt(raw, 10, 64); err == nil && id > 0 {
+			in.LabelIDs = append(in.LabelIDs, id)
+		}
+	}
+	return in
+}
+
+func issueOldInput(form issueInput) map[string]any {
+	return map[string]any{
+		"title":    form.Title,
+		"body":     form.Body,
+		"label_id": form.LabelIDs,
+	}
 }
 
 type laravelPager struct {
@@ -245,6 +300,120 @@ func (h *Issues) Events(r *lweb.Request) *lweb.Response {
 			}
 		}
 	})
+}
+
+func (h *Issues) formPage(r *lweb.Request, input store.IssueInput, heading, action, submitLabel, detailURL string) (issueFormPage, error) {
+	base, err := h.workspacePage(r)
+	if err != nil {
+		return issueFormPage{}, err
+	}
+	labels, err := h.store.ListLabels(r, base.Workspace.ID, store.KindLabelIssue)
+	if err != nil {
+		return issueFormPage{}, err
+	}
+	return issueFormPage{
+		workspacePage: base,
+		Heading:       heading,
+		Action:        action,
+		SubmitLabel:   submitLabel,
+		Input:         input,
+		Labels:        labels,
+		DetailURL:     detailURL,
+	}, nil
+}
+
+func (h *Issues) editPage(r *lweb.Request) (issueFormPage, *store.Issue, error) {
+	base, err := h.workspacePage(r)
+	if err != nil {
+		return issueFormPage{}, nil, err
+	}
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		return issueFormPage{}, nil, store.ErrNotFound
+	}
+	issue, err := h.store.GetIssueInWorkspace(r, base.Workspace.ID, id)
+	if err != nil {
+		return issueFormPage{}, nil, err
+	}
+	input := store.IssueInput{
+		Title:           issue.Title,
+		Body:            issue.Body,
+		ExpectedVersion: issue.Version,
+	}
+	for _, label := range issue.Labels {
+		input.LabelIDs = append(input.LabelIDs, label.ID)
+	}
+	lang := localeStateFrom(r.Context()).Lang
+	detailURL := fmt.Sprintf("/w/%s/issues/%d", base.Workspace.Slug, issue.ID)
+	page, err := h.formPage(r, input,
+		fmt.Sprintf(legacyweb.MessageText(lang, "EditIssue"), issue.ID),
+		detailURL+"/edit",
+		legacyweb.MessageText(lang, "BtnSaveChanges"),
+		detailURL,
+	)
+	if err != nil {
+		return issueFormPage{}, nil, err
+	}
+	return page, issue, nil
+}
+
+func (h *Issues) Edit(r *lweb.Request) *lweb.Response {
+	page, _, err := h.editPage(r)
+	if err != nil {
+		return workspaceError(err)
+	}
+	return lweb.View("issues.form", page)
+}
+
+func (h *Issues) editFormInvalid(r *lweb.Request, invalid *lweb.InputError, form issueInput) *lweb.Response {
+	return invalidPartialForm(r, invalid, issueOldInput(form), func() *lweb.Response {
+		page, _, err := h.editPage(r)
+		if err != nil {
+			return lweb.Fail(err)
+		}
+		return lweb.View("issues.form", page).Fragment("issue-form")
+	})
+}
+
+func (h *Issues) Update(r *lweb.Request) *lweb.Response {
+	page, issue, err := h.editPage(r)
+	if err != nil {
+		return workspaceError(err)
+	}
+	form := issueInput{lang: localeStateFrom(r.Context()).Lang}
+	if err := r.ValidateInto(&form); err != nil {
+		if res := h.editFormInvalid(r, validationInputError(err), form); res != nil {
+			return res
+		}
+		return lweb.Fail(err)
+	}
+
+	input := form.storeInput()
+	err = h.store.UpdateIssue(r, issue.ID, input)
+	if errors.Is(err, store.ErrVersionConflict) {
+		return lweb.Abort(http.StatusConflict)
+	}
+	if err != nil {
+		return workspaceError(err)
+	}
+
+	var res *lweb.Response
+	if wantsPartial(r) {
+		page.Input = input
+		res = lweb.View("issues.form", page).Fragment("issue-updated")
+	} else {
+		res = lweb.Redirect(page.DetailURL).WithStatus(http.StatusSeeOther)
+	}
+	if form.DraftKey != "" {
+		res = res.WithCookie(&http.Cookie{
+			Name:     "zatudan_draft_posted",
+			Value:    form.DraftKey,
+			Path:     "/",
+			MaxAge:   30,
+			SameSite: http.SameSiteLaxMode,
+		})
+	}
+	return res
 }
 
 func (h *Issues) deletePage(r *lweb.Request) (issueDeletePage, error) {

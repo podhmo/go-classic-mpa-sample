@@ -128,6 +128,8 @@ func NewWithLogger(st appStore, legacy http.Handler, pullsOn bool, hub *events.H
 				localized(route.Get("/w/{workspace}/issues", issues.Index)).Name("issues.index")
 				localized(route.Get("/w/{workspace}/issues/fragments/list", issues.ListFragment)).Name("issues.fragments.list")
 				localized(route.Get("/w/{workspace}/issues/events", issues.Events)).Name("issues.events")
+				localized(route.Get("/w/{workspace}/issues/{id}/edit", issues.Edit)).Name("issues.edit")
+				localized(route.Post("/w/{workspace}/issues/{id}/edit", issues.Update)).Name("issues.update")
 				localized(route.Get("/w/{workspace}/issues/{id}/delete", issues.Delete)).Name("issues.delete")
 				localized(route.Post("/w/{workspace}/issues/{id}/delete", issues.Destroy)).Name("issues.destroy")
 				localized(route.Get("/w/{workspace}/discussions", discussions.Index)).Name("discussions.index")
