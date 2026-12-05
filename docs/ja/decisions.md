@@ -1005,3 +1005,11 @@ store 側は create/delete だけでなく、list row に表示される title/c
 - **comment create の author/session ownership は legacy のまま**: anonymous post を許し、login 時だけ legacy session user を author ID に使う。author-only 制限は新設しない。
 - **Laravel session driver は memory にする**: Laravel session は CSRF/flash 専用で login session は legacy storeが持つ。cookie driver は long markdown body の flashed old inputで browser の4KB cookie limitを超え、元の experiment key は restart ごとに ephemeral だったため、memory driverでも durability は変わらない。
 - **partial 422 old input は引き続き current-request-only**: `X-Partial` 422 では `FlashInput` ではなく `Session.Now("_old_input", ...)` を使い、rejected input を次の full-page GETへ残さない。
+
+## Laravel issue detail remaining write slice は1つの detail ownership にまとめる（2026-12-05）
+
+- **comment moderation・markdown export・detail SSE は分割しない**: moderation form と hide/unhide の partial response は同じ `issues.show` renderer の named fragment に住み、markdown export も同じ issue+comments read model を使う。detail SSE は payload ではなく同じ fragment endpoint への invalidation hint を返すだけなので、ここだけ legacy に残すと live refresh が legacy renderer へ戻り CSRF token と markup が欠ける。個別 route だけ移す分割より、detail read model を束ねる1つの所有境界のほうが小さい。
+- **comment edit/delete/hide/unhide に author-only 制限を新設しない**: legacy moderation contract には author 判定がなく、wiki-like な現行仕様を strangler 移行で変えない。session user は author 表示と comment create の author ID 解決だけに使う。
+- **hide/unhide の partial response は再読込済み comment fragment にする**: legacy と同じく invalid reason は400、nonpartial は303 + `#comment-{id}`。migrated form では `_token` を必須にし、fragment にも `csrfField` を含めて連続操作できるようにする。
+- **comment edit validation は Laravel contract に寄せる**: body required/max は legacy catalog/store constant を使い、invalid input は redirect-back + flashed errors/old input。success は303 + detail anchor で、markdown editor の exact key cleanup のためだけ `zatudan_draft_posted` cookie を返す。`X-Partial` 422 で `FlashInput` を使わない既存 invariant は変えない。
+- **detail SSE の retry directive 差分は許容する**: legacy は手書き SSE で `retry: 3000` を出すが、Laravel `EventStream` v0.2.0 には retry field がない。browser の EventSource default reconnect delay は3秒なので実効値は同じであり、frame format (`id`, `event`, JSON `data`) と25秒 keepalive だけを揃える。
