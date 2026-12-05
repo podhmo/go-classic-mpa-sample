@@ -131,6 +131,8 @@ func NewWithLogger(st appStore, legacy http.Handler, pullsOn bool, hub *events.H
 				localized(route.Get("/w/{workspace}/issues/{id}/delete", issues.Delete)).Name("issues.delete")
 				localized(route.Post("/w/{workspace}/issues/{id}/delete", issues.Destroy)).Name("issues.destroy")
 				localized(route.Get("/w/{workspace}/discussions", discussions.Index)).Name("discussions.index")
+				localized(route.Get("/w/{workspace}/discussions/new", discussions.Create)).Name("discussions.create")
+				localized(route.Post("/w/{workspace}/discussions", discussions.Store)).Name("discussions.store")
 				localized(route.Get("/w/{workspace}/discussions/fragments/list", discussions.ListFragment)).Name("discussions.fragments.list")
 				localized(route.Get("/w/{workspace}/discussions/events", discussions.Events)).Name("discussions.events")
 				localized(route.Get("/w/{workspace}/discussions/{id}/delete", discussions.Delete)).Name("discussions.delete")
@@ -154,7 +156,7 @@ func NewWithLogger(st appStore, legacy http.Handler, pullsOn bool, hub *events.H
 			// every origin, so keeping framework defaults here would change
 			// the fallback API's security posture.
 			m.Global.Remove(lmiddleware.SecurityHeaders{}, lmiddleware.HandleCORS{}, lmiddleware.SpoofMethods{})
-			m.Replace(lmiddleware.EncryptCookies{Except: []string{"session", "lang"}})
+			m.Replace(lmiddleware.EncryptCookies{Except: []string{"session", "lang", "zatudan_draft_posted"}})
 			m.Global.Prepend(lweb.MiddlewareFunc(securityHeaders))
 		},
 	})

@@ -967,3 +967,9 @@ go-spa-sample#23 で修正された SPA 側の comment mutation regression を M
 Laravel 移行した discussions list では SSE payload を HTML にせず、`discussions` topic の hint だけを流し、client が現在 URL と同じ filter query を保った server-rendered fragment を再取得する。issues 用に作った client を resource ごと複製するのではなく、DOM 差し替え・debounce・visibility resync は shared `live-list.js` に置き、issues/discussions の entry point は target id と event kind だけを渡す。
 
 store 側は create/delete だけでなく、list row に表示される title/category/labels/answered を変える mutation でも `discussions` topic へ hint を記録する。answered thread を消す場合だけ list hintを追加するのは、削除される threadが answer でなければ list-visible state が変わらないためである。topic は workspace scoped ではないので別 workspace の更新でも余分な refresh が起きうるが、hint は volatile で correctness には影響しない。
+
+## Laravel discussion create も redirect-back + old input の write slice にする（2026-12-05）
+
+- **create form/POST だけを先に移し、detail/edit/thread は legacy fallback に残す**: discussion detail は thread tree とコメント form を含むため、write slice の検証対象としては大きい。create は category/label 選択、markdown textarea、draft cleanup、validation error 復元を小さく閉じて検証できる。
+- **legacy validation の即時 422 再描画は写経しない**: auth/labels で採用した Laravel contract に揃え、invalid input は redirect-back + flashed errors/old input にする。form の wire format も repeated checkbox を `label_id[]` に変え、Laravel input nesting の配列として受ける。ただし store input への変換では正整数だけを採用し、legacy が不正 ID を無視していた挙動は保つ。
+- **JavaScript から読む draft cleanup cookie は暗号化しない**: `zatudan_draft_posted` は `session` / `lang` と同じく plaintext contract を持つため `EncryptCookies` の exception に入れる。Laravel の cookie writer が URL encode するので、handler では raw value を入れ、二重 encode しない。

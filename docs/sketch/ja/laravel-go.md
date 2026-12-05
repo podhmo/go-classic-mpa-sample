@@ -241,3 +241,16 @@ Laravel 側の対応は次の二分岐に固定する。
 最初の実装対象は labels create form。小さい1フォームで required validation、duplicate store error、成功時の一覧更新、scope/kind/color/name の old input を一通り検証できるため。`labels.index` は `label-create-form` と `labels-content` の2 fragment に分け、422 は前者、成功は後者を返す。labels create で見つかった既存差分として、Laravel 側が `scope=shared` を無視していたため legacy と同じく shared は workspace ID 0 で作成するよう修正した。
 
 この設計を第二 form へ広げるときは `wantsPartial`、old-input 写像、422 form fragment render を labels.go から shared helper へ引き上げる。現時点では contract を一般化しすぎず、1フォームで UX と a11y の挙動を確認する。
+
+## 14. 第5 resource: discussion create（2026-12-05）
+
+discussions list/delete に続き、create form と POST だけを Laravel へ移した。detail/edit/thread/comment は引き続き legacy fallback。create は workspace 取得、category/label 選択、markdown textarea、client-side draft cleanup、validation error の old input 復元までを1画面で検証できる小さい write slice として選んだ。
+
+- URL は legacy と同じ `GET /w/{workspace}/discussions/new` / `POST /w/{workspace}/discussions`。成功時も同じく 303 で `/w/{workspace}/discussions/{id}` へ redirect する。detail renderer 自体は未移行なので、作成後は Laravel route から legacy detail へ戻る。
+- validation は `validation.For` + `rule.Field` で表し、title required/200 runes、body 10000 runes、category required/positive を既存 message catalog と store constant から組み立てる。重複した数値や文面は Laravel 側へ写さない。
+- invalid input は labels/auth で採用した Laravel contract に合わせ、422 の即時再描画ではなく redirect-back + flashed errors/old input にする。作成フォームでは title/body/category/labels が flashed old input から復元される。
+- repeated checkbox は Laravel input nesting に合わせ `label_id[]` にする。Laravel の input tree は bracket 形式を配列へ入れ、legacy の非 bracket repeated key とは form wire format が変わる。配列値は string のまま受け、正整数だけ store input へ写すことで、legacy が不正 ID を無視していた挙動を保つ。
+- client draft cleanup cookie `zatudan_draft_posted` は JavaScript から plaintext で読む contract なので、Laravel の `EncryptCookies` exception に追加する。Laravel response cookie writer は値を URL encode するため、handler 側では raw draft key を入れ、legacy の `url.QueryEscape` 済み値を再代入しない。
+- `page-form.js`・markdown preview・Ctrl+Enter submit・leave guard・pending validation error の reserved space は legacy discussion form と同じ external `/static/` asset を再利用する。CSP 上の inline script は増やさない。
+
+残る差分: form-driven partial POST は labels で始めた設計のままで、discussion create には未適用。detail/thread/edit の境界、author display、preview endpoint の ownership は legacy のまま。

@@ -224,6 +224,9 @@ func (fixtureStore) GetDiscussion(_ context.Context, id int64) (*store.Discussio
 func (fixtureStore) DeleteDiscussion(context.Context, int64) error {
 	return errors.New("storybook fixture is read-only")
 }
+func (fixtureStore) CreateDiscussion(context.Context, int64, store.DiscussionInput, int64) (int64, error) {
+	return 0, errors.New("storybook fixture is read-only")
+}
 
 func (s fixtureStore) SessionUser(context.Context, string, time.Duration) (*store.User, error) {
 	return nil, store.ErrNotFound

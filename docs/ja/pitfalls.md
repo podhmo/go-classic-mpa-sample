@@ -89,6 +89,7 @@
 - **`route.Fallback(web.WrapHandler(legacy))` は standard handler として扱われない**: Laravel routing は route handler実行前に `ParseInput()` するため、legacy API への malformed JSON が legacy の JSON error ではなく Laravel HTML 400 になる。standard `http.Handler` を残すには `route.Handle("/{fallback...}", legacy)` を使う。さらに kernel は trailing slashを削るので、legacy mux の trailing-slash 404 semantics が必要なら outer wrapper で分岐する。
 - **Laravel `Options.ViewFuncs` は startup 時に空 context で呼ばれる**: request dependent な値を map 構築時に capture すると常に startup の値になる。返した function の中で `ctx.Value` を読む dynamic function にする。
 - **Laravel `EncryptCookies` は app が付けた custom cookie も暗号化する**: legacy と共有する `session` / `lang` のような plaintext contract を持つ cookie は `middleware.EncryptCookies{Except: ...}` へ置き換えて除外しないと、もう片方の renderer が読めない cookie になる。
+- **Laravel response cookie writer は値を URL encode する**: plaintext が必要な cookie に `url.QueryEscape` 済みの値を入れると二重 encode になる。legacy 互換 cookie を移すときは raw value を入れ、browser/JS 側が最後に decode する contract を確認する。
 （随時追記）
 
 ## Laravel storybook / SSE

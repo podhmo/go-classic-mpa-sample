@@ -2,11 +2,15 @@ package laravelapp
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
 
+	"go.laravel.com/validation"
+	"go.laravel.com/validation/rule"
 	lweb "go.laravel.com/web"
 
 	"github.com/podhmo/go-classic-mpa-sample/internal/events"
@@ -14,15 +18,17 @@ import (
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
 )
 
-// discussionStore is the read/delete surface for the migrated discussion
-// list. Create/edit/detail/thread routes remain legacy fallback routes in
-// this slice.
+// discussionStore is the read/write surface for the migrated discussion
+// list and create form. Edit/detail/thread routes remain legacy fallback
+// routes in this slice.
 type discussionStore interface {
 	workspaceStore
 	ListDiscussions(context.Context, int64, store.DiscussionListFilter) ([]*store.Discussion, int, error)
 	ListDiscussionCategories(context.Context) ([]*store.DiscussionCategory, error)
 	GetDiscussion(context.Context, int64) (*store.Discussion, error)
 	DeleteDiscussion(context.Context, int64) error
+	ListLabels(context.Context, int64, string) ([]*store.Label, error)
+	CreateDiscussion(context.Context, int64, store.DiscussionInput, int64) (int64, error)
 }
 
 type Discussions struct {
@@ -48,6 +54,56 @@ type discussionListPage struct {
 type discussionDeletePage struct {
 	workspacePage
 	Discussion *store.Discussion
+}
+
+type discussionFormPage struct {
+	workspacePage
+	Heading     string
+	Action      string
+	SubmitLabel string
+	Input       store.DiscussionInput
+	Categories  []*store.DiscussionCategory
+	Labels      []*store.Label
+}
+
+type discussionInput struct {
+	Title      string   `json:"title"`
+	Body       string   `json:"body"`
+	CategoryID *int64   `json:"category_id"`
+	LabelIDs   []string `json:"label_id"`
+	DraftKey   string   `json:"draft_key"`
+
+	lang string
+}
+
+func (f *discussionInput) Rules() validation.Rules {
+	categoryRequired := legacyweb.MessageText(f.lang, "CategoryRequired")
+	return validation.For(f,
+		rule.Field(&f.Title,
+			rule.Required.Message(legacyweb.MessageText(f.lang, "TitleRequired")),
+			rule.Max(store.MaxTitleRunes).Message(fmt.Sprintf(legacyweb.MessageText(f.lang, "ErrTooLong"), legacyweb.FieldLabel(f.lang, "title"), store.MaxTitleRunes)),
+		),
+		rule.Field(&f.Body,
+			rule.Max(store.MaxBodyRunes).Message(fmt.Sprintf(legacyweb.MessageText(f.lang, "ErrTooLong"), legacyweb.FieldLabel(f.lang, "body"), store.MaxBodyRunes)),
+		),
+		rule.Field(&f.CategoryID,
+			rule.Required.Message(categoryRequired),
+			rule.Min(1).Message(categoryRequired),
+		),
+	)
+}
+
+func (f *discussionInput) storeInput() store.DiscussionInput {
+	in := store.DiscussionInput{Title: f.Title, Body: f.Body}
+	if f.CategoryID != nil {
+		in.CategoryID = *f.CategoryID
+	}
+	for _, raw := range f.LabelIDs {
+		if id, err := strconv.ParseInt(raw, 10, 64); err == nil && id > 0 {
+			in.LabelIDs = append(in.LabelIDs, id)
+		}
+	}
+	return in
 }
 
 func parseDiscussionListFilter(r *lweb.Request) store.DiscussionListFilter {
@@ -196,6 +252,74 @@ func (h *Discussions) Events(r *lweb.Request) *lweb.Response {
 			}
 		}
 	})
+}
+
+func (h *Discussions) formPage(r *lweb.Request, input store.DiscussionInput) (discussionFormPage, error) {
+	base, err := h.workspacePage(r)
+	if err != nil {
+		return discussionFormPage{}, err
+	}
+	categories, err := h.store.ListDiscussionCategories(r)
+	if err != nil {
+		return discussionFormPage{}, err
+	}
+	labels, err := h.store.ListLabels(r, base.Workspace.ID, store.KindLabelDiscussion)
+	if err != nil {
+		return discussionFormPage{}, err
+	}
+	ws := base.Workspace
+	return discussionFormPage{
+		workspacePage: base,
+		Heading:       legacyweb.MessageText(localeStateFrom(r.Context()).Lang, "NewDiscussion"),
+		Action:        "/w/" + ws.Slug + "/discussions",
+		SubmitLabel:   legacyweb.MessageText(localeStateFrom(r.Context()).Lang, "CreateDiscussion"),
+		Input:         input,
+		Categories:    categories,
+		Labels:        labels,
+	}, nil
+}
+
+func (h *Discussions) Create(r *lweb.Request) *lweb.Response {
+	page, err := h.formPage(r, store.DiscussionInput{})
+	if err != nil {
+		return workspaceError(err)
+	}
+	return lweb.View("discussions.form", page)
+}
+
+func (h *Discussions) Store(r *lweb.Request) *lweb.Response {
+	base, err := h.workspacePage(r)
+	if err != nil {
+		return workspaceError(err)
+	}
+	form := discussionInput{lang: localeStateFrom(r.Context()).Lang}
+	if err := r.ValidateInto(&form); err != nil {
+		return lweb.Fail(err)
+	}
+
+	var authorID int64
+	if base.User != nil {
+		authorID = base.User.ID
+	}
+	id, err := h.store.CreateDiscussion(r, base.Workspace.ID, form.storeInput(), authorID)
+	if errors.Is(err, store.ErrInvalidCategory) {
+		return lweb.Invalid("category_id", legacyweb.MessageText(form.lang, "CategoryRequired"))
+	}
+	if err != nil {
+		return lweb.Fail(err)
+	}
+
+	res := lweb.Redirect(fmt.Sprintf("/w/%s/discussions/%d", base.Workspace.Slug, id)).WithStatus(http.StatusSeeOther)
+	if form.DraftKey != "" {
+		res = res.WithCookie(&http.Cookie{
+			Name:     "zatudan_draft_posted",
+			Value:    form.DraftKey,
+			Path:     "/",
+			MaxAge:   30,
+			SameSite: http.SameSiteLaxMode,
+		})
+	}
+	return res
 }
 
 func (h *Discussions) deletePage(r *lweb.Request) (discussionDeletePage, error) {
