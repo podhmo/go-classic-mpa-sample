@@ -1,0 +1,160 @@
+//go:build story
+
+// Stories for the Laravel Go workspace slice. minigo interprets only this
+// thin story layer; the application and fixtures stay compiled behind
+// internal/laravelstory because Laravel's dependency graph uses low-level
+// host facilities that source interpretation does not need to cover here.
+package laravelapp
+
+import (
+	"fmt"
+	"net/http"
+
+	"github.com/podhmo/go-classic-mpa-sample/internal/laravelstory"
+)
+
+// StoryLaravelRegister renders the migrated account registration form.
+//
+//storybook:group renderLaravelRegister
+func StoryLaravelRegister() {
+	fmt.Print(laravelstory.RenderPage("/register?next=%2Fw%2Fdefault%2Fissues", "default"))
+}
+
+// StoryLaravelLabelList renders migrated label management with workspace,
+// shared, and archived labels.
+//
+//storybook:group renderLaravelLabelIndex
+func StoryLaravelLabelList() {
+	fmt.Print(laravelstory.RenderPage("/w/default/labels", "default"))
+}
+
+// StoryLaravelLabelEdit renders the migrated label edit form.
+//
+//storybook:group renderLaravelLabelEdit
+func StoryLaravelLabelEdit() {
+	fmt.Print(laravelstory.RenderPage("/w/default/labels/11/edit", "default"))
+}
+
+// StoryLaravelIssueList renders the migrated issue list with open rows,
+// filters, and live-update wiring.
+//
+//storybook:group renderLaravelIssueIndex
+func StoryLaravelIssueList() {
+	fmt.Print(laravelstory.RenderPage("/w/default/issues", "default"))
+}
+
+// StoryLaravelIssueListClosed renders the status-filtered empty state.
+//
+//storybook:group renderLaravelIssueIndex
+func StoryLaravelIssueListClosed() {
+	fmt.Print(laravelstory.RenderPage("/w/default/issues?q=missing", "default"))
+}
+
+// StoryLaravelIssueCreate renders the migrated create form.
+//
+//storybook:group renderLaravelIssueCreate
+func StoryLaravelIssueCreate() {
+	fmt.Print(laravelstory.RenderPage("/w/default/issues/new", "default"))
+}
+
+// StoryLaravelIssueDetail renders the migrated detail page with markdown,
+// moderation controls, the status toggle, and the comment composer.
+//
+//storybook:group renderLaravelIssueDetail
+func StoryLaravelIssueDetail() {
+	fmt.Print(laravelstory.RenderPage("/w/default/issues/101", "default"))
+}
+
+// StoryLaravelIssueEdit renders the migrated edit form with versioned input.
+//
+//storybook:group renderLaravelIssueEdit
+func StoryLaravelIssueEdit() {
+	fmt.Print(laravelstory.RenderPage("/w/default/issues/101/edit", "default"))
+}
+
+// StoryLaravelIssueCommentEdit renders the migrated comment edit form.
+//
+//storybook:group renderLaravelIssueCommentEdit
+func StoryLaravelIssueCommentEdit() {
+	fmt.Print(laravelstory.RenderPage("/w/default/issues/101/comments/301/edit", "default"))
+}
+
+// StoryLaravelIssueCommentDelete renders the migrated comment delete confirmation.
+//
+//storybook:group renderLaravelIssueCommentDelete
+func StoryLaravelIssueCommentDelete() {
+	fmt.Print(laravelstory.RenderPage("/w/default/issues/101/comments/301/delete", "default"))
+}
+
+// StoryLaravelIssueDelete renders the migrated delete confirmation.
+//
+//storybook:group renderLaravelIssueDelete
+func StoryLaravelIssueDelete() {
+	fmt.Print(laravelstory.RenderPage("/w/default/issues/101/delete", "default"))
+}
+
+// StoryLaravelDiscussionList renders the migrated discussion list with
+// category/answer filters, labels, and live-update wiring.
+//
+//storybook:group renderLaravelDiscussionIndex
+func StoryLaravelDiscussionList() {
+	fmt.Print(laravelstory.RenderPage("/w/default/discussions", "default"))
+}
+
+// StoryLaravelDiscussionCreate renders the migrated creation form.
+//
+//storybook:group renderLaravelDiscussionCreate
+func StoryLaravelDiscussionCreate() {
+	fmt.Print(laravelstory.RenderPage("/w/default/discussions/new", "default"))
+}
+
+// StoryLaravelDiscussionEdit renders the migrated edit form with versioned input.
+//
+//storybook:group renderLaravelDiscussionEdit
+func StoryLaravelDiscussionEdit() {
+	fmt.Print(laravelstory.RenderPage("/w/default/discussions/201/edit", "default"))
+}
+
+// StoryLaravelDiscussionDelete renders the migrated delete confirmation.
+//
+//storybook:group renderLaravelDiscussionDelete
+func StoryLaravelDiscussionDelete() {
+	fmt.Print(laravelstory.RenderPage("/w/default/discussions/201/delete", "default"))
+}
+
+// StoryLaravelWorkspaceList renders the migrated workspace index with
+// several rows, counts, and the live-update fragment/script wiring.
+//
+//storybook:group renderLaravelWorkspaceIndex
+func StoryLaravelWorkspaceList() {
+	fmt.Print(laravelstory.RenderPage("/workspaces", "default"))
+}
+
+// StoryLaravelWorkspaceListEmpty renders the empty state that the same
+// workspace-list fragment must be able to swap in after the last removable
+// workspace disappears.
+//
+//storybook:group renderLaravelWorkspaceIndex
+func StoryLaravelWorkspaceListEmpty() {
+	fmt.Print(laravelstory.RenderPage("/workspaces", "empty"))
+}
+
+// StoryLaravelWorkspaceCreate renders the migrated creation form.
+//
+//storybook:group renderLaravelWorkspaceCreate
+func StoryLaravelWorkspaceCreate() {
+	fmt.Print(laravelstory.RenderPage("/workspaces/new", "default"))
+}
+
+// StoryLaravelWorkspaceDelete renders the delete confirmation state.
+//
+//storybook:group renderLaravelWorkspaceDelete
+func StoryLaravelWorkspaceDelete() {
+	fmt.Print(laravelstory.RenderPage("/w/labs/delete", "default"))
+}
+
+// StoryHttpLaravelWorkspaceListFragment replays the fragment endpoint that
+// live-workspaces.js refetches after an SSE invalidation hint.
+func StoryHttpLaravelWorkspaceListFragment(w http.ResponseWriter, r *http.Request) {
+	laravelstory.ServeFragment(w, r)
+}

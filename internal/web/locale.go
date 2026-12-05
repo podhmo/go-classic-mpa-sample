@@ -91,7 +91,7 @@ func messageFuncs(funcs template.FuncMap, lang string) {
 	// Locale-bound helpers shared with funcMap names: fmtTime and
 	// authorName vary by locale, so parsePages overrides them after
 	// cloning the shared map.
-	funcs["fmtTime"] = func(t time.Time) string { return fmtTimeFor(lang, t) }
+	funcs["fmtTime"] = func(t time.Time) string { return FmtTimeFor(lang, t) }
 	funcs["authorName"] = func(u *store.User) string { return authorNameFor(lang, u) }
 	funcs["hideReasonLabel"] = func(code string) string { return hideReasonLabelFor(lang, code) }
 	funcs["noun"] = func(key string) string { return nounFor(lang, key) }
@@ -101,8 +101,69 @@ func messageFuncs(funcs template.FuncMap, lang string) {
 	funcs["labelScope"] = func(wsID int64) string { return labelScopeFor(lang, wsID) }
 }
 
-// fmtTimeFor renders a timestamp in the locale's compact form.
-func fmtTimeFor(lang string, t time.Time) string {
+// MessageFuncs registers the locale-bound message template funcs for
+// another renderer in this module.
+func MessageFuncs(funcs template.FuncMap, lang string) {
+	messageFuncs(funcs, lang)
+}
+
+// DynamicMessageFuncs registers message template funcs that resolve lang
+// every time they are called. Laravel invokes ViewFuncs once with an empty
+// startup context, so its per-request language cannot be captured when the
+// func map is built.
+func DynamicMessageFuncs(funcs template.FuncMap, lang func() string) {
+	typ := reflect.TypeOf(messagesEN)
+	for i := range typ.NumField() {
+		name := typ.Field(i).Name
+		if strings.HasSuffix(name, "HTML") {
+			funcs[name] = func(args ...any) template.HTML {
+				msg := messageText(lang(), name)
+				if len(args) == 0 {
+					return template.HTML(msg)
+				}
+				esc := make([]any, len(args))
+				for j, a := range args {
+					if s, ok := a.(string); ok {
+						esc[j] = template.HTMLEscapeString(s)
+					} else {
+						esc[j] = a
+					}
+				}
+				return template.HTML(fmt.Sprintf(msg, esc...))
+			}
+			continue
+		}
+		funcs[name] = func(args ...any) string {
+			msg := messageText(lang(), name)
+			if len(args) == 0 {
+				return msg
+			}
+			return fmt.Sprintf(msg, args...)
+		}
+	}
+}
+
+// MessageText returns one catalog message by messages struct field name.
+func MessageText(lang, name string) string {
+	return messageText(lang, name)
+}
+
+// FieldLabel returns the mid-sentence field label used by validation errors.
+func FieldLabel(lang, field string) string {
+	return fieldLabelFor(lang, field)
+}
+
+func messageText(lang, name string) string {
+	msg := reflect.ValueOf(*messagesFor(lang)).FieldByName(name).String()
+	if msg == "" {
+		msg = reflect.ValueOf(messagesEN).FieldByName(name).String()
+	}
+
+	return msg
+}
+
+// FmtTimeFor renders a timestamp in the locale's compact form.
+func FmtTimeFor(lang string, t time.Time) string {
 	if t.IsZero() {
 		return ""
 	}
@@ -112,12 +173,24 @@ func fmtTimeFor(lang string, t time.Time) string {
 	return t.Local().Format("Jan 2, 2006 15:04")
 }
 
+// AuthorNameFor renders a post's author for renderers outside the legacy
+// template set; a nil author is an anonymous post.
+func AuthorNameFor(lang string, u *store.User) string {
+	return authorNameFor(lang, u)
+}
+
 // authorNameFor renders a post's author; a nil author is an anonymous post.
 func authorNameFor(lang string, u *store.User) string {
 	if u == nil {
 		return messagesFor(lang).Anonymous
 	}
 	return u.Name
+}
+
+// HideReasonLabelFor renders a moderation hide-reason code for renderers
+// outside the legacy template set.
+func HideReasonLabelFor(lang, code string) string {
+	return hideReasonLabelFor(lang, code)
 }
 
 // hideReasonLabelFor renders a moderation hide-reason code (stored
@@ -144,6 +217,12 @@ func hideReasonLabelFor(lang, code string) string {
 	return code
 }
 
+// NounFor renders a post-kind key for renderers outside the legacy
+// template set.
+func NounFor(lang, key string) string {
+	return nounFor(lang, key)
+}
+
 // nounFor renders a post-kind key ("comment", "thread", "reply") as a
 // lowercase noun for mid-sentence use.
 func nounFor(lang, key string) string {
@@ -159,6 +238,12 @@ func nounFor(lang, key string) string {
 		return key
 	}
 	return key
+}
+
+// NounTitleFor is NounFor for sentence-leading use in renderers outside
+// the legacy template set.
+func NounTitleFor(lang, key string) string {
+	return nounTitleFor(lang, key)
 }
 
 // nounTitleFor is nounFor for sentence-leading use ("Thread restored.").
@@ -191,6 +276,12 @@ func repliesClauseFor(lang string, n int) string {
 	}
 	return fmt.Sprintf(" and its %d replies", n)
 }
+
+// LabelKindText exposes the locale-aware label kind text to the Laravel view layer.
+func LabelKindText(lang, kind string) string { return labelKindFor(lang, kind) }
+
+// LabelScopeText exposes the locale-aware label scope text to the Laravel view layer.
+func LabelScopeText(lang string, wsID int64) string { return labelScopeFor(lang, wsID) }
 
 // labelKindFor renders a label kind ("issue"/"discussion") for display.
 func labelKindFor(lang, kind string) string {
@@ -245,46 +336,74 @@ func msgFor(r *http.Request) *messages {
 	return messagesFor(localeFromContext(r.Context()))
 }
 
+// LocaleResolution is the display language chosen for one request. A
+// non-empty RedirectTarget means an explicit ?lang=<code> must first persist
+// LangCookie and redirect to that cleaned target.
+type LocaleResolution struct {
+	Lang           string
+	RedirectTarget string
+}
+
+// ResolveLocale resolves the display language for r without writing a
+// response. An explicit ?lang=<code> wins and redirects after persisting the
+// choice; otherwise the cookie wins, then Accept-Language, then the default
+// locale.
+func ResolveLocale(r *http.Request) LocaleResolution {
+	if q := r.URL.Query().Get("lang"); validLang(q) && r.URL.Path != "/locale" {
+		v := r.URL.Query()
+		v.Del("lang")
+		// Build the Location from a cleaned path: a path like
+		// "//evil.example/x" survives RequestURI as a scheme-relative
+		// Location header, which is an open redirect.
+		target := path.Clean("/" + r.URL.Path)
+		if q := v.Encode(); q != "" {
+			target += "?" + q
+		}
+
+		return LocaleResolution{Lang: r.URL.Query().Get("lang"), RedirectTarget: target}
+	}
+
+	lang := supportedLangs[0]
+	if c, err := r.Cookie(langCookieName); err == nil && validLang(c.Value) {
+		lang = c.Value
+	} else if wantsJapanese(r.Header.Get("Accept-Language")) {
+		lang = "ja"
+	}
+
+	return LocaleResolution{Lang: lang}
+}
+
+// LangCookie returns the cookie that persists an explicit language choice.
+func LangCookie(lang string) *http.Cookie {
+	return &http.Cookie{
+		Name:     langCookieName,
+		Value:    lang,
+		Path:     "/",
+		MaxAge:   365 * 24 * 3600,
+		SameSite: http.SameSiteLaxMode,
+	}
+}
+
 // withLocale resolves the display language for the request. An explicit
 // ?lang=<code> persists to a cookie and redirects to the same URL without
 // the parameter (303, so every method ends on a clean GET); otherwise the
 // cookie wins, then Accept-Language, then the default locale.
 func withLocale(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if q := r.URL.Query().Get("lang"); validLang(q) && r.URL.Path != "/locale" {
-			setLangCookie(w, q)
-			v := r.URL.Query()
-			v.Del("lang")
-			// Build the Location from a cleaned path: a path like
-			// "//evil.example/x" survives RequestURI as a scheme-relative
-			// Location header, which is an open redirect.
-			target := path.Clean("/" + r.URL.Path)
-			if q := v.Encode(); q != "" {
-				target += "?" + q
-			}
-			http.Redirect(w, r, target, http.StatusSeeOther)
+		resolution := ResolveLocale(r)
+		if resolution.RedirectTarget != "" {
+			setLangCookie(w, resolution.Lang)
+			http.Redirect(w, r, resolution.RedirectTarget, http.StatusSeeOther)
 			return
 		}
-		lang := supportedLangs[0]
-		if c, err := r.Cookie(langCookieName); err == nil && validLang(c.Value) {
-			lang = c.Value
-		} else if wantsJapanese(r.Header.Get("Accept-Language")) {
-			lang = "ja"
-		}
-		r = r.WithContext(context.WithValue(r.Context(), localeContextKey{}, lang))
+		r = r.WithContext(context.WithValue(r.Context(), localeContextKey{}, resolution.Lang))
 		next.ServeHTTP(w, r)
 	})
 }
 
 // setLangCookie writes the lang cookie shared by ?lang= and /locale.
 func setLangCookie(w http.ResponseWriter, lang string) {
-	http.SetCookie(w, &http.Cookie{
-		Name:     langCookieName,
-		Value:    lang,
-		Path:     "/",
-		MaxAge:   365 * 24 * 3600,
-		SameSite: http.SameSiteLaxMode,
-	})
+	http.SetCookie(w, LangCookie(lang))
 }
 
 // setLocale handles GET /locale?lang=<code>: the language-switcher link's
@@ -469,6 +588,12 @@ func fieldLabelFor(lang, field string) string {
 
 var jsDictCache sync.Map
 
+// JSDictFor exposes the locale-specific client dictionary to renderers
+// outside package web.
+func JSDictFor(lang string) template.HTMLAttr {
+	return jsDictFor(lang)
+}
+
 // jsDictFor marshals the JS-layer strings for lang into the JSON blob the
 // <html data-i18n> attribute carries; /static/i18n.js parses it. The
 // catalogs are immutable, so the JSON form is shared per locale instead of
@@ -485,6 +610,7 @@ func jsDictFor(lang string) template.HTMLAttr {
 		"updated":             m.JSUpdated,
 		"comment_posted":      m.JSCommentPosted,
 		"comment_post_failed": m.JSCommentPostFailed,
+		"version_conflict":    m.JSVersionConflict,
 		"copied":              m.JSCopied,
 		"copy_failed":         m.JSCopyFailed,
 		"back_to":             m.JSBackTo,

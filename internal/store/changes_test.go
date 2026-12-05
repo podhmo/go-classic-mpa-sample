@@ -30,13 +30,16 @@ func TestCommitTxRecordsChange(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(changes) != 2 {
-		t.Fatalf("want 2 changes, got %d: %+v", len(changes), changes)
+	if len(changes) != 3 {
+		t.Fatalf("want 3 changes, got %d: %+v", len(changes), changes)
 	}
 	if c := changes[0]; c.Topic != events.IssuesTopic || c.Kind != events.KindNew || c.Target != id {
 		t.Fatalf("got %+v", c)
 	}
-	if c := changes[1]; c.Topic != events.IssueTopic(id) || c.Kind != events.KindComment || c.Target != cid {
+	if c := changes[1]; c.Topic != events.WorkspacesTopic || c.Kind != events.KindEdit || c.Target != 1 {
+		t.Fatalf("got %+v", c)
+	}
+	if c := changes[2]; c.Topic != events.IssueTopic(id) || c.Kind != events.KindComment || c.Target != cid {
 		t.Fatalf("got %+v", c)
 	}
 }
@@ -66,11 +69,16 @@ func TestListChangesOrdersAfterSeq(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(changes) != 1 || changes[0].Kind != events.KindEdit {
-		t.Fatalf("want just the edit, got %+v", changes)
+	if len(changes) != 2 {
+		t.Fatalf("want detail and list edit hints, got %+v", changes)
 	}
-	if changes[0].Seq <= last {
-		t.Fatalf("seq %d not after %d", changes[0].Seq, last)
+	for _, c := range changes {
+		if c.Kind != events.KindEdit || (c.Topic != events.IssueTopic(id) && c.Topic != events.IssuesTopic) {
+			t.Fatalf("unexpected edit hint %+v", c)
+		}
+		if c.Seq <= last {
+			t.Fatalf("seq %d not after %d", c.Seq, last)
+		}
 	}
 }
 
@@ -104,10 +112,59 @@ func TestAnswerChangeReportsPreviousMark(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	last := changes[len(changes)-1]
-	if last.Topic != events.DiscussionTopic(did) || last.Kind != events.KindAnswer ||
-		last.Target != t2 || last.Parent != t1 {
-		t.Fatalf("got %+v, want answer target=%d parent=%d", last, t2, t1)
+	answer := changes[len(changes)-2]
+	if answer.Topic != events.DiscussionTopic(did) || answer.Kind != events.KindAnswer ||
+		answer.Target != t2 || answer.Parent != t1 {
+		t.Fatalf("got %+v, want answer target=%d parent=%d", answer, t2, t1)
+	}
+	list := changes[len(changes)-1]
+	if list.Topic != events.DiscussionsTopic || list.Kind != events.KindEdit || list.Target != did {
+		t.Fatalf("got %+v, want discussions-list edit hint for %d", list, did)
+	}
+}
+
+// List rows render fields changed by discussion edit, answer movement, and
+// removal of an answered thread, so those mutations must invalidate the
+// discussions list topic in addition to the detail topic.
+func TestDiscussionListInvalidationHints(t *testing.T) {
+	s := newTestStore(t)
+	ctx := context.Background()
+
+	qa := mustCategory(t, s, "Q&A", "qa", CategoryFormatQA)
+	did, err := s.CreateDiscussion(ctx, 1, DiscussionInput{Title: "d", CategoryID: qa}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tid, err := s.CreateDiscussionThread(ctx, did, "answer", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seq, err := s.LatestChangeSeq(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.UpdateDiscussion(ctx, did, DiscussionInput{Title: "renamed", CategoryID: qa}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetThreadAnswer(ctx, did, tid, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DeleteDiscussionThread(ctx, did, tid); err != nil {
+		t.Fatal(err)
+	}
+
+	changes, err := s.ListChanges(ctx, seq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var listEdits int
+	for _, c := range changes {
+		if c.Topic == events.DiscussionsTopic && c.Kind == events.KindEdit && c.Target == did {
+			listEdits++
+		}
+	}
+	if listEdits != 3 {
+		t.Fatalf("discussions list edit hints = %d, want 3: %+v", listEdits, changes)
 	}
 }
 
@@ -234,4 +291,38 @@ func mustOpen(t *testing.T, path string) *Store {
 	}
 	t.Cleanup(func() { s.Close() })
 	return s
+}
+
+// Issue status changes appear both on the detail topic and the list topic:
+// the list renders status badges and open/closed tabs, so a detail-only hint
+// would leave migrated list rows stale.
+func TestIssueStatusRecordsListChange(t *testing.T) {
+	s := newTestStore(t)
+	ctx := context.Background()
+
+	id, err := s.CreateIssue(ctx, 1, IssueInput{Title: "n"}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	last, err := s.LatestChangeSeq(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetIssueStatus(ctx, id, StatusClosed); err != nil {
+		t.Fatal(err)
+	}
+
+	changes, err := s.ListChanges(ctx, last)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]bool{}
+	for _, c := range changes {
+		if c.Kind == events.KindStatus && c.Target == id {
+			seen[c.Topic] = true
+		}
+	}
+	if !seen[events.IssueTopic(id)] || !seen[events.IssuesTopic] {
+		t.Fatalf("status changes = %+v, want detail and list topics", changes)
+	}
 }

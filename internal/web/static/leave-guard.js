@@ -101,6 +101,15 @@ document.addEventListener("submit", (event) => {
 // just-typed value and marking the form clean when it is not.
 bind("form", { init: snapshot, teardown: unmark });
 
+
+// Navigation-level partial posts are accepted by the server but leave through
+// a client-side redirect rather than a form reset. partial-submit.js emits this
+// event immediately before location.assign so the accepted input is not
+// mistaken for unsent work.
+document.addEventListener("zatudan:partial-navigation", (event) => {
+  unmark(event instanceof CustomEvent ? event.detail?.form : null);
+});
+
 window.addEventListener("beforeunload", (event) => {
   if (dirtyCount === 0) return;
   event.preventDefault();

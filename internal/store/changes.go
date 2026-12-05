@@ -27,6 +27,14 @@ const (
 	purgeInterval = time.Minute
 )
 
+// workspaceCountsChange invalidates workspace list rows whose issue or
+// discussion count changed. It is deliberately separate from the resource
+// topic: list subscribers need one workspace-scoped hint, not knowledge of
+// the issue/discussion id.
+func workspaceCountsChange(wsID int64) events.Change {
+	return events.Change{Topic: events.WorkspacesTopic, Kind: events.KindEdit, Target: wsID}
+}
+
 // commitTx records the change hints inside tx, then commits. Writing the
 // rows in the same transaction keeps hint and mutation atomic: a commit
 // means the event rows exist, a rollback loses both. Mutators use it in

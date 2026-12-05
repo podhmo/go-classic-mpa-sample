@@ -114,6 +114,9 @@ func loadStaticManifest() {
 	staticManifest.imports = imports
 }
 
+// ModulePreloads exposes JS module preloads to the Laravel view layer.
+func ModulePreloads(entry string) []string { return modulePreloads(entry) }
+
 // modulePreloads returns the direct and transitive relative imports of an
 // entry module in deterministic dependency-first order. The static directory
 // is flat, so matching embedded "./name.js" specifiers is enough for the
@@ -144,6 +147,12 @@ func staticBuildVersion() string {
 
 func staticURL(name string) string {
 	return "/static/" + name + "?v=" + staticBuildVersion()
+}
+
+// StaticURL returns the content-versioned embedded static asset URL for
+// renderers outside the legacy template set.
+func StaticURL(name string) string {
+	return staticURL(name)
 }
 
 func versionedStaticBody(name string, body []byte) []byte {
@@ -319,8 +328,10 @@ type Store interface {
 }
 
 const (
+	// MaxFormBytes caps POST request bodies (forms only send a few fields).
+	MaxFormBytes = 1 << 20 // 1 MiB
 	// maxFormBytes caps POST request bodies (forms only send a few fields).
-	maxFormBytes = 1 << 20 // 1 MiB
+	maxFormBytes = MaxFormBytes
 	perPage      = 20
 )
 
@@ -676,6 +687,11 @@ func New(st Store, opts ...Option) http.Handler {
 	// EventSource client that refetches fragments on pushed change hints
 	// (imported by page-detail.js).
 	registerStatic("/static/live-updates.js", "live-updates.js")
+	// Workspace-list EventSource client used by the Laravel migration slice.
+	registerStatic("/static/live-workspaces.js", "live-workspaces.js")
+	registerStatic("/static/live-list.js", "live-list.js")
+	registerStatic("/static/live-issues.js", "live-issues.js")
+	registerStatic("/static/live-discussions.js", "live-discussions.js")
 	// Per-page-type module entries: the single <script type="module"> tag
 	// on the detail pages and the create/edit form pages.
 	registerStatic("/static/page-detail.js", "page-detail.js")
@@ -763,19 +779,27 @@ const contentSecurityPolicy = "default-src 'none'; " +
 const permissionsPolicy = "accelerometer=(), camera=(), geolocation=(), " +
 	"gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()"
 
+// ApplySecurityHeaders writes the application's defense-in-depth response
+// headers. Vary is left to the caller: the standard net/http middleware adds
+// it, while Laravel fallback responses already receive it from the legacy
+// handler itself.
+func ApplySecurityHeaders(h http.Header) {
+	h.Set("Content-Security-Policy", contentSecurityPolicy)
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("X-Frame-Options", "DENY")
+	h.Set("Referrer-Policy", "same-origin")
+	h.Set("Cross-Origin-Opener-Policy", "same-origin-allow-popups")
+	h.Set("Cross-Origin-Resource-Policy", "same-origin")
+	h.Set("Permissions-Policy", permissionsPolicy)
+}
+
 // securityHeaders adds defense-in-depth response headers. Vary mirrors the
 // request headers CrossOriginProtection inspects so shared caches cannot
 // serve a response keyed on another request's fetch metadata.
 func securityHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
-		h.Set("Content-Security-Policy", contentSecurityPolicy)
-		h.Set("X-Content-Type-Options", "nosniff")
-		h.Set("X-Frame-Options", "DENY")
-		h.Set("Referrer-Policy", "same-origin")
-		h.Set("Cross-Origin-Opener-Policy", "same-origin-allow-popups")
-		h.Set("Cross-Origin-Resource-Policy", "same-origin")
-		h.Set("Permissions-Policy", permissionsPolicy)
+		ApplySecurityHeaders(h)
 		h.Add("Vary", "Sec-Fetch-Site")
 		h.Add("Vary", "Origin")
 		// First-visit locale resolution reads Accept-Language, so shared caches

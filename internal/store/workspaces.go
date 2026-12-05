@@ -9,6 +9,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/podhmo/go-classic-mpa-sample/internal/events"
 	sqliteDriver "modernc.org/sqlite"
 	sqlite3 "modernc.org/sqlite/lib"
 )
@@ -118,7 +119,13 @@ func (s *Store) CreateWorkspace(ctx context.Context, in WorkspaceInput) (int64, 
 	if name == "" {
 		name = in.Slug
 	}
-	res, err := s.db.ExecContext(ctx,
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+
+	res, err := tx.ExecContext(ctx,
 		"INSERT INTO workspaces(slug, name, description, created_at) VALUES(?, ?, ?, ?)",
 		in.Slug, name, in.Description, time.Now().UTC().Unix())
 	if err != nil {
@@ -128,7 +135,14 @@ func (s *Store) CreateWorkspace(ctx context.Context, in WorkspaceInput) (int64, 
 		}
 		return 0, err
 	}
-	return res.LastInsertId()
+	id, err := res.LastInsertId()
+	if err != nil {
+		return 0, err
+	}
+	if err := s.commitTx(ctx, tx, events.Change{Topic: events.WorkspacesTopic, Kind: events.KindNew, Target: id}); err != nil {
+		return 0, err
+	}
+	return id, nil
 }
 
 // DeleteWorkspace removes the workspace; its issues and discussions — and
@@ -160,7 +174,7 @@ func (s *Store) DeleteWorkspace(ctx context.Context, slug string) error {
 	if _, err := tx.ExecContext(ctx, "DELETE FROM workspaces WHERE id = ?", id); err != nil {
 		return err
 	}
-	return tx.Commit()
+	return s.commitTx(ctx, tx, events.Change{Topic: events.WorkspacesTopic, Kind: events.KindDelete, Target: id})
 }
 
 // EnsureDefaultWorkspace creates the 'default' workspace, but only when

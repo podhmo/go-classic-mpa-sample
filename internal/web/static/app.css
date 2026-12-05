@@ -817,14 +817,16 @@ input[type="checkbox"] {
 }
 
 /* The browser-side message ("… is required.") stays hidden until its field
-   is :user-invalid. Where :has() or :user-invalid is unsupported the rule
-   is dropped and the message simply never shows. */
+   is :user-invalid, but keeps its layout space with visibility. Displaying
+   it only on blur would move the submit button between mousedown and
+   mouseup and swallow the first click. Where :has() or :user-invalid is
+   unsupported the visibility rule is dropped and the message never shows. */
 .field-error-pending {
-  display: none;
+  visibility: hidden;
 }
 
 .field:has(> :user-invalid) > .field-error-pending {
-  display: flex;
+  visibility: visible;
 }
 
 :is(input, select, textarea):is(:user-invalid, [aria-invalid="true"]) {

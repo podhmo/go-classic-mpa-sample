@@ -1,0 +1,78 @@
+{{template "layout" .}}
+
+{{define "title"}}{{.Heading}}{{end}}
+
+{{define "head"}}
+{{range modulePreloads "page-form.js"}}<link rel="modulepreload" href="{{staticURL .}}">
+{{end}}
+<script type="module" src="{{staticURL "page-form.js"}}"></script>
+<script type="module" src="{{staticURL "partial-submit.js"}}"></script>
+{{end}}
+
+{{define "content"}}
+<div class="page-head">
+  <h1>{{.Heading}}</h1>
+</div>
+
+<div id="discussion-form-content">
+{{template "discussion-form" .}}
+</div>
+{{end}}
+
+{{define "discussion-form"}}
+{{$titleErr := error "title"}}
+{{$bodyErr := error "body"}}
+{{$categoryErr := error "category_id"}}
+<form method="post" action="{{.Action}}" class="card issue-form" novalidate data-partial data-partial-mode="replace" data-partial-target="#discussion-form-content" data-partial-draft-key>
+  {{csrfField}}
+  {{if .Input.ExpectedVersion}}<input type="hidden" name="version" value="{{.Input.ExpectedVersion}}">{{end}}
+  <p class="form-note">{{FormNoteHTML}}</p>
+
+  <div class="field">
+    <label for="f-title">{{FieldTitle}} <span class="req" aria-hidden="true">*</span></label>
+    <input type="text" id="f-title" name="title" value="{{old "title" .Input.Title}}" maxlength="{{maxTitleLen}}" pattern=".*\S.*" required data-error="f-title-error"{{if $titleErr}} aria-invalid="true" aria-describedby="f-title-error" autofocus{{else}} aria-invalid="false"{{end}}>
+    <p class="field-error{{if not $titleErr}} field-error-pending{{end}}" id="f-title-error">{{if $titleErr}}{{$titleErr}}{{else}}{{TitleRequired}}{{end}}</p>
+  </div>
+
+  <div class="field">
+    <label for="f-category">{{DiscFilterCategory}} <span class="req" aria-hidden="true">*</span></label>
+    <select id="f-category" name="category_id" required data-error="f-category-error"{{if $categoryErr}} aria-invalid="true" aria-describedby="f-category-error"{{if not $titleErr}} autofocus{{end}}{{else}} aria-invalid="false"{{end}}>
+      <option value="" disabled{{if eq (old "category_id" "") ""}} selected{{end}}>{{SelectCategory}}</option>
+      {{range .Categories}}
+      <option value="{{.ID}}"{{if selected "category_id" .ID $.Input.CategoryID}} selected{{end}}>{{.Name}}{{if .Description}} — {{.Description}}{{end}}</option>
+      {{end}}
+    </select>
+    <p class="field-error{{if not $categoryErr}} field-error-pending{{end}}" id="f-category-error">{{if $categoryErr}}{{$categoryErr}}{{else}}{{CategoryRequired}}{{end}}</p>
+  </div>
+
+  <div class="field">
+    <label for="f-body">{{FieldBody}}</label>
+    <textarea id="f-body" name="body" rows="10" aria-keyshortcuts="Control+Enter Meta+Enter"{{if $bodyErr}} aria-invalid="true" aria-describedby="f-body-error f-body-hint"{{if and (not $titleErr) (not $categoryErr)}} autofocus{{end}}{{else}} aria-invalid="false" aria-describedby="f-body-hint"{{end}}>{{old "body" .Input.Body}}</textarea>
+    {{if $bodyErr}}<p class="field-error" id="f-body-error">{{$bodyErr}}</p>{{end}}
+    <p class="field-hint" id="f-body-hint">{{MarkdownHintBreaks}}</p>
+  </div>
+
+  {{if .Labels}}
+  <fieldset class="field label-picker">
+    <legend>{{LayoutNavLabels}}</legend>
+    {{range .Labels}}
+    <label class="label-option" for="label-{{.ID}}">
+      <input type="checkbox" id="label-{{.ID}}" name="label_id[]" value="{{.ID}}"{{if checked "label_id" .ID $.Input.LabelIDs}} checked{{end}}>
+      <span class="label-badge" style="--label-color: {{.Color}}">{{.Name}}</span>
+    </label>
+    {{end}}
+  </fieldset>
+  {{end}}
+
+  <div class="form-actions">
+    <a class="btn btn-quiet" href="/w/{{.Workspace.Slug}}/discussions">{{BtnCancel}}</a>
+    <button type="submit" class="btn btn-primary">{{.SubmitLabel}}</button>
+  </div>
+</form>
+{{end}}
+
+{{define "discussion-created"}}
+<div id="discussion-form-content" data-partial-redirect="{{.DetailURL}}">
+  <p class="form-note"><a href="{{.DetailURL}}">{{.Input.Title}}</a></p>
+</div>
+{{end}}
