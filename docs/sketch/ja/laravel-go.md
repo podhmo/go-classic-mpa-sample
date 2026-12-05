@@ -308,3 +308,21 @@ legacy contract との差分確認:
 official `laravel/go` skeleton clone（`/home/ubuntu/repos/laravel-go`）と `go.laravel.com@v0.2.0` の bundled docs/source を再確認した。handler 分割は `Index/Create/Store/Edit/Update/Destroy` の resource convention に合い、form checkbox の `tags[]`/`checked "tags"`、validation error の redirect-back + old input、fragment 即時再描画時に old input を明示的に view 側へ渡す必要がある点は docs 明示どおりだった。現在の `_old_input` workaround は public API 化されていない internal key へ依存する点だけが残る摩擦で、upstream API が出たら置き換えたい。
 
 server-side feature testでは GET create の CSRF/label wire format/partial wiring、作成結果、label attachment、legacy session user の author 記録、draft cleanup cookie、redirect-back/old input、partial 422 form fragment、partial validation input が次の full-page GET に残らないこと、partial success redirect fragment を固定した。実ブラウザでは validation 422 fragment が同じ URL で old input と checked label を保ち、markdown preview が server-rendered HTML を表示し、成功 partial が legacy detail `/w/default/issues/8` へ遷移し、localStorage draft key が消え、console error/CSP violation が 0 だった（検証中の 422 network resource logは期待どおり）。
+
+## 18. 第9 resource: issue detail/comment + status/article fragment（2026-12-05）
+
+候補は issue status、issue detail/comment、discussion detail/thread/comment だった。POST 単体では status が最小に見えるが、version-matched docs（`go.laravel.com@v0.2.0/docs/csrf.md`）は `Sec-Fetch-Site` を使えない古い browser や plain HTTP では `_token` が必要と明示している。zatudan は通常 localhost の plain HTTP で使うため、legacy detail renderer 内の status form に Laravel session の token を注入できない status-only 移行は成立しにくい。かといって legacy renderer へ Laravel session を逆注入すると、fallback 境界のほうが大きくなる。
+
+そこで最小の coherent な境界は issue detail/comment と判断した。issue detail は flat comment timeline だけで、discussion detail の thread tree・reply composer・answer mark・thread/reply fragment を伴わない。ただし detail renderer を移すと status form と delete dialog も同じ article fragment に住むため、実装上は status POST と article/comments fragment GET も同じ slice で移した。comment edit/delete/hide/unhide、markdown export、detail SSE stream は legacy fallback に残る。
+
+legacy contract との対応:
+
+- detail GET は issue・comments・labels・markdown render・moderation controls・copy markdown・delete dialog を同じ DOM構造で出す。markdown rendering と issue reference linkify は legacy `internal/web` の helper を export して共有し、訳文・`fmtTime`・author display・hide reason・noun も legacy catalog 側を使う。
+- comment POST は legacy session cookie の user を author に使い、anonymous post も許す。認可契約は変えない。body は Laravel middleware が trim し、required / max body runes を legacy message catalog で validation する。
+- no-JS validation は Laravel contract の redirect-back + flashed errors/old input。`X-Partial` validation は 422 comment form fragment で、old input は `FlashInput` ではなく `Session.Now("_old_input", ...)` の current-request-only を維持する。成功 partial は issue meta の `data-swap` node + new comment `<li>` の append fragmentを返す。
+- status POST は open/closed 以外を 400 にし、成功時は no-JS 303、partial では post-state を読み直した whole article fragmentを返す。badge/meta/toggle/delete dialog/markdown が同時に変わる legacy contractを保つ。
+- CSRF は migrated form に `csrfField` を出す。`Sec-Fetch-Site: same-origin` だけに依存しない。legacy fallback に残る moderation form は従来どおり token なしで legacy `CrossOriginProtection` に任せる。
+- live update topic は handler から再発行しない。`CreateComment` / `SetIssueStatus` が commit 時に `issue:{id}` へ記録する store contractを使う。SSE stream は legacy fallbackのままだが、article/comments fragment GET は Laravel render へ移し、live refresh で `_token` や markup が欠けないようにした。
+- comment composer には markdown editor の draft key がないため、draft cleanup cookie はこの slice の対象外。markdown editor/draft cleanup contract は issue/discussion create/edit slice側に残る。
+
+session driver は `memory` に変えた。Laravel session は CSRF/flash 用だけで login session ownership は legacy store にあり、experiment の encryption key は restart ごとに ephemeral だった。cookie driver だと long markdown body を flash した時に 4KB cookie limit を超えるため、同じ durability で溢れない memory driver のほうが contract に合う。
