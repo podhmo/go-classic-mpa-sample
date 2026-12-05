@@ -996,3 +996,12 @@ store 側は create/delete だけでなく、list row に表示される title/c
 - **issue create に author-only 制限を新設しない**: legacy create は login 不要求で anonymous post を許し、login 時は legacy session user を author 記録に使う。Laravel でも `workspacePage.User` から author ID を渡すだけにし、認可契約は変えない。
 - **live update topic は handler で再発行しない**: `CreateIssue` が `issues` topic と workspace count hint を commit 時に記録するため、write path が Laravel/legacy のどちらでも同じ invalidation になる。detail renderer は引き続き legacy fallback。
 - **partial validation の old input は current-request-only に保つ**: `X-Partial` 422 では `FlashInput` を使わず、必要 field だけを `Session.Now("_old_input", ...)` へ入れる。これにより rejected input が次の full-page GET へ残らない。no-JS fallback では Laravel 標準の redirect-back + flashed input を使う。
+
+## Laravel issue detail/comment は status と article fragment を一体で移す（2026-12-05）
+
+- **status-only 移行は最小境界ではない**: status POST 自体は小さいが、form は article renderer に埋め込まれ、partial response も badge/meta/toggle/delete dialog/markdown を含む whole article fragment。Laravel CSRF docs v0.2.0 は plain HTTP や古い browser で `Sec-Fetch-Site` に頼らず `_token` を送る必要があると明示しており、legacy detail renderer へ Laravel session token を逆注入するより、detail rendererごと移すほうが小さい。
+- **discussion detail/thread/comment はまだ大きい**: thread tree、reply composer、answer mark、threads/replies fragments、nested moderation ownership を束ねる。issue detail は flat comments で済むため先に移す。
+- **article/comments fragment は detail と同じ renderer に寄せる**: detail SSE stream 自体は legacy fallback に残るが、live update が再取得する HTML が legacy renderer だと `_token` を失い、Laravel 化した status/delete form が壊れる。そのため fragment GET も Laravel で同じ named blockから返す。
+- **comment create の author/session ownership は legacy のまま**: anonymous post を許し、login 時だけ legacy session user を author ID に使う。author-only 制限は新設しない。
+- **Laravel session driver は memory にする**: Laravel session は CSRF/flash 専用で login session は legacy storeが持つ。cookie driver は long markdown body の flashed old inputで browser の4KB cookie limitを超え、元の experiment key は restart ごとに ephemeral だったため、memory driverでも durability は変わらない。
+- **partial 422 old input は引き続き current-request-only**: `X-Partial` 422 では `FlashInput` ではなく `Session.Now("_old_input", ...)` を使い、rejected input を次の full-page GETへ残さない。
