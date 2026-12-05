@@ -1013,3 +1013,11 @@ store 側は create/delete だけでなく、list row に表示される title/c
 - **hide/unhide の partial response は再読込済み comment fragment にする**: legacy と同じく invalid reason は400、nonpartial は303 + `#comment-{id}`。migrated form では `_token` を必須にし、fragment にも `csrfField` を含めて連続操作できるようにする。
 - **comment edit validation は Laravel contract に寄せる**: body required/max は legacy catalog/store constant を使い、invalid input は redirect-back + flashed errors/old input。success は303 + detail anchor で、markdown editor の exact key cleanup のためだけ `zatudan_draft_posted` cookie を返す。`X-Partial` 422 で `FlashInput` を使わない既存 invariant は変えない。
 - **detail SSE の retry directive 差分は許容する**: legacy は手書き SSE で `retry: 3000` を出すが、Laravel `EventStream` v0.2.0 には retry field がない。browser の EventSource default reconnect delay は3秒なので実効値は同じであり、frame format (`id`, `event`, JSON `data`) と25秒 keepalive だけを揃える。
+
+## Laravel markdown preview は stateless な共有 endpoint として移す（2026-12-05）
+
+- **`/preview` と `/w/{workspace}/preview` は1つの read-only slice にする**: どちらも markdown editor の Write/Preview tab が使う render-only endpoint で、workspace の有無だけが違う。workspace 指定なしは legacy `navWorkspace` と同じく先頭 workspace を使い、linkify の prefix だけ変える。
+- **Laravel session/CSRF は要求しない**: endpoint は state を変更せず、Laravel 移行済みページと legacy fallback ページの両方から同じ JavaScript が呼ぶ。legacy form contract に `_token` がないため、この endpoint だけ session/CSRF を外し、browser からの cross-site POST は legacy と同じ stdlib `http.CrossOriginProtection` で拒否する。移行済み write form の CSRF 必須化は変えない。
+- **body limit は legacy と同じ 1 MiB にする**: Laravel v0.2.0 の default 2 MiBへ寄せず、legacy `maxFormBytes` を exported constant 化して route `Limits.Body` から参照する。数値を2箇所へ写さない。
+- **preview input は transformed input ではなく raw form から読む**: global `TrimStrings` は create/edit の persisted form には合うが、markdown では leading/trailing whitespace が意味を持つ（4空白は code block）。framework input から `body` を取ると trim 済みになるため、route limit適用後の buffered raw bodyを standard `ParseForm` / `ParseMultipartForm` で読み直す。
+- **markdown renderer は legacy helperを共有する**: sanitize、linkify、workspace prefix、`markdown-body` wrapper を複製しない。workspace scoped route の lookup error は legacy scoped handlerと同じく 404/error policy に寄せ、workspaceless route は workspace がなくても nil workspace で linkify なし描画にする legacy contractを保つ。

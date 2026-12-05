@@ -32,7 +32,7 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
   - [x] **次 write slice の移行判断**: issue status、issue detail/comment、discussion detail/thread/comment を比較し、CSRF token を無理に bridge しない coherent な最小境界として issue detail/comment を選ぶ。status は article fragment を共有するため同じ slice で移す。
   - [x] **issue detail/comment slice**: issue detail、comment create、status POST、article/comments fragments を Laravel へ移し、validation、redirect-back/old input、current-request-only partial old input、CSRF、legacy session author、live update topic、fragment response を検証する。
   - [x] **issue detail remaining write slice**: comment edit/delete/hide/unhide、markdown export、detail SSE の所有境界を決めて移した。comment moderation は legacy partial fragment と moderation form の整合を検証した。
-  - [ ] **markdown preview slice**: `/preview` と `/w/{workspace}/preview` の所有境界を決める。markdown editor が使う endpoint で CSRF/session/workspace linkify の差分を確認する。
+  - [x] **markdown preview slice**: `/preview` と `/w/{workspace}/preview` の所有境界を決めて移した。stateless endpoint として CSRF/session を外しつつ、legacy cross-origin protection・body limit・workspace linkify・markdown whitespace を保つことを検証した。
   - [ ] **discussion detail/thread/reply slice**: detail renderer、thread/reply composer、answer mark、edit/delete/hide/unhide、threads/replies/article fragments、detail SSE、markdown export を Laravel へ移す。nested lookup、fragment response、reply draft restore、live update topic を検証する。
   - [ ] **legacy compatibility route の整理**: `/issues`、`/discussions` など workspaceless redirect/compat route を Laravel へ移すか legacy fallback に残すか決める。
   - [ ] **pulls browser slice の分割判断**: git-backed PR list/detail/create/edit/files/comments/status/repair-pin/merge/events/fragments を vertical slice に分解し、gitrepo ownership と SSE/fragment/comment moderation の境界を決める。
