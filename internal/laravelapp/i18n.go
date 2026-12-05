@@ -67,8 +67,26 @@ func viewFuncs(ctx context.Context, pullsOn bool) template.FuncMap {
 		"maxTitleLen":    func() int { return store.MaxTitleRunes },
 		"issueStatusURL": issueStatusURL,
 		"issueLabelURL":  issueLabelURL,
+		"markdownWS":     legacyweb.RenderMarkdownForWorkspace,
+		"authorName":     func(u *store.User) string { return legacyweb.AuthorNameFor(lang(), u) },
+		"hideReasons":    func() []string { return store.HideReasons },
+		"hideReasonLabel": func(code string) string {
+			return legacyweb.HideReasonLabelFor(lang(), code)
+		},
+		"noun":      func(key string) string { return legacyweb.NounFor(lang(), key) },
+		"nounTitle": func(key string) string { return legacyweb.NounTitleFor(lang(), key) },
+		"dict":      templateDict,
 	}
 	legacyweb.DynamicMessageFuncs(funcs, lang)
 
 	return funcs
+}
+
+func templateDict(pairs ...any) map[string]any {
+	m := make(map[string]any, len(pairs)/2)
+	for i := 0; i+1 < len(pairs); i += 2 {
+		key, _ := pairs[i].(string)
+		m[key] = pairs[i+1]
+	}
+	return m
 }

@@ -101,6 +101,11 @@ func NewWithLogger(st appStore, legacy http.Handler, pullsOn bool, hub *events.H
 	cfg.App.Debug = false
 	cfg.App.Key = crypt.GenerateKey(cfg.App.Cipher)
 	cfg.Session.Cookie = "zatudan_laravel_session"
+	// Laravel's session owns only CSRF/flash form state here; legacy auth owns
+	// login sessions. The experiment already rotates the encryption key on every
+	// restart, so memory sessions have the same durability without putting large
+	// flashed markdown bodies into a browser cookie.
+	cfg.Session.Driver = "memory"
 
 	workspaces := &Workspaces{store: st, hub: hub}
 	labels := &Labels{store: st}
@@ -130,6 +135,11 @@ func NewWithLogger(st appStore, legacy http.Handler, pullsOn bool, hub *events.H
 				localized(route.Post("/w/{workspace}/issues", issues.Store)).Name("issues.store")
 				localized(route.Get("/w/{workspace}/issues/fragments/list", issues.ListFragment)).Name("issues.fragments.list")
 				localized(route.Get("/w/{workspace}/issues/events", issues.Events)).Name("issues.events")
+				localized(route.Get("/w/{workspace}/issues/{id}", issues.Show)).Name("issues.show")
+				localized(route.Get("/w/{workspace}/issues/{id}/fragments/article", issues.ArticleFragment)).Name("issues.fragments.article")
+				localized(route.Get("/w/{workspace}/issues/{id}/fragments/comments", issues.CommentsFragment)).Name("issues.fragments.comments")
+				localized(route.Post("/w/{workspace}/issues/{id}/status", issues.UpdateStatus)).Name("issues.status.update")
+				localized(route.Post("/w/{workspace}/issues/{id}/comments", issues.StoreComment)).Name("issues.comments.store")
 				localized(route.Get("/w/{workspace}/issues/{id}/edit", issues.Edit)).Name("issues.edit")
 				localized(route.Post("/w/{workspace}/issues/{id}/edit", issues.Update)).Name("issues.update")
 				localized(route.Get("/w/{workspace}/issues/{id}/delete", issues.Delete)).Name("issues.delete")

@@ -173,12 +173,24 @@ func FmtTimeFor(lang string, t time.Time) string {
 	return t.Local().Format("Jan 2, 2006 15:04")
 }
 
+// AuthorNameFor renders a post's author for renderers outside the legacy
+// template set; a nil author is an anonymous post.
+func AuthorNameFor(lang string, u *store.User) string {
+	return authorNameFor(lang, u)
+}
+
 // authorNameFor renders a post's author; a nil author is an anonymous post.
 func authorNameFor(lang string, u *store.User) string {
 	if u == nil {
 		return messagesFor(lang).Anonymous
 	}
 	return u.Name
+}
+
+// HideReasonLabelFor renders a moderation hide-reason code for renderers
+// outside the legacy template set.
+func HideReasonLabelFor(lang, code string) string {
+	return hideReasonLabelFor(lang, code)
 }
 
 // hideReasonLabelFor renders a moderation hide-reason code (stored
@@ -205,6 +217,12 @@ func hideReasonLabelFor(lang, code string) string {
 	return code
 }
 
+// NounFor renders a post-kind key for renderers outside the legacy
+// template set.
+func NounFor(lang, key string) string {
+	return nounFor(lang, key)
+}
+
 // nounFor renders a post-kind key ("comment", "thread", "reply") as a
 // lowercase noun for mid-sentence use.
 func nounFor(lang, key string) string {
@@ -220,6 +238,12 @@ func nounFor(lang, key string) string {
 		return key
 	}
 	return key
+}
+
+// NounTitleFor is NounFor for sentence-leading use in renderers outside
+// the legacy template set.
+func NounTitleFor(lang, key string) string {
+	return nounTitleFor(lang, key)
 }
 
 // nounTitleFor is nounFor for sentence-leading use ("Thread restored.").
