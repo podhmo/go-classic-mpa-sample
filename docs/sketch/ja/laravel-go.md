@@ -326,3 +326,23 @@ legacy contract との対応:
 - comment composer には markdown editor の draft key がないため、draft cleanup cookie はこの slice の対象外。markdown editor/draft cleanup contract は issue/discussion create/edit slice側に残る。
 
 session driver は `memory` に変えた。Laravel session は CSRF/flash 用だけで login session ownership は legacy store にあり、experiment の encryption key は restart ごとに ephemeral だった。cookie driver だと long markdown body を flash した時に 4KB cookie limit を超えるため、同じ durability で溢れない memory driver のほうが contract に合う。
+
+## 19. 第10 resource: issue detail remaining write slice（2026-12-05）
+
+対象は comment edit/delete/hide/unhide、markdown export、detail SSE。分割候補として markdown export と detail SSE は read-only に見えるが、どちらも前回移行した issue detail renderer/read model に属する。moderation form と partial fragment は `issues.show` の named block を共有し、detail SSE はその fragment endpoint を再取得させる hint stream なので、SSE だけ legacy に残すと token なし legacy markup への退行経路になる。export 単体は小さいが、切り出しても残り moderation が大きさを変えないため、1つの detail ownership として移した。
+
+legacy contract との対応:
+
+- nested lookup は workspace slug → issue → comment の順で行い、別 workspace URL や別 issue の comment id は404。legacy `requireComment` と同じ境界。
+- edit GET は version hidden と body を出し、POST は required/max body を legacy message catalog/store constant で validation する。invalid input は Laravel contract の redirect-back + flashed errors/old input。success は303 + `#comment-{id}` で、markdown editor の draft key cleanup cookieだけを追加する。malformed version は typed input binding の field error になり、legacy の黙って0扱いとは安全側へずれる。
+- edit/delete/hide/unhide に author-only 制限は新設しない。anonymous session でも legacy と同じく操作できる現行 contract のまま。
+- delete GET は excerpt confirmation、POST は削除後303で detail へ戻る。store commit が `issue:{id}` の remove hintを記録するため handler は再発行しない。
+- hide/unhide POST は CSRF 必須。invalid reason は400、nonpartial は303 + anchor、`X-Partial` では保存後の comment を読み直して `issue_comment` fragment を返す。fragment 内の次操作 form にも `_token` を入れる。
+- markdown export は `export.IssueMarkdown` を shared implementation のまま使い、`text/markdown; charset=utf-8` と inline filename を返す。
+- detail SSE は `web.EventStream` で `issue:{id}` topic を subscribe し、25秒 keepalive、`id`/`event`/JSON `data` frame を返す。legacy が手書きしていた `retry: 3000` だけ Laravel API では出せないが、EventSource の browser default reconnect delay が3秒なので実効差分はない判断にした。
+- live update topic はすべて store commit contractを信頼する。comment edit/delete/hide/unhide は `UpdateCommentVersion` / `DeleteComment` / `SetCommentHidden` が `issue:{id}` hintを記録するため、handler 側の二重 publish はしない。
+- partial 422 invariant は変更しない。この slice の edit form は data-partial form ではないが、既存 shared helper の `X-Partial` 422 は引き続き `FlashInput` ではなく `Session.Now("_old_input", ...)` を使う。
+
+version-matched docs/source の確認では、`web.EventStream` は `KeepAlive`/`End`/`WithoutEndEvent`/`Stream` を持ち、retry directive API はなかった。`View(...).Fragment("issue_comment")` は named template block を layout なしで返せた。validation typed input と redirect-back contract も既存 sliceと同じだった。
+
+server-side feature testでは comment edit の CSRF/version/markdown editor、redirect-back/old input、success redirect + draft cleanup cookie、trim/edit marker/version increment、409 conflict、delete confirmation/delete/remove hint、hide/unhide の CSRF、invalid reason 400、partial fragment、markdown header/body、SSE frame/topic を固定した。storybook には comment edit/delete storyを追加した。実ブラウザでは空 body validation の error復元、markdown edit保存、`edited` 表示、localStorage draft cleanup、hide/unhide の partial更新、detail SSE `/events` と fragment refetch、copy markdown の `GET /markdown` + Copied status、delete confirmation/削除後 empty comments、console error/CSP violation 0 を確認した。minigo/x/storybook には今回新しい迂回・不足・バグは出ず、既存の compiled host boundary だけを使った。

@@ -31,7 +31,7 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
   - [x] **issue create slice**: issue create form/POST を Laravel へ移し、validation、redirect-back/old input、current-request-only partial old input、markdown editor/draft cleanup、CSRF、legacy session author、live update topic、実ブラウザ遷移を検証した。
   - [x] **次 write slice の移行判断**: issue status、issue detail/comment、discussion detail/thread/comment を比較し、CSRF token を無理に bridge しない coherent な最小境界として issue detail/comment を選ぶ。status は article fragment を共有するため同じ slice で移す。
   - [x] **issue detail/comment slice**: issue detail、comment create、status POST、article/comments fragments を Laravel へ移し、validation、redirect-back/old input、current-request-only partial old input、CSRF、legacy session author、live update topic、fragment response を検証する。
-  - [ ] **issue detail remaining write slice**: comment edit/delete/hide/unhide、markdown export、detail SSE の所有境界を決めて移す。comment moderation は legacy partial fragment と moderation form の整合が必要。
+  - [x] **issue detail remaining write slice**: comment edit/delete/hide/unhide、markdown export、detail SSE の所有境界を決めて移した。comment moderation は legacy partial fragment と moderation form の整合を検証した。
   - [ ] **markdown preview slice**: `/preview` と `/w/{workspace}/preview` の所有境界を決める。markdown editor が使う endpoint で CSRF/session/workspace linkify の差分を確認する。
   - [ ] **discussion detail/thread/reply slice**: detail renderer、thread/reply composer、answer mark、edit/delete/hide/unhide、threads/replies/article fragments、detail SSE、markdown export を Laravel へ移す。nested lookup、fragment response、reply draft restore、live update topic を検証する。
   - [ ] **legacy compatibility route の整理**: `/issues`、`/discussions` など workspaceless redirect/compat route を Laravel へ移すか legacy fallback に残すか決める。
