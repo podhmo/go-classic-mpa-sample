@@ -26,6 +26,7 @@ type issueStore interface {
 	ListIssues(context.Context, int64, store.ListFilter) ([]*store.Issue, int, error)
 	ListLabels(context.Context, int64, string) ([]*store.Label, error)
 	GetIssueInWorkspace(context.Context, int64, int64) (*store.Issue, error)
+	CreateIssue(context.Context, int64, store.IssueInput, int64) (int64, error)
 	UpdateIssue(context.Context, int64, store.IssueInput) error
 	DeleteIssue(context.Context, int64) error
 }
@@ -320,6 +321,76 @@ func (h *Issues) formPage(r *lweb.Request, input store.IssueInput, heading, acti
 		Labels:        labels,
 		DetailURL:     detailURL,
 	}, nil
+}
+
+func (h *Issues) Create(r *lweb.Request) *lweb.Response {
+	lang := localeStateFrom(r.Context()).Lang
+	page, err := h.formPage(r, store.IssueInput{}, legacyweb.MessageText(lang, "NewIssue"), "/w/"+r.PathValue("workspace")+"/issues", legacyweb.MessageText(lang, "CreateIssue"), "")
+	if err != nil {
+		return workspaceError(err)
+	}
+	return lweb.View("issues.form", page)
+}
+
+func (h *Issues) createFormFragment(r *lweb.Request, input store.IssueInput) *lweb.Response {
+	lang := localeStateFrom(r.Context()).Lang
+	page, err := h.formPage(r, input, legacyweb.MessageText(lang, "NewIssue"), "/w/"+r.PathValue("workspace")+"/issues", legacyweb.MessageText(lang, "CreateIssue"), "")
+	if err != nil {
+		return lweb.Fail(err)
+	}
+	return lweb.View("issues.form", page).Fragment("issue-form")
+}
+
+func (h *Issues) createFormInvalid(r *lweb.Request, invalid *lweb.InputError, form issueInput) *lweb.Response {
+	return invalidPartialForm(r, invalid, issueOldInput(form), func() *lweb.Response {
+		return h.createFormFragment(r, form.storeInput())
+	})
+}
+
+func (h *Issues) Store(r *lweb.Request) *lweb.Response {
+	base, err := h.workspacePage(r)
+	if err != nil {
+		return workspaceError(err)
+	}
+	form := issueInput{lang: localeStateFrom(r.Context()).Lang}
+	if err := r.ValidateInto(&form); err != nil {
+		if res := h.createFormInvalid(r, validationInputError(err), form); res != nil {
+			return res
+		}
+		return lweb.Fail(err)
+	}
+
+	var authorID int64
+	if base.User != nil {
+		authorID = base.User.ID
+	}
+	input := form.storeInput()
+	id, err := h.store.CreateIssue(r, base.Workspace.ID, input, authorID)
+	if err != nil {
+		return workspaceError(err)
+	}
+
+	detailURL := fmt.Sprintf("/w/%s/issues/%d", base.Workspace.Slug, id)
+	var res *lweb.Response
+	if wantsPartial(r) {
+		res = lweb.View("issues.form", issueFormPage{
+			workspacePage: base,
+			Input:         input,
+			DetailURL:     detailURL,
+		}).Fragment("issue-created")
+	} else {
+		res = lweb.Redirect(detailURL).WithStatus(http.StatusSeeOther)
+	}
+	if form.DraftKey != "" {
+		res = res.WithCookie(&http.Cookie{
+			Name:     "zatudan_draft_posted",
+			Value:    form.DraftKey,
+			Path:     "/",
+			MaxAge:   30,
+			SameSite: http.SameSiteLaxMode,
+		})
+	}
+	return res
 }
 
 func (h *Issues) editPage(r *lweb.Request) (issueFormPage, *store.Issue, error) {

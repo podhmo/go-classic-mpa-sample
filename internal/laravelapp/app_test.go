@@ -127,9 +127,13 @@ func TestWorkspaceSliceUsesLaravelRoutesAndLegacyFallback(t *testing.T) {
 		t.Errorf("workspace index does not contain created workspace")
 	}
 
-	res, err = client.Get(srv.URL + "/w/default/issues/new")
+	legacyIssueID, err := st.CreateIssue(t.Context(), 1, store.IssueInput{Title: "legacy detail", Body: "body"}, 0)
 	if err != nil {
-		t.Fatalf("GET legacy issue form: %v", err)
+		t.Fatal(err)
+	}
+	res, err = client.Get(srv.URL + fmt.Sprintf("/w/default/issues/%d", legacyIssueID))
+	if err != nil {
+		t.Fatalf("GET legacy issue detail: %v", err)
 	}
 	legacy := readBody(t, res)
 	if res.StatusCode != http.StatusOK || !strings.Contains(legacy, "<form") {
@@ -150,12 +154,11 @@ func TestWorkspaceSliceUsesLaravelRoutesAndLegacyFallback(t *testing.T) {
 		t.Fatalf("root fallback status = %d, want 302", res.StatusCode)
 	}
 
-	res, err = client.PostForm(srv.URL+"/w/default/issues", url.Values{
-		"title": {"legacy fallback post"},
-		"body":  {"body"},
+	res, err = client.PostForm(srv.URL+fmt.Sprintf("/w/default/issues/%d/status", legacyIssueID), url.Values{
+		"status": {"closed"},
 	})
 	if err != nil {
-		t.Fatalf("POST legacy issue: %v", err)
+		t.Fatalf("POST legacy issue status: %v", err)
 	}
 	_ = readBody(t, res)
 	if res.StatusCode != http.StatusSeeOther {
@@ -330,17 +333,16 @@ func TestFallbackDoesNotInheritLaravelCORSOrMethodSpoofing(t *testing.T) {
 		t.Errorf("API fallback inherits Laravel CORS header %q", got)
 	}
 
-	res, err = client.PostForm(srv.URL+"/w/default/issues", url.Values{
+	res, err = client.PostForm(srv.URL+"/w/default/preview", url.Values{
 		"_method": {"DELETE"},
-		"title":   {"method override must stay inert"},
-		"body":    {"body"},
+		"body":    {"method override must stay inert"},
 	})
 	if err != nil {
-		t.Fatalf("POST legacy issue with _method: %v", err)
+		t.Fatalf("POST legacy preview with _method: %v", err)
 	}
 	_ = readBody(t, res)
-	if res.StatusCode != http.StatusSeeOther {
-		t.Fatalf("legacy POST with _method status = %d, want 303", res.StatusCode)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("legacy POST with _method status = %d, want 200", res.StatusCode)
 	}
 }
 
@@ -1905,6 +1907,244 @@ func TestDiscussionCreatePartialPostReturnsRedirectFragment(t *testing.T) {
 	}
 	if created.Title != "partial created discussion" || created.Body != "created through a fragment" {
 		t.Errorf("created discussion mismatch: %+v", created)
+	}
+}
+
+func TestIssueCreateUsesLaravelRoutesAndLegacyAuthorSession(t *testing.T) {
+	srv, st := newExperimentServer(t)
+	defer srv.Close()
+	client := experimentClient(t)
+
+	userID, err := st.CreateUser(t.Context(), "alice", "hash")
+	if err != nil {
+		t.Fatalf("CreateUser: %v", err)
+	}
+	sessionToken, err := st.CreateSession(t.Context(), userID, 30*24*time.Hour)
+	if err != nil {
+		t.Fatalf("CreateSession: %v", err)
+	}
+	serverURL, err := url.Parse(srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.Jar.SetCookies(serverURL, []*http.Cookie{{Name: "session", Value: sessionToken}})
+
+	labelA, err := st.CreateLabel(t.Context(), 1, store.KindLabelIssue, store.LabelInput{Name: "create-issue-a", Color: "#123456"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	labelB, err := st.CreateLabel(t.Context(), 1, store.KindLabelIssue, store.LabelInput{Name: "create-issue-b", Color: "#654321"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	res, err := client.Get(srv.URL + "/w/default/issues/new")
+	if err != nil {
+		t.Fatalf("GET new issue: %v", err)
+	}
+	formHTML := readBody(t, res)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("GET new issue status = %d, want 200", res.StatusCode)
+	}
+	for _, want := range []string{
+		`action="/w/default/issues"`,
+		`page-form.js`,
+		`partial-submit.js`,
+		`name="label_id[]"`,
+		`data-error="f-title-error"`,
+		`href="/w/default/issues/new">New issue</a>`,
+	} {
+		if !strings.Contains(formHTML, want) {
+			t.Errorf("new issue form missing %q", want)
+		}
+	}
+	token := csrfToken(t, formHTML)
+
+	draftKey := "draft:anonymous:/w/default/issues:f-body"
+	res, err = client.PostForm(srv.URL+"/w/default/issues", url.Values{
+		"_token":     {token},
+		"title":      {"  Laravel issue  "},
+		"body":       {"created **bold**"},
+		"label_id[]": {strconv.FormatInt(labelA, 10), strconv.FormatInt(labelB, 10), "bogus"},
+		"draft_key":  {draftKey},
+	})
+	if err != nil {
+		t.Fatalf("POST issue: %v", err)
+	}
+	_ = readBody(t, res)
+	if res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("create status = %d, want 303", res.StatusCode)
+	}
+	location := res.Header.Get("Location")
+	if !strings.HasPrefix(location, "/w/default/issues/") {
+		t.Fatalf("create Location = %q, want issue detail", location)
+	}
+	var cookie *http.Cookie
+	for _, c := range res.Cookies() {
+		if c.Name == "zatudan_draft_posted" {
+			cookie = c
+		}
+	}
+	if cookie == nil || cookie.Value != url.QueryEscape(draftKey) {
+		t.Fatalf("draft cookie = %#v, want escaped %q", cookie, draftKey)
+	}
+
+	id, err := strconv.ParseInt(strings.TrimPrefix(location, "/w/default/issues/"), 10, 64)
+	if err != nil {
+		t.Fatalf("parse created id from %q: %v", location, err)
+	}
+	created, err := st.GetIssue(t.Context(), id)
+	if err != nil {
+		t.Fatalf("GetIssue: %v", err)
+	}
+	if created.Title != "Laravel issue" || created.Body != "created **bold**" || created.Status != store.StatusOpen {
+		t.Errorf("created issue mismatch: %+v", created)
+	}
+	if len(created.Labels) != 2 {
+		t.Errorf("created labels = %+v, want two valid labels", created.Labels)
+	}
+	if created.Author == nil || created.Author.ID != userID || created.Author.Name != "alice" {
+		t.Errorf("created author = %+v, want alice (%d)", created.Author, userID)
+	}
+}
+
+func TestIssueCreateValidationRedirectsBackWithOldInput(t *testing.T) {
+	srv, _ := newExperimentServer(t)
+	defer srv.Close()
+	client := experimentClient(t)
+
+	res, err := client.Get(srv.URL + "/w/default/issues/new")
+	if err != nil {
+		t.Fatalf("GET new issue: %v", err)
+	}
+	token := csrfToken(t, readBody(t, res))
+	res, err = client.PostForm(srv.URL+"/w/default/issues", url.Values{
+		"_token": {token},
+		"title":  {"   "},
+		"body":   {"keep me"},
+	})
+	if err != nil {
+		t.Fatalf("POST invalid issue: %v", err)
+	}
+	_ = readBody(t, res)
+	if res.StatusCode != http.StatusFound {
+		t.Fatalf("invalid create status = %d, want redirect-back 302", res.StatusCode)
+	}
+	location := res.Header.Get("Location")
+	if u, err := url.Parse(location); err != nil || u.Path != "/w/default/issues/new" {
+		t.Fatalf("redirect-back Location = %q, want form path", location)
+	}
+	for _, c := range res.Cookies() {
+		if c.Name == "zatudan_draft_posted" {
+			t.Fatalf("invalid create set draft cookie: %#v", c)
+		}
+	}
+
+	res, err = client.Get(location)
+	if err != nil {
+		t.Fatalf("GET redirect-back: %v", err)
+	}
+	body := readBody(t, res)
+	for _, want := range []string{
+		"Title is required.",
+		`>keep me</textarea>`,
+		`aria-invalid="true"`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("validation re-render missing %q", want)
+		}
+	}
+}
+
+func TestIssueCreatePartialPostUses422FormAndRedirectFragment(t *testing.T) {
+	srv, st := newExperimentServer(t)
+	defer srv.Close()
+	client := experimentClient(t)
+
+	labelID, err := st.CreateLabel(t.Context(), 1, store.KindLabelIssue, store.LabelInput{Name: "partial-create-issue", Color: "#123456"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := client.Get(srv.URL + "/w/default/issues/new")
+	if err != nil {
+		t.Fatalf("GET new issue: %v", err)
+	}
+	formHTML := readBody(t, res)
+	if !strings.Contains(formHTML, `data-partial`) || !strings.Contains(formHTML, `partial-submit.js`) {
+		t.Fatalf("issue form is not wired for partial submit")
+	}
+	token := csrfToken(t, formHTML)
+
+	res = postPartialForm(t, client, srv.URL+"/w/default/issues", url.Values{
+		"_token":     {token},
+		"title":      {""},
+		"body":       {"keep the partial issue draft"},
+		"label_id[]": {strconv.FormatInt(labelID, 10)},
+	})
+	body := readBody(t, res)
+	if res.StatusCode != http.StatusUnprocessableEntity {
+		t.Fatalf("invalid partial status = %d, want 422", res.StatusCode)
+	}
+	if !strings.HasPrefix(strings.TrimSpace(body), "<form") {
+		t.Fatalf("422 partial response must start with the re-rendered form: %.160q", body)
+	}
+	if strings.Contains(body, "<!DOCTYPE") || strings.Contains(body, "site-header") {
+		t.Errorf("422 partial response includes the page layout")
+	}
+	for _, want := range []string{
+		"Title is required.",
+		`>keep the partial issue draft</textarea>`,
+		fmt.Sprintf(`value="%d" checked`, labelID),
+		`aria-invalid="true"`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("422 partial form missing %q: %s", want, body)
+		}
+	}
+
+	res, err = client.Get(srv.URL + "/w/default/issues/new")
+	if err != nil {
+		t.Fatalf("GET create after partial validation: %v", err)
+	}
+	body = readBody(t, res)
+	if strings.Contains(body, "keep the partial issue draft") {
+		t.Errorf("partial validation input leaked into the next full-page GET")
+	}
+	token = csrfToken(t, body)
+
+	draftKey := "draft:anonymous:/w/default/issues:f-body"
+	res = postPartialForm(t, client, srv.URL+"/w/default/issues", url.Values{
+		"_token":    {token},
+		"title":     {"partial created issue"},
+		"body":      {"created through a fragment"},
+		"draft_key": {draftKey},
+	})
+	body = readBody(t, res)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("successful partial status = %d, want 200", res.StatusCode)
+	}
+	if !strings.HasPrefix(strings.TrimSpace(body), `<div id="issue-form-content" data-partial-redirect="/w/default/issues/`) {
+		t.Fatalf("success partial response must be a redirect fragment: %.200q", body)
+	}
+	if strings.Contains(body, "<!DOCTYPE") || strings.Contains(body, "site-header") {
+		t.Errorf("success partial response includes the page layout")
+	}
+	var cookie *http.Cookie
+	for _, c := range res.Cookies() {
+		if c.Name == "zatudan_draft_posted" {
+			cookie = c
+		}
+	}
+	if cookie == nil || cookie.Value != url.QueryEscape(draftKey) {
+		t.Fatalf("draft cookie = %#v, want escaped %q", cookie, draftKey)
+	}
+
+	created, err := st.GetIssue(t.Context(), 1)
+	if err != nil {
+		t.Fatalf("GetIssue: %v", err)
+	}
+	if created.Title != "partial created issue" || created.Body != "created through a fragment" {
+		t.Errorf("created issue mismatch: %+v", created)
 	}
 }
 
