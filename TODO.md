@@ -32,6 +32,13 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
   - [x] **次 write slice の移行判断**: issue status、issue detail/comment、discussion detail/thread/comment を比較し、CSRF token を無理に bridge しない coherent な最小境界として issue detail/comment を選ぶ。status は article fragment を共有するため同じ slice で移す。
   - [x] **issue detail/comment slice**: issue detail、comment create、status POST、article/comments fragments を Laravel へ移し、validation、redirect-back/old input、current-request-only partial old input、CSRF、legacy session author、live update topic、fragment response を検証する。
   - [ ] **issue detail remaining write slice**: comment edit/delete/hide/unhide、markdown export、detail SSE の所有境界を決めて移す。comment moderation は legacy partial fragment と moderation form の整合が必要。
+  - [ ] **markdown preview slice**: `/preview` と `/w/{workspace}/preview` の所有境界を決める。markdown editor が使う endpoint で CSRF/session/workspace linkify の差分を確認する。
+  - [ ] **discussion detail/thread/reply slice**: detail renderer、thread/reply composer、answer mark、edit/delete/hide/unhide、threads/replies/article fragments、detail SSE、markdown export を Laravel へ移す。nested lookup、fragment response、reply draft restore、live update topic を検証する。
+  - [ ] **legacy compatibility route の整理**: `/issues`、`/discussions` など workspaceless redirect/compat route を Laravel へ移すか legacy fallback に残すか決める。
+  - [ ] **pulls browser slice の分割判断**: git-backed PR list/detail/create/edit/files/comments/status/repair-pin/merge/events/fragments を vertical slice に分解し、gitrepo ownership と SSE/fragment/comment moderation の境界を決める。
+  - [ ] **pulls browser slice の移行**: 分割判断に従って pulls routes を Laravel へ移し、git-backed merge/status/comment contract、CSRF、live update、partial response を検証する。
+  - [ ] **残存 shell/static/API 境界の判断**: home、locale endpoint、static assets、JSON API、404 fallback を Laravel へ移す対象とするか、legacy ownership のまま残すかを docs に決める。
+  - [ ] **Laravel ORM/model 移行判断**: 既存 `internal/store` の system of record を維持するか、Unix timestamp schema conversion を含めて Laravel ORM へ移すかを実験結果から判断する。
 - [x] **minigo storybook 更新追従**: 最新の `x/storybook`（fixture generation 等）で全 story / app mount / export が動くことを確認し、古い制限由来の迂回実装や手順を素直な使い方へ整理する。見つかった upstream 側の不足は minigo issue へ返す。
 
 Guides referenced below are in the `modern-web-guidance` catalog (`.agents/skills/modern-web-guidance/`): run `npx -y modern-web-guidance@latest retrieve "<id>"` before implementing. Prefer declarative HTML/CSS; JavaScript is allowed only when its behavior can be verified via the storybook (`docs/ja/decisions.md` "JavaScript 方針") — entries marked **JS** need a `/static/` external file (CSP `script-src 'self'`; inline `<script>` stays blocked). When the first JS file lands, update the "No JavaScript." claim in `layout.html`'s footer.
