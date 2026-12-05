@@ -970,6 +970,13 @@ store 側は create/delete だけでなく、list row に表示される title/c
 
 ## Laravel discussion create も redirect-back + old input の write slice にする（2026-12-05）
 
-- **create form/POST だけを先に移し、detail/edit/thread は legacy fallback に残す**: discussion detail は thread tree とコメント form を含むため、write slice の検証対象としては大きい。create は category/label 選択、markdown textarea、draft cleanup、validation error 復元を小さく閉じて検証できる。
+- **create form/POST だけを先に移し、detail/thread は legacy fallback に残す**: discussion detail は thread tree とコメント form を含むため、write slice の検証対象としては大きい。create は category/label 選択、markdown textarea、draft cleanup、validation error 復元を小さく閉じて検証できる。
 - **legacy validation の即時 422 再描画は写経しない**: auth/labels で採用した Laravel contract に揃え、invalid input は redirect-back + flashed errors/old input にする。form の wire format も repeated checkbox を `label_id[]` に変え、Laravel input nesting の配列として受ける。ただし store input への変換では正整数だけを採用し、legacy が不正 ID を無視していた挙動は保つ。
 - **JavaScript から読む draft cleanup cookie は暗号化しない**: `zatudan_draft_posted` は `session` / `lang` と同じく plaintext contract を持つため `EncryptCookies` の exception に入れる。Laravel の cookie writer が URL encode するので、handler では raw value を入れ、二重 encode しない。
+
+## form-driven partial POST の shared helper と navigation-level create/edit（2026-12-05）
+
+- **422 validation fragment の共通部分だけ helper にする**: `wantsPartial`、`InputError` の識別、single-field error 組み立て、old input flash + 422 fragment 応答は `partial_forms.go` に置く。form 名・old-input shape・成功 fragment は resource 固有なので generic handler 化しない。
+- **create/edit の成功 partial は DOM 置換ではなく redirect instruction fragment にする**: 新規作成や版付き編集は成功後の canonical location が別 URL であり、form をその場に残す fragment 更新と PRG 成功遷移が両立しない。`data-partial-redirect` を持つ fragment を返し、client 側で same-origin のみ `location.assign` する。これは no-JS の 303 detail redirect と同じ最終地点を保ちつつ、validation だけ partial にする折衷案。
+- **draft_key の自動付与は opt-in にする**: labels create のような in-place reset form では success fragment 自体が server render 済みなので cleanup cookie は不要。discussion create/edit のように fragment から navigation する form だけ `data-partial-draft-key` を付け、`markdown-editor.js` が hidden `draft_key` を送信する。
+- **discussion edit に author-only 制限を新設しない**: legacy edit contract には author 判定がなく、wiki-like な現行 contract では session user は表示/author 記録の context にすぎない。Laravel 移行で権限を変えると strangler 境界を越えるため、認可変更は別途仕様化するまで行わない。

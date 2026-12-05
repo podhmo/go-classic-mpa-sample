@@ -240,7 +240,7 @@ Laravel 側の対応は次の二分岐に固定する。
 
 最初の実装対象は labels create form。小さい1フォームで required validation、duplicate store error、成功時の一覧更新、scope/kind/color/name の old input を一通り検証できるため。`labels.index` は `label-create-form` と `labels-content` の2 fragment に分け、422 は前者、成功は後者を返す。labels create で見つかった既存差分として、Laravel 側が `scope=shared` を無視していたため legacy と同じく shared は workspace ID 0 で作成するよう修正した。
 
-この設計を第二 form へ広げるときは `wantsPartial`、old-input 写像、422 form fragment render を labels.go から shared helper へ引き上げる。現時点では contract を一般化しすぎず、1フォームで UX と a11y の挙動を確認する。
+第二 form への適用時に `wantsPartial`、`InputError` 判定、field error 組み立て、old-input flash + 422 form fragment render を `partial_forms.go` の shared helper へ引き上げた。helper は request ごとの form 名や成功 fragment を知らず、呼び出し側が old-input map と render closure だけを渡す。
 
 ## 14. 第5 resource: discussion create（2026-12-05）
 
@@ -253,4 +253,21 @@ discussions list/delete に続き、create form と POST だけを Laravel へ�
 - client draft cleanup cookie `zatudan_draft_posted` は JavaScript から plaintext で読む contract なので、Laravel の `EncryptCookies` exception に追加する。Laravel response cookie writer は値を URL encode するため、handler 側では raw draft key を入れ、legacy の `url.QueryEscape` 済み値を再代入しない。
 - `page-form.js`・markdown preview・Ctrl+Enter submit・leave guard・pending validation error の reserved space は legacy discussion form と同じ external `/static/` asset を再利用する。CSP 上の inline script は増やさない。
 
-残る差分: form-driven partial POST は labels で始めた設計のままで、discussion create には未適用。detail/thread/edit の境界、author display、preview endpoint の ownership は legacy のまま。
+form-driven partial POST も適用した。navigation-level create では DOM 差し替え後も最終的に detail URL へ進む必要があるため、成功 fragment は更新済み UI を差し込むのではなく `data-partial-redirect` を持つ小さな fragment を返し、`partial-submit.js` が same-origin に限って `location.assign` する。validation は 422 form fragment、no-JS fallback は redirect-back + old input + 303 PRG を保つ。draft cleanup は edit 系 partial form だけ opt-in にし、labels のようにその場でフォームを reset する form には hidden `draft_key` を付けない。
+
+残る差分: detail/thread/comment renderer と preview endpoint の ownership は legacy のまま。
+
+## 15. 第6 resource: discussion edit（2026-12-05）
+
+detail/thread/edit を比較した。detail は thread tree、comment composer、answer mark、SSE detail topic を含み境界が最大。thread/comment は tree rendering と reply ownership を持ち、form だけ切り出しても detail renderer との往復が残る。edit は form page + POST + optimistic locking + store update events に閉じ、detail renderer を移さずに成功後 303 で legacy detail へ戻れるため、最初に edit を移した。
+
+legacy contract との差分確認:
+
+- validation error は legacy の即時 422 再描画ではなく、Laravel slice の共通 contract である redirect-back + flashed errors/old input。`X-Partial` では shared helper により 422 form fragment。
+- form wire format は create と同じく `label_id[]`。positive integer 以外は store input へ入れず、legacy の不正 ID 無視を保つ。hidden `version` は `ExpectedVersion` に入り、stale write は 409。
+- markdown editor/preview/Ctrl+Enter/leave guard/draft cleanup は同じ external asset。edit の draft key には version が含まれ、別 snapshot の下書きを新版へ誤復元しない。
+- author/session ownership は変更しない。legacy edit にも author-only 制限はなく、Laravel も同じく session user resolution は表示 context のためだけに使い、更新権限は現行 contract のままにする。
+- live update topic は handler へ複製しない。`store.UpdateDiscussion` が detail topic `discussion:{id}` の edit hintと list topic `discussions` の edit hint（category format 変更時は resync も）を記録するため、Laravel/legacy のどちらの write path でも同じ差分になる。
+- workspace scope は global id lookup 後に workspace ID を照合し、別 workspace URL では 404。成功・partial redirect とも `/w/{workspace}/discussions/{id}` へ戻る。
+
+実ブラウザでは edit form の CSRF/version hidden、markdown preview、validation 422 fragment + old input、成功 fragment から legacy detail への遷移、draft key cleanup、no-JS redirect-back/old input、console/CSP error 0（422 自体の network log は除く）を確認した。server-side feature testでは更新結果、label replacement、redirect-back/old input、409 conflict を固定した。
