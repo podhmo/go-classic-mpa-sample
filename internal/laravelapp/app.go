@@ -111,6 +111,7 @@ func NewWithLogger(st appStore, legacy http.Handler, pullsOn bool, hub *events.H
 	labels := &Labels{store: st}
 	issues := &Issues{store: st, hub: hub}
 	discussions := &Discussions{store: st, hub: hub}
+	preview := &Preview{store: st}
 	auth := &Auth{store: st}
 
 	return laravel.New(laravel.Options{
@@ -123,6 +124,8 @@ func NewWithLogger(st appStore, legacy http.Handler, pullsOn bool, hub *events.H
 				localized(route.Get("/register", auth.RegisterForm)).Name("register")
 				localized(route.Post("/register", auth.Register)).Name("register.store")
 				localized(route.Post("/logout", auth.Logout)).Name("logout")
+				localized(route.Post("/preview", preview.Store).Middleware(lweb.MiddlewareFunc(crossOriginOnly)).Without(lmiddleware.StartSession{}, lmiddleware.ValidateCSRFToken{}).Limits(lweb.Limits{Body: legacyweb.MaxFormBytes})).Name("preview.store")
+				localized(route.Post("/w/{workspace}/preview", preview.Store).Middleware(lweb.MiddlewareFunc(crossOriginOnly)).Without(lmiddleware.StartSession{}, lmiddleware.ValidateCSRFToken{}).Limits(lweb.Limits{Body: legacyweb.MaxFormBytes})).Name("preview.workspace.store")
 				localized(route.Get("/workspaces", workspaces.Index)).Name("workspaces.index")
 				localized(route.Get("/workspaces/new", workspaces.Create)).Name("workspaces.create")
 				localized(route.Post("/workspaces", workspaces.Store)).Name("workspaces.store")

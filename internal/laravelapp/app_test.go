@@ -354,6 +354,98 @@ func TestFallbackDoesNotInheritLaravelCORSOrMethodSpoofing(t *testing.T) {
 	}
 }
 
+func TestMarkdownPreviewUsesLaravelRouteWithoutSessionCSRF(t *testing.T) {
+	srv, _ := newExperimentServer(t)
+	defer srv.Close()
+	client := experimentClient(t)
+
+	res, err := client.PostForm(srv.URL+"/w/default/preview", url.Values{"body": {"see #12\n\n**bold**"}})
+	if err != nil {
+		t.Fatalf("POST workspace preview: %v", err)
+	}
+	body := readBody(t, res)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("workspace preview status = %d, want 200; body %.120q", res.StatusCode, body)
+	}
+	if got := res.Header.Get("Content-Type"); got != "text/html; charset=utf-8" {
+		t.Errorf("preview Content-Type = %q", got)
+	}
+	for _, want := range []string{`<div class="markdown-body">`, `href="/w/default/issues/12"`, `<strong>bold</strong>`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("workspace preview missing %q: %.200q", want, body)
+		}
+	}
+	for _, cookie := range res.Cookies() {
+		if cookie.Name == "zatudan_laravel_session" {
+			t.Errorf("stateless preview response carries a Laravel session cookie")
+		}
+	}
+
+	res, err = client.PostForm(srv.URL+"/w/default/preview", url.Values{"body": {"    code"}})
+	if err != nil {
+		t.Fatalf("POST whitespace preview: %v", err)
+	}
+	body = readBody(t, res)
+	if !strings.Contains(body, "<pre><code>code") {
+		t.Errorf("preview trimmed markdown-significant leading whitespace: %.200q", body)
+	}
+
+	res, err = client.PostForm(srv.URL+"/preview", url.Values{"body": {"see #34"}})
+	if err != nil {
+		t.Fatalf("POST nav preview: %v", err)
+	}
+	body = readBody(t, res)
+	if res.StatusCode != http.StatusOK || !strings.Contains(body, `href="/w/default/issues/34"`) {
+		t.Errorf("nav preview status/body = %d/%.200q", res.StatusCode, body)
+	}
+}
+
+func TestMarkdownPreviewKeepsCrossOriginProtectionAndBodyLimit(t *testing.T) {
+	srv, _ := newExperimentServer(t)
+	defer srv.Close()
+	client := experimentClient(t)
+
+	post := func(headers map[string]string, body string) *http.Response {
+		t.Helper()
+		req, err := http.NewRequest(http.MethodPost, srv.URL+"/w/default/preview", strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		for k, v := range headers {
+			req.Header.Set(k, v)
+		}
+		res, err := client.Do(req)
+		if err != nil {
+			t.Fatalf("POST preview: %v", err)
+		}
+		return res
+	}
+
+	res := post(map[string]string{"Sec-Fetch-Site": "cross-site"}, "body=x")
+	_ = readBody(t, res)
+	if res.StatusCode != http.StatusForbidden {
+		t.Errorf("cross-site preview status = %d, want 403", res.StatusCode)
+	}
+	res = post(map[string]string{"Origin": "https://evil.example"}, "body=x")
+	_ = readBody(t, res)
+	if res.StatusCode != http.StatusForbidden {
+		t.Errorf("mismatched-origin preview status = %d, want 403", res.StatusCode)
+	}
+	res = post(map[string]string{"Sec-Fetch-Site": "same-origin"}, "body=x")
+	_ = readBody(t, res)
+	if res.StatusCode != http.StatusOK {
+		t.Errorf("same-origin preview status = %d, want 200", res.StatusCode)
+	}
+
+	tooLarge := "body=" + strings.Repeat("x", legacyweb.MaxFormBytes)
+	res = post(nil, tooLarge)
+	_ = readBody(t, res)
+	if res.StatusCode != http.StatusRequestEntityTooLarge {
+		t.Errorf("oversized preview status = %d, want 413", res.StatusCode)
+	}
+}
+
 func TestFallbackKeepsLegacyJSONErrorsAndTrailingSlashNotFound(t *testing.T) {
 	srv, _ := newExperimentServer(t)
 	defer srv.Close()

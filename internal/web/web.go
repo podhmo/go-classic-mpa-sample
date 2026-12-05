@@ -328,8 +328,10 @@ type Store interface {
 }
 
 const (
+	// MaxFormBytes caps POST request bodies (forms only send a few fields).
+	MaxFormBytes = 1 << 20 // 1 MiB
 	// maxFormBytes caps POST request bodies (forms only send a few fields).
-	maxFormBytes = 1 << 20 // 1 MiB
+	maxFormBytes = MaxFormBytes
 	perPage      = 20
 )
 
