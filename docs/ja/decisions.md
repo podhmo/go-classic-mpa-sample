@@ -989,3 +989,10 @@ store 側は create/delete だけでなく、list row に表示される title/c
 - **issue edit に author-only 制限を新設しない**: legacy edit contract には author 判定がなく、session user は layout 表示や author context の解決にすぎない。Laravel 移行で権限を変えない。
 - **live update topic は store commit の記録だけを信頼する**: `UpdateIssue` が `issue:{id}` と `issues` へ edit hintを記録するため、Laravel handler 側で topic を再発行しない。renderer の移行有無に関わらず write contract を同じに保つ。
 - **malformed version は Laravel input validation に寄せる**: legacy は malformed hidden `version` を 0 扱いして unconditional update にしていたが、Laravel typed input binding は field error にする。改ざん可能な hidden input への安全側の差分として許容し、正しい版付き form では legacy と同じ optimistic locking にする。
+
+## Laravel issue create は status/detail/thread/comment より先に独立 form slice として移す（2026-12-05）
+
+- **次 resource の比較では issue create を選ぶ**: discussion detail は thread tree・composer・answer mark・detail SSE・fragment endpoints を束ね、thread/comment は nested lookup と detail renderer の整合が要る。issue status は POST 自体は小さいが form markup が legacy detail renderer に埋め込まれており、Laravel CSRF token を detail 側へ注入するまで route だけ切り出せない。issue create は GET/POST が独立し、discussion create/issue edit で確立した validation・partial redirect・draft cleanup の境界をそのまま使えるため strangler 境界が最小だった。
+- **issue create に author-only 制限を新設しない**: legacy create は login 不要求で anonymous post を許し、login 時は legacy session user を author 記録に使う。Laravel でも `workspacePage.User` から author ID を渡すだけにし、認可契約は変えない。
+- **live update topic は handler で再発行しない**: `CreateIssue` が `issues` topic と workspace count hint を commit 時に記録するため、write path が Laravel/legacy のどちらでも同じ invalidation になる。detail renderer は引き続き legacy fallback。
+- **partial validation の old input は current-request-only に保つ**: `X-Partial` 422 では `FlashInput` を使わず、必要 field だけを `Session.Now("_old_input", ...)` へ入れる。これにより rejected input が次の full-page GET へ残らない。no-JS fallback では Laravel 標準の redirect-back + flashed input を使う。

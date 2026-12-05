@@ -289,3 +289,22 @@ legacy contract との差分確認:
 official `laravel/go` skeleton と `go.laravel.com@v0.2.0` の bundled docs/source を読み直し、既存方針も確認した。`route.Handle` は standard handler の body を自動 parse しないと source コメントに明記されており、legacy fallback を verb route ではなく `Handle` にした判断は正しかった。`View(...).Fragment(...).WithErrors(...).WithStatus(422)` は docs 明示の htmx/partial form patternで、repeated checkbox の `name="tags[]"` + `checked "tags"` も docs 明示どおり。一方 fragment 即時再描画では framework が old input を flash しないため、docs では typed input を view data へ渡す例になっている。現状は `checked/selected` helper に旧 input を読ませるため必要 field だけを `_old_input` へ `Session.Now` で入れる。`FlashInput` では次の full-page GET に rejected input が一度残ることを browser E2E で確認したため、この shared helper 固有の workaround にする。`_old_input` key が public API として露出していない点は framework 側の摩擦として記録する。
 
 server-side feature testでは GET edit の CSRF/version/label wire format、更新結果、label replacement、draft cleanup cookie、redirect-back/old input、409 conflict、partial 422 form fragment、partial success redirect fragment を固定した。実ブラウザでは validation 422 fragment が同じ URL で old input と checked label を保ち、成功 partial が legacy detail `/w/default/issues/1` へ遷移し、version hidden が 2 へ進み、markdown preview が server-rendered HTML を表示し、localStorage draft key が消え、console error/CSP violation が 0 だった（422 自体の network resource log を除く）。
+
+## 17. 第8 resource: issue create（2026-12-05）
+
+次 resource の比較では、discussion detail は thread tree・comment composer・answer mark・detail SSE topic・fragment endpoints を束ねる最大境界、thread/comment は nested resource lookup と detail renderer との整合が必要な中境界だった。issue status は POST handler だけ見ると小さいが、form markup は legacy detail renderer に埋め込まれている。Laravel route へ切り出すと `_token` が必要になる一方、legacy detail template は Laravel session tokenを知らないため、detail か token bridge まで同時移行が必要になり境界は小さくない。issue create は GET/POST が独立し、成功後に legacy detail へ戻れるため、最も小さい境界として移した。
+
+legacy contract との差分確認:
+
+- validation は title required/200 runes、body 10000 runes。legacy handler が trim してから store validation していたのに対し、Laravel 側では framework の `TrimStrings` middleware と `rule.Required` の whitespace-only rejection に乗る。上限文言は既存 message catalog/store constant から組み立てる。
+- invalid input は no-JS で Laravel 標準の redirect-back（framework 実装は 302）+ flashed errors/old input、成功時は従来どおり 303 detail redirect。`X-Partial` では 422 form fragment / 成功 redirect fragment に分かれる。
+- partial 422 の old input は issue edit と同じく `FlashInput` ではなく `Session.Now("_old_input", ...)`。必要 field（title/body/label_id）だけを current request に置き、次の full-page GET へ残さない。この退行だけは避ける。
+- repeated checkbox は discussion create/edit、issue edit と同じく `label_id[]`。正整数以外は store input へ入れず、legacy の不正 ID 無視を保つ。
+- CSRF は Laravel route なので `_token` を必須にし、markdown editor/preview/Ctrl+Enter/leave guard/draft cleanup は同じ external `/static/` asset。create の draft key は form action `/w/{workspace}/issues` ベースで、success response だけ `zatudan_draft_posted` cookie を返す。
+- author/session ownership は変えない。legacy users/sessions が system of record で、anonymous post を許す現行 contract のまま。login session がある場合だけ `workspacePage.User.ID` を `CreateIssue` の author ID へ渡す。
+- live update topic は handler に複製しない。`store.CreateIssue` が list topic `issues` と workspace count hintを記録するため、Laravel/legacy どちらの write path でも同じ。detail renderer 自体は未移行。
+- workspace scope は `WorkspaceBySlug` で解決し、成功・partial redirect とも `/w/{workspace}/issues/{id}` へ戻る。別 workspace URL は workspace lookup の時点で 404。
+
+official `laravel/go` skeleton clone（`/home/ubuntu/repos/laravel-go`）と `go.laravel.com@v0.2.0` の bundled docs/source を再確認した。handler 分割は `Index/Create/Store/Edit/Update/Destroy` の resource convention に合い、form checkbox の `tags[]`/`checked "tags"`、validation error の redirect-back + old input、fragment 即時再描画時に old input を明示的に view 側へ渡す必要がある点は docs 明示どおりだった。現在の `_old_input` workaround は public API 化されていない internal key へ依存する点だけが残る摩擦で、upstream API が出たら置き換えたい。
+
+server-side feature testでは GET create の CSRF/label wire format/partial wiring、作成結果、label attachment、legacy session user の author 記録、draft cleanup cookie、redirect-back/old input、partial 422 form fragment、partial validation input が次の full-page GET に残らないこと、partial success redirect fragment を固定した。実ブラウザでは validation 422 fragment が同じ URL で old input と checked label を保ち、markdown preview が server-rendered HTML を表示し、成功 partial が legacy detail `/w/default/issues/8` へ遷移し、localStorage draft key が消え、console error/CSP violation が 0 だった（検証中の 422 network resource logは期待どおり）。
