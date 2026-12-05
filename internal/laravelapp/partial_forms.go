@@ -1,0 +1,44 @@
+package laravelapp
+
+import (
+	"errors"
+	"net/http"
+
+	"go.laravel.com/validation"
+	lweb "go.laravel.com/web"
+)
+
+// wantsPartial reports the HTML-fragment form submission contract shared
+// with the legacy client. It is deliberately separate from Accept/JSON
+// content negotiation: X-Partial means progressive enhancement of a normal
+// browser form POST.
+func wantsPartial(r *lweb.Request) bool {
+	return r.Header.Get("X-Partial") == "1"
+}
+
+func validationInputError(err error) *lweb.InputError {
+	var inputErr *lweb.InputError
+	if errors.As(err, &inputErr) {
+		return inputErr
+	}
+	return nil
+}
+
+func inputError(field, message string) *lweb.InputError {
+	return &lweb.InputError{Fields: validation.Errors{{Field: field, Messages: []string{message}}}}
+}
+
+// invalidPartialForm renders a validation failure as the form fragment the
+// delegated partial-submit client swaps in. Redirect-back validation flashes
+// input as part of the framework error path, but an immediate fragment render
+// crosses no redirect boundary, so the handler flashes only the fields the
+// form is allowed to repopulate before rendering.
+func invalidPartialForm(r *lweb.Request, invalid *lweb.InputError, oldInput map[string]any, render func() *lweb.Response) *lweb.Response {
+	if invalid == nil || !wantsPartial(r) {
+		return nil
+	}
+	r.Session().FlashInput(oldInput)
+	return render().
+		WithErrors(invalid).
+		WithStatus(http.StatusUnprocessableEntity)
+}

@@ -6,18 +6,26 @@
 {{range modulePreloads "page-form.js"}}<link rel="modulepreload" href="{{staticURL .}}">
 {{end}}
 <script type="module" src="{{staticURL "page-form.js"}}"></script>
+<script type="module" src="{{staticURL "partial-submit.js"}}"></script>
 {{end}}
 
 {{define "content"}}
-{{$titleErr := error "title"}}
-{{$bodyErr := error "body"}}
-{{$categoryErr := error "category_id"}}
 <div class="page-head">
   <h1>{{.Heading}}</h1>
 </div>
 
-<form method="post" action="{{.Action}}" class="card issue-form" novalidate>
+<div id="discussion-form-content">
+{{template "discussion-form" .}}
+</div>
+{{end}}
+
+{{define "discussion-form"}}
+{{$titleErr := error "title"}}
+{{$bodyErr := error "body"}}
+{{$categoryErr := error "category_id"}}
+<form method="post" action="{{.Action}}" class="card issue-form" novalidate data-partial data-partial-mode="replace" data-partial-target="#discussion-form-content" data-partial-draft-key>
   {{csrfField}}
+  {{if .Input.ExpectedVersion}}<input type="hidden" name="version" value="{{.Input.ExpectedVersion}}">{{end}}
   <p class="form-note">{{FormNoteHTML}}</p>
 
   <div class="field">
@@ -61,4 +69,10 @@
     <button type="submit" class="btn btn-primary">{{.SubmitLabel}}</button>
   </div>
 </form>
+{{end}}
+
+{{define "discussion-created"}}
+<div id="discussion-form-content" data-partial-redirect="{{.DetailURL}}">
+  <p class="form-note"><a href="{{.DetailURL}}">{{.Input.Title}}</a></p>
+</div>
 {{end}}

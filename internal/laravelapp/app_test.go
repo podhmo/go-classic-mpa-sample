@@ -1808,6 +1808,106 @@ func TestDiscussionCreateValidationRedirectsBackWithOldInput(t *testing.T) {
 	}
 }
 
+func TestDiscussionCreatePartialPostUses422FormFragment(t *testing.T) {
+	srv, st := newExperimentServer(t)
+	defer srv.Close()
+	client := experimentClient(t)
+
+	labelID, err := st.CreateLabel(t.Context(), 1, store.KindLabelDiscussion, store.LabelInput{Name: "partial-discussion", Color: "#123456"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := client.Get(srv.URL + "/w/default/discussions/new")
+	if err != nil {
+		t.Fatalf("GET new discussion: %v", err)
+	}
+	formHTML := readBody(t, res)
+	if !strings.Contains(formHTML, `data-partial`) || !strings.Contains(formHTML, `partial-submit.js`) {
+		t.Fatalf("discussion form is not wired for partial submit")
+	}
+	token := csrfToken(t, formHTML)
+
+	res = postPartialForm(t, client, srv.URL+"/w/default/discussions", url.Values{
+		"_token":     {token},
+		"title":      {""},
+		"body":       {"keep the partial draft"},
+		"label_id[]": {strconv.FormatInt(labelID, 10)},
+	})
+	body := readBody(t, res)
+	if res.StatusCode != http.StatusUnprocessableEntity {
+		t.Fatalf("invalid partial status = %d, want 422", res.StatusCode)
+	}
+	if !strings.HasPrefix(strings.TrimSpace(body), "<form") {
+		t.Fatalf("422 partial response must start with the re-rendered form: %.160q", body)
+	}
+	if strings.Contains(body, "<!DOCTYPE") || strings.Contains(body, "site-header") {
+		t.Errorf("422 partial response includes the page layout")
+	}
+	for _, want := range []string{
+		"Title is required.",
+		"Category is required.",
+		`>keep the partial draft</textarea>`,
+		fmt.Sprintf(`value="%d" checked`, labelID),
+		`aria-invalid="true"`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("422 partial form missing %q: %s", want, body)
+		}
+	}
+}
+
+func TestDiscussionCreatePartialPostReturnsRedirectFragment(t *testing.T) {
+	srv, st := newExperimentServer(t)
+	defer srv.Close()
+	client := experimentClient(t)
+
+	categories, err := st.ListDiscussionCategories(t.Context())
+	if err != nil || len(categories) == 0 {
+		t.Fatalf("ListDiscussionCategories: %v len=%d", err, len(categories))
+	}
+	res, err := client.Get(srv.URL + "/w/default/discussions/new")
+	if err != nil {
+		t.Fatalf("GET new discussion: %v", err)
+	}
+	token := csrfToken(t, readBody(t, res))
+
+	draftKey := "draft:anonymous:/w/default/discussions:f-body"
+	res = postPartialForm(t, client, srv.URL+"/w/default/discussions", url.Values{
+		"_token":      {token},
+		"title":       {"partial created discussion"},
+		"body":        {"created through a fragment"},
+		"category_id": {strconv.FormatInt(categories[0].ID, 10)},
+		"draft_key":   {draftKey},
+	})
+	body := readBody(t, res)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("successful partial status = %d, want 200", res.StatusCode)
+	}
+	if !strings.HasPrefix(strings.TrimSpace(body), `<div id="discussion-form-content" data-partial-redirect="/w/default/discussions/`) {
+		t.Fatalf("success partial response must be a redirect fragment: %.200q", body)
+	}
+	if strings.Contains(body, "<!DOCTYPE") || strings.Contains(body, "site-header") {
+		t.Errorf("success partial response includes the page layout")
+	}
+	var cookie *http.Cookie
+	for _, c := range res.Cookies() {
+		if c.Name == "zatudan_draft_posted" {
+			cookie = c
+		}
+	}
+	if cookie == nil || cookie.Value != url.QueryEscape(draftKey) {
+		t.Fatalf("draft cookie = %#v, want escaped %q", cookie, draftKey)
+	}
+
+	created, err := st.GetDiscussion(t.Context(), 1)
+	if err != nil {
+		t.Fatalf("GetDiscussion: %v", err)
+	}
+	if created.Title != "partial created discussion" || created.Body != "created through a fragment" {
+		t.Errorf("created discussion mismatch: %+v", created)
+	}
+}
+
 func TestDiscussionDeleteUsesLaravelRoutes(t *testing.T) {
 	srv, st := newExperimentServer(t)
 	defer srv.Close()
