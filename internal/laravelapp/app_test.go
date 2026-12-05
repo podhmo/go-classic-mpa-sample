@@ -1908,6 +1908,216 @@ func TestDiscussionCreatePartialPostReturnsRedirectFragment(t *testing.T) {
 	}
 }
 
+func TestIssueEditUsesLaravelRoutes(t *testing.T) {
+	srv, st := newExperimentServer(t)
+	defer srv.Close()
+	client := experimentClient(t)
+
+	labelID, err := st.CreateLabel(t.Context(), 1, store.KindLabelIssue, store.LabelInput{Name: "edit-issue-label", Color: "#123456"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	issueID, err := st.CreateIssue(t.Context(), 1, store.IssueInput{Title: "before issue edit", Body: "before **body**", LabelIDs: []int64{labelID}}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := fmt.Sprintf("/w/default/issues/%d/edit", issueID)
+	res, err := client.Get(srv.URL + path)
+	if err != nil {
+		t.Fatalf("GET edit: %v", err)
+	}
+	formHTML := readBody(t, res)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("GET edit status = %d, want 200", res.StatusCode)
+	}
+	for _, want := range []string{
+		`action="/w/default/issues/` + strconv.FormatInt(issueID, 10) + `/edit"`,
+		`value="before issue edit"`,
+		`before **body**`,
+		`name="version" value="1"`,
+		`name="label_id[]"`,
+		`page-form.js`,
+		`partial-submit.js`,
+	} {
+		if !strings.Contains(formHTML, want) {
+			t.Errorf("edit form missing %q", want)
+		}
+	}
+	token := csrfToken(t, formHTML)
+
+	draftKey := "draft:anonymous:/w/default/issues/" + strconv.FormatInt(issueID, 10) + "/edit:f-body:version=1"
+	res, err = client.PostForm(srv.URL+path, url.Values{
+		"_token":    {token},
+		"title":     {"after issue edit"},
+		"body":      {"after **body**"},
+		"version":   {"1"},
+		"draft_key": {draftKey},
+	})
+	if err != nil {
+		t.Fatalf("POST edit: %v", err)
+	}
+	_ = readBody(t, res)
+	if res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("edit status = %d, want 303", res.StatusCode)
+	}
+	if got, want := res.Header.Get("Location"), fmt.Sprintf("/w/default/issues/%d", issueID); got != want {
+		t.Fatalf("edit redirect = %q, want %q", got, want)
+	}
+	var cookie *http.Cookie
+	for _, c := range res.Cookies() {
+		if c.Name == "zatudan_draft_posted" {
+			cookie = c
+		}
+	}
+	if cookie == nil || cookie.Value != url.QueryEscape(draftKey) {
+		t.Fatalf("draft cookie = %#v, want escaped %q", cookie, draftKey)
+	}
+	updated, err := st.GetIssue(t.Context(), issueID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if updated.Title != "after issue edit" || updated.Body != "after **body**" || updated.Version != 2 {
+		t.Errorf("updated issue mismatch: %+v", updated)
+	}
+	if len(updated.Labels) != 0 {
+		t.Errorf("unchecked labels should be replaced, got %+v", updated.Labels)
+	}
+}
+
+func TestIssueEditValidationAndConflict(t *testing.T) {
+	srv, st := newExperimentServer(t)
+	defer srv.Close()
+	client := experimentClient(t)
+
+	issueID, err := st.CreateIssue(t.Context(), 1, store.IssueInput{Title: "validation target", Body: "before"}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := fmt.Sprintf("/w/default/issues/%d/edit", issueID)
+	res, err := client.Get(srv.URL + path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	token := csrfToken(t, readBody(t, res))
+
+	res, err = client.PostForm(srv.URL+path, url.Values{
+		"_token":  {token},
+		"title":   {""},
+		"body":    {"edited issue draft"},
+		"version": {"1"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = readBody(t, res)
+	if res.StatusCode != http.StatusFound {
+		t.Fatalf("invalid edit status = %d, want redirect-back 302", res.StatusCode)
+	}
+	res, err = client.Get(res.Header.Get("Location"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := readBody(t, res)
+	if !strings.Contains(body, "Title is required.") || !strings.Contains(body, `>edited issue draft</textarea>`) {
+		t.Errorf("edit validation re-render missing error/old input")
+	}
+
+	if err := st.UpdateIssue(t.Context(), issueID, store.IssueInput{Title: "someone else", Body: "concurrent"}); err != nil {
+		t.Fatal(err)
+	}
+	res, err = client.PostForm(srv.URL+path, url.Values{
+		"_token":  {token},
+		"title":   {"stale write"},
+		"body":    {"stale"},
+		"version": {"1"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = readBody(t, res)
+	if res.StatusCode != http.StatusConflict {
+		t.Fatalf("stale edit status = %d, want 409", res.StatusCode)
+	}
+}
+
+func TestIssueEditPartialPostUses422FormAndRedirectFragment(t *testing.T) {
+	srv, st := newExperimentServer(t)
+	defer srv.Close()
+	client := experimentClient(t)
+
+	labelID, err := st.CreateLabel(t.Context(), 1, store.KindLabelIssue, store.LabelInput{Name: "partial-issue", Color: "#123456"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	issueID, err := st.CreateIssue(t.Context(), 1, store.IssueInput{Title: "partial target", Body: "before"}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := fmt.Sprintf("/w/default/issues/%d/edit", issueID)
+	res, err := client.Get(srv.URL + path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	token := csrfToken(t, readBody(t, res))
+
+	res = postPartialForm(t, client, srv.URL+path, url.Values{
+		"_token":     {token},
+		"title":      {""},
+		"body":       {"keep the issue draft"},
+		"label_id[]": {strconv.FormatInt(labelID, 10)},
+		"version":    {"1"},
+	})
+	body := readBody(t, res)
+	if res.StatusCode != http.StatusUnprocessableEntity {
+		t.Fatalf("invalid partial status = %d, want 422", res.StatusCode)
+	}
+	if !strings.HasPrefix(strings.TrimSpace(body), "<form") {
+		t.Fatalf("422 partial response must start with the re-rendered form: %.160q", body)
+	}
+	for _, want := range []string{
+		"Title is required.",
+		`>keep the issue draft</textarea>`,
+		fmt.Sprintf(`value="%d" checked`, labelID),
+		`aria-invalid="true"`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("422 partial form missing %q", want)
+		}
+	}
+
+	draftKey := "draft:anonymous:/w/default/issues/" + strconv.FormatInt(issueID, 10) + "/edit:f-body:version=1"
+	res = postPartialForm(t, client, srv.URL+path, url.Values{
+		"_token":    {token},
+		"title":     {"partial issue edit"},
+		"body":      {"edited through a fragment"},
+		"version":   {"1"},
+		"draft_key": {draftKey},
+	})
+	body = readBody(t, res)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("successful partial status = %d, want 200", res.StatusCode)
+	}
+	if !strings.HasPrefix(strings.TrimSpace(body), `<div id="issue-form-content" data-partial-redirect="/w/default/issues/`) {
+		t.Fatalf("success partial response must be a redirect fragment: %.200q", body)
+	}
+	var cookie *http.Cookie
+	for _, c := range res.Cookies() {
+		if c.Name == "zatudan_draft_posted" {
+			cookie = c
+		}
+	}
+	if cookie == nil || cookie.Value != url.QueryEscape(draftKey) {
+		t.Fatalf("draft cookie = %#v, want escaped %q", cookie, draftKey)
+	}
+	updated, err := st.GetIssue(t.Context(), issueID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if updated.Title != "partial issue edit" || updated.Body != "edited through a fragment" {
+		t.Errorf("updated issue mismatch: %+v", updated)
+	}
+}
+
 func TestDiscussionEditUsesLaravelRoutes(t *testing.T) {
 	srv, st := newExperimentServer(t)
 	defer srv.Close()
