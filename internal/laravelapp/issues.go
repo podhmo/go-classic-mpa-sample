@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"go.laravel.com/date"
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
 	lweb "go.laravel.com/web"
@@ -18,9 +19,9 @@ import (
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
 )
 
-// issueStore is the read/delete surface for the migrated issue list. Issue
-// create/edit/status/detail routes remain legacy fallback routes in this
-// slice.
+// issueStore is the persistence surface for the migrated issue list, detail,
+// status toggle, and comment-create slice. Comment moderation and the markdown
+// export remain legacy fallback routes in this slice.
 type issueStore interface {
 	workspaceStore
 	ListIssues(context.Context, int64, store.ListFilter) ([]*store.Issue, int, error)
@@ -29,6 +30,9 @@ type issueStore interface {
 	CreateIssue(context.Context, int64, store.IssueInput, int64) (int64, error)
 	UpdateIssue(context.Context, int64, store.IssueInput) error
 	DeleteIssue(context.Context, int64) error
+	SetIssueStatus(context.Context, int64, string) error
+	ListComments(context.Context, int64) ([]*store.Comment, error)
+	CreateComment(context.Context, int64, string, int64) (int64, error)
 }
 
 type Issues struct {
@@ -65,6 +69,29 @@ type issueFormPage struct {
 	Input       store.IssueInput
 	Labels      []*store.Label
 	DetailURL   string
+}
+
+type issueDetailPage struct {
+	workspacePage
+	Issue        *store.Issue
+	Comments     []*store.Comment
+	Comment      *store.Comment
+	CommentDraft string
+}
+
+type issueCommentInput struct {
+	Body string `json:"body"`
+
+	lang string
+}
+
+func (f *issueCommentInput) Rules() validation.Rules {
+	return validation.For(f,
+		rule.Field(&f.Body,
+			rule.Required.Message(legacyweb.MessageText(f.lang, "BodyRequired")),
+			rule.Max(store.MaxBodyRunes).Message(fmt.Sprintf(legacyweb.MessageText(f.lang, "ErrTooLong"), legacyweb.FieldLabel(f.lang, "body"), store.MaxBodyRunes)),
+		),
+	)
 }
 
 type issueInput struct {
@@ -301,6 +328,143 @@ func (h *Issues) Events(r *lweb.Request) *lweb.Response {
 			}
 		}
 	})
+}
+
+func (h *Issues) detailPage(r *lweb.Request) (issueDetailPage, error) {
+	base, err := h.workspacePage(r)
+	if err != nil {
+		return issueDetailPage{}, err
+	}
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		return issueDetailPage{}, store.ErrNotFound
+	}
+	issue, err := h.store.GetIssueInWorkspace(r, base.Workspace.ID, id)
+	if err != nil {
+		return issueDetailPage{}, err
+	}
+	comments, err := h.store.ListComments(r, issue.ID)
+	if err != nil {
+		return issueDetailPage{}, err
+	}
+	return issueDetailPage{workspacePage: base, Issue: issue, Comments: comments}, nil
+}
+
+func (h *Issues) Show(r *lweb.Request) *lweb.Response {
+	page, err := h.detailPage(r)
+	if err != nil {
+		return workspaceError(err)
+	}
+	return lweb.View("issues.show", page)
+}
+
+func (h *Issues) UpdateStatus(r *lweb.Request) *lweb.Response {
+	page, err := h.detailPage(r)
+	if err != nil {
+		return workspaceError(err)
+	}
+	var form struct {
+		Status string `json:"status"`
+	}
+	if err := r.BindInto(&form); err != nil {
+		return lweb.Fail(err)
+	}
+	if form.Status != store.StatusOpen && form.Status != store.StatusClosed {
+		return lweb.Abort(http.StatusBadRequest)
+	}
+	if err := h.store.SetIssueStatus(r, page.Issue.ID, form.Status); err != nil {
+		return workspaceError(err)
+	}
+	if !wantsPartial(r) {
+		return lweb.Redirect(fmt.Sprintf("/w/%s/issues/%d", page.Workspace.Slug, page.Issue.ID)).WithStatus(http.StatusSeeOther)
+	}
+
+	issue, err := h.store.GetIssueInWorkspace(r, page.Workspace.ID, page.Issue.ID)
+	if err != nil {
+		return workspaceError(err)
+	}
+	page.Issue = issue
+	return lweb.View("issues.show", page).Fragment("issue_article")
+}
+
+func (h *Issues) ArticleFragment(r *lweb.Request) *lweb.Response {
+	page, err := h.detailPage(r)
+	if err != nil {
+		return workspaceError(err)
+	}
+	return lweb.View("issues.show", page).Fragment("issue_article")
+}
+
+func (h *Issues) CommentsFragment(r *lweb.Request) *lweb.Response {
+	page, err := h.detailPage(r)
+	if err != nil {
+		return workspaceError(err)
+	}
+	if raw, present := r.URL.Query()["ids"]; present {
+		ids := map[int64]bool{}
+		for _, part := range strings.Split(strings.Join(raw, ","), ",") {
+			if part == "" {
+				continue
+			}
+			id, err := strconv.ParseInt(part, 10, 64)
+			if err != nil || id < 1 {
+				return lweb.Abort(http.StatusBadRequest)
+			}
+			ids[id] = true
+		}
+		comments := page.Comments[:0]
+		for _, comment := range page.Comments {
+			if ids[comment.ID] {
+				comments = append(comments, comment)
+			}
+		}
+		page.Comments = comments
+	}
+	return lweb.View("issues.show", page).Fragment("issue_comments_update")
+}
+
+func (h *Issues) StoreComment(r *lweb.Request) *lweb.Response {
+	page, err := h.detailPage(r)
+	if err != nil {
+		return workspaceError(err)
+	}
+	form := issueCommentInput{lang: localeStateFrom(r.Context()).Lang}
+	if err := r.ValidateInto(&form); err != nil {
+		if res := invalidPartialForm(r, validationInputError(err), map[string]any{"body": form.Body}, func() *lweb.Response {
+			page.CommentDraft = form.Body
+			return lweb.View("issues.show", page).Fragment("issue_comment_form")
+		}); res != nil {
+			return res
+		}
+		return lweb.Fail(err)
+	}
+
+	var authorID int64
+	if page.User != nil {
+		authorID = page.User.ID
+	}
+	commentID, err := h.store.CreateComment(r, page.Issue.ID, form.Body, authorID)
+	if err != nil {
+		return workspaceError(err)
+	}
+	detailURL := fmt.Sprintf("/w/%s/issues/%d", page.Workspace.Slug, page.Issue.ID)
+	if !wantsPartial(r) {
+		return lweb.Redirect(fmt.Sprintf("%s#comment-%d", detailURL, commentID)).WithStatus(http.StatusSeeOther)
+	}
+
+	issue, err := h.store.GetIssueInWorkspace(r, page.Workspace.ID, page.Issue.ID)
+	if err != nil {
+		return workspaceError(err)
+	}
+	page.Issue = issue
+	page.Comment = &store.Comment{
+		ID:        commentID,
+		IssueID:   page.Issue.ID,
+		Body:      form.Body,
+		Author:    page.User,
+		CreatedAt: date.Now(r).UTC(),
+	}
+	return lweb.View("issues.show", page).Fragment("issue_comment_append")
 }
 
 func (h *Issues) formPage(r *lweb.Request, input store.IssueInput, heading, action, submitLabel, detailURL string) (issueFormPage, error) {
