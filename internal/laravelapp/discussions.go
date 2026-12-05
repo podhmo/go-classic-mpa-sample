@@ -64,6 +64,7 @@ type discussionFormPage struct {
 	Input       store.DiscussionInput
 	Categories  []*store.DiscussionCategory
 	Labels      []*store.Label
+	DetailURL   string
 }
 
 type discussionInput struct {
@@ -104,6 +105,19 @@ func (f *discussionInput) storeInput() store.DiscussionInput {
 		}
 	}
 	return in
+}
+
+func discussionOldInput(form discussionInput) map[string]any {
+	categoryID := ""
+	if form.CategoryID != nil {
+		categoryID = strconv.FormatInt(*form.CategoryID, 10)
+	}
+	return map[string]any{
+		"title":       form.Title,
+		"body":        form.Body,
+		"category_id": categoryID,
+		"label_id":    form.LabelIDs,
+	}
 }
 
 func parseDiscussionListFilter(r *lweb.Request) store.DiscussionListFilter {
@@ -287,6 +301,20 @@ func (h *Discussions) Create(r *lweb.Request) *lweb.Response {
 	return lweb.View("discussions.form", page)
 }
 
+func (h *Discussions) createFormFragment(r *lweb.Request, input store.DiscussionInput) *lweb.Response {
+	page, err := h.formPage(r, input)
+	if err != nil {
+		return lweb.Fail(err)
+	}
+	return lweb.View("discussions.form", page).Fragment("discussion-form")
+}
+
+func (h *Discussions) createFormInvalid(r *lweb.Request, invalid *lweb.InputError, form discussionInput) *lweb.Response {
+	return invalidPartialForm(r, invalid, discussionOldInput(form), func() *lweb.Response {
+		return h.createFormFragment(r, form.storeInput())
+	})
+}
+
 func (h *Discussions) Store(r *lweb.Request) *lweb.Response {
 	base, err := h.workspacePage(r)
 	if err != nil {
@@ -294,6 +322,9 @@ func (h *Discussions) Store(r *lweb.Request) *lweb.Response {
 	}
 	form := discussionInput{lang: localeStateFrom(r.Context()).Lang}
 	if err := r.ValidateInto(&form); err != nil {
+		if res := h.createFormInvalid(r, validationInputError(err), form); res != nil {
+			return res
+		}
 		return lweb.Fail(err)
 	}
 
@@ -301,15 +332,30 @@ func (h *Discussions) Store(r *lweb.Request) *lweb.Response {
 	if base.User != nil {
 		authorID = base.User.ID
 	}
-	id, err := h.store.CreateDiscussion(r, base.Workspace.ID, form.storeInput(), authorID)
+	input := form.storeInput()
+	id, err := h.store.CreateDiscussion(r, base.Workspace.ID, input, authorID)
 	if errors.Is(err, store.ErrInvalidCategory) {
-		return lweb.Invalid("category_id", legacyweb.MessageText(form.lang, "CategoryRequired"))
+		message := legacyweb.MessageText(form.lang, "CategoryRequired")
+		if res := h.createFormInvalid(r, inputError("category_id", message), form); res != nil {
+			return res
+		}
+		return lweb.Invalid("category_id", message)
 	}
 	if err != nil {
 		return lweb.Fail(err)
 	}
 
-	res := lweb.Redirect(fmt.Sprintf("/w/%s/discussions/%d", base.Workspace.Slug, id)).WithStatus(http.StatusSeeOther)
+	detailURL := fmt.Sprintf("/w/%s/discussions/%d", base.Workspace.Slug, id)
+	var res *lweb.Response
+	if wantsPartial(r) {
+		res = lweb.View("discussions.form", discussionFormPage{
+			workspacePage: base,
+			Input:         input,
+			DetailURL:     detailURL,
+		}).Fragment("discussion-created")
+	} else {
+		res = lweb.Redirect(detailURL).WithStatus(http.StatusSeeOther)
+	}
 	if form.DraftKey != "" {
 		res = res.WithCookie(&http.Cookie{
 			Name:     "zatudan_draft_posted",

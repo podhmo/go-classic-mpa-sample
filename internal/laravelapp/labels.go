@@ -119,10 +119,6 @@ func (h *Labels) Index(r *lweb.Request) *lweb.Response {
 	return lweb.View("labels.index", page)
 }
 
-func wantsPartial(r *lweb.Request) bool {
-	return r.Header.Get("X-Partial") == "1"
-}
-
 func labelOldInput(form labelInput) map[string]any {
 	return map[string]any{
 		"name":  form.Name,
@@ -132,24 +128,18 @@ func labelOldInput(form labelInput) map[string]any {
 	}
 }
 
-func validationInputError(err error) *lweb.InputError {
-	var inputErr *lweb.InputError
-	if errors.As(err, &inputErr) {
-		return inputErr
-	}
-	return nil
-}
-
-func (h *Labels) createFormInvalid(r *lweb.Request, invalid *lweb.InputError, form labelInput) *lweb.Response {
-	r.Session().FlashInput(labelOldInput(form))
+func (h *Labels) createFormFragment(r *lweb.Request) *lweb.Response {
 	page, err := h.listPage(r)
 	if err != nil {
 		return lweb.Fail(err)
 	}
-	return lweb.View("labels.index", page).
-		Fragment("label-create-form").
-		WithErrors(invalid).
-		WithStatus(http.StatusUnprocessableEntity)
+	return lweb.View("labels.index", page).Fragment("label-create-form")
+}
+
+func (h *Labels) createFormInvalid(r *lweb.Request, invalid *lweb.InputError, form labelInput) *lweb.Response {
+	return invalidPartialForm(r, invalid, labelOldInput(form), func() *lweb.Response {
+		return h.createFormFragment(r)
+	})
 }
 
 func (h *Labels) Store(r *lweb.Request) *lweb.Response {
@@ -176,8 +166,7 @@ func (h *Labels) Store(r *lweb.Request) *lweb.Response {
 	if errors.Is(err, store.ErrDuplicateLabel) {
 		message := legacyweb.MessageText(form.lang, "ErrLabelDup")
 		if wantsPartial(r) {
-			invalid := &lweb.InputError{Fields: validation.Errors{{Field: "name", Messages: []string{message}}}}
-			return h.createFormInvalid(r, invalid, form)
+			return h.createFormInvalid(r, inputError("name", message), form)
 		}
 		return lweb.Invalid("name", message)
 	}
