@@ -2085,6 +2085,15 @@ func TestIssueEditPartialPostUses422FormAndRedirectFragment(t *testing.T) {
 		}
 	}
 
+	res, err = client.Get(srv.URL + path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body = readBody(t, res)
+	if strings.Contains(body, "keep the issue draft") {
+		t.Errorf("partial old input leaked into the next full-page GET")
+	}
+
 	draftKey := "draft:anonymous:/w/default/issues/" + strconv.FormatInt(issueID, 10) + "/edit:f-body:version=1"
 	res = postPartialForm(t, client, srv.URL+path, url.Values{
 		"_token":    {token},

@@ -31,13 +31,14 @@ func inputError(field, message string) *lweb.InputError {
 // invalidPartialForm renders a validation failure as the form fragment the
 // delegated partial-submit client swaps in. Redirect-back validation flashes
 // input as part of the framework error path, but an immediate fragment render
-// crosses no redirect boundary, so the handler flashes only the fields the
-// form is allowed to repopulate before rendering.
+// crosses no redirect boundary, so the handler stores only the fields the
+// form is allowed to repopulate for this response. Session.Now keeps that
+// input out of the next full-page GET.
 func invalidPartialForm(r *lweb.Request, invalid *lweb.InputError, oldInput map[string]any, render func() *lweb.Response) *lweb.Response {
 	if invalid == nil || !wantsPartial(r) {
 		return nil
 	}
-	r.Session().FlashInput(oldInput)
+	r.Session().Now("_old_input", oldInput)
 	return render().
 		WithErrors(invalid).
 		WithStatus(http.StatusUnprocessableEntity)
