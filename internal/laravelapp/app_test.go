@@ -139,14 +139,18 @@ func TestWorkspaceSliceUsesLaravelRoutesAndLegacyFallback(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GET legacy comment edit: %v", err)
 	}
-	legacy := readBody(t, res)
-	if res.StatusCode != http.StatusOK || !strings.Contains(legacy, "<form") {
-		t.Fatalf("legacy fallback status/body = %d/%.80q", res.StatusCode, legacy)
+	commentEdit := readBody(t, res)
+	if res.StatusCode != http.StatusOK || !strings.Contains(commentEdit, "<form") || !strings.Contains(commentEdit, `name="_token"`) {
+		t.Fatalf("comment edit status/body = %d/%.80q", res.StatusCode, commentEdit)
 	}
+	var sawLaravelSession bool
 	for _, cookie := range res.Cookies() {
 		if cookie.Name == "zatudan_laravel_session" {
-			t.Errorf("legacy fallback response carries a Laravel session cookie")
+			sawLaravelSession = true
 		}
+	}
+	if !sawLaravelSession {
+		t.Errorf("migrated comment edit response did not establish a Laravel session")
 	}
 
 	res, err = client.Get(srv.URL + "/")
@@ -165,8 +169,8 @@ func TestWorkspaceSliceUsesLaravelRoutesAndLegacyFallback(t *testing.T) {
 		t.Fatalf("POST legacy comment hide: %v", err)
 	}
 	_ = readBody(t, res)
-	if res.StatusCode != http.StatusSeeOther {
-		t.Fatalf("legacy fallback POST status = %d, want 303", res.StatusCode)
+	if res.StatusCode != 419 {
+		t.Fatalf("comment hide without CSRF status = %d, want 419", res.StatusCode)
 	}
 }
 
@@ -3051,5 +3055,338 @@ func TestIssueCommentValidationRedirectsBackWithOldInput(t *testing.T) {
 		if !strings.Contains(body, want) {
 			t.Errorf("validation re-render missing %q", want)
 		}
+	}
+}
+
+func TestIssueCommentEditUsesLaravelRouteWithValidationConflictAndDraftCleanup(t *testing.T) {
+	srv, st := newExperimentServer(t)
+	defer srv.Close()
+	client := experimentClient(t)
+
+	issueID, err := st.CreateIssue(t.Context(), 1, store.IssueInput{Title: "comment edit target", Body: "body"}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	commentID, err := st.CreateComment(t.Context(), issueID, "original **body**", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	editPath := fmt.Sprintf("/w/default/issues/%d/comments/%d/edit", issueID, commentID)
+	res, err := client.Get(srv.URL + editPath)
+	if err != nil {
+		t.Fatalf("GET comment edit: %v", err)
+	}
+	formHTML := readBody(t, res)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("GET comment edit status = %d, want 200", res.StatusCode)
+	}
+	for _, want := range []string{`name="_token"`, `name="version" value="1"`, "original **body**", `page-form.js`} {
+		if !strings.Contains(formHTML, want) {
+			t.Errorf("comment edit form missing %q", want)
+		}
+	}
+	token := csrfToken(t, formHTML)
+
+	tooLong := strings.Repeat("x", store.MaxBodyRunes+1)
+	res, err = client.PostForm(srv.URL+editPath, url.Values{
+		"_token":  {token},
+		"version": {"1"},
+		"body":    {tooLong},
+	})
+	if err != nil {
+		t.Fatalf("POST invalid comment edit: %v", err)
+	}
+	_ = readBody(t, res)
+	if res.StatusCode != http.StatusFound {
+		t.Fatalf("invalid comment edit status = %d, want redirect-back 302", res.StatusCode)
+	}
+	backURL := res.Header.Get("Location")
+	if strings.HasPrefix(backURL, "/") {
+		backURL = srv.URL + backURL
+	}
+	res, err = client.Get(backURL)
+	if err != nil {
+		t.Fatalf("GET comment edit redirect-back: %v", err)
+	}
+	body := readBody(t, res)
+	for _, want := range []string{"Body must be", `aria-invalid="true"`, strings.Repeat("x", 80)} {
+		if !strings.Contains(body, want) {
+			t.Errorf("comment edit validation re-render missing %q", want)
+		}
+	}
+
+	draftKey := "draft:anonymous:/w/default/issues/1/comments/2/edit:comment-body:version=1"
+	res, err = client.PostForm(srv.URL+editPath, url.Values{
+		"_token":    {token},
+		"version":   {"1"},
+		"body":      {"  edited **body**  "},
+		"draft_key": {draftKey},
+	})
+	if err != nil {
+		t.Fatalf("POST comment edit: %v", err)
+	}
+	_ = readBody(t, res)
+	if res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("comment edit status = %d, want 303", res.StatusCode)
+	}
+	wantLocation := fmt.Sprintf("/w/default/issues/%d#comment-%d", issueID, commentID)
+	if got := res.Header.Get("Location"); got != wantLocation {
+		t.Errorf("comment edit redirect = %q, want %q", got, wantLocation)
+	}
+	var cleanup *http.Cookie
+	for _, cookie := range res.Cookies() {
+		if cookie.Name == "zatudan_draft_posted" {
+			cleanup = cookie
+		}
+	}
+	if cleanup == nil || cleanup.Value == "" {
+		t.Errorf("comment edit did not return the draft cleanup cookie")
+	}
+
+	comment, err := st.GetComment(t.Context(), issueID, commentID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if comment.Body != "edited **body**" || !comment.Edited() || comment.Version != 2 {
+		t.Errorf("comment after edit = %+v, want trimmed edited body at version 2", comment)
+	}
+
+	res, err = client.PostForm(srv.URL+editPath, url.Values{
+		"_token":  {token},
+		"version": {"1"},
+		"body":    {"stale write"},
+	})
+	if err != nil {
+		t.Fatalf("POST stale comment edit: %v", err)
+	}
+	_ = readBody(t, res)
+	if res.StatusCode != http.StatusConflict {
+		t.Fatalf("stale comment edit status = %d, want 409", res.StatusCode)
+	}
+}
+
+func TestIssueCommentDeleteUsesLaravelRouteAndRecordsRemoveHint(t *testing.T) {
+	srv, st := newExperimentServer(t)
+	defer srv.Close()
+	client := experimentClient(t)
+
+	issueID, err := st.CreateIssue(t.Context(), 1, store.IssueInput{Title: "comment delete target", Body: "body"}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	commentID, err := st.CreateComment(t.Context(), issueID, "delete this comment", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	deletePath := fmt.Sprintf("/w/default/issues/%d/comments/%d/delete", issueID, commentID)
+	res, err := client.Get(srv.URL + deletePath)
+	if err != nil {
+		t.Fatalf("GET comment delete: %v", err)
+	}
+	formHTML := readBody(t, res)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("GET comment delete status = %d, want 200", res.StatusCode)
+	}
+	for _, want := range []string{"delete this comment", `name="_token"`} {
+		if !strings.Contains(formHTML, want) {
+			t.Errorf("comment delete confirmation missing %q", want)
+		}
+	}
+	token := csrfToken(t, formHTML)
+
+	before, err := st.LatestChangeSeq(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err = client.PostForm(srv.URL+deletePath, url.Values{"_token": {token}})
+	if err != nil {
+		t.Fatalf("POST comment delete: %v", err)
+	}
+	_ = readBody(t, res)
+	if res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("comment delete status = %d, want 303", res.StatusCode)
+	}
+	if got, want := res.Header.Get("Location"), fmt.Sprintf("/w/default/issues/%d", issueID); got != want {
+		t.Errorf("comment delete redirect = %q, want %q", got, want)
+	}
+	if _, err := st.GetComment(t.Context(), issueID, commentID); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("GetComment after delete error = %v, want ErrNotFound", err)
+	}
+	changes, err := st.ListChanges(t.Context(), before)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(changes) != 1 || changes[0].Topic != events.IssueTopic(issueID) || changes[0].Kind != events.KindRemove || changes[0].Target != commentID {
+		t.Errorf("changes = %+v, want one issue comment remove hint", changes)
+	}
+}
+
+func TestIssueCommentHideUnhideUseLaravelCSRFAndPartialFragments(t *testing.T) {
+	srv, st := newExperimentServer(t)
+	defer srv.Close()
+	client := experimentClient(t)
+
+	issueID, err := st.CreateIssue(t.Context(), 1, store.IssueInput{Title: "moderation target", Body: "body"}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	commentID, err := st.CreateComment(t.Context(), issueID, "moderated **comment**", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	detailPath := fmt.Sprintf("/w/default/issues/%d", issueID)
+	res, err := client.Get(srv.URL + detailPath)
+	if err != nil {
+		t.Fatalf("GET detail: %v", err)
+	}
+	detail := readBody(t, res)
+	token := csrfToken(t, detail)
+	hidePath := fmt.Sprintf("%s/comments/%d/hide", detailPath, commentID)
+	unhidePath := fmt.Sprintf("%s/comments/%d/unhide", detailPath, commentID)
+	if !strings.Contains(detail, `action="`+hidePath+`"`) {
+		t.Errorf("detail does not render the comment hide action with a CSRF-bearing form")
+	}
+
+	res = postPartialForm(t, client, srv.URL+hidePath, url.Values{
+		"_token": {token},
+		"reason": {store.HideReasonSpam},
+	})
+	fragment := readBody(t, res)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("partial hide status = %d, want 200", res.StatusCode)
+	}
+	if !strings.HasPrefix(strings.TrimSpace(fragment), `<li class="card comment comment-hidden" id="comment-`) {
+		t.Fatalf("partial hide response is not the hidden comment fragment: %.160q", fragment)
+	}
+	for _, want := range []string{"marked as spam", `action="` + unhidePath + `"`, `name="_token"`} {
+		if !strings.Contains(fragment, want) {
+			t.Errorf("hidden comment fragment missing %q", want)
+		}
+	}
+	comment, err := st.GetComment(t.Context(), issueID, commentID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !comment.Hidden || comment.HiddenReason != store.HideReasonSpam {
+		t.Errorf("comment moderation = %+v, want hidden spam", comment.Moderation)
+	}
+
+	res = postPartialForm(t, client, srv.URL+unhidePath, url.Values{"_token": {token}})
+	fragment = readBody(t, res)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("partial unhide status = %d, want 200", res.StatusCode)
+	}
+	if strings.Contains(fragment, "comment-hidden") || !strings.Contains(fragment, "moderated <strong>comment</strong>") || !strings.Contains(fragment, `action="`+hidePath+`"`) {
+		t.Errorf("unhidden comment fragment has unexpected shape: %.200q", fragment)
+	}
+
+	res, err = client.PostForm(srv.URL+hidePath, url.Values{
+		"_token": {token},
+		"reason": {store.HideReasonOutdated},
+	})
+	if err != nil {
+		t.Fatalf("POST full hide: %v", err)
+	}
+	_ = readBody(t, res)
+	if res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("full hide status = %d, want 303", res.StatusCode)
+	}
+	if got, want := res.Header.Get("Location"), fmt.Sprintf("%s#comment-%d", detailPath, commentID); got != want {
+		t.Errorf("full hide redirect = %q, want %q", got, want)
+	}
+
+	res, err = client.PostForm(srv.URL+hidePath, url.Values{
+		"_token": {token},
+		"reason": {"bogus"},
+	})
+	if err != nil {
+		t.Fatalf("POST invalid hide reason: %v", err)
+	}
+	_ = readBody(t, res)
+	if res.StatusCode != http.StatusBadRequest {
+		t.Fatalf("invalid hide reason status = %d, want 400", res.StatusCode)
+	}
+}
+
+func TestIssueMarkdownAndDetailEventsUseLaravelRoutes(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	if err := st.SeedMasterData(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	hub := events.NewHub()
+	legacy := legacyweb.New(st)
+	app, err := New(st, legacy, false, hub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer app.Close()
+	srv := httptest.NewServer(FrontController(app, legacy))
+	defer srv.Close()
+
+	issueID, err := st.CreateIssue(t.Context(), 1, store.IssueInput{Title: "markdown target", Body: "issue **body**"}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.CreateComment(t.Context(), issueID, "exported **comment**", 0); err != nil {
+		t.Fatal(err)
+	}
+	res, err := srv.Client().Get(srv.URL + fmt.Sprintf("/w/default/issues/%d/markdown", issueID))
+	if err != nil {
+		t.Fatalf("GET markdown: %v", err)
+	}
+	markdown := readBody(t, res)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("markdown status = %d, want 200", res.StatusCode)
+	}
+	if got := res.Header.Get("Content-Type"); got != "text/markdown; charset=utf-8" {
+		t.Errorf("markdown content type = %q", got)
+	}
+	if got := res.Header.Get("Content-Disposition"); !strings.Contains(got, "inline;") || !strings.Contains(got, fmt.Sprintf("issue-%d.md", issueID)) {
+		t.Errorf("markdown disposition = %q", got)
+	}
+	for _, want := range []string{"# markdown target", "- **Workspace**: default", "issue **body**", "exported **comment**"} {
+		if !strings.Contains(markdown, want) {
+			t.Errorf("markdown export missing %q", want)
+		}
+	}
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL+fmt.Sprintf("/w/default/issues/%d/events", issueID), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err = srv.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK || res.Header.Get("Content-Type") != "text/event-stream" {
+		t.Fatalf("detail events status/content-type = %d/%q", res.StatusCode, res.Header.Get("Content-Type"))
+	}
+	frames := make(chan string, 1)
+	go func() {
+		buf := make([]byte, 256)
+		n, err := res.Body.Read(buf)
+		if err != nil {
+			frames <- err.Error()
+			return
+		}
+		frames <- string(buf[:n])
+	}()
+	hub.Publish(events.Change{Topic: events.IssueTopic(issueID), Kind: events.KindComment, Target: 77})
+	select {
+	case frame := <-frames:
+		for _, want := range []string{"event: comment\n", `"target":77`, "id: 1\n"} {
+			if !strings.Contains(frame, want) {
+				t.Fatalf("detail SSE frame missing %q: %q", want, frame)
+			}
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for issue detail event")
 	}
 }
