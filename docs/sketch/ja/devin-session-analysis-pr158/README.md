@@ -16,16 +16,15 @@
 
 ## 再集計方法
 
-このディレクトリには、容量と秘匿性を考慮して raw event export 自体はコミットせず、集計 query・結果・再現用 script を保存している。
+このディレクトリには、容量と秘匿性を考慮して raw event export や集計結果CSVはコミットせず、レポート・集計 query・再現用 script だけを保存している。
 
 | 種別 | 場所 |
 |---|---|
 | 集計 SQL | `sql/queries.sql` |
-| 集計結果 | `results/*.csv` |
 | normalizer | `tools/normalize.py` |
 | query runner | `tools/run_queries.py` |
 
-再集計する場合は、対象セッションの event を `devin_session_events(action="details")` で export し、`raw-details.tar.gz` に batch output を保存した上で次を実行する。`data/*.csv.gz` は git 管理しない分析用の中間データである。
+再集計する場合は、対象セッションの event を `devin_session_events(action="details")` で export し、`raw-details.tar.gz` に batch output を保存した上で次を実行する。`data/*.csv.gz` と `results/*.csv` は git 管理しない分析用の中間/生成データである。
 
 ```sh
 cd docs/sketch/ja/devin-session-analysis-pr158
@@ -54,7 +53,7 @@ python3 tools/run_queries.py   # DuckDB で results/*.csv を再生成
 | 09 | 1,717 | 0.94 | 3 | 172 / 6 | 27 | 20.1 |
 | 10 | 2,894 | 1.63 | 5 | 291 / 12 | 33 | 25.6 |
 
-詳細: `results/session_overview.csv`, `results/subagent_run_summary.csv`。
+詳細は `session_overview` / `subagent_run_summary` query を実行すると得られる。
 
 ## shell command の分析
 
@@ -75,7 +74,7 @@ server lifecycle は別建てで見る。`go run ./cmd/zatudan` や storybook se
 | patch / script | 67 | 4 | 26 | 26 | python heredoc や cat による編集。実行時間は短く、思考時間はここに出ない |
 | server / watch lifecycle | 36 | 0 meaningful | 0 | 18,289 | 検証用 server の生存時間。失敗扱いしない |
 
-詳細: `results/command_class_summary.csv`, `results/session_command_matrix.csv`。
+詳細は `command_class_summary` / `session_command_matrix` query を実行すると得られる。
 
 ### 繰り返し command
 
@@ -99,7 +98,7 @@ exact match で多かったのは次の定型系だった。
 | python/JS runtime error | 5 | URL parse、PIL不足、JSON decode |
 | server port/process | 1 | server ready にならない、port占有 |
 
-詳細: `results/meaningful_failures.csv`。
+詳細は `meaningful_failures` query を実行すると得られる。
 
 ### 代表的な時間消費
 
@@ -130,7 +129,7 @@ tool 経由の file operation では、implementation 本体より test/oracle �
 
 `lines_added` は最終行数ではなく、重複する edit も含む operation 上の加算値。それでも `app_test.go` が最大 hotspot なのは明確で、legacy contract を test に落とす作業が中心だったことを示す。`partial-submit.js` は open 20回に対し edit 3回で、読み比べ・既存 contract 確認に多く使われた。
 
-詳細: `results/file_hotspots.csv`, `results/file_hotspots_by_session.csv`。
+詳細は `file_hotspots` / `file_hotspots_by_session` query を実行すると得られる。
 
 ## message timeline とユーザーの介入
 
@@ -141,7 +140,7 @@ user message はほぼ「続きを進めて」型で、詳細な手順は resume
 - S09: 「残りの作業ってそもそもTODO.mdに全部追記してますよね」で、resume prompt ではなく TODO.md を正本にする方向が強まった。
 - S10: PR #158 に push した Devin session 一覧を PR comment へ残す作業と、DuckDB分析の必要性が生まれた。今回の分析の直接の起点である。
 
-詳細: `results/message_timeline.csv`。
+詳細は `message_timeline` query を実行すると得られる。
 
 ## 作業種類別の分析
 
@@ -185,7 +184,7 @@ literal な corpus はなかった。実質 oracle は legacy `internal/web`、s
 | testing agent | builtin | 8 sessions / 13 runs / 264.9min | 高コストだが最重要の oracle。S01の obsolete revision と S06以降の tooling drift が無駄を増やした |
 | `zatu-cli` | repo に存在 | 有意な利用なし | 今回は tracker 操作ではなく laravel-go/minigo の評価作業だったため妥当 |
 
-詳細: `results/skill_usage.csv`, `results/tool_usage_by_session.csv`, `results/browser_usage.csv`。
+詳細は `skill_usage` / `tool_usage_by_session` / `browser_usage` query を実行すると得られる。
 
 ## upstream 修正で解消したか
 
@@ -263,7 +262,7 @@ storybook は Laravel template render を compiled host (`internal/laravelstory`
    literalなcorpusが無い場合は「無かった」と書き、実質oracleが何だったかを説明する。
 6. 分析対象に関係する既存tool/skillが当時利用可能だったか、実際にactivate/useされたかを分ける。upstream skillは公開時期、repo skillはgit logで確認する。
 7. セッション中に観測したupstream frictionが、最新upstreamで解消済みかを確認する。latest version、差分、未解消/PR内解消/local workaroundを表にする。
-8. normalizer、DuckDB query、結果csvを保存し、再集計手順を書く。raw exportとnormalized dataは再現用scriptから生成できる中間データとして扱い、PRには含めない。
+8. normalizer、DuckDB queryを保存し、再集計手順を書く。raw export、normalized data、結果csvは再現用scriptから生成できる中間/生成データとして扱い、PRには含めない。
 9. 最後に優先度順の高速化案と、この分析を再利用するためのプロンプトを書く。
 10. 結果は日本語で docs/sketch/ja/<analysis-name>/README.md に置き、PRにする。末尾に対象session一覧を付ける。
 
