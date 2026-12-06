@@ -14,27 +14,24 @@
 
 ## 再集計方法
 
-このディレクトリに raw data・query・結果を保存している。
+このディレクトリには、容量と秘匿性を考慮して raw event export 自体はコミットせず、集計 query・結果・再現用 script を保存している。
 
 | 種別 | 場所 |
 |---|---|
-| API response の raw export | `raw-details.tar.gz` |
-| normalized event 全件 | `data/events.jsonl.gz` |
-| DuckDB向け flat table | `data/*.csv.gz` |
 | 集計 SQL | `sql/queries.sql` |
 | 集計結果 | `results/*.csv` |
 | normalizer | `tools/normalize.py` |
 | query runner | `tools/run_queries.py` |
 
-再実行:
+再集計する場合は、対象セッションの event を `devin_session_events(action="details")` で export し、`raw-details.tar.gz` に batch output を保存した上で次を実行する。`data/*.csv.gz` は git 管理しない分析用の中間データである。
 
 ```sh
 cd docs/sketch/ja/devin-session-analysis-pr158
-python3 tools/normalize.py     # raw-details.tar.gz から data/*.csv.gz を再生成
+python3 tools/normalize.py     # raw-details.tar.gz から data/*.csv.gz を生成
 python3 tools/run_queries.py   # DuckDB で results/*.csv を再生成
 ```
 
-`raw-details.tar.gz` は `devin_session_events(action="details")` の出力を batch ごとに保存したものである。`data/events.jsonl.gz` は各 event の metadata と JSON content を1行1eventにしたもの。shell output はもともと event 側で `output_trunc` なので、端末の完全な scrollback ではない点に注意する。
+分析時の `raw-details.tar.gz` は `devin_session_events(action="details")` の出力を batch ごとに保存したものだった。shell output はもともと event 側で `output_trunc` なので、端末の完全な scrollback ではない点に注意する。
 
 今回の分析セッション自体は対象10セッションに含まれていない。また、対象セッションはすべて分析開始前に終了/suspendしていたため、分析作業が対象セッションへ event を追加したものはない。
 
@@ -214,7 +211,7 @@ literal な corpus はなかった。実質 oracle は legacy `internal/web`、s
 7. **testing agent へ渡す revision を固定する**: 長時間 run の前に「この commit を対象。新 commit ができたら stop/report」を明記し、obsolete revision検証を避ける。S01の47分runのようなロスを減らす。
 8. **resume prompt の invariant 形式を継続する**: branch/head、`Session.Now("_old_input", ...)`、version-matched source、no child sessions、現在の slice 境界、必須 test command を最初に書く。後半セッションでこれが効いていた。
 9. **upstream watchは1コマンド化する**: 現状 latest は v0.2.0。新しい module version が出たときだけ `upgrading-laravel-go` skill を使い、毎回手で upstream を探し直さない。
-10. **event analytics を定型化する**: 今回の `raw-details.tar.gz` + `events.jsonl.gz` + `queries.sql` の形をそのまま使い、session analysis のたびに手作りしない。
+10. **event analytics を定型化する**: 今回の `normalize.py` + `queries.sql` の形をそのまま使い、session analysis のたびに手作りしない。raw export は分析用の一時データとし、容量の大きい中間データはコミットしない。
 
 ## 次回同様の分析をするときの再利用プロンプト
 
@@ -226,7 +223,7 @@ literal な corpus はなかった。実質 oracle は legacy `internal/web`、s
 
 やってほしいこと:
 1. PR本文・comment・commit/push evidenceからDevin session URL/IDを抽出する。抽出根拠を残す。
-2. devin_session_events(action="details") で各sessionのevent履歴をexportし、raw API outputをraw-details.tar.gz、normalized eventsをevents.jsonl.gzに保存する。分析セッション自身や、分析によって対象sessionに追加されたeventは集計から除外する。
+2. devin_session_events(action="details") で各sessionのevent履歴をexportし、分析環境の一時データとして raw API outputをraw-details.tar.gz、normalized eventsをevents.jsonl.gzに保存する。raw exportとnormalized dataは容量が大きいためPRにはコミットしない。分析セッション自身や、分析によって対象sessionに追加されたeventは集計から除外する。
 3. shell_process_started/completed(_background)をprocess_idでpairingし、重複completionをdedupeして、実行時間・exit code・失敗・繰り返しcommandをDuckDBで集計できる形式にする。server/watch等の長寿命processとbounded commandを分ける。shell時間を「悩んだ時間」と混同しない。
 4. file read/edit hotspot、user/Devin message timeline、tool/skill/testing-agent利用状況、browser操作を集計する。
 5. 単なる件数ではなく作業種類に分ける。このプロジェクトでは少なくとも:
@@ -236,7 +233,7 @@ literal な corpus はなかった。実質 oracle は legacy `internal/web`、s
    literalなcorpusが無い場合は「無かった」と書き、実質oracleが何だったかを説明する。
 6. 分析対象に関係する既存tool/skillが当時利用可能だったか、実際にactivate/useされたかを分ける。upstream skillは公開時期、repo skillはgit logで確認する。
 7. セッション中に観測したupstream frictionが、最新upstreamで解消済みかを確認する。latest version、差分、未解消/PR内解消/local workaroundを表にする。
-8. raw data、normalizer、DuckDB query、結果csvを保存し、再集計手順を書く。
+8. normalizer、DuckDB query、結果csvを保存し、再集計手順を書く。raw exportとnormalized dataは再現用scriptから生成できる中間データとして扱い、PRには含めない。
 9. 最後に優先度順の高速化案と、この分析を再利用するためのプロンプトを書く。
 10. 結果は日本語で docs/sketch/ja/<analysis-name>/README.md に置き、PRにする。末尾に対象session一覧を付ける。
 
