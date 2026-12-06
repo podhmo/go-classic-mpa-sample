@@ -1,6 +1,6 @@
 ---
 name: verify-ui
-description: Use after a UI change on go-classic-mpa-sample when the homemade storybook is no longer enough and the change must be exercised in the real running app end-to-end — real routing/middleware, the real SQLite store, PRG redirects, view transitions across navigations, JavaScript event behavior, or console/CSP errors — by driving a real browser with playwright-cli against `go run ./cmd/zatudan` on :8080.
+description: Use after a UI change on go-classic-mpa-sample when the homemade storybook is no longer enough and the change must be exercised in the real running app end-to-end — real routing/middleware, the real SQLite store, PRG redirects, view transitions across navigations, JavaScript event behavior, or console/CSP errors — by driving a real browser with playwright-cli against a disposable dev-server instance.
 ---
 
 # Verify UI changes against the real app
@@ -14,46 +14,46 @@ needs that level of proof, run the app and drive a real browser.
 
 ## Start the app
 
-```sh
-go run ./cmd/zatudan -seed                    # http://127.0.0.1:8080, db: zatudan.db
-go run ./cmd/zatudan -seed -db /tmp/e2e.db    # scratch DB — demo issues seed on first launch
-```
-
-Always pass `-seed` (or `ZATUDAN_SEED=1`) for UI verification: without it
-the server starts with master data only (workspace, labels, categories)
-and empty issue/discussion tables. `SeedDemoData` is a no-op on a
-non-empty table, so a fresh `-db` file gives you demo issues, comments
-and labels with zero setup. The `init` subcommand exists for schema
-maintenance but is **not** needed to run the app.
-
-Verify that the server you are driving is the one you started. On a shared
-box port 8080 may already belong to another agent's server; a successful
-`curl http://127.0.0.1:8080/...` does not prove your scratch DB is in use.
-If startup says `address already in use`, do not test that URL as your own —
-restart with an explicit free port such as
-`go run ./cmd/zatudan -seed -db /tmp/e2e.db -addr 127.0.0.1:18080`, and keep
-the startup log `(db: /tmp/e2e.db)` with the evidence.
-
-Before browser work, write down the verification target: address, DB path,
-server log path, the `go run` wrapper PID, and the PID actually listening on
-the port. The startup line already carries the address and DB path; capture
-the listener and command line with:
+Use the disposable dev-server helper. It builds a temporary binary, chooses
+a free port, creates a scratch DB, seeds demo data, waits for `/login` to
+answer HTTP 200, and prints the verification target:
 
 ```sh
-lsof -tiTCP:18080 -sTCP:LISTEN
-ps -o pid,ppid,cmd -p $(lsof -tiTCP:18080 -sTCP:LISTEN)
+tools/dev-server.sh start verify
 ```
 
-Keep the log under `/tmp` and cite this target note in the verification
-evidence; do not commit raw logs, DBs, or `.playwright-cli/` output.
+Keep the printed target (`url`, `port`, `db`, `pid`, `log`, `binary`) with
+the verification evidence. It proves which server the browser is using and
+keeps scratch state under `/tmp`; do not commit raw logs, DBs, binaries, or
+`.playwright-cli/` output. Use a distinctive instance name when more than
+one server is needed.
 
-The PID captured for `go run ./cmd/zatudan` is the Go tool wrapper, not the
-server. Killing that wrapper can leave the child binary in `go-build/.../exe/`
-serving the port. Stop the listener instead, then confirm the port is closed:
+Explicit targets are available when the test needs them:
 
 ```sh
-lsof -tiTCP:18080 -sTCP:LISTEN | xargs -r kill
+tools/dev-server.sh start verify --port 18080 --db /tmp/e2e.db
+tools/dev-server.sh start empty --no-seed   # master data only, no demo rows
 ```
+
+Seeded demo data is the default because most UI verification needs issues,
+comments and labels with zero setup. `--no-seed` is for intentionally
+testing the master-data-only empty state.
+
+Lifecycle commands use the same instance name:
+
+```sh
+tools/dev-server.sh status verify
+tools/dev-server.sh logs verify
+tools/dev-server.sh stop verify
+```
+
+Do not substitute `go run ./cmd/zatudan` for this flow: the captured `go run`
+PID is the Go tool wrapper, and killing it can leave the real child server
+serving the port. The helper runs the built binary directly and `stop`
+kills only the recorded process after checking that it is the recorded
+binary. The binary is a snapshot of the tree at `start` time — after editing
+app code, stop and start the instance again. After stopping, confirm the port
+no longer answers before trusting negative evidence.
 
 ## Drive the browser with playwright-cli
 
@@ -62,11 +62,11 @@ Command-level usage lives in `.claude/skills/playwright-cli`
 usual session shape:
 
 ```bash
-playwright-cli open http://127.0.0.1:8080/
+playwright-cli open http://127.0.0.1:<port>/
 playwright-cli snapshot            # refs for click/fill targets
 playwright-cli click e15
 playwright-cli fill e5 "title" --submit
-playwright-cli console             # JS errors / CSP violations — must stay empty
+playwright-cli console             # unexpected JS errors / CSP violations
 playwright-cli screenshot --filename=after-change.png
 ```
 
