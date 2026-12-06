@@ -37,7 +37,8 @@ tools/dev-server.sh start empty --no-seed   # master data only, no demo rows
 
 Seeded demo data is the default because most UI verification needs issues,
 comments and labels with zero setup. `--no-seed` is for intentionally
-testing the master-data-only empty state.
+testing the master-data-only empty state. The seeded login is `demo` /
+`demo`; use it for flows that require an authenticated user.
 
 Lifecycle commands use the same instance name:
 
@@ -58,8 +59,9 @@ no longer answers before trusting negative evidence.
 ## Drive the browser with playwright-cli
 
 Command-level usage lives in `.claude/skills/playwright-cli`
-(`pnpm dlx @playwright/cli` when the global command is absent). The
-usual session shape:
+(`pnpm dlx @playwright/cli` when the global command is absent). Copy the
+`url` printed by `dev-server.sh start`; `<port>` below is a placeholder,
+not a literal URL. The usual session shape:
 
 ```bash
 playwright-cli open http://127.0.0.1:<port>/
@@ -72,9 +74,12 @@ playwright-cli screenshot --filename=after-change.png
 
 Run every playwright-cli command from the repository working directory; the
 CLI's browser-session state is cwd-dependent, so omitting `workdir` can make
-an open browser appear as `(no browsers)`. `run-code` also does not open a
-browser by itself: if it reports `The browser 'default' is not open`, run
-`open` first in the same working directory/session and then rerun the code.
+an open browser appear as `(no browsers)`. Start from clean browser state:
+close an existing browser before `open` (or use a fresh named session), and
+close it after collecting evidence. Otherwise cookies/login state from the
+previous run leaks into this one. `run-code` also does not open a browser by
+itself: if it reports `The browser 'default' is not open`, run `open` first
+in the same working directory/session and then rerun the code.
 
 On this box a `.playwright/cli.config.json` pinning the chromium
 executable may be required (see `docs/ja/pitfalls.md`); the repo
@@ -131,15 +136,26 @@ interpretation rules for this app's verification:
   fragment` after fragment navigation. Do not count the INFO itself as a
   failure, but do not use it as proof of focus either — verify the active
   element or snapshot.
+- **`console` is scoped to the current navigation**. A console error visible
+  on one page is gone after `goto`/form navigation even if it was never
+  reviewed. Check `console` immediately after each significant action and
+  before navigating away; a clean console at the end only covers the final
+  page.
+- **`requests` is not a reliable PRG trace**. Successful navigation requests
+  may be absent while an earlier 422 remains visible. When the exact
+  redirect chain matters, capture navigation responses and walk
+  `response.request().redirectedFrom()` inside one `run-code` script;
+  otherwise the POST action, final URL and rendered store state are enough.
 
 ## Hard rules
 
 - Verify against the real server, not the storybook, when the question
   is "does it work in the app" — storybook fakes the store and adds
   its own chrome around the page.
-- A `playwright-cli console` free of unexpected errors is part of done
-  for any JS- or CSP-touching change; a blocked-script violation means
-  the change does not work in production either.
+- A `playwright-cli console` free of unexpected errors after each
+  significant step is part of done for any JS- or CSP-touching change; a
+  blocked-script violation means the change does not work in production
+  either.
 - Screenshots/short videos of the verified flow belong on the PR for
   visual changes (`gh pr comment --attach`, see
   `.claude/skills/playwright-cli/references/pr-attachments.md`).
