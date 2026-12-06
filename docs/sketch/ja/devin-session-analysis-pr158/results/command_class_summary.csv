@@ -1,0 +1,13 @@
+command_class,runs,failures,meaningful_failures,total_seconds,bounded_seconds,median_seconds,p95_seconds
+tests_and_storybook,172,32,32,1415.0,1415.0,2.47,32.2
+browser_automation,332,15,15,595.0,595.0,1.25,4.5
+browser_cdp_debug,44,3,3,1335.0,218.2,0.26,53.8
+sse_probe,8,3,1,92.2,92.2,5.11,38.5
+upstream_reference,335,9,9,81.7,81.7,0.09,1.8
+file_inspection,542,14,14,69.7,69.7,0.08,0.2
+git_pr,154,2,2,59.7,59.7,0.08,1.9
+http_contract_probe,49,2,2,46.6,46.6,0.05,5.7
+other,56,1,1,36.0,36.0,0.15,2.7
+patch_or_script,67,4,4,26.3,26.3,0.24,0.6
+environment_debug,3,1,1,0.1,0.1,0.04,0.1
+server_or_watch_lifecycle,36,27,0,18288.9,0.0,111.23,2635.2

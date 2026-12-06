@@ -1,0 +1,10 @@
+{
+  "events": 18871,
+  "shell_commands_paired": 1798,
+  "file_ops": 1213,
+  "messages": 87,
+  "mcp_tools": 22,
+  "skills": 44,
+  "browser_ops": 168,
+  "subagent_runs": 13
+}

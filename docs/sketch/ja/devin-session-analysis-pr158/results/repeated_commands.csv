@@ -1,0 +1,36 @@
+normalized_command,runs,sessions,failures,total_seconds,max_seconds
+"cd /home/ubuntu/repos/go-classic-mpa-sample && (git checkout -f 'main' 2>/dev/null || git checkout -B 'main' origin/'main' 2>/dev/null || (git fetch --quiet origin 'main' && git checkout -B 'main' origin/'main')) && { git update-index -q --refresh; up=$(git rev-parse --abbrev-ref '@{upstream}') && git merge-base --is-ancestor HEAD ""$up"" && git fetch --depth 1 --no-tags ""${up%%/*}"" ""${up#*/}"" && git reset --keep FETCH_HEAD; } && git submodule sync --recursive && git submodule update --init --recursive",7,7,0,12.1,1.9
+go test ./...,6,5,1,31.3,7.7
+rm -f /tmp/zatudan-laravel.db && go run ./cmd/zatudan -addr 127.0.0.1:18080 -db /tmp/zatudan-laravel.db -seed,4,1,4,5437.3,3770.6
+"go test ./... && go vet ./... && out=""$(git ls-files '*.go' | xargs gofmt -l)"" && test -z ""$out""",4,2,0,24.0,8.2
+"wmctrl -r :ACTIVE: -b add,maximized_vert,maximized_horz 2>/dev/null || true",4,3,0,0.2,0.1
+"cd /home/ubuntu/repos/go-classic-mpa-sample && (git checkout 'main' || git checkout -b 'main' origin/'main' || (git fetch --quiet origin 'main' && git checkout -b 'main' origin/'main')) && { git update-index -q --refresh; up=$(git rev-parse --abbrev-ref '@{upstream}') && git merge-base --is-ancestor HEAD ""$up"" && git fetch --depth 1 --no-tags ""${up%%/*}"" ""${up#*/}"" && git reset --keep FETCH_HEAD; } && git submodule sync --recursive && git submodule update --init --recursive",3,3,0,5.5,2.2
+git diff --stat origin/main...HEAD 2>/dev/null || git diff --stat main...HEAD 2>/dev/null || true,3,3,0,0.3,0.1
+git status --short,3,3,0,0.1,0.1
+rm -f /tmp/zat-partial-e2e.db; go run ./cmd/zatudan -seed -db /tmp/zat-partial-e2e.db,2,1,1,244.7,209.7
+make test-storybook,2,2,0,172.6,99.8
+make test-storybook 2>&1,2,1,0,46.0,27.3
+go test ./internal/laravelapp -count=1 2>&1,2,2,0,8.4,4.3
+cd /home/ubuntu/repos/go-classic-mpa-sample && go test ./internal/laravelapp -count=1 2>&1,2,1,0,7.4,3.9
+"/tmp/pw fill '#comment-body' '**Edited** in the browser with `markdown` and a [link](https://example.com).' >/dev/null; /tmp/pw click ""getByRole('button', { name: 'Save changes' })"" >/dev/null; sleep 0.6; /tmp/pw --raw eval ""JSON.stringify({hash:location.hash,edited:document.querySelector('#comment-1 .comment-edited')?.textContent,html:document.querySelector('#comment-1 .comment-body')?.innerHTML,storage:Object.keys(localStorage).filter(k=>k.includes('/comments/1/edit'))})""",2,1,0,6.4,3.5
+"go vet ./... && out=""$(git ls-files '*.go' | xargs gofmt -l)"" && test -z ""$out""",2,2,0,5.7,5.4
+"LONG=$(python3 -c ""print('x'*10001)""); /tmp/pw fill '#comment-body' ""$LONG"" >/dev/null 2>&1; /tmp/pw click ""getByRole('button', { name: 'Save changes' })"" >/dev/null; sleep 0.5; /tmp/pw --raw eval ""JSON.stringify({url:location.pathname,len:document.querySelector('#comment-body')?.value.length,invalid:document.querySelector('#comment-body')?.getAttribute('aria-invalid'),error:document.querySelector('#comment-error')?.textContent,draftLen:Object.keys(localStorage).filter(k=>k.includes('/comments/1/edit')).map(k=>localStorage.getItem(k).length)})""",2,1,0,5.6,2.8
+git push origin devin/1796391234-laravel-go-experiment,2,1,0,3.7,1.9
+cd /home/ubuntu/repos/go-classic-mpa-sample && git push origin devin/1796391234-laravel-go-experiment 2>&1,2,2,0,3.7,1.9
+mkdir -p /tmp/zatudan-e2e-artifacts && /tmp/pw screenshot --filename=/tmp/zatudan-e2e-artifacts/01-comment-edit-validation.png >/tmp/pwshot.out 2>&1; tail -5 /tmp/pwshot.out; ls -l /tmp/zatudan-e2e-artifacts/01-comment-edit-validation.png 2>&1,2,1,1,1.4,0.9
+"pw(){ pnpm dlx @playwright/cli ""$@""; }; pw close >/dev/null 2>&1 || true",2,1,0,0.8,0.4
+/tmp/pw close >/dev/null 2>&1 || true,2,1,0,0.8,0.4
+pnpm dlx @playwright/cli close >/dev/null 2>&1 || true,2,2,0,0.8,0.5
+"go vet ./... && out=""$(git ls-files '*.go' | xargs gofmt -l)"" && test -z ""$out"" && echo 'vet+gofmt OK'",2,1,0,0.6,0.3
+git diff --stat origin/main...HEAD && git diff --name-only origin/main...HEAD,2,2,0,0.2,0.1
+ls -la /home/ubuntu/repos && ls -la /home/ubuntu/repos/go-classic-mpa-sample 2>/dev/null | head,2,2,0,0.2,0.1
+git status --short && git diff --stat && git diff --check,2,1,0,0.1,0.0
+"sed -n '150,230p' internal/web/static/partial-submit.js | tail -60; grep -R ""version_conflict"" -n internal/web/locale.go internal/web/messages*",2,1,1,0.1,0.1
+git status --short --branch && git log --oneline -5 && git remote -v,2,2,0,0.1,0.0
+git status --short --branch && git log --oneline -5,2,2,0,0.1,0.0
+cat internal/web/static/dom-hooks.js,2,2,0,0.1,0.1
+git status --short && git diff --stat,2,2,0,0.1,0.0
+cat /tmp/cdp-monitor.jsonl,2,1,0,0.1,0.1
+"rg -n ""fmtTimeFor"" internal/web/locale.go",2,1,2,0.0,0.0
+"rg -n ""func normalizePage|MaxListPerPage|MaxListPage"" internal/store",2,1,1,0.0,0.0
+"rg -n ""IssuesCount|PagerInfo|OpenedAt|DeleteIssue|DeleteConfirmHTML|IssueDeleteWarn"" internal/web/messages_en.go",2,1,1,0.0,0.0

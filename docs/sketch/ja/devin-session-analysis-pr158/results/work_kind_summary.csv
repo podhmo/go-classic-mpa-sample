@@ -1,0 +1,5 @@
+work_kind,runs,failures,meaningful_failures,total_seconds,bounded_seconds
+oracle_error_recovery,580,55,50,2125.2,2107.1
+upstream_sync_toolchain_drift,395,14,14,1466.2,349.3
+operational_other,571,41,17,18397.5,127.1
+structural_modernization,252,3,3,57.3,57.0
