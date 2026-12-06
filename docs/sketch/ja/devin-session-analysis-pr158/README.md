@@ -2,13 +2,15 @@
 
 対象: [podhmo/go-classic-mpa-sample#158](https://github.com/podhmo/go-classic-mpa-sample/pull/158) に push evidence のある 10 セッション。分析日: 2026-12-06。時刻は特記しない限り UTC。
 
+この分析では、PR #158 を production への本格移行作業としてではなく、**laravel-go が既存 MPA contract にどれだけ適合するかを探る実験**、かつ **minigo/storybook に足りない検証機能を洗い出す評価**として扱う。
+
 ## 結論
 
 - 10 セッションで **18,871 events**、pairing できた shell command は **1,798 件**、file operation は **1,213 件**、user/Devin message は **87 件**だった。
 - wall clock 上の span は sleep / context limit / 次セッション待ちを含む。5分超の無イベント gap を除いた近似 active time は合計 **約12.9時間**。
 - shell 実行時間だけを見ると server lifecycle が **18,289秒**あるが、これは検証用サーバーが動いていた時間であり「悩んだ時間」ではない。server/長寿命プロセスを除いた bounded shell 時間は合計 **約44分**にすぎない。
 - 最も大きく識別できる検証コストは testing agent の実ブラウザ検証で、13 run 合計 **264.9分（約4.4時間）**。event-active 近似値の約34%に相当する。ただしこれも待ち時間ではなく、実際のブラウザ操作・証跡収集・問題発見の時間である。
-- 時間を使った中心は、Laravel route を書くこと自体よりも、**legacy contract の oracle 化**（test/storybook/browser での固定）と、**strangler fig 境界の middleware/session/CSRF semantics**、そして **browser verification tooling の運用**だった。
+- 時間を使った中心は、Laravel route を書くこと自体よりも、**legacy contract の oracle 化**（test/storybook/browser での固定）と、**strangler fig 境界の middleware/session/CSRF semantics**、そして **browser verification tooling の運用**だった。これは laravel-go の生産性評価であると同時に、minigo/storybook 側の verification gap を示す。
 - literal な corpus は今回の対象になかった。`oracle` という語もイベント中にほぼ出ない。実質の oracle は `internal/web` の legacy handler、feature test、storybook、実ブラウザ挙動だった。
 - 2026-12-06 時点でも `go.laravel.com` の latest は **v0.2.0**。セッション中に観測した framework friction のうち `_old_input` 相当の public API、raw input bypass、SSE retry directive は upstream では未解消である。
 
@@ -181,7 +183,7 @@ literal な corpus はなかった。実質 oracle は legacy `internal/web`、s
 | `modern-web-guidance` | repo に存在 | 7 activations | 使われた session では早期に実行されているが、S04/S05/S08/S10では記録なし |
 | `.claude/skills/playwright-cli` | repo に存在 | 4 activations | shell 上の playwright 利用はS04-S10で大量にあるのに、skill activationは少ない。使い方 knowledge が十分にloadされず trial-and-error が出た |
 | testing agent | builtin | 8 sessions / 13 runs / 264.9min | 高コストだが最重要の oracle。S01の obsolete revision と S06以降の tooling drift が無駄を増やした |
-| `zatu-cli` | repo に存在 | 有意な利用なし | 今回は tracker 操作ではなく migration 作業だったため妥当 |
+| `zatu-cli` | repo に存在 | 有意な利用なし | 今回は tracker 操作ではなく laravel-go/minigo の評価作業だったため妥当 |
 
 詳細: `results/skill_usage.csv`, `results/tool_usage_by_session.csv`, `results/browser_usage.csv`。
 
@@ -200,17 +202,45 @@ literal な corpus はなかった。実質 oracle は legacy `internal/web`、s
 | port占有/cwd依存の検証ミス | upstreamではなく local verification skill の問題 | **PR #159で文書化済みだが未merge** |
 | CDP websocket origin / network body観測 | playwright/browser tooling の利用問題 | **未解消**。再利用可能な helper/skill がない |
 
+## 評価としての読み方
+
+### laravel-go への評価
+
+今回の evidence が示すのは、CRUD route や template rendering 自体よりも、MPA/strangler fig に必要な境界 semantics での摩擦である。
+
+| 観点 | 評価 |
+|---|---|
+| resource handler / view / validation の基本形 | version-matched docs と source を読めば実装可能。S07以降は prompt に invariant が引き継がれ、同じ前提の再説明を減らせた |
+| strangler fig fallback | session/CSRF/cookie/CORS/method spoofing/input parse の影響範囲を意識する必要があり、単純な catch-all ではない |
+| validation error recovery | fragment 422 で current-request-only の old input を置く API がなく、`Session.Now("_old_input", ...)` workaround になった |
+| raw input | markdown preview のような field 単位/用途単位の input transform bypass が不足していた |
+| SSE | 基本配信はできるが retry directive のような細かい制御は不足していた |
+
+したがって、次回も同じ評価を続けるなら「Laravel の機能をもっと使う」より先に、既存 app contract を壊さずに boundary を構成できるかを小さく検証するのがよい。
+
+### minigo/storybook への評価
+
+storybook は Laravel template render を compiled host (`internal/laravelstory`) 経由で検証する形に寄せたため、minigo runtime 自体の互換性問題は前面に出なかった。一方で、不足として残ったのは次である。
+
+| 不足 | 今回の影響 |
+|---|---|
+| multi-book / single index 統合 | classic app と Laravel slice を1つの index で比較できず、2 lane 運用になった |
+| browser-only semantics の storybook 化 | partial DOM差し替え、leave guard、SSE、CSRF/cookie 周りは storybook だけでは完結せず、実 server + browser が必要だった |
+| verification harness の再利用性 | port、server PID、scratch DB、cwd、browser lifecycle を揃える仕組みがなく、testing agent の trial-and-error が増えた |
+
+このため高速化案も、laravel-go の永続利用を前提に environment へ固定する方向ではなく、評価実験の再現性と minigo/storybook の不足解消を優先する。
+
 ## 優先度順の高速化案
 
-1. **verify-ui skill を完成させる**: PR #159の port/cwd note を merge し、さらに beforeunload dialog、browser not open、strict selector、server PID/log/db path確認、422/autofocus logの期待値を追加する。今回最も再発した toolchain drift を直接減らす。
-2. **検証サーバー起動を1 script にする**: `tools/dev-server.sh` 的な helper で、空きport・scratch DB・PID・log path・起動完了待ち・確実なkillを一律化する。`go run` の子プロセス残りと「誰のserverか分からない」事故を防ぐ。
-3. **Laravel reference bundle を blueprint/env に入れる**: `/home/ubuntu/repos/laravel-go` skeleton clone と `go mod download go.laravel.com@vX` を事前準備し、正本 path を環境変数または docs に固定する。S07の user 指摘を待たずに済む。
-4. **migration oracle matrix を先に書く**: resourceごとに route、GET/POST、CSRF、validation status、redirect/fragment、old input、draft cleanup、SSE topic、no-JS fallback、browser assertions を表にする。testing agent へその表を渡し、検証を delta に限定する。
+1. **minigo/storybook の multi-book / single index 統合を評価結果として upstream に返す**: classic app と experimental slice を1つの storybook index で比較できない点は、Laravel 採用判断とは独立した minigo/storybook の不足である。
+2. **verify-ui skill を完成させる**: PR #159の port/cwd note を merge し、さらに beforeunload dialog、browser not open、strict selector、server PID/log/db path確認、422/autofocus logの期待値を追加する。これは Laravel 利用の有無に関係なく browser verification を速くする。
+3. **検証サーバー起動を使い捨て script 化する**: 永続 blueprint へ組み込むのではなく、評価時に必要なら生成する `tools/dev-server.sh` 的な helper に留める。空きport・scratch DB・PID・log path・起動完了待ち・確実なkillを一律化する。
+4. **evaluation oracle matrix を先に書く**: resourceごとに route、GET/POST、CSRF、validation status、redirect/fragment、old input、draft cleanup、SSE topic、no-JS fallback、browser assertions を表にする。これは migration plan ではなく、laravel-go が既存 contract をどこまで保てるかの評価基準である。
 5. **server-side contract test → storybook → browser delta の順を徹底する**: `app_test.go` が最大 hotspotなのは健全だが、browserで初めて気づく問題を減らす。browserは partial DOM差し替え・leave guard・console/CSP・SSEなど browser-only semantics に絞る。
 6. **custom CDP を再利用可能な helper にする**: network body/header/cookie が必要な場合だけ使う `tools/cdp_observe.py` を用意し、origin問題・browser lifecycle・output fileを隠蔽する。S06/S08の ad-hoc script を繰り返さない。
 7. **testing agent へ渡す revision を固定する**: 長時間 run の前に「この commit を対象。新 commit ができたら stop/report」を明記し、obsolete revision検証を避ける。S01の47分runのようなロスを減らす。
-8. **resume prompt の invariant 形式を継続する**: branch/head、`Session.Now("_old_input", ...)`、version-matched source、no child sessions、現在の slice 境界、必須 test command を最初に書く。後半セッションでこれが効いていた。
-9. **upstream watchは1コマンド化する**: 現状 latest は v0.2.0。新しい module version が出たときだけ `upgrading-laravel-go` skill を使い、毎回手で upstream を探し直さない。
+8. **upstream reference は一時 clone に留める**: laravel-go を永続利用する前提で blueprint/env へ固定するのではなく、評価対象 version を明示して shallow clone / `go mod download` する手順だけ残す。S07で有効だったのは source/docs を正本にする方法であり、environment への恒常組み込みではない。
+9. **同じ実験を継続する場合だけ invariant を再利用する**: branch/head、発見済み workaround（例: `Session.Now("_old_input", ...)`）、version-matched source、現在の slice 境界、必須 test command を prompt に書く。ただしこれは採用決定ではなく、同じ評価条件を再現するためのメモとして扱う。
 10. **event analytics を定型化する**: 今回の `normalize.py` + `queries.sql` の形をそのまま使い、session analysis のたびに手作りしない。raw export は分析用の一時データとし、容量の大きい中間データはコミットしない。
 
 ## 次回同様の分析をするときの再利用プロンプト
