@@ -80,8 +80,11 @@
 - **テンプレートの関数値は引数位置では呼ばれない**: `{{if eq lang "en"}}` は func 値と文字列の比較になり常に不等。`{{if eq (lang) "en"}}` と括弧で 1 度評価する（同上）。
 - **`playwright-cli run-code` は browser を自動起動しない**: 事前に `playwright-cli open` されていない環境では `The browser 'default' is not open` で失敗する。再利用 browser に依存する script は close/open を自分で行う。
 - **strict mode violation は「複数一致」であって要素不足ではない**: Playwright locator が複数要素に一致しただけなら、対象機能が無いわけではない。`snapshot`/`find` で周辺 context を見て目的の row/form の ref を選ぶ。partial DOM swap 後は ref が stale になるので取り直す。
-- **dirty form からの遷移は click 成功でも beforeunload modal で止まる**: `Modal state` が出て URL が変わらない。dirty 状態の警告を確認するなら `dialog-dismiss`、離脱を確認するなら `dialog-accept`。成功済み save/post や clean form で出た場合は tool の癖ではなく dirty 判定のアプリ側バグとして扱う。
+- **dirty form からの遷移は click 成功でも beforeunload modal で止まる**: `Modal state` が出て URL が変わらない。modal message は空文字になることがあるので、文言ではなく kind と dialog 操作後の結果で判断する。dirty 状態の警告を確認するなら `dialog-dismiss`、離脱を確認するなら `dialog-accept`。成功済み save/post や clean form で出た場合は tool の癖ではなく dirty 判定のアプリ側バグとして扱う。
 - **意図した validation 422 は console 上 `[ERROR] Failed to load resource` になる**: invalid POST の検証では `requests` の `POST ... => [422]` と対応する期待 evidence であり JS failure ではない。一方、成功系 submit で出る 422 は failure。partial 422 や fragment 遷移では `[INFO] Autofocus processing was blocked ...` も出るが、INFO 自体は error ではない。focus 成否は active element/snapshot で判断する。
+- **`playwright-cli console` は遷移ごとにクリアされる**: あるページで見えた console error は、read していなくても `goto` や form navigation 後の `console` では消える。最後のページで clean でも途中ページの error は分からないので、重要な action ごとに遷移前へ `console` を取る。
+- **`playwright-cli requests` は default では static request を隠し、成功した PRG chain を欠くこともある**: CSP/asset evidence や PRG/fragment chain はまず `requests --static` で取る。それでも必要な行が無い・古い場合は機能不足と判断せず、`run-code` で navigation response を捕まえ `request().redirectedFrom()` を辿る。
+- **toast など transient UI は screenshot 前に消えることがある**: partial submit 直後に `eval` で URL・active element・toast text・更新 DOM をまとめて採取し、その後ろの navigation の前に `console` も取る。後で撮った screenshot には toast が残っていなくても、eval evidence があればよい。
 - **storybook 長時間稼働後の renderer crash は先に空きメモリを疑う**: `cmd/storybook` は visual-diff を繰り返すと RSS の high-water が大きくなり、32GB VM で available memory がほぼ無くなって Playwright 側 page crash に見えることがある。browser 自体を疑う前に storybook を再起動してメモリを戻す。
 - **POSIX sh の function 内変数は既定で global**: 呼び出し側と同じ `fail` のような名前を使うと、function が呼び出し側の集計値を上書きする。`local` は POSIX ではないので、集計用と function 内用で名前を分ける。
 - **`||` や `if` 経由で呼んだ function 内では `set -e` が効かない**: 失敗集計のために `compare_mode || failed=1` とすると、その内部の `false` 相当のコマンドでも shell が止まらず後続へ進む。expected failure は戻り値ではなく変数へ記録し、function は通常コマンドとして呼ぶ。

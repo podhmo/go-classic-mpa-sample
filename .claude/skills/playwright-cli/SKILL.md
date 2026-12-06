@@ -285,8 +285,12 @@ playwright-cli open --persistent
 # Use persistent profile with custom directory
 playwright-cli open --profile=/path/to/profile
 
-# Connect to browser via Playwright Extension
-playwright-cli attach --extension=chrome
+# Connect to the browser profile of the user via Playwright Extension (chrome, msedge, ...).
+# The session name is the title of the tab group; pick a color to tell sessions apart.
+playwright-cli attach --extension=chrome --session=finance --session-color=blue
+playwright-cli -s=finance goto https://example.com
+# Detach and close the tabs of the session, when the user does not need them
+playwright-cli -s=finance detach --close-tabs
 
 # Connect to a running Chrome or Edge by channel name
 playwright-cli attach --cdp=chrome
@@ -403,7 +407,7 @@ playwright-cli kill-all
 
 Package installation and custom `npm` scripts may require separate approval.
 
-If global `playwright-cli` command is not available, try a local version via `npx playwright cli`:
+If global `playwright-cli` command is not available, try a local version via `npx playwright cli`. It needs Playwright 1.59 or newer:
 
 ```bash
 npx --no-install playwright --version
@@ -479,31 +483,12 @@ gh pr comment 123 --body "Settings page after the fix." --attach ./settings-afte
 
 See [references/pr-attachments.md](references/pr-attachments.md) for alt text, inline references, size limits and attaching test artifacts from CI.
 
-## Testing partial updates (fetch + DOM swap)
-
-- Every `playwright-cli` invocation pays ~700ms of startup. You cannot
-  catch transient in-flight states (busy/disabled/progress) with separate
-  commands — bundle act + mid-flight `evaluate` + `screenshot` + settle
-  into one `run-code --filename` script. Real key events work inside it:
-  `page.locator('#x').press('Control+Enter')`.
-- Routes registered inside `run-code` via `page.route()` are invisible to
-  `route-list`/`unroute` — clear them with `run-code "async page =>
-  page.unrouteAll()"`.
-- Snapshot refs go stale every time the page swaps DOM (a 422 form swap
-  replaces the element). Re-run `snapshot` after each swap before
-  `fill`/`click`.
-- To make a fetch observable, delay it: `page.route('**/comments', async
-  r => { await new Promise(t=>setTimeout(t,2500)); r.continue(); })`.
-- Headless-by-default on this box. To watch/record the run, open with a
-  config that sets `headless:false`, e.g.
-  `playwright-cli open --config=/tmp/pw-headed.json <url>`.
-
 ## Specific tasks
 
 * **Running and Debugging Playwright tests** [references/playwright-tests.md](references/playwright-tests.md)
 * **Request mocking** [references/request-mocking.md](references/request-mocking.md)
 * **Running Playwright code** [references/running-code.md](references/running-code.md)
-* **Browser session management** [references/session-management.md](references/session-management.md)
+* **Browser session management, attaching to the browser of the user** [references/session-management.md](references/session-management.md)
 * **Storage state (cookies, localStorage)** [references/storage-state.md](references/storage-state.md)
 * **Test generation (plan / generate / heal)** [references/test-generation.md](references/test-generation.md)
 * **Tracing** [references/tracing.md](references/tracing.md)
