@@ -2,7 +2,7 @@
 
 対象: [podhmo/go-classic-mpa-sample#158](https://github.com/podhmo/go-classic-mpa-sample/pull/158) に push evidence のある 10 セッション。分析日: 2026-12-06。時刻は特記しない限り UTC。
 
-この分析では、PR #158 を production への本格移行作業としてではなく、**laravel-go が既存 MPA contract にどれだけ適合するかを探る実験**、かつ **minigo/storybook に足りない検証機能を洗い出す評価**として扱う。
+この分析では、PR #158 を production への本格移行作業としてではなく、**laravel-go が既存 MPA contract にどれだけ適合するかを探る実験**、かつ **minigo/storybook に足りない検証機能を洗い出す評価**として扱う。同じ実験を再開するときの invariant は `docs/sketch/ja/laravel-go-evaluation.md` に分離した。
 
 ## 結論
 

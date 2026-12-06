@@ -1,6 +1,6 @@
 ---
 name: verify-ui
-description: Use after a UI change on go-classic-mpa-sample when the homemade storybook is no longer enough and the change must be exercised in the real running app end-to-end — real routing/middleware, the real SQLite store, PRG redirects, view transitions across navigations, JavaScript event behavior, or console/CSP errors — by driving a real browser with playwright-cli against a disposable dev-server instance.
+description: Use after a go-classic-mpa-sample UI change when the homemade storybook is insufficient and real-app behavior (routing, store, PRG, view transitions, JS events, console/CSP) must be verified end-to-end with playwright-cli against a disposable dev-server instance.
 ---
 
 # Verify UI changes against the real app
@@ -113,8 +113,9 @@ already covers markup/CSS variants, so this pass is about **behavior**:
 
 ## Reading playwright-cli output
 
-Use `.claude/skills/playwright-cli` for command syntax. These are the
-interpretation rules for this app's verification:
+Use `.claude/skills/playwright-cli` for command syntax. This section is the
+canonical home for this app's interpretation rules; `docs/ja/pitfalls.md`
+links here instead of copying them:
 
 - **Strict mode violation** means the locator matched multiple elements; it
   does not mean the feature is missing. Use `snapshot` or `find` to inspect
