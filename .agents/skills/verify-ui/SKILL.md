@@ -58,10 +58,12 @@ no longer answers before trusting negative evidence.
 
 ## Drive the browser with playwright-cli
 
-Command-level usage lives in `.claude/skills/playwright-cli`
-(`pnpm dlx @playwright/cli` when the global command is absent). Copy the
-`url` printed by `dev-server.sh start`; `<port>` below is a placeholder,
-not a literal URL. The usual session shape:
+Command-level usage lives in `.claude/skills/playwright-cli`. If the
+global command is absent, run the same commands through
+`pnpm dlx @playwright/cli` (for example,
+`pnpm dlx @playwright/cli open ...`). Copy the `url` printed by
+`dev-server.sh start`; `<port>` below is a placeholder, not a literal URL.
+The usual session shape:
 
 ```bash
 playwright-cli open http://127.0.0.1:<port>/
@@ -97,10 +99,11 @@ already covers markup/CSS variants, so this pass is about **behavior**:
   because this skill makes it verifiable. `console` must show no
   unexpected errors (see "Reading playwright-cli output" for validation
   and autofocus noise).
-- **CSP**: `console` and `requests` show no blocked resources. Inline
-  `<script>` is blocked regardless of the current `script-src`
-  policy — inline JS is the classic failure; check the served
-  directive in `internal/web/web.go`.
+- **CSP**: `console` and `requests --static` show no blocked resources.
+  Plain `requests` hides static requests, so it is not enough for CSP or
+  asset evidence. Inline `<script>` is blocked regardless of the current
+  `script-src` policy — inline JS is the classic failure; check the
+  served directive in `internal/web/web.go`.
 - **View transitions / CSS-only behavior**: click a real navigation
   (not `goto`) and confirm the transition/range styling engages.
 - **Viewport**: `playwright-cli resize 360 800` for the narrow layout
@@ -118,12 +121,13 @@ interpretation rules for this app's verification:
   the surrounding row/form, choose the intended element's ref, and act on
   that ref. After a partial DOM swap, take a fresh snapshot because refs go
   stale.
-- **A `beforeunload` modal means the click did not navigate**. When a dirty
-  form is expected to warn, use `dialog-dismiss` to stay or `dialog-accept`
-  to allow the pending navigation, and record which choice the test needed.
-  If the dialog appears after a successful save/post or from a clean form,
-  treat it as an app dirty-tracking bug — do not accept it just to make the
-  test pass.
+- **A `beforeunload` modal means the click did not navigate**. The modal
+  message can be empty; judge it by the modal kind and by what happens after
+  the dialog action. When a dirty form is expected to warn, use
+  `dialog-dismiss` to stay or `dialog-accept` to allow the pending
+  navigation, and record which choice the test needed. If the dialog
+  appears after a successful save/post or from a clean form, treat it as an
+  app dirty-tracking bug — do not accept it just to make the test pass.
 - **An intentional validation POST can look like a console error**. Chromium
   logs `[ERROR] Failed to load resource: the server responded with a status
   of 422` and `requests` shows `[POST] ... => [422]` even when invalid input
@@ -136,16 +140,32 @@ interpretation rules for this app's verification:
   fragment` after fragment navigation. Do not count the INFO itself as a
   failure, but do not use it as proof of focus either — verify the active
   element or snapshot.
+- **Partial fragment updates need immediate composite evidence**. Capture
+  the unchanged URL, active element, toast text, updated DOM and `console`
+  immediately after the submit, before another action or navigation can
+  clear them. A compact probe is enough:
+
+  ```bash
+  playwright-cli eval "() => ({url: location.href, active: document.activeElement?.id || document.activeElement?.tagName, toast: [...document.querySelectorAll('[role=status],.toast')].map(x => x.textContent.trim()).filter(Boolean)})"
+  ```
+
+  In `requests --static`, a successful partial comment/post-like flow is
+  usually a `200` POST followed by a `200` fragment GET rather than a full
+  page navigation.
 - **`console` is scoped to the current navigation**. A console error visible
   on one page is gone after `goto`/form navigation even if it was never
   reviewed. Check `console` immediately after each significant action and
   before navigating away; a clean console at the end only covers the final
   page.
-- **`requests` is not a reliable PRG trace**. Successful navigation requests
-  may be absent while an earlier 422 remains visible. When the exact
-  redirect chain matters, capture navigation responses and walk
-  `response.request().redirectedFrom()` inside one `run-code` script;
-  otherwise the POST action, final URL and rendered store state are enough.
+- **Use `requests --static` as the first network trace**. It can show the
+  exact PRG chain (`POST ... => [303]` followed by `GET ... => [200]`) and
+  fragment traffic. Plain `requests` may hide too much for asset/CSP
+  evidence, and rows can occasionally be absent or stale; do not infer that
+  a feature is missing from network rows alone. When the exact redirect
+  chain matters and `requests --static` is insufficient, capture navigation
+  responses and walk `response.request().redirectedFrom()` inside one
+  `run-code` script; otherwise the POST action, final URL and rendered
+  store state are enough.
 
 ## Hard rules
 
