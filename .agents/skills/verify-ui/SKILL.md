@@ -34,6 +34,27 @@ restart with an explicit free port such as
 `go run ./cmd/zatudan -seed -db /tmp/e2e.db -addr 127.0.0.1:18080`, and keep
 the startup log `(db: /tmp/e2e.db)` with the evidence.
 
+Before browser work, write down the verification target: address, DB path,
+server log path, the `go run` wrapper PID, and the PID actually listening on
+the port. The startup line already carries the address and DB path; capture
+the listener and command line with:
+
+```sh
+lsof -tiTCP:18080 -sTCP:LISTEN
+ps -o pid,ppid,cmd -p $(lsof -tiTCP:18080 -sTCP:LISTEN)
+```
+
+Keep the log under `/tmp` and cite this target note in the verification
+evidence; do not commit raw logs, DBs, or `.playwright-cli/` output.
+
+The PID captured for `go run ./cmd/zatudan` is the Go tool wrapper, not the
+server. Killing that wrapper can leave the child binary in `go-build/.../exe/`
+serving the port. Stop the listener instead, then confirm the port is closed:
+
+```sh
+lsof -tiTCP:18080 -sTCP:LISTEN | xargs -r kill
+```
+
 ## Drive the browser with playwright-cli
 
 Command-level usage lives in `.claude/skills/playwright-cli`
@@ -51,7 +72,9 @@ playwright-cli screenshot --filename=after-change.png
 
 Run every playwright-cli command from the repository working directory; the
 CLI's browser-session state is cwd-dependent, so omitting `workdir` can make
-an open browser appear as `(no browsers)`.
+an open browser appear as `(no browsers)`. `run-code` also does not open a
+browser by itself: if it reports `The browser 'default' is not open`, run
+`open` first in the same working directory/session and then rerun the code.
 
 On this box a `.playwright/cli.config.json` pinning the chromium
 executable may be required (see `docs/ja/pitfalls.md`); the repo
@@ -67,7 +90,8 @@ already covers markup/CSS variants, so this pass is about **behavior**:
 - **JavaScript (when present — policy in `docs/ja/decisions.md`)**:
   events fire and mutate the DOM as intended; JS is only allowed
   because this skill makes it verifiable. `console` must show no
-  errors.
+  unexpected errors (see "Reading playwright-cli output" for validation
+  and autofocus noise).
 - **CSP**: `console` and `requests` show no blocked resources. Inline
   `<script>` is blocked regardless of the current `script-src`
   policy — inline JS is the classic failure; check the served
@@ -79,14 +103,43 @@ already covers markup/CSS variants, so this pass is about **behavior**:
 - **Regression**: `go test ./...` still covers server-side behavior;
   this skill is the visual/interactive complement, not a replacement.
 
+## Reading playwright-cli output
+
+Use `.claude/skills/playwright-cli` for command syntax. These are the
+interpretation rules for this app's verification:
+
+- **Strict mode violation** means the locator matched multiple elements; it
+  does not mean the feature is missing. Use `snapshot` or `find` to inspect
+  the surrounding row/form, choose the intended element's ref, and act on
+  that ref. After a partial DOM swap, take a fresh snapshot because refs go
+  stale.
+- **A `beforeunload` modal means the click did not navigate**. When a dirty
+  form is expected to warn, use `dialog-dismiss` to stay or `dialog-accept`
+  to allow the pending navigation, and record which choice the test needed.
+  If the dialog appears after a successful save/post or from a clean form,
+  treat it as an app dirty-tracking bug — do not accept it just to make the
+  test pass.
+- **An intentional validation POST can look like a console error**. Chromium
+  logs `[ERROR] Failed to load resource: the server responded with a status
+  of 422` and `requests` shows `[POST] ... => [422]` even when invalid input
+  is supposed to produce that 422. Count it as expected only while testing
+  the validation path and only when the rendered error/focus behavior is
+  correct; a 422 during a success-path submit is still a failure.
+- **Autofocus INFO messages are not JS errors**. Chromium can emit `[INFO]
+  Autofocus processing was blocked because a document already has a focused
+  element` on a partial 422 swap, or `... because a document's URL has a
+  fragment` after fragment navigation. Do not count the INFO itself as a
+  failure, but do not use it as proof of focus either — verify the active
+  element or snapshot.
+
 ## Hard rules
 
 - Verify against the real server, not the storybook, when the question
   is "does it work in the app" — storybook fakes the store and adds
   its own chrome around the page.
-- A clean `playwright-cli console` is part of done for any JS- or
-  CSP-touching change; a blocked-script violation means the change
-  does not work in production either.
+- A `playwright-cli console` free of unexpected errors is part of done
+  for any JS- or CSP-touching change; a blocked-script violation means
+  the change does not work in production either.
 - Screenshots/short videos of the verified flow belong on the PR for
   visual changes (`gh pr comment --attach`, see
   `.claude/skills/playwright-cli/references/pr-attachments.md`).
