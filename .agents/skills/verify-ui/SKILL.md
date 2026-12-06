@@ -26,6 +26,14 @@ non-empty table, so a fresh `-db` file gives you demo issues, comments
 and labels with zero setup. The `init` subcommand exists for schema
 maintenance but is **not** needed to run the app.
 
+Verify that the server you are driving is the one you started. On a shared
+box port 8080 may already belong to another agent's server; a successful
+`curl http://127.0.0.1:8080/...` does not prove your scratch DB is in use.
+If startup says `address already in use`, do not test that URL as your own —
+restart with an explicit free port such as
+`go run ./cmd/zatudan -seed -db /tmp/e2e.db -addr 127.0.0.1:18080`, and keep
+the startup log `(db: /tmp/e2e.db)` with the evidence.
+
 ## Drive the browser with playwright-cli
 
 Command-level usage lives in `.claude/skills/playwright-cli`
@@ -40,6 +48,10 @@ playwright-cli fill e5 "title" --submit
 playwright-cli console             # JS errors / CSP violations — must stay empty
 playwright-cli screenshot --filename=after-change.png
 ```
+
+Run every playwright-cli command from the repository working directory; the
+CLI's browser-session state is cwd-dependent, so omitting `workdir` can make
+an open browser appear as `(no browsers)`.
 
 On this box a `.playwright/cli.config.json` pinning the chromium
 executable may be required (see `docs/ja/pitfalls.md`); the repo
