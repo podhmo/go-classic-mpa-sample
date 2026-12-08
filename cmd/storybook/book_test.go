@@ -215,6 +215,7 @@ func TestLibraryServesLaravelLiveFixtureEndpoints(t *testing.T) {
 		want string
 	}{
 		{"/workspaces/fragments/list", `id="workspace-list"`},
+		{"/workspaces/fragments/list?__storybook_fixture=empty", `class="empty-state"`},
 		{"/w/default/issues/fragments/list", `id="issue-list"`},
 		{"/w/default/discussions/fragments/list", `id="discussion-list"`},
 		{"/w/default/issues/101/fragments/article", `id="issue-article"`},

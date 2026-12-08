@@ -11,8 +11,10 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
@@ -362,6 +364,10 @@ func RenderPage(path, fixtureName string) string {
 	return renderPageWithBasePath(path, fixtureName, basePath)
 }
 
+const storybookFixtureQuery = "__storybook_fixture"
+
+var liveEndpointAttrPattern = regexp.MustCompile(`(data-live-(?:events|fragment)=")([^"]+)(")`)
+
 func renderPageWithBasePath(path, fixtureName, basePath string) string {
 	app, err := appForBasePath(fixtureName, basePath)
 	if err != nil {
@@ -373,7 +379,35 @@ func renderPageWithBasePath(path, fixtureName, basePath string) string {
 	if rec.Code >= http.StatusInternalServerError {
 		panic(fmt.Sprintf("render failed: %d %s", rec.Code, rec.Body.String()))
 	}
-	return rec.Body.String()
+	return rewriteLiveFixtureURLs(rec.Body.String(), fixtureName)
+}
+
+// rewriteLiveFixtureURLs keeps fixture identity in the client-owned live
+// endpoint URLs. The page and fragment/SSE endpoints share the application's
+// absolute routes, so the unified storybook proxy cannot otherwise tell an
+// empty-fixture page apart from the default-fixture page.
+func rewriteLiveFixtureURLs(body, fixtureName string) string {
+	if fixtureName == "default" {
+		return body
+	}
+	return liveEndpointAttrPattern.ReplaceAllStringFunc(body, func(attr string) string {
+		parts := liveEndpointAttrPattern.FindStringSubmatch(attr)
+		if len(parts) != 4 {
+			return attr
+		}
+		separator := "?"
+		if strings.Contains(parts[2], "?") {
+			separator = "&amp;"
+		}
+		return parts[1] + parts[2] + separator + storybookFixtureQuery + "=" + url.QueryEscape(fixtureName) + parts[3]
+	})
+}
+
+func requestFixtureName(r *http.Request) string {
+	if name := r.URL.Query().Get(storybookFixtureQuery); name != "" {
+		return name
+	}
+	return "default"
 }
 
 // ServeFragment replays the workspace-list fragment endpoint for a handler
@@ -397,7 +431,7 @@ func ServeLiveFixture(w http.ResponseWriter, r *http.Request) bool {
 	if !isLiveFixturePath(r) {
 		return false
 	}
-	app, err := appFor("default")
+	app, err := appFor(requestFixtureName(r))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return true
@@ -416,7 +450,7 @@ func isLiveFixturePath(r *http.Request) bool {
 	if len(parts) < 4 || parts[0] != "w" {
 		return false
 	}
-	st := fixtureStore{workspaces: fixture("default"), labels: fixtureLabels}
+	st := fixtureStore{workspaces: fixture(requestFixtureName(r)), labels: fixtureLabels}
 	ws, err := st.WorkspaceBySlug(r.Context(), parts[1])
 	if err != nil {
 		return false

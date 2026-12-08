@@ -61,6 +61,53 @@ func TestRenderPageReadsViewsFromDisk(t *testing.T) {
 	}
 }
 
+func TestEmptyWorkspaceStoryKeepsFixtureInLiveURLs(t *testing.T) {
+	body := RenderPage("/workspaces", "empty")
+	for _, want := range []string{
+		`data-live-events="/workspaces/events?__storybook_fixture=empty"`,
+		`data-live-fragment="/workspaces/fragments/list?__storybook_fixture=empty"`,
+		`class="empty-state"`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("empty workspace story misses %q", want)
+		}
+	}
+}
+
+func TestServeLiveFixtureUsesRequestFixture(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		target     string
+		wantEmpty  bool
+		wantStatus int
+	}{
+		{"default", "/workspaces/fragments/list", false, http.StatusOK},
+		{"empty", "/workspaces/fragments/list?__storybook_fixture=empty", true, http.StatusOK},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			req := httptest.NewRequest(http.MethodGet, tc.target, nil)
+			if !ServeLiveFixture(rec, req) {
+				t.Fatal("ServeLiveFixture should claim the workspace fragment path")
+			}
+			if rec.Code != tc.wantStatus {
+				t.Fatalf("status = %d, want %d: %s", rec.Code, tc.wantStatus, rec.Body.String())
+			}
+			body := rec.Body.String()
+			if got := strings.Contains(body, `class="empty-state"`); got != tc.wantEmpty {
+				t.Errorf("empty-state present = %v, want %v\n%s", got, tc.wantEmpty, body)
+			}
+		})
+	}
+}
+
+func TestRewriteLiveFixtureURLsLeavesFragmentBaseUntouched(t *testing.T) {
+	const base = `<section data-live-fragments="/w/default/issues/101/fragments"></section>`
+	if got := rewriteLiveFixtureURLs(base, "empty"); got != base {
+		t.Errorf("fragment base should stay suffix-compatible: %q", got)
+	}
+}
+
 func TestLiveFixturePathSelection(t *testing.T) {
 	for _, tc := range []struct {
 		path string
@@ -79,6 +126,7 @@ func TestLiveFixturePathSelection(t *testing.T) {
 		{"/w/default/issues/999/events", false},
 		{"/w/default/issues/101", false},
 		{"/w/missing/issues/events", false},
+		{"/w/default/issues/101/events?__storybook_fixture=empty", false},
 	} {
 		t.Run(tc.path, func(t *testing.T) {
 			r := httptest.NewRequest(http.MethodGet, tc.path, nil)

@@ -63,7 +63,9 @@ Laravel 側でも **view/story の UI-only 変更は restart 不要**。ただ�
 
 library では Laravel story が出力する live-update endpoint のうち、
 classic fallback と衝突しない list endpoint と Laravel fixture ID の detail endpoint は
-fixture app へ proxy される。fixture は read-only なので実際の mutation による SSE/partial DOM
+fixture app へ proxy される。複数 fixture がある story（例: workspace list の empty state）では、
+storybook render が live endpoint URL に fixture 識別 query を残すため、初回 SSE 接続後の fragment
+再取得でも同じ fixture が保たれる。fixture は read-only なので実際の mutation による SSE/partial DOM
 確認は実サーバで行う。
 
 ブラウザのリロードすら省きたいときは `make storybook-watch`
