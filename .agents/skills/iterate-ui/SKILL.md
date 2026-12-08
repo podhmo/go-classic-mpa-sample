@@ -16,12 +16,14 @@ copying details here.
 1. Start once and keep running:
 
    ```sh
-   make storybook-watch  # or make storybook; serves http://127.0.0.1:6006
+   make storybook-watch          # classic only; or make storybook
+   make storybook-library-watch  # classic + Laravel comparison in one index
    ```
 
 2. Edit templates, static assets, fixtures/stories, or renderer/view-model
-   code. Source is reread per request, so a browser reload is enough; needing
-   a storybook restart means something is wrong.
+   code. Classic stories and Laravel views/stories are reread per request,
+   so a browser reload is enough. Restart is expected only for compiled host
+   Go code (`internal/laravelapp` handlers or `internal/laravelstory`).
 3. Check the narrowest relevant surface first:
    - existing page → its story plus the group's variants grid
    - new state → add a print story in `internal/web/story_pages.go`

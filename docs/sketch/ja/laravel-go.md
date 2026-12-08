@@ -112,7 +112,7 @@ Laravel testing は `tests.New(t)` + feature test が中心。現在は store co
 - auth/session を Laravel へ移すか、現行認証を adapter として残すか。移すなら `users`, `sessions` schema と password hash 形式の migration が必要。
 - ORM へ移すか、store 層を service として残すか。model 化するなら timestamp schema conversion が前提。
 - Inertia/React へ行かず server-rendered views を使うか。classic MPA を保つなら views のままが自然。
-- storybook をどうするか。Laravel views を同じ story 駆動で見る仕組みは別途必要。
+- storybook をどうするか。Laravel views を同じ story 駆動で見る仕組みはできたが、browser-only semantics と multi-book export は別途残る。
 - CLI (`cmd/zatu`) は JSON API client なので、API surface を現行どおり `/api/v1` に保つか、Laravel resource API へ改めるか。
 
 ## 7. 参考にした docs
@@ -152,8 +152,8 @@ workspace slice に対して、移行後の UI 検証と live update を次の�
 ### 9.1 storybook coverage
 
 - Laravel view の story は `internal/laravelapp/story_pages.go` に置く。story 自体は minigo で解釈するが、Laravel app の構築と fixture store は compiled host boundary (`internal/laravelstory`) へ寄せる。
-- これは覆盖率を落とすためではなく、framework 境界の分離。Laravel は起動時の terminal detection 経由で `syscall.Signal` など低レイヤ依存へ到達し、minigo source interpretation の対象にすると storybook 本来の fixture/template 検証より runtime 互換性の問題が前面に出る。`laravelstory.RenderPage` は production と同じ `laravelapp.NewWithLogger` + embedded views を通し、story 側は返ってきた HTML を print するだけにする。
-- 現段階では `make storybook` (`internal/web`, :6006) と `make storybook-laravel` (`internal/laravelapp`, :6007) を分ける。single index に統合するには、legacy `internal/web` から Laravel app への import cycle を作らずに両方を列挙する multi-book 機構が要る。これは minigo storybook 側の upstream 論点として扱い、strangler 期間は2 lane を明示的に残す。
+- これは覆盖率を落とすためではなく、framework 境界の分離。Laravel は起動時の terminal detection 経由で `syscall.Signal` など低レイヤ依存へ到達し、minigo source interpretation の対象にすると storybook 本来の fixture/template 検証より runtime 互換性の問題が前面に出る。`laravelstory.RenderPage` は production と同じ routing/view wiring を通すが、storybook 用 constructor (`laravelapp.NewStorybook`) では Laravel の debug view loader を使い、`resources/views` を disk から読む。production server は引き続き debug page を無効化し embedded views を使う。
+- 2026-12-08 時点では minigo `x/storybook.Library`（podhmo/minigo#1499/#1500）を consumer 側へ接続済みで、`make storybook-library` / `make storybook-library-watch` が classic (`internal/web`) と Laravel (`internal/laravelapp`) を1つの index に束ねる。個別 lane (`make storybook`, `make storybook-laravel`) は残るが、比較や UI-only iteration に2 server は不要になった。
 - print story は full page の状態違い（一覧、empty、作成フォーム、削除確認）を見る。handler story は `/workspaces/fragments/list` を replay し、layout を含まないことと status/header を確認できるようにする。
 
 ### 9.2 partial update の移行方針
@@ -173,7 +173,7 @@ workspace slice に対して、移行後の UI 検証と live update を次の�
 ### 9.4 この slice で残す限界
 
 - `/workspaces` 以外の list topic は未移行。issues/discussions/pulls では、対象 workspace scope、filter、pagination、delete の扱いが入るため、workspace list の単純な全件置換をそのまま写経しない。
-- storybook は 2 lane で、app corpus と Laravel corpus の統合 index は未実装。
+- storybook の統合 index は `x/storybook.Library` 経由で解消済み。残る制約は、multi-book static export が upstream 未実装なこと、shared `/static/` が entry 順の first-match なこと、application fallback が same-origin path 衝突を避けるため classic 側だけに mount されることである。
 - form-driven partial POST (`X-Partial`) は未移行。legacy detail pages は引き続き fallback 側の実装を使う。
 
 ### 9.5 第2 resource: labels（2026-12-05）

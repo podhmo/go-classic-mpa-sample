@@ -7,7 +7,6 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
-	"sync"
 
 	"github.com/podhmo/minigo"
 	"github.com/podhmo/minigo/resolve"
@@ -21,18 +20,11 @@ const appStory = "StoryHttpApp"
 // can't share the Book's engine (storybook.Book.base is unexported), so
 // the same build options and Setup hook are applied here; the two
 // engines coexist, each forking a fresh session per request.
-var appState struct {
-	once sync.Once
-	eng  *minigo.Engine
-	dir  string
-	err  error
-}
-
 func (b *Book) appEngine() (*minigo.Engine, string, error) {
-	appState.once.Do(func() {
+	b.appOnce.Do(func() {
 		dir, err := filepath.Abs(b.Dir)
 		if err != nil {
-			appState.err = err
+			b.appErr = err
 			return
 		}
 		opts := []minigo.Option{minigo.WithBuildConfig(resolve.BuildConfig{Tags: []string{b.Tag}})}
@@ -43,13 +35,18 @@ func (b *Book) appEngine() (*minigo.Engine, string, error) {
 			}
 			opts = append(opts, minigo.WithPackageModes(modes))
 		}
-		appState.eng = minigo.NewEngine(dir, opts...)
-		appState.dir = dir
+		b.appEng = minigo.NewEngine(dir, opts...)
+		b.appDir = dir
 		if b.Setup != nil {
-			appState.err = b.Setup(appState.eng)
+			b.appErr = b.Setup(b.appEng)
 		}
 	})
-	return appState.eng, appState.dir, appState.err
+	return b.appEng, b.appDir, b.appErr
+}
+
+type livePage interface {
+	AppendLiveReload(http.Header, []byte) []byte
+	ScriptTag() template.HTML
 }
 
 // appHandler is the catch-all mounted at "/": every request not claimed
@@ -60,16 +57,24 @@ func (b *Book) appEngine() (*minigo.Engine, string, error) {
 // swap to run end to end, which a single-story render cannot exercise
 // (the fetch needs a live endpoint to hit).
 func (b *Book) appHandler() http.Handler {
+	return b.appHandlerWith(b)
+}
+
+// appHandlerWith is appHandler with the live-reload owner separated from
+// the book whose application mux is mounted. In library mode the library
+// owns the reload broadcaster shared by every book, while the fallback app
+// still comes from one entry (classic in this repository).
+func (b *Book) appHandlerWith(live livePage) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		eng, dir, err := b.appEngine()
 		if err != nil {
-			b.errorPage(w, http.StatusInternalServerError, err)
+			errorPage(w, http.StatusInternalServerError, err, live)
 			return
 		}
 		s := eng.NewSession()
 		pkg, err := s.Package(r.Context(), dir)
 		if err != nil {
-			b.errorPage(w, http.StatusInternalServerError, err)
+			errorPage(w, http.StatusInternalServerError, err, live)
 			return
 		}
 		if strings.HasSuffix(r.URL.Path, "/events") {
@@ -77,14 +82,14 @@ func (b *Book) appHandler() http.Handler {
 			// a recorder would never complete, and the recorder cannot lift
 			// the server's write deadline or flush frames.
 			if _, err := s.Call(r.Context(), pkg, appStory, w, r); err != nil {
-				b.errorPage(w, http.StatusInternalServerError, fmt.Errorf("%s: %w", appStory, err))
+				errorPage(w, http.StatusInternalServerError, fmt.Errorf("%s: %w", appStory, err), live)
 			}
 			return
 		}
 
 		rec := httptest.NewRecorder()
 		if _, err := s.Call(r.Context(), pkg, appStory, rec, r); err != nil {
-			b.errorPage(w, http.StatusInternalServerError, fmt.Errorf("%s: %w", appStory, err))
+			errorPage(w, http.StatusInternalServerError, fmt.Errorf("%s: %w", appStory, err), live)
 			return
 		}
 		res := rec.Result()
@@ -98,17 +103,21 @@ func (b *Book) appHandler() http.Handler {
 		// Live reload on app pages too: source and template edits
 		// re-render on the next request, so watching pages should
 		// refresh themselves like the story pages do.
-		body := b.AppendLiveReload(h, rec.Body.Bytes())
+		body := live.AppendLiveReload(h, rec.Body.Bytes())
 		w.WriteHeader(res.StatusCode)
 		w.Write(body)
 	})
 }
 
+func (b *Book) errorPage(w http.ResponseWriter, status int, err error) {
+	errorPage(w, status, err, b)
+}
+
 // errorPage mirrors the library's error page: an HTML page carrying the
 // reload script while watching — a page that loses the script never
 // rejoins the reload loop — and plain text otherwise.
-func (b *Book) errorPage(w http.ResponseWriter, status int, err error) {
-	if tag := b.ScriptTag(); tag != "" {
+func errorPage(w http.ResponseWriter, status int, err error, live livePage) {
+	if tag := live.ScriptTag(); tag != "" {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.WriteHeader(status)
 		fmt.Fprintf(w, "<pre>%s</pre>%s", template.HTMLEscapeString(err.Error()), tag)

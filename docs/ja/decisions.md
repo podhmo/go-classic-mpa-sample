@@ -1021,3 +1021,10 @@ store 側は create/delete だけでなく、list row に表示される title/c
 - **body limit は legacy と同じ 1 MiB にする**: Laravel v0.2.0 の default 2 MiBへ寄せず、legacy `maxFormBytes` を exported constant 化して route `Limits.Body` から参照する。数値を2箇所へ写さない。
 - **preview input は transformed input ではなく raw form から読む**: global `TrimStrings` は create/edit の persisted form には合うが、markdown では leading/trailing whitespace が意味を持つ（4空白は code block）。framework input から `body` を取ると trim 済みになるため、route limit適用後の buffered raw bodyを standard `ParseForm` / `ParseMultipartForm` で読み直す。
 - **markdown renderer は legacy helperを共有する**: sanitize、linkify、workspace prefix、`markdown-body` wrapper を複製しない。workspace scoped route の lookup error は legacy scoped handlerと同じく 404/error policy に寄せ、workspaceless route は workspace がなくても nil workspace で linkify なし描画にする legacy contractを保つ。
+
+## storybook lane は Library 統合し、Laravel view だけ storybook では disk から読む（2026-12-08）
+
+- **classic/Laravel の story は `x/storybook.Library` で1 index に束ねる**: minigo#1499/#1500 で各 book の `Dir`/`Setup`/render boundary を保ったまま unified index/watch を構成できるようになった。consumer 側では `cmd/storybook -book classic=... -book laravel=...` を使い、比較用途に2 server/2 port は要らない。個別 lane は debugging 用に残す。
+- **application fallback は classic だけにする**: Library の fallback は shared catch-all で、同じ absolute path (`/w/default/issues` 等) を book ごとに別解釈できない。Laravel lane は page/fragment render の比較に使い、live endpoint を必要とする既存 JS の storybook 検証は従来どおり classic fallback で行う。
+- **Laravel view は storybook 内だけ disk-backed にする**: compiled host boundary で embedded views のままだと、`resources/views` を編集しても `go run` 再起動まで反映されず UI-only iteration が崩れる。`laravelapp.NewStorybook` では fixture-only server に限定して Laravel debug view loader を有効にし、production server は従来どおり debug page off + embedded views を使う。
+- **shared `/static/` は entry order の first-match を受け入れる**: 同一 origin で2つの `/static/app.css` を表現できないため、classic を先に置いて既存 asset を解決する。衝突する Laravel 専用 asset が必要になったら `/books/laravel/static/` を使うか asset を統合する。multi-book static export は upstream 未実装なので export は single book のまま扱う。

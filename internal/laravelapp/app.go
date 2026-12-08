@@ -91,6 +91,21 @@ func New(st appStore, legacy http.Handler, pullsOn bool, hub *events.Hub) (*lara
 // NewWithLogger is New with an explicit framework logger. The storybook uses
 // it to keep request logs out of the captured story body.
 func NewWithLogger(st appStore, legacy http.Handler, pullsOn bool, hub *events.Hub, logger *slog.Logger) (*laravel.App, error) {
+	return newWithConfigure(st, legacy, pullsOn, hub, logger, nil)
+}
+
+// NewStorybook is NewWithLogger for the fixture-only storybook. Debug mode is
+// safe there and enables Laravel's disk-backed view loading; basePath is the
+// source directory containing resources/views. Production serving continues
+// to use New/NewWithLogger with debug pages disabled and embedded views.
+func NewStorybook(st appStore, legacy http.Handler, pullsOn bool, hub *events.Hub, logger *slog.Logger, basePath string) (*laravel.App, error) {
+	return newWithConfigure(st, legacy, pullsOn, hub, logger, func(cfg *config.Config, _ *config.Env) {
+		cfg.App.Debug = true
+		cfg.App.BasePath = basePath
+	})
+}
+
+func newWithConfigure(st appStore, legacy http.Handler, pullsOn bool, hub *events.Hub, logger *slog.Logger, configure func(*config.Config, *config.Env)) (*laravel.App, error) {
 	cfg := config.Default()
 	cfg.App.Name = "Zatudan"
 	cfg.App.Env = config.Local
@@ -115,8 +130,9 @@ func NewWithLogger(st appStore, legacy http.Handler, pullsOn bool, hub *events.H
 	auth := &Auth{store: st}
 
 	return laravel.New(laravel.Options{
-		Config: cfg,
-		Logger: logger,
+		Config:    cfg,
+		Configure: configure,
+		Logger:    logger,
 		Routes: laravel.Routes{
 			Web: func(route *routing.Router, cfg *config.Config) {
 				localized(route.Get("/login", auth.LoginForm)).Name("login")

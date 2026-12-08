@@ -1,4 +1,4 @@
-.PHONY: test test-storybook todo-gc ensure-minigo setup-minigo storybook storybook-watch storybook-laravel storybook-laravel-watch
+.PHONY: test test-storybook todo-gc ensure-minigo setup-minigo storybook storybook-watch storybook-library storybook-library-watch storybook-laravel storybook-laravel-watch
 
 ## test: run all tests
 test:
@@ -37,7 +37,15 @@ storybook: setup-minigo
 storybook-watch: setup-minigo
 	cd cmd/storybook && go run . -http 127.0.0.1:6006 -watch ../../internal/web
 
-## storybook-laravel: serve the Laravel migration stories on :6007
+## storybook-library: serve classic and Laravel stories in one index on :6006
+storybook-library: setup-minigo
+	cd cmd/storybook && go run . -http 127.0.0.1:6006 -book classic=../../internal/web -book laravel=../../internal/laravelapp -app-fallback classic
+
+## storybook-library-watch: unified storybook library + live reload
+storybook-library-watch: setup-minigo
+	cd cmd/storybook && go run . -http 127.0.0.1:6006 -watch -book classic=../../internal/web -book laravel=../../internal/laravelapp -app-fallback classic
+
+## storybook-laravel: serve only the Laravel migration stories on :6007
 storybook-laravel: setup-minigo
 	cd cmd/storybook && go run . -http 127.0.0.1:6007 ../../internal/laravelapp
 

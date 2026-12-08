@@ -18,7 +18,7 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
   - [x] **workspace slice の parity 回収**: Laravel view 側の i18n、language switcher、pulls navigation、static cache busting、login/register の next URL など、legacy layout とずれている部分を埋める。
   - [x] **workspace live-update slice**: Laravel view の storybook coverage、`Response.Fragment` による workspace list partial、`web.StreamEvents` による SSE invalidation を小さい vertical slice で検証する。
   - [x] **labels 管理の Laravel 移行**: list/create/edit/update/archive/restore を legacy URL のまま移し、storybook coverage を追加する。
-  - [ ] **storybook lane 統合**: legacy app corpus と Laravel corpus を1つの index で見られるようにする。依存方向整理か minigo storybook の multi-book 対応が必要。
+  - [x] **storybook lane 統合**: legacy app corpus と Laravel corpus を1つの index で見られるようにする。minigo `x/storybook.Library` を consumer 側へ接続し、Laravel view の UI-only 編集が restart なしで反映されることも確認した。
   - [x] **auth login/logout slice**: auth/session ownership を legacy store に残す方針を決め、`/login` GET/POST と `/logout` POST を Laravel route/view へ移し、safe next、shared session cookie、validation redirect-back/old input、CSRF logout を検証する。
   - [x] **auth register slice**: `/register` GET/POST を Laravel route/view へ移し、name trim、100文字上限、password 8–256文字、duplicate name、即時 login session、safe next を legacy contract と比較しながら検証する。
   - [x] **issues list/delete/live update slice**: 小さい方の issues list を Laravel へ移し、filters/pagination/delete confirmation/delete POST/fragment/SSE invalidation を legacy contract と比較しながら検証する。

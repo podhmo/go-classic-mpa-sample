@@ -14,6 +14,18 @@ Laravel Go 対応は採用決定ではなく、**既存 MPA contract に laravel
 - fragment 422 の old input は current request だけに閉じる。`FlashInput` は次の full-page GET にも漏れるため使わず、必要なら `Session.Now("_old_input", ...)` でそのレスポンス限りの状態にする。
 - framework 側に current-request-only input flashing API がない限り、この workaround は採用判断ではなく実験再現のためのメモとして扱う。
 
+## storybook の再評価（2026-12-08）
+
+minigo podhmo/minigo#1499/#1500 で `x/storybook.Library` が入ったため、以前の「multi-book / single index は未解消」という判定は更新する。consumer 側では `cmd/storybook` の repeated `-book name=dir` と `-app-fallback classic` で classic / Laravel の2 book を1 server・1 index・1 live-reload stream に束ね、`make storybook-library(-watch)` で使う。
+
+UI-only iteration の現在の期待値:
+
+- classic (`internal/web`) の template/story/static 編集は browser reload だけで反映され、`-watch` では自動 reload される。実 browser 検証では、`make storybook-library-watch` を立てたまま classic template の一時 marker が open preview へ自動表示され、復元後に消えることを確認した。
+- Laravel (`internal/laravelapp`) の story 編集も minigo 側で reload される。加えて storybook 用 constructor (`laravelapp.NewStorybook`) が Laravel debug view loader を有効にするため、`resources/views` 編集も restart なしで反映される。実 browser 検証でも `issues/show.html` の一時 marker が open preview へ自動表示され、復元後に消えた。
+- `internal/laravelapp` の Go 実装や `internal/laravelstory` の compiled host 側を変えた場合は Go process の再コンパイルが必要なので storybook restart が要る。これは multi-book の不足ではなく compiled boundary の性質である。
+
+残る制約: multi-book static export は upstream 未実装。shared `/static/` は first-match で、この repo では classic を先に置く。application fallback は same-origin path の意味を book ごとに変えられないため classic 側だけを mount し、Laravel lane は page/fragment render の比較に使う。UI 上の軽微な摩擦として、library 内で grid を開くと外側 toolbar と埋め込み grid header の両方に幅切替が出る。実害はないが、全幅比較を慎重に見るときは direct `/books/<book>/grid/...` を開くと分かりやすい。
+
 ## 次に同じ実験を再開するとき
 
 1. 対象 version（2026-12-06 時点の観測では `go.laravel.com` v0.2.0）を確認する。

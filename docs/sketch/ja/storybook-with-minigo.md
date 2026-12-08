@@ -8,7 +8,8 @@ sqlite なし・モックデータのみで表示確認できる環境を作っ�
 
 ```sh
 make setup-minigo   # third_party/minigo に clone（gitignore 済み・1度だけ）
-make storybook      # http://127.0.0.1:6006 で storybook 的 UI が立つ
+make storybook      # classic only: http://127.0.0.1:6006 で storybook 的 UI が立つ
+make storybook-library  # classic + Laravel experiment を1つの index で見る場合
 ```
 
 - `GET /` … 左ナビ（story 一覧）＋ iframe で各 story を表示。`?w=320|360|768` で iframe 幅を固定できるビューポート切替付き（モバイル確認用）
@@ -26,11 +27,13 @@ make storybook      # http://127.0.0.1:6006 で storybook 的 UI が立つ
 
 > 2026-11-30 更新: minigo#1460 の `x/testkit` を consumer 側に取り込み、`internal/web/contract_story_test.go` の tag 付き `TestXxx` を `make test-storybook` 内で minigo interpreter 実行するようにした。story 描画 check は引き続き `x/storybook.Book.Check`、tag 付き `TestXxx` は `x/testkit` の分担。minigo の取り込み方式は third_party clone + nested module + replace のまま変えない。
 
+> 2026-12-08 更新: minigo#1499/#1500 の `x/storybook.Library` を consumer 側へ接続し、classic (`internal/web`) と Laravel experiment (`internal/laravelapp`) を `make storybook-library(-watch)` の1 index で見られるようにした。`-book name=dir` は繰り返し指定で、`-app-fallback classic` が shared catch-all を classic app mux にする。Laravel の `resources/views` は storybook 用 constructor で disk から読むため、UI-only 編集は classic/Laravel の両方で restart なし。multi-book export は upstream 未実装。
+
 ## 何を作ったか
 
 ```
 cmd/storybook/          # ネストした Go module（go.mod に replace でローカル参照）
-  main.go               # CLI/HTTP エントリポイント（flags + Book.Fallback 設定）
+  main.go               # CLI/HTTP エントリポイント（flags + single/multi-book + Book.Fallback 設定）
   book.go               # storybook.Book の薄いラッパ + bindApp(Setup hook)
   app.go                # アプリ mux を HTTP handler story 経由で返す appHandler + errorPage
   book_test.go          # appHandler 経由の mount・watch 契約の回帰テスト

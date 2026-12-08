@@ -11,6 +11,9 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -298,8 +301,42 @@ func fixture(name string) []*store.Workspace {
 	return workspaces
 }
 
+func storybookBasePath() (string, error) {
+	var candidates []string
+	if _, file, _, ok := runtime.Caller(0); ok {
+		candidates = append(candidates, filepath.Join(filepath.Dir(file), "..", "laravelapp"))
+	}
+	if wd, err := os.Getwd(); err == nil {
+		for dir := wd; ; dir = filepath.Dir(dir) {
+			candidates = append(candidates, filepath.Join(dir, "internal", "laravelapp"))
+			parent := filepath.Dir(dir)
+			if parent == dir {
+				break
+			}
+		}
+	}
+	for _, candidate := range candidates {
+		basePath, err := filepath.Abs(candidate)
+		if err != nil {
+			continue
+		}
+		if info, err := os.Stat(filepath.Join(basePath, "resources", "views")); err == nil && info.IsDir() {
+			return basePath, nil
+		}
+	}
+	return "", errors.New("storybook: cannot locate internal/laravelapp/resources/views")
+}
+
 func appFor(fixtureName string) (*laravelappShim, error) {
-	app, err := laravelapp.NewWithLogger(fixtureStore{workspaces: fixture(fixtureName), labels: fixtureLabels}, http.NotFoundHandler(), false, events.NewHub(), slog.New(slog.NewTextHandler(io.Discard, nil)))
+	basePath, err := storybookBasePath()
+	if err != nil {
+		return nil, err
+	}
+	return appForBasePath(fixtureName, basePath)
+}
+
+func appForBasePath(fixtureName, basePath string) (*laravelappShim, error) {
+	app, err := laravelapp.NewStorybook(fixtureStore{workspaces: fixture(fixtureName), labels: fixtureLabels}, http.NotFoundHandler(), false, events.NewHub(), slog.New(slog.NewTextHandler(io.Discard, nil)), basePath)
 	if err != nil {
 		return nil, err
 	}
@@ -317,7 +354,15 @@ type laravelappShim struct {
 // RenderPage renders one GET path through the real Laravel application and
 // returns the response body for a print story.
 func RenderPage(path, fixtureName string) string {
-	app, err := appFor(fixtureName)
+	basePath, err := storybookBasePath()
+	if err != nil {
+		panic(err)
+	}
+	return renderPageWithBasePath(path, fixtureName, basePath)
+}
+
+func renderPageWithBasePath(path, fixtureName, basePath string) string {
+	app, err := appForBasePath(fixtureName, basePath)
 	if err != nil {
 		panic(err)
 	}

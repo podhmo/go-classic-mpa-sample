@@ -197,9 +197,23 @@ literal な corpus はなかった。実質 oracle は legacy `internal/web`、s
 | SSE `retry:` directive を出す API が `web.EventStream` にない | v0.2.0のまま | **未解消**。browser default が3秒で実害小 |
 | fallback に Laravel session/CSRF/cookie middleware が干渉、global CORS/method spoofing が legacy contract を変える | framework bugではなく strangler fig 境界の組み方問題 | **PR内で解消済み** |
 | `route.Fallback(web.WrapHandler(...))` だと input parse が legacy API contract に干渉 | source/docsでも standard handler 扱いの違いは確認できる | **PR内で解消済み**（`route.Handle`） |
-| minigo storybook の multi-book/single index 統合 | podhmo/minigo 側に該当修正は見つからず | **未解消**。現状2 lane運用 |
+| minigo storybook の multi-book/single index 統合 | podhmo/minigo 側に該当修正は見つからず | **当時は未解消**（2026-12-08 追記参照）。分析時点は現状2 lane運用 |
 | port占有/cwd依存の検証ミス | upstreamではなく local verification skill の問題 | **PR #159で文書化済みだが未merge** |
 | CDP websocket origin / network body観測 | playwright/browser tooling の利用問題 | **未解消**。再利用可能な helper/skill がない |
+
+## 2026-12-08 追記: storybook multi-book 判定の更新
+
+分析時点では「minigo storybook の multi-book/single index 統合は未解消」だったが、podhmo/minigo#1499/#1500 で `x/storybook.Library` が入り、この判定は変わった。PR #158 側でも consumer integration を行い、`cmd/storybook` の repeated `-book name=dir` で classic (`internal/web`) と Laravel (`internal/laravelapp`) を1 server・1 index・1 live-reload stream に束ねた。利用コマンドは `make storybook-library` / `make storybook-library-watch`。
+
+再検証した UI-only iteration の結果:
+
+- classic の template 編集は restart なしで story へ反映された。
+- Laravel の `resources/views` 編集も restart なしで story へ反映された。こちらは compiled host boundary 内で embedded view のままだと reload されないため、storybook 専用 `laravelapp.NewStorybook` が Laravel debug view loader を有効にし、`resources/views` を disk から読むようにした。production 側は従来どおり debug page off + embedded views である。
+- unified index から classic/laravel の story と grid を開ける。`/static/` は shared origin の制約上 first-match で、この repo では classic を先に置く。
+- application fallback は same-origin path を book ごとに分けられないため classic 側だけを mount する。Laravel lane は page/fragment render 比較に使い、classic app の live endpoint 検証は従来どおり可能である。
+- multi-book static export は upstream 側で未実装のまま。browser-only semantics（partial DOM 差し替え、SSE、CSRF/cookie）が storybook だけで完結しないという分析時点の評価は変わらない。
+
+したがって優先度順の高速化案 1 番は「upstream に返す」から「consumer integration を維持しつつ、必要なら multi-book export と browser-only semantics を別 upstream 課題として扱う」へ更新する。
 
 ## 評価としての読み方
 
@@ -231,7 +245,7 @@ storybook は Laravel template render を compiled host (`internal/laravelstory`
 
 ## 優先度順の高速化案
 
-1. **minigo/storybook の multi-book / single index 統合を評価結果として upstream に返す**: classic app と experimental slice を1つの storybook index で比較できない点は、Laravel 採用判断とは独立した minigo/storybook の不足である。
+1. **minigo/storybook の multi-book / single index 統合を評価結果として upstream に返す**（当時の提案。2026-12-08 追記では解消済み）: classic app と experimental slice を1つの storybook index で比較できない点は、Laravel 採用判断とは独立した minigo/storybook の不足だった。
 2. **verify-ui skill を完成させる**: PR #159の port/cwd note を merge し、さらに beforeunload dialog、browser not open、strict selector、server PID/log/db path確認、422/autofocus logの期待値を追加する。これは Laravel 利用の有無に関係なく browser verification を速くする。
 3. **検証サーバー起動を使い捨て script 化する**: 永続 blueprint へ組み込むのではなく、評価時に必要なら生成する `tools/dev-server.sh` 的な helper に留める。空きport・scratch DB・PID・log path・起動完了待ち・確実なkillを一律化する。
 4. **evaluation oracle matrix を先に書く**: resourceごとに route、GET/POST、CSRF、validation status、redirect/fragment、old input、draft cleanup、SSE topic、no-JS fallback、browser assertions を表にする。これは migration plan ではなく、laravel-go が既存 contract をどこまで保てるかの評価基準である。

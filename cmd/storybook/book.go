@@ -1,6 +1,8 @@
 package main
 
 import (
+	"sync"
+
 	"github.com/podhmo/minigo"
 	"github.com/podhmo/minigo/runtime"
 	"github.com/podhmo/minigo/x/storybook"
@@ -19,6 +21,11 @@ import (
 // and the app's own mux mounted as Book.Fallback (see app.go).
 type Book struct {
 	*storybook.Book
+
+	appOnce sync.Once
+	appEng  *minigo.Engine
+	appDir  string
+	appErr  error
 }
 
 // bindApp is the Book.Setup hook: it registers the host packages the
