@@ -1050,3 +1050,8 @@ store 側は create/delete だけでなく、list row に表示される title/c
 - **nested lookup は full path で検証する**: `/discussions/{id}/threads/{tid}` と `/threads/{tid}/comments/{cid}` の edit/delete/hide/unhide は、workspace → discussion → thread → reply の全階層が一致しない限り 404 にする。id の型だけで store lookup して別 discussion の row を操作対象にしない。
 - **threads/replies/article fragments は legacy shape を保つ**: thread/reply update fragment は `discussion-meta` の swap node を先頭に返し、`ids` / `thread` query の malformed 値は 400 にする。detail SSE は invalidation-only topic (`events.DiscussionTopic`) をそのまま publish し、DOM fetch は既存 `live-updates.js` が行う。
 - **workspace 不一致の canonical redirect も legacy contract を保つ**: 実在する issue/discussion を別 workspace pathの GET/HEADで開いた場合は同じ suffix/query を保って所属 workspace へ 302 し、POST などの mutation は再送せず 404 にする。Laravel detail loader が workspace scoped lookup だけで 404 にすると、legacy `/w/{別ws}/...` の browser contract を失う。
+
+## Laravel detail form validation は SSE previous URL ではなく detail URL へ戻す（2026-12-08）
+
+- **framework の redirect-back fallback を detail 内 form に使わない**: Laravel `StartSession` v0.2.0 は非 AJAX GET を previous URL へ記録し、EventSource には `X-Requested-With` が付かないため detail `/events` も対象になる。Referer を欠いた no-JS validation POST が fallback に倒れると SSE stream へ redirect されうる。
+- **issue comment・discussion thread/reply の validation は explicit detail redirect にする**: 通常 browser form は Referer があるため従来どおり detail へ戻るが、Referer を欠く client でも同じ detail anchor (`#comments` / `#thread-{id}`) へ `WithErrors(...).WithInput()` で戻す。`X-Partial` 422 の current-request-only old input contract は変えない。

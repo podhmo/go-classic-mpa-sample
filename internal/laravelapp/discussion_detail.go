@@ -330,6 +330,7 @@ func (h *Discussions) StorePost(r *lweb.Request) *lweb.Response {
 	lang := localeStateFrom(r.Context()).Lang
 	form := discussionPostInput{lang: lang}
 	validationErr := r.ValidateInto(&form)
+	detailURL := discussionDetailURL(page.Workspace, page.Discussion)
 	threadID, validThreadID := parseReplyThreadID(strings.TrimSpace(form.ThreadID))
 	errorThreadID := threadID
 	if errorThreadID == 0 || findDiscussionThread(page.Threads, errorThreadID) == nil {
@@ -346,19 +347,29 @@ func (h *Discussions) StorePost(r *lweb.Request) *lweb.Response {
 		}
 		return invalid
 	}
+	redirectInvalid := func(invalid *lweb.InputError) *lweb.Response {
+		target := detailURL + "#comments"
+		if errorThreadID != 0 {
+			target = fmt.Sprintf("%s#thread-%d", detailURL, errorThreadID)
+		}
+		return lweb.Redirect(target).WithErrors(invalid).WithInput()
+	}
 	if !validThreadID {
 		invalid := retargetError(inputError("body", legacyweb.MessageText(lang, "ErrReplyTarget")))
 		if res := h.invalidPost(r, invalid, form, errorThreadID); res != nil {
 			return res
 		}
-		return lweb.Fail(invalid)
+		return redirectInvalid(invalid)
 	}
 	if validationErr != nil {
 		invalid := retargetError(validationInputError(validationErr))
 		if res := h.invalidPost(r, invalid, form, errorThreadID); res != nil {
 			return res
 		}
-		return lweb.Fail(validationErr)
+		if invalid == nil {
+			return lweb.Fail(validationErr)
+		}
+		return redirectInvalid(invalid)
 	}
 
 	var authorID int64
@@ -376,13 +387,12 @@ func (h *Discussions) StorePost(r *lweb.Request) *lweb.Response {
 		if res := h.invalidPost(r, invalid, form, errorThreadID); res != nil {
 			return res
 		}
-		return lweb.Fail(invalid)
+		return redirectInvalid(invalid)
 	}
 	if err != nil {
 		return workspaceError(err)
 	}
 
-	detailURL := discussionDetailURL(page.Workspace, page.Discussion)
 	if !wantsPartial(r) {
 		anchor := "thread"
 		if threadID != 0 {

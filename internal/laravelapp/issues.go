@@ -531,6 +531,7 @@ func (h *Issues) StoreComment(r *lweb.Request) *lweb.Response {
 		return workspaceError(err)
 	}
 	form := issueCommentInput{lang: localeStateFrom(r.Context()).Lang}
+	detailURL := fmt.Sprintf("/w/%s/issues/%d", page.Workspace.Slug, page.Issue.ID)
 	if err := r.ValidateInto(&form); err != nil {
 		if res := invalidPartialForm(r, validationInputError(err), map[string]any{"body": form.Body}, func() *lweb.Response {
 			page.CommentDraft = form.Body
@@ -538,7 +539,11 @@ func (h *Issues) StoreComment(r *lweb.Request) *lweb.Response {
 		}); res != nil {
 			return res
 		}
-		return lweb.Fail(err)
+		invalid := validationInputError(err)
+		if invalid == nil {
+			return lweb.Fail(err)
+		}
+		return lweb.Redirect(detailURL + "#comments").WithErrors(invalid).WithInput()
 	}
 
 	var authorID int64
@@ -549,7 +554,6 @@ func (h *Issues) StoreComment(r *lweb.Request) *lweb.Response {
 	if err != nil {
 		return workspaceError(err)
 	}
-	detailURL := fmt.Sprintf("/w/%s/issues/%d", page.Workspace.Slug, page.Issue.ID)
 	if !wantsPartial(r) {
 		return lweb.Redirect(fmt.Sprintf("%s#comment-%d", detailURL, commentID)).WithStatus(http.StatusSeeOther)
 	}
