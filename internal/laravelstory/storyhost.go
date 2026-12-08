@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"time"
 
@@ -385,4 +386,68 @@ func ServeFragment(w http.ResponseWriter, r *http.Request) {
 	}
 	defer app.app.Close()
 	app.app.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/workspaces/fragments/list", nil))
+}
+
+// ServeLiveFixture serves the narrow set of live-update endpoints needed by
+// Laravel fixture pages in the unified storybook. It returns false for every
+// other path so the classic application fallback keeps its normal meaning.
+// List endpoints are safe to claim because classic does not implement them;
+// detail endpoints are claimed only for IDs present in these fixtures.
+func ServeLiveFixture(w http.ResponseWriter, r *http.Request) bool {
+	if !isLiveFixturePath(r) {
+		return false
+	}
+	app, err := appFor("default")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return true
+	}
+	defer app.app.Close()
+	app.app.ServeHTTP(w, r)
+	return true
+}
+
+func isLiveFixturePath(r *http.Request) bool {
+	path := r.URL.Path
+	if path == "/workspaces/events" || path == "/workspaces/fragments/list" {
+		return true
+	}
+	parts := strings.Split(strings.Trim(path, "/"), "/")
+	if len(parts) < 4 || parts[0] != "w" {
+		return false
+	}
+	st := fixtureStore{workspaces: fixture("default"), labels: fixtureLabels}
+	ws, err := st.WorkspaceBySlug(r.Context(), parts[1])
+	if err != nil {
+		return false
+	}
+	kind := parts[2]
+	if kind != "issues" && kind != "discussions" {
+		return false
+	}
+	// /w/{workspace}/{issues,discussions}/events and /fragments/list are
+	// Laravel-only list live-update routes, so proxying them cannot shadow a
+	// classic endpoint.
+	if len(parts) == 4 && parts[3] == "events" {
+		return true
+	}
+	if len(parts) == 5 && parts[3] == "fragments" && parts[4] == "list" {
+		return true
+	}
+	if kind != "issues" {
+		return false
+	}
+	id, err := strconv.ParseInt(parts[3], 10, 64)
+	if err != nil {
+		return false
+	}
+	if _, err := st.GetIssueInWorkspace(r.Context(), ws.ID, id); err != nil {
+		return false
+	}
+	// /w/{workspace}/issues/{id}/events and /fragments/{article,comments}
+	// overlap classic route shapes, so claim only the Laravel fixture IDs.
+	if len(parts) == 5 && parts[4] == "events" {
+		return true
+	}
+	return len(parts) == 6 && parts[4] == "fragments" && (parts[5] == "article" || parts[5] == "comments")
 }

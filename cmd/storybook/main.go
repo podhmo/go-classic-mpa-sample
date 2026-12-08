@@ -196,9 +196,10 @@ func newLibrary(specs bookSpecs, tag string, src []string, fallbackName string) 
 		}
 		// Library has one shared fallback because application routes are
 		// absolute same-origin paths. This repository mounts classic there;
-		// the Laravel lane remains story/fragment oriented rather than
-		// pretending that the same paths can have two meanings.
-		lib.Fallback = b.appHandlerWith(lib)
+		// only the non-conflicting live endpoints needed by Laravel fixture
+		// pages are claimed before it. Full application routes still cannot
+		// have two meanings on one origin.
+		lib.Fallback = withLaravelLiveFixtures(b.appHandlerWith(lib))
 	}
 	return lib, nil
 }

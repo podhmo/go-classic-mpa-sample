@@ -61,6 +61,11 @@ Laravel 側でも **view/story の UI-only 変更は restart 不要**。ただ�
 テンプレートのパースエラーや `{{.MissingField}}` は story が **500**
 を返す形で表面化する（静かに空描画にはならない）。
 
+library では Laravel story が出力する live-update endpoint のうち、
+classic fallback と衝突しない list endpoint と Laravel fixture ID の detail endpoint は
+fixture app へ proxy される。fixture は read-only なので実際の mutation による SSE/partial DOM
+確認は実サーバで行う。
+
 ブラウザのリロードすら省きたいときは `make storybook-watch`
 （classic only。library なら `make storybook-library-watch`）で起動する。
 パッケージ配下のファイル変更を検知して
@@ -73,9 +78,12 @@ JS を配信しない）。エラーで 500 になったページも watch 中�
 
 `http://127.0.0.1:6006` を開くと story 一覧が出る:
 
-- **フィルタ** — 上部の検索ボックスで name/doc/group を絞り込める
+- **フィルタ** — 上部の検索ボックスで name/doc/group/book を絞り込める
   （入力中ライブ反映、URL は `?q=`）。`/` でフォーカス、Esc でクリア、
   Enter で先頭候補を開く、↑↓ で候補を移動。
+- **book lanes** — library では classic / Laravel が `<details>` lane に
+  分かれる。lane 見出しで折りたたみでき、上部の jump link から各 lane へ
+  飛べる。collapse した lane は ↑↓ の story 移動でも skip される。
 - **print stories** — `story_pages.go` の story 群。各 story は偽データで
   `<html>` を 1 ページ描く。doc comment の `//storybook:group renderXxx`
   marker でグループ化される。クリックすると右のプレビューに
@@ -84,8 +92,8 @@ JS を配信しない）。エラーで 500 になったページも watch 中�
   全バリアントを並べた grid** をプレビュー領域に開く（`?g=`）。
   全幅で見たいときはツールバーの `open ↗` から `/grid/<renderFunc>`
   （library では `/books/<book>/grid/<renderFunc>`）を新規タブで開く。
-  library の埋め込み grid では外側 toolbar と grid header の両方に幅切替が
-  表示されることがあるため、慎重な全幅比較では direct URL 側を使う。
+  library の埋め込み grid では外側 toolbar だけが幅切替で、direct grid 側には
+  grid 自身の幅切替が残る。`open ↗` では内部用の `embed=1` が除去される。
 - **ツールバー** — プレビュー上部のバー。今出ているもの（group /
   story 名 / `story_pages.go:行`）と、`open ↗`（素の story を新規タブ）、
   `⊞ grid`、幅切替（`?w=320|360|768`、狭幅確認はリサイズ不要）がある。

@@ -24,7 +24,9 @@ UI-only iteration の現在の期待値:
 - Laravel (`internal/laravelapp`) の story 編集も minigo 側で reload される。加えて storybook 用 constructor (`laravelapp.NewStorybook`) が Laravel debug view loader を有効にするため、`resources/views` 編集も restart なしで反映される。実 browser 検証でも `issues/show.html` の一時 marker が open preview へ自動表示され、復元後に消えた。
 - `internal/laravelapp` の Go 実装や `internal/laravelstory` の compiled host 側を変えた場合は Go process の再コンパイルが必要なので storybook restart が要る。これは multi-book の不足ではなく compiled boundary の性質である。
 
-残る制約: multi-book static export は upstream 未実装。shared `/static/` は first-match で、この repo では classic を先に置く。application fallback は same-origin path の意味を book ごとに変えられないため classic 側だけを mount し、Laravel lane は page/fragment render の比較に使う。UI 上の軽微な摩擦として、library 内で grid を開くと外側 toolbar と埋め込み grid header の両方に幅切替が出る。実害はないが、全幅比較を慎重に見るときは direct `/books/<book>/grid/...` を開くと分かりやすい。
+minigo podhmo/minigo#1502 で multi-book index ergonomics も改善された。consumer 側の再検証では、classic/Laravel lane の jump link と `<details>` collapse、filter 時の empty lane 非表示と match lane の自動 open、collapsed lane を skip する keyboard navigation、embedded grid で外側 toolbar だけに幅切替を残す挙動、direct grid で `embed=1` を除去して grid 自身の幅切替を出す挙動を実 browser で確認した。Laravel `resources/views` の UI-only hot reload も引き続き動く。
+
+残る制約: multi-book static export は upstream 未実装。shared `/static/` は first-match で、この repo では classic を先に置く。application fallback は same-origin path の意味を book ごとに変えられないため full page route は classic 側だけを mount し、Laravel lane は page/fragment render の比較に使う。ただし Laravel migrated list endpoints と Laravel fixture ID の detail live endpoints は classic route と衝突しない範囲で fixture app へ proxy するため、storybook console の 404 noise は解消した。fixture は read-only なので、mutation 後の SSE/partial DOM semantic verification は従来どおり実サーバで行う。軽微な upstream UX として、filter へ表示上の namespaced identity どおり `classic/` と入れると 0 件になり、`classic` では絞り込める。
 
 ## 次に同じ実験を再開するとき
 

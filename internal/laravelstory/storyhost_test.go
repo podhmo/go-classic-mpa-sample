@@ -1,6 +1,8 @@
 package laravelstory
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -56,5 +58,33 @@ func TestRenderPageReadsViewsFromDisk(t *testing.T) {
 	}
 	if strings.Contains(after, "before</p>") {
 		t.Fatal("second render should not reuse the first template contents")
+	}
+}
+
+func TestLiveFixturePathSelection(t *testing.T) {
+	for _, tc := range []struct {
+		path string
+		want bool
+	}{
+		{"/workspaces/events", true},
+		{"/workspaces/fragments/list", true},
+		{"/w/default/issues/events", true},
+		{"/w/default/issues/fragments/list", true},
+		{"/w/default/discussions/events", true},
+		{"/w/default/discussions/fragments/list", true},
+		{"/w/default/issues/101/events", true},
+		{"/w/default/issues/101/fragments/article", true},
+		{"/w/default/issues/101/fragments/comments", true},
+		{"/w/default/issues/2/events", false},
+		{"/w/default/issues/999/events", false},
+		{"/w/default/issues/101", false},
+		{"/w/missing/issues/events", false},
+	} {
+		t.Run(tc.path, func(t *testing.T) {
+			r := httptest.NewRequest(http.MethodGet, tc.path, nil)
+			if got := isLiveFixturePath(r); got != tc.want {
+				t.Errorf("isLiveFixturePath(%q) = %v, want %v", tc.path, got, tc.want)
+			}
+		})
 	}
 }

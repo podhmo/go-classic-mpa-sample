@@ -19,6 +19,7 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
   - [x] **workspace live-update slice**: Laravel view の storybook coverage、`Response.Fragment` による workspace list partial、`web.StreamEvents` による SSE invalidation を小さい vertical slice で検証する。
   - [x] **labels 管理の Laravel 移行**: list/create/edit/update/archive/restore を legacy URL のまま移し、storybook coverage を追加する。
   - [x] **storybook lane 統合**: legacy app corpus と Laravel corpus を1つの index で見られるようにする。minigo `x/storybook.Library` を consumer 側へ接続し、Laravel view の UI-only 編集が restart なしで反映されることも確認した。
+  - [x] **storybook fixture の live endpoint noise 整理**: unified library では Laravel fixture page の SSE URL が classic-only fallback へ向かい、browser console に 404 noise が出ていた。non-conflicting list endpoint と Laravel fixture ID の detail endpoint だけを `laravelstory.ServeLiveFixture` 経由で Laravel fixture app へ proxy し、console noise を消す。
   - [x] **auth login/logout slice**: auth/session ownership を legacy store に残す方針を決め、`/login` GET/POST と `/logout` POST を Laravel route/view へ移し、safe next、shared session cookie、validation redirect-back/old input、legacy layout でも失効できる tokenless logout contract を検証する。
   - [x] **auth register slice**: `/register` GET/POST を Laravel route/view へ移し、name trim、100文字上限、password 8–256文字、duplicate name、即時 login session、safe next を legacy contract と比較しながら検証する。
   - [x] **issues list/delete/live update slice**: 小さい方の issues list を Laravel へ移し、filters/pagination/delete confirmation/delete POST/fragment/SSE invalidation を legacy contract と比較しながら検証する。

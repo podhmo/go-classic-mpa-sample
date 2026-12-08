@@ -140,6 +140,12 @@ func TestLibraryServesClassicAndLaravelStories(t *testing.T) {
 		"/books/laravel/story/StoryLaravelIssueList",
 		"classic/StoryIssueList",
 		"laravel/StoryLaravelIssueList",
+		`href="#lane-classic"`,
+		`href="#lane-laravel"`,
+		`<details class="lane" id="lane-classic" open>`,
+		`<details class="lane" id="lane-laravel" open>`,
+		"/books/classic/grid/renderIssueList",
+		"/books/laravel/grid/renderLaravelIssueIndex",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("library index misses %q", want)
@@ -162,6 +168,101 @@ func TestLibraryServesClassicAndLaravelStories(t *testing.T) {
 		if !strings.Contains(body, tc.want) {
 			t.Errorf("GET %s misses %q", tc.path, tc.want)
 		}
+	}
+}
+
+func TestLibraryEmbeddedGridUsesSingleWidthControl(t *testing.T) {
+	srv := httptest.NewServer(newTestLibrary(t).Handler())
+	defer srv.Close()
+
+	get := func(path string) string {
+		t.Helper()
+		resp, err := srv.Client().Get(srv.URL + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, err := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("GET %s status %d, want 200\n%s", path, resp.StatusCode, body)
+		}
+		return string(body)
+	}
+
+	index := get("/?g=classic%2FrenderIssueList&w=360")
+	if !strings.Contains(index, `src="/books/classic/grid/renderIssueList?embed=1&amp;w=360"`) {
+		t.Error("embedded grid iframe should carry embed=1 and the selected width")
+	}
+	embedded := get("/books/classic/grid/renderIssueList?embed=1&w=360")
+	if strings.Contains(embedded, `<div class="viewport">`) {
+		t.Error("embedded grid should hide its own viewport switcher")
+	}
+	direct := get("/books/classic/grid/renderIssueList?w=360")
+	if !strings.Contains(direct, `<div class="viewport">`) {
+		t.Error("direct grid should keep its own viewport switcher")
+	}
+}
+
+func TestLibraryServesLaravelLiveFixtureEndpoints(t *testing.T) {
+	srv := httptest.NewServer(newTestLibrary(t).Handler())
+	defer srv.Close()
+
+	for _, tc := range []struct {
+		path string
+		want string
+	}{
+		{"/workspaces/fragments/list", `id="workspace-list"`},
+		{"/w/default/issues/fragments/list", `id="issue-list"`},
+		{"/w/default/discussions/fragments/list", `id="discussion-list"`},
+		{"/w/default/issues/101/fragments/article", `id="issue-article"`},
+		{"/w/default/issues/101/fragments/comments", `id="issue-meta"`},
+	} {
+		resp, err := srv.Client().Get(srv.URL + tc.path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, err := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if resp.StatusCode != http.StatusOK {
+			t.Errorf("GET %s status %d, want 200\n%s", tc.path, resp.StatusCode, body)
+			continue
+		}
+		if !strings.Contains(string(body), tc.want) {
+			t.Errorf("GET %s misses %q", tc.path, tc.want)
+		}
+	}
+
+	for _, path := range []string{
+		"/workspaces/events",
+		"/w/default/issues/events",
+		"/w/default/discussions/events",
+		"/w/default/issues/101/events",
+	} {
+		ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL+path, nil)
+		if err != nil {
+			cancel()
+			t.Fatal(err)
+		}
+		resp, err := srv.Client().Do(req)
+		if err != nil {
+			cancel()
+			t.Fatalf("GET %s events: %v", path, err)
+		}
+		if resp.StatusCode != http.StatusOK {
+			t.Errorf("GET %s events status %d, want 200", path, resp.StatusCode)
+		}
+		if ct := resp.Header.Get("Content-Type"); !strings.Contains(ct, "text/event-stream") {
+			t.Errorf("GET %s events content type %q, want event stream", path, ct)
+		}
+		resp.Body.Close()
+		cancel()
 	}
 }
 

@@ -29,6 +29,8 @@ make storybook-library  # classic + Laravel experiment を1つの index で見�
 
 > 2026-12-08 更新: minigo#1499/#1500 の `x/storybook.Library` を consumer 側へ接続し、classic (`internal/web`) と Laravel experiment (`internal/laravelapp`) を `make storybook-library(-watch)` の1 index で見られるようにした。`-book name=dir` は繰り返し指定で、`-app-fallback classic` が shared catch-all を classic app mux にする。Laravel の `resources/views` は storybook 用 constructor で disk から読むため、UI-only 編集は classic/Laravel の両方で restart なし。multi-book export は upstream 未実装。
 
+> 2026-12-08 再更新: minigo#1502 で library index の ergonomics が改善された。book ごとの `<details>` lane、lane jump links、filter 時の lane 開閉、collapsed lane を skip する keyboard navigation、embedded grid で外側 toolbar だけに幅切替を残す挙動を consumer 側でも確認した。multi-book export は引き続き upstream 未実装。Laravel fixture page の live-update endpoint は、classic route と衝突しない list endpoint と Laravel fixture ID の detail endpoint に限定して fixture app へ proxy し、browser console の 404 noise を避ける。
+
 ## 何を作ったか
 
 ```

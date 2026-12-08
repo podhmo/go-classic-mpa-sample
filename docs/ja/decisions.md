@@ -441,6 +441,7 @@
 - **`transition.ready.catch(() => {})`**: 同一スコープ上の連続 submit は遷移をスキップし ready を reject するので握りつぶす（guide DO）。DOM 更新自体は必ず走る。
 - **子要素に view-transition-name を付けない**: `match-element` を各 `<li>` に付けると cross-document ナビ遷移にも per-item morph が漏れる。スコープ要素は UA により `view-transition-name: root` が付き自身が group として参加するので、コンポーネント単位の cross-fade は名前なしで得られる。
 - **reduced-motion の CSS 保険**: `::view-transition-group(*)/old(*)/new(*) { animation: none !important }` を `@media (prefers-reduced-motion: reduce)` に追加（guide MANDATORY）。JS 側でもスキップする二重化。
+- **teardown 中の InvalidStateError は無視するが update error は残す**: storybook iframe reload のように document/view 自体が畳まれる race では、scoped transition が `InvalidStateError` で abort されうる。visual transition は enhancement で DOM update 自体を失敗扱いにしないため、sync start のこのエラーでは callback を即実行し、`updateCallbackDone` の同エラーだけを握りつぶす。callback 由来の他エラーは引き続き reject する。
 - **検証**: Chromium 156 で `Element.prototype.startViewTransition` を計装して append（コメント投稿）・replace（status toggle）・422（空投稿）の 3 経路すべてで scoped VT が 1 回走り、DOM 差し替え・toast・エラー表示が正常、コンソールエラー 0 を確認。
 
 ## `<details>` 開閉アニメーション（2026-11-16、`devin/1794771977-details-anim` ブランチ）
@@ -1036,6 +1037,8 @@ store 側は create/delete だけでなく、list row に表示される title/c
 ## storybook lane は Library 統合し、Laravel view だけ storybook では disk から読む（2026-12-08）
 
 - **classic/Laravel の story は `x/storybook.Library` で1 index に束ねる**: minigo#1499/#1500 で各 book の `Dir`/`Setup`/render boundary を保ったまま unified index/watch を構成できるようになった。consumer 側では `cmd/storybook -book classic=... -book laravel=...` を使い、比較用途に2 server/2 port は要らない。個別 lane は debugging 用に残す。
-- **application fallback は classic だけにする**: Library の fallback は shared catch-all で、同じ absolute path (`/w/default/issues` 等) を book ごとに別解釈できない。Laravel lane は page/fragment render の比較に使い、live endpoint を必要とする既存 JS の storybook 検証は従来どおり classic fallback で行う。
+- **application fallback の full page route は classic だけにする**: Library の fallback は shared catch-all で、同じ absolute path (`/w/default/issues` 等) を book ごとに別解釈できない。Laravel lane は page/fragment render の比較に使う。ただし classic が実装しない list live endpoint と Laravel fixture ID だけが使う detail live endpoint は衝突しないため、`laravelstory.ServeLiveFixture` 経由で Laravel fixture app へ proxy し、storybook console の 404 noise を防ぐ。
 - **Laravel view は storybook 内だけ disk-backed にする**: compiled host boundary で embedded views のままだと、`resources/views` を編集しても `go run` 再起動まで反映されず UI-only iteration が崩れる。`laravelapp.NewStorybook` では fixture-only server に限定して Laravel debug view loader を有効にし、production server は従来どおり debug page off + embedded views を使う。
 - **shared `/static/` は entry order の first-match を受け入れる**: 同一 origin で2つの `/static/app.css` を表現できないため、classic を先に置いて既存 asset を解決する。衝突する Laravel 専用 asset が必要になったら `/books/laravel/static/` を使うか asset を統合する。multi-book static export は upstream 未実装なので export は single book のまま扱う。
+- **minigo#1502 の multi-book ergonomics を consumer 側でも採用する**: lane jump/collapse/filter/keyboard navigation と embedded grid の幅切替一本化は upstream 任せでよい。consumer 側は lane markup と embedded/direct grid の width-control contract だけを `cmd/storybook` の regression test で固定する。
+- **Laravel fixture live endpoint は narrow proxy する**: unified library の shared fallback は classic app だが、Laravel list live endpoint と fixture ID の detail live endpoint だけを Laravel fixture app へ流す。read-only fixture の mutation semantics は検証しないため、SSE/partial DOM の semantic verification は引き続き実サーバで行う。

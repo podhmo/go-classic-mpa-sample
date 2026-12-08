@@ -10,6 +10,8 @@ import (
 
 	"github.com/podhmo/minigo"
 	"github.com/podhmo/minigo/resolve"
+
+	"github.com/podhmo/go-classic-mpa-sample/internal/laravelstory"
 )
 
 // appStory is the handler-shaped story that routes a request through the
@@ -106,6 +108,19 @@ func (b *Book) appHandlerWith(live livePage) http.Handler {
 		body := live.AppendLiveReload(h, rec.Body.Bytes())
 		w.WriteHeader(res.StatusCode)
 		w.Write(body)
+	})
+}
+
+// withLaravelLiveFixtures handles only the Laravel fixture live-update
+// endpoints before delegating to the classic application fallback. The
+// selection happens inside laravelstory: unclaimed list routes plus detail
+// routes for IDs that exist in the Laravel fixture corpus.
+func withLaravelLiveFixtures(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if laravelstory.ServeLiveFixture(w, r) {
+			return
+		}
+		next.ServeHTTP(w, r)
 	})
 }
 

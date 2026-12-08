@@ -211,7 +211,8 @@ literal な corpus はなかった。実質 oracle は legacy `internal/web`、s
 - Laravel の `resources/views` 編集も restart なしで story へ反映された。こちらは compiled host boundary 内で embedded view のままだと reload されないため、storybook 専用 `laravelapp.NewStorybook` が Laravel debug view loader を有効にし、`resources/views` を disk から読むようにした。production 側は従来どおり debug page off + embedded views である。
 - unified index から classic/laravel の story と grid を開ける。`/static/` は shared origin の制約上 first-match で、この repo では classic を先に置く。
 - application fallback は same-origin path を book ごとに分けられないため classic 側だけを mount する。Laravel lane は page/fragment render 比較に使い、classic app の live endpoint 検証は従来どおり可能である。
-- multi-book static export は upstream 側で未実装のまま。browser-only semantics（partial DOM 差し替え、SSE、CSRF/cookie）が storybook だけで完結しないという分析時点の評価は変わらない。
+- minigo#1502 により、book lane の collapse/jump/filter/keyboard navigation と embedded grid の幅切替一本化も consumer 側で確認できた。
+- multi-book static export は upstream 側で未実装のまま。browser-only semantics（partial DOM 差し替え、SSE、CSRF/cookie）が storybook だけで完結しないという分析時点の評価は変わらない。Laravel fixture page の live-update endpoint については、classic route と衝突しない list endpoint と fixture ID の detail endpoint だけを proxy して console 404 noise は解消したが、mutation を伴う semantic verification は実サーバが必要である。
 
 したがって優先度順の高速化案 1 番は「upstream に返す」から「consumer integration を維持しつつ、必要なら multi-book export と browser-only semantics を別 upstream 課題として扱う」へ更新する。
 
