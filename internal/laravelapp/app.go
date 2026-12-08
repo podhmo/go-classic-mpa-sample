@@ -128,6 +128,7 @@ func newWithConfigure(st appStore, legacy http.Handler, pullsOn bool, hub *event
 	discussions := &Discussions{store: st, hub: hub}
 	preview := &Preview{store: st}
 	auth := &Auth{store: st}
+	compat := &LegacyCompat{store: st, legacy: legacy}
 
 	return laravel.New(laravel.Options{
 		Config:    cfg,
@@ -210,6 +211,16 @@ func newWithConfigure(st appStore, legacy http.Handler, pullsOn bool, hub *event
 				localized(route.Get("/w/{workspace}/labels/{id}/edit", labels.Edit)).Name("labels.edit")
 				localized(route.Post("/w/{workspace}/labels/{id}/edit", labels.Update)).Name("labels.update")
 				localized(route.Post("/w/{workspace}/labels/{id}/archive", labels.Archive)).Name("labels.archive")
+
+				// Workspace-less compatibility redirects keep the legacy method/body
+				// forwarding contract. Register them as standard handlers so Laravel
+				// does not parse or consume the body before the redirect.
+				for _, method := range []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete} {
+					for _, kind := range []string{"issues", "discussions"} {
+						route.Handle(method+" /"+kind, compat.Collection(kind)).Without(lmiddleware.EncryptCookies{}, lmiddleware.StartSession{}, lmiddleware.ValidateCSRFToken{})
+						route.Handle(method+" /"+kind+"/{rest...}", compat.Sub(kind)).Without(lmiddleware.EncryptCookies{}, lmiddleware.StartSession{}, lmiddleware.ValidateCSRFToken{})
+					}
+				}
 
 				route.Handle("/{fallback...}", legacy).Without(lmiddleware.EncryptCookies{}, lmiddleware.StartSession{}, lmiddleware.ValidateCSRFToken{})
 			},

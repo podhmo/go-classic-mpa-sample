@@ -356,3 +356,18 @@ version-matched docs/source の確認で、Laravel v0.2.0 では input transform
 workspace 指定ありでは `WorkspaceRefBySlug` で解決し、workspaceless `/preview` は legacy `navWorkspace` と同じく最初の workspaceを使う。markdown rendering/linkify は shared legacy helperを使い、wrapper も `<div class="markdown-body">...</div>` のまま。unknown workspace は404、same-origin POSTは200、cross-site/mismatched Originは403、body over 1 MiBは413。
 
 server-side feature testでは workspace-scoped linkify、wrapper/Content-Type、session cookieを返さないこと、workspaceless `/preview`、leading whitespace preservation、cross-origin rejection、same-origin acceptance、1 MiB over rejectionを固定した。実ブラウザでは Laravel-rendered `/w/default/issues/new` の Preview tabが `POST /w/default/preview` 200 を発行し、bold/issueリンク/leading spaces code blockを描画した。legacy discussion detail `/w/default/discussions/1` の shared markdown editorでも同じ endpointと描画を確認した。browser console error/warning・CSP violation・failed requestは0。`POST /preview` は browser editorから直接使われないため curl で補助確認した。minigo/x/storybook には今回新しい迂回・不足・バグは出ていない。
+
+
+## 21. workspaceless compatibility routes（2026-12-09）
+
+`/issues`・`/issues/{rest...}`・`/discussions`・`/discussions/{rest...}` を Laravel router へ移した。これらは workspace 導入前の URL を canonical `/w/{workspace}/...` へ forwarding する compatibility shim で、画面 render や typed input validation を持たない。
+
+version-matched docs v0.2.0 では `route.Match` が複数 method、`{rest...}` wildcard、standard `http.Handler` の `route.Handle` をサポートする。通常の Laravel handler では route handler 前に body parse が起きるが、legacy redirect は body を検査せず 307 で canonical route へ forward するのが contract なので、`route.Handle` を使う。`route.Redirect` は全 method 対象で常に 302 になり、POST/PUT/PATCH/DELETE を 307 に分ける legacy contract を表せないため採用しない。
+
+実装上の contract:
+
+- GET/HEAD は 302、POST/PUT/PATCH/DELETE は 307。query string はそのまま引き継ぐ。
+- collection と `new` は default workspace へ、ID 付き path は issue/discussion の実所属 workspace へ向ける。
+- session/CSRF/cookie middleware は付けない。redirect 自体は state を変えないが、browser cross-site mutation は legacy outer middleware と同じ stdlib `http.CrossOriginProtection` で拒否する。
+- malformed ID、missing resource/workspace、store error などの error path だけ direct legacy handler へ delegate し、styled 404/500 を共有する。成功 path は Laravel router ownership。
+- normal handler との違いを固定するため、malformed JSON body を持つ POST でも 400 にならず 307 を返す regression test を追加した。

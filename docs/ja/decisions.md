@@ -1055,3 +1055,9 @@ store 側は create/delete だけでなく、list row に表示される title/c
 
 - **framework の redirect-back fallback を detail 内 form に使わない**: Laravel `StartSession` v0.2.0 は非 AJAX GET を previous URL へ記録し、EventSource には `X-Requested-With` が付かないため detail `/events` も対象になる。Referer を欠いた no-JS validation POST が fallback に倒れると SSE stream へ redirect されうる。
 - **issue comment・discussion thread/reply の validation は explicit detail redirect にする**: 通常 browser form は Referer があるため従来どおり detail へ戻るが、Referer を欠く client でも同じ detail anchor (`#comments` / `#thread-{id}`) へ `WithErrors(...).WithInput()` で戻す。`X-Partial` 422 の current-request-only old input contract は変えない。
+
+## Laravel workspaceless compatibility redirect は standard handler として移す（2026-12-09）
+
+- **workspaceless redirect は Laravel へ移すが view/typed input handler にはしない**: `/issues`・`/discussions` 系は canonical workspace URL へ forwarding するだけで、Laravel の validation/view/session を必要としない。normal handler だと framework が route handler 前に body parse するため、`route.Handle` の standard handler で method/body を読まずに forward する。
+- **legacy の status/method contract を変えない**: GET/HEAD は 302、POST/PUT/PATCH/DELETE は method/body 保存の 307。GET route の HEAD 自動応対は framework に任せる。session/CSRF/cookie middleware は redirect には不要なので外し、browser cross-site mutation だけ legacy と同じ stdlib `http.CrossOriginProtection` で拒否する。
+- **error path だけ legacy renderer へ delegate する**: malformed ID、missing resource/workspace、store error は成功 path とは別扱いにし、styled 404/500 contract を保つため direct legacy handler へ一度だけ渡す。これは fallback routing の再帰ではなく、strangler 期間の error rendering 共有とする。
