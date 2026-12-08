@@ -89,7 +89,14 @@ func (h *Discussions) detailPage(r *lweb.Request) (discussionDetailPage, error) 
 		return discussionDetailPage{}, err
 	}
 	if discussion.WorkspaceID != base.Workspace.ID {
-		return discussionDetailPage{}, store.ErrNotFound
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			return discussionDetailPage{}, store.ErrNotFound
+		}
+		real, err := h.store.WorkspaceByID(r, discussion.WorkspaceID)
+		if err != nil {
+			return discussionDetailPage{}, err
+		}
+		return discussionDetailPage{}, &canonicalWorkspaceRedirect{target: rebaseLaravelWorkspacePath(r, "/w/"+real.Slug)}
 	}
 	threads, err := h.store.ListDiscussionThreads(r, discussion.ID)
 	if err != nil {

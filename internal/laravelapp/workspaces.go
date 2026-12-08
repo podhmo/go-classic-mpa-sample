@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/podhmo/go-classic-mpa-sample/internal/events"
@@ -23,6 +24,7 @@ type workspaceStore interface {
 	ListWorkspaces(context.Context) ([]*store.Workspace, error)
 	WorkspaceRefBySlug(context.Context, string) (*store.Workspace, error)
 	WorkspaceBySlug(context.Context, string) (*store.Workspace, error)
+	WorkspaceByID(context.Context, int64) (*store.Workspace, error)
 	CreateWorkspace(context.Context, store.WorkspaceInput) (int64, error)
 	DeleteWorkspace(context.Context, string) error
 	SessionUser(context.Context, string, time.Duration) (*store.User, error)
@@ -207,7 +209,31 @@ func (h *Workspaces) Destroy(r *lweb.Request) *lweb.Response {
 	return lweb.Redirect("/workspaces").WithStatus(http.StatusSeeOther)
 }
 
+func rebaseLaravelWorkspacePath(r *lweb.Request, prefix string) string {
+	parts := strings.SplitN(strings.TrimPrefix(r.URL.Path, "/"), "/", 3)
+	target := prefix
+	if len(parts) > 2 {
+		target += "/" + parts[2]
+	}
+	if r.URL.RawQuery != "" {
+		target += "?" + r.URL.RawQuery
+	}
+	return target
+}
+
+type canonicalWorkspaceRedirect struct {
+	target string
+}
+
+func (e *canonicalWorkspaceRedirect) Error() string {
+	return "canonical workspace redirect"
+}
+
 func workspaceError(err error) *lweb.Response {
+	var redirect *canonicalWorkspaceRedirect
+	if errors.As(err, &redirect) {
+		return lweb.Redirect(redirect.target).WithStatus(http.StatusFound)
+	}
 	if errors.Is(err, store.ErrNotFound) {
 		return lweb.Abort(http.StatusNotFound)
 	}

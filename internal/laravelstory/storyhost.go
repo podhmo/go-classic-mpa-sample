@@ -138,6 +138,15 @@ func (s fixtureStore) WorkspaceBySlug(ctx context.Context, slug string) (*store.
 	return s.WorkspaceRefBySlug(ctx, slug)
 }
 
+func (s fixtureStore) WorkspaceByID(_ context.Context, id int64) (*store.Workspace, error) {
+	for _, ws := range s.workspaces {
+		if ws.ID == id {
+			return ws, nil
+		}
+	}
+	return nil, store.ErrNotFound
+}
+
 func (s fixtureStore) CreateWorkspace(context.Context, store.WorkspaceInput) (int64, error) {
 	panic("storybook: CreateWorkspace not implemented")
 }
@@ -190,6 +199,14 @@ func (fixtureStore) ArchiveLabel(context.Context, int64, bool) error {
 func (fixtureStore) ListIssues(_ context.Context, wsID int64, f store.ListFilter) ([]*store.Issue, int, error) {
 	issues := fixtureIssueList(wsID, f)
 	return issues, len(issues), nil
+}
+func (fixtureStore) GetIssue(_ context.Context, id int64) (*store.Issue, error) {
+	for _, issue := range fixtureIssues {
+		if issue.ID == id {
+			return issue, nil
+		}
+	}
+	return nil, store.ErrNotFound
 }
 func (fixtureStore) GetIssueInWorkspace(_ context.Context, wsID, id int64) (*store.Issue, error) {
 	for _, issue := range fixtureIssues {

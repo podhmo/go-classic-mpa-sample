@@ -558,6 +558,52 @@ func TestDiscussionModerationUsesNestedLaravelRoutes(t *testing.T) {
 	}
 }
 
+func TestDiscussionDetailRedirectsGETToCanonicalWorkspace(t *testing.T) {
+	srv, st := newExperimentServer(t)
+	defer srv.Close()
+	client := experimentClient(t)
+
+	workspaceID, err := st.CreateWorkspace(t.Context(), store.WorkspaceInput{Slug: "team", Name: "Team"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	generalID := discussionCategoryID(t, st, store.CategoryFormatOpen)
+	discussionID, err := st.CreateDiscussion(t.Context(), workspaceID, store.DiscussionInput{Title: "canonical target", Body: "body", CategoryID: generalID}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, suffix := range []string{"", "/markdown", "/fragments/article?ids=1,2"} {
+		res, err := client.Get(srv.URL + fmt.Sprintf("/w/default/discussions/%d%s", discussionID, suffix))
+		if err != nil {
+			t.Fatalf("GET wrong-workspace discussion %q: %v", suffix, err)
+		}
+		_ = readBody(t, res)
+		want := fmt.Sprintf("/w/team/discussions/%d%s", discussionID, suffix)
+		if res.StatusCode != http.StatusFound || res.Header.Get("Location") != want {
+			t.Errorf("wrong-workspace GET %q status/location = %d/%q, want 302/%q", suffix, res.StatusCode, res.Header.Get("Location"), want)
+		}
+	}
+
+	res, err := client.Get(srv.URL + fmt.Sprintf("/w/team/discussions/%d", discussionID))
+	if err != nil {
+		t.Fatalf("GET canonical detail: %v", err)
+	}
+	token := csrfToken(t, readBody(t, res))
+	res, err = client.PostForm(srv.URL+fmt.Sprintf("/w/default/discussions/%d/comments", discussionID), url.Values{
+		"_token": {token},
+		"_form":  {"thread"},
+		"body":   {"wrong workspace"},
+	})
+	if err != nil {
+		t.Fatalf("POST wrong-workspace discussion comment: %v", err)
+	}
+	_ = readBody(t, res)
+	if res.StatusCode != http.StatusNotFound {
+		t.Fatalf("wrong-workspace POST status = %d, want 404", res.StatusCode)
+	}
+}
+
 func TestDiscussionMarkdownAndDetailEventsUseLaravelRoutes(t *testing.T) {
 	st, err := store.Open(t.TempDir() + "/test.db")
 	if err != nil {

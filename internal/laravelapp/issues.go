@@ -27,6 +27,7 @@ type issueStore interface {
 	workspaceStore
 	ListIssues(context.Context, int64, store.ListFilter) ([]*store.Issue, int, error)
 	ListLabels(context.Context, int64, string) ([]*store.Label, error)
+	GetIssue(context.Context, int64) (*store.Issue, error)
 	GetIssueInWorkspace(context.Context, int64, int64) (*store.Issue, error)
 	CreateIssue(context.Context, int64, store.IssueInput, int64) (int64, error)
 	UpdateIssue(context.Context, int64, store.IssueInput) error
@@ -385,9 +386,19 @@ func (h *Issues) detailPage(r *lweb.Request) (issueDetailPage, error) {
 	if err != nil || id <= 0 {
 		return issueDetailPage{}, store.ErrNotFound
 	}
-	issue, err := h.store.GetIssueInWorkspace(r, base.Workspace.ID, id)
+	issue, err := h.store.GetIssue(r, id)
 	if err != nil {
 		return issueDetailPage{}, err
+	}
+	if issue.WorkspaceID != base.Workspace.ID {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			return issueDetailPage{}, store.ErrNotFound
+		}
+		real, err := h.store.WorkspaceByID(r, issue.WorkspaceID)
+		if err != nil {
+			return issueDetailPage{}, err
+		}
+		return issueDetailPage{}, &canonicalWorkspaceRedirect{target: rebaseLaravelWorkspacePath(r, "/w/"+real.Slug)}
 	}
 	comments, err := h.store.ListComments(r, issue.ID)
 	if err != nil {
