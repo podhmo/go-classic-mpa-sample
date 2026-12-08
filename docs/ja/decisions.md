@@ -1022,6 +1022,17 @@ store 側は create/delete だけでなく、list row に表示される title/c
 - **preview input は transformed input ではなく raw form から読む**: global `TrimStrings` は create/edit の persisted form には合うが、markdown では leading/trailing whitespace が意味を持つ（4空白は code block）。framework input から `body` を取ると trim 済みになるため、route limit適用後の buffered raw bodyを standard `ParseForm` / `ParseMultipartForm` で読み直す。
 - **markdown renderer は legacy helperを共有する**: sanitize、linkify、workspace prefix、`markdown-body` wrapper を複製しない。workspace scoped route の lookup error は legacy scoped handlerと同じく 404/error policy に寄せ、workspaceless route は workspace がなくても nil workspace で linkify なし描画にする legacy contractを保つ。
 
+## validation error でも optimistic version は投稿値を保持する（2026-12-08）
+
+- **validation error form に current row version を埋め直さない**: issue/discussion/comment/label の edit は、title/body 等の user input と同じく、submit された正の `version` も partial 422 / redirect-back の両方で old input として保持する。DB 最新版へ置き換えると、古い snapshot の入力エラー修正が conflict 検出をすり抜けて他人の保存を上書きする。
+- **missing/malformed/non-positive version は unconditional update にしない**: edit POST で正の version がない場合は 409 を返す。legacy は malformed hidden input を 0 扱いしていたが、Laravel typed input の境界では安全側に寄せ、通常 browser が送る server-rendered positive version だけを更新条件にする。
+- **label conflict も legacy と同じく 409 にする**: validation error 後に値を直しても stale version のままでは保存できず、latest を読み直す必要がある。issue/discussion/comment/label について、stale version の入力エラー → 修正 → 409 を regression test で固定する。
+
+## logout は全 layout 移行まで legacy の tokenless origin-check contract を保つ（2026-12-08）
+
+- **legacy fallback page からの logout を壊さない**: unmigrated legacy layout の logout form には Laravel `_token` がない。`/logout` を Laravel CSRF 必須にすると、`Sec-Fetch-Site` を送らない環境では 419 になり session revocation が起きない。
+- **logout だけは session/CSRF middleware を外し、stdlib cross-origin check に寄せる**: legacy app が `http.NewCrossOriginProtection` に依存していた contract を front controller 移行後も保つ。Laravel layout は引き続き `csrfField` を出してよいが、token があることは logout の前提にしない。全 layout が Laravel へ移った後に再評価する。
+
 ## storybook lane は Library 統合し、Laravel view だけ storybook では disk から読む（2026-12-08）
 
 - **classic/Laravel の story は `x/storybook.Library` で1 index に束ねる**: minigo#1499/#1500 で各 book の `Dir`/`Setup`/render boundary を保ったまま unified index/watch を構成できるようになった。consumer 側では `cmd/storybook -book classic=... -book laravel=...` を使い、比較用途に2 server/2 port は要らない。個別 lane は debugging 用に残す。

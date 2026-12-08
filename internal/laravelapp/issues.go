@@ -176,6 +176,7 @@ func issueOldInput(form issueInput) map[string]any {
 		"title":    form.Title,
 		"body":     form.Body,
 		"label_id": form.LabelIDs,
+		"version":  form.Version,
 	}
 }
 
@@ -331,8 +332,8 @@ func (h *Issues) listPage(r *lweb.Request) (issueListPage, error) {
 		page.RangeEnd = min(f.Page*perPage, total)
 	}
 	fragmentQuery := ""
-	if idx := strings.Index(issueListURL(ws, f, false), "?"); idx >= 0 {
-		fragmentQuery = issueListURL(ws, f, false)[idx:]
+	if idx := strings.Index(issueListURL(ws, f, page.StatusExplicit), "?"); idx >= 0 {
+		fragmentQuery = issueListURL(ws, f, page.StatusExplicit)[idx:]
 	}
 	page.FragmentURL = "/w/" + ws.Slug + "/issues/fragments/list" + fragmentQuery
 	return page, nil
@@ -625,7 +626,13 @@ func (h *Issues) UpdateComment(r *lweb.Request) *lweb.Response {
 	lang := localeStateFrom(r.Context()).Lang
 	form := issueCommentEditInput{lang: lang}
 	if err := r.ValidateInto(&form); err != nil {
+		if res := missingVersionConflict(form.Version); res != nil {
+			return res
+		}
 		return lweb.Fail(err)
+	}
+	if res := missingVersionConflict(form.Version); res != nil {
+		return res
 	}
 	if err := h.store.UpdateCommentVersion(r, page.Issue.ID, page.Comment.ID, form.Body, form.Version); err != nil {
 		if errors.Is(err, store.ErrVersionConflict) {
@@ -865,10 +872,16 @@ func (h *Issues) Update(r *lweb.Request) *lweb.Response {
 	}
 	form := issueInput{lang: localeStateFrom(r.Context()).Lang}
 	if err := r.ValidateInto(&form); err != nil {
+		if res := missingVersionConflict(form.Version); res != nil {
+			return res
+		}
 		if res := h.editFormInvalid(r, validationInputError(err), form); res != nil {
 			return res
 		}
 		return lweb.Fail(err)
+	}
+	if res := missingVersionConflict(form.Version); res != nil {
+		return res
 	}
 
 	input := form.storeInput()

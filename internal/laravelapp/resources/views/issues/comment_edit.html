@@ -16,7 +16,7 @@
 <p class="form-note">{{FormNoteHTML}}</p>
 <form method="post" action="{{.Action}}" class="card issue-form comment-form" novalidate>
   {{csrfField}}
-  {{if .Version}}<input type="hidden" name="version" value="{{.Version}}">{{end}}
+  {{if .Version}}<input type="hidden" name="version" value="{{old "version" .Version}}">{{end}}
   {{$bodyErr := error "body"}}
   <div class="field">
     <label for="comment-body">{{FieldComment}} <span class="req" aria-hidden="true">*</span></label>

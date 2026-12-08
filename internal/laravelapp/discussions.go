@@ -119,6 +119,7 @@ func discussionOldInput(form discussionInput) map[string]any {
 		"body":        form.Body,
 		"category_id": categoryID,
 		"label_id":    form.LabelIDs,
+		"version":     form.Version,
 	}
 }
 
@@ -436,10 +437,16 @@ func (h *Discussions) Update(r *lweb.Request) *lweb.Response {
 	}
 	form := discussionInput{lang: localeStateFrom(r.Context()).Lang}
 	if err := r.ValidateInto(&form); err != nil {
+		if res := missingVersionConflict(form.Version); res != nil {
+			return res
+		}
 		if res := h.editFormInvalid(r, validationInputError(err), form); res != nil {
 			return res
 		}
 		return lweb.Fail(err)
+	}
+	if res := missingVersionConflict(form.Version); res != nil {
+		return res
 	}
 
 	input := form.storeInput()

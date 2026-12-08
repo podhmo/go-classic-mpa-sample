@@ -24,7 +24,7 @@
 {{$bodyErr := error "body"}}
 <form method="post" action="{{.Action}}" class="card issue-form" novalidate data-partial data-partial-mode="replace" data-partial-target="#issue-form-content" data-partial-draft-key>
   {{csrfField}}
-  {{if .Input.ExpectedVersion}}<input type="hidden" name="version" value="{{.Input.ExpectedVersion}}">{{end}}
+  {{if .Input.ExpectedVersion}}<input type="hidden" name="version" value="{{old "version" .Input.ExpectedVersion}}">{{end}}
   <p class="form-note">{{FormNoteHTML}}</p>
 
   <div class="field">

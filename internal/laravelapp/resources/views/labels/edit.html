@@ -14,7 +14,7 @@
 <p class="field-hint">{{labelKind .Label.Kind}} {{LabelNoun}} · {{labelScope .Label.WorkspaceID}}{{if .Label.Archived}} · {{BadgeArchived}}{{end}}</p>
 <form method="post" action="{{.Action}}" class="form" novalidate>
   {{csrfField}}
-  {{if .Label.Version}}<input type="hidden" name="version" value="{{.Label.Version}}">{{end}}
+  {{if .Label.Version}}<input type="hidden" name="version" value="{{old "version" .Label.Version}}">{{end}}
   <input type="hidden" name="kind" value="{{.Label.Kind}}">
   <div class="field">
     <label for="name">{{FieldName}}</label>

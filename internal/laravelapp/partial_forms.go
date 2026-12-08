@@ -43,3 +43,14 @@ func invalidPartialForm(r *lweb.Request, invalid *lweb.InputError, oldInput map[
 		WithErrors(invalid).
 		WithStatus(http.StatusUnprocessableEntity)
 }
+
+// missingVersionConflict rejects edit posts that do not carry a positive
+// optimistic-concurrency token. Falling back to an unconditional update would
+// let a crafted or damaged form overwrite concurrent edits; replaying the
+// submitted positive token is handled by the validation-error rendering.
+func missingVersionConflict(version int64) *lweb.Response {
+	if version > 0 {
+		return nil
+	}
+	return lweb.Abort(http.StatusConflict)
+}

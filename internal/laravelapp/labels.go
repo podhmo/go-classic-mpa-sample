@@ -230,7 +230,13 @@ func (h *Labels) Update(r *lweb.Request) *lweb.Response {
 	}
 	form := labelInput{lang: localeStateFrom(r.Context()).Lang}
 	if err := r.ValidateInto(&form); err != nil {
+		if res := missingVersionConflict(form.Version); res != nil {
+			return res
+		}
 		return lweb.Fail(err)
+	}
+	if res := missingVersionConflict(form.Version); res != nil {
+		return res
 	}
 	err = h.store.UpdateLabel(r, page.Label.ID, store.LabelInput{
 		Name:            form.Name,
@@ -241,7 +247,7 @@ func (h *Labels) Update(r *lweb.Request) *lweb.Response {
 	case errors.Is(err, store.ErrDuplicateLabel):
 		return lweb.Invalid("name", legacyweb.MessageText(form.lang, "ErrLabelDup"))
 	case errors.Is(err, store.ErrVersionConflict):
-		return lweb.Invalid("name", legacyweb.MessageText(form.lang, "ErrStaleObject"))
+		return lweb.Abort(http.StatusConflict)
 	case err != nil:
 		return workspaceError(err)
 	}

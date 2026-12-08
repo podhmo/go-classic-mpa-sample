@@ -200,7 +200,7 @@ ownership は段階移行中も legacy `internal/store` の `users` / `sessions`
 - session cookie 名 `session`、plaintext value、HttpOnly、SameSite=Lax、Secure なし、browser-session cookie、server-side TTL 30日は legacy と同一。
 - login 成功は 303 で sanitized same-site `next` へ。unsafe/empty target は `/issues`。
 - validation error と credential mismatch は Laravel の redirect-back + old input を使う。password は framework の DontFlash により戻さない。credential mismatch は従来どおり name/password のどちらが wrongかを伏せ、200ms の遅延を残す。
-- logout は POST + CSRF で session row を消し、cookie を expire して `/issues` へ 303。Laravel layout の logout form には `csrfField` が必要になった。
+- logout は POST + legacy と同じ stdlib cross-origin check で session row を消し、cookie を expire して `/issues` へ 303。Laravel layout の logout form には `csrfField` があるが、未移行 legacy layout は token を持たないため、全 layout 移行までは `/logout` だけ Laravel session/CSRF を外す。cross-site browser POST は引き続き拒否する。
 - register は name を trim し、100文字上限、password 8–256文字、重複 name を legacy message catalog で検証する。成功時は legacy `users` row を作り、すぐ legacy session row/cookie を発行して sanitized same-site `next` へ 303 する。validation/duplicate error は Laravel の redirect-back + old input に寄せるが、framework は raw request input を flash するため、name は trim 済み値、next は sanitize 済み値だけを明示的に flash する。password は flash しない。
 
 ## 11. 第3 resource: issues list（2026-12-05）
