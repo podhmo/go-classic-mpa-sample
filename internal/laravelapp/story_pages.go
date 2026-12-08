@@ -108,6 +108,49 @@ func StoryLaravelDiscussionCreate() {
 	fmt.Print(laravelstory.RenderPage("/w/default/discussions/new", "default"))
 }
 
+// StoryLaravelDiscussionDetail renders the migrated threaded detail page with
+// markdown, moderation controls, answer state, reply composer, and live wiring.
+//
+//storybook:group renderLaravelDiscussionDetail
+func StoryLaravelDiscussionDetail() {
+	fmt.Print(laravelstory.RenderPage("/w/default/discussions/201", "default"))
+}
+
+// StoryLaravelDiscussionQADetail renders the answer-marked qa detail state.
+//
+//storybook:group renderLaravelDiscussionDetail
+func StoryLaravelDiscussionQADetail() {
+	fmt.Print(laravelstory.RenderPage("/w/default/discussions/202", "default"))
+}
+
+// StoryLaravelDiscussionThreadEdit renders the migrated thread edit form.
+//
+//storybook:group renderLaravelDiscussionThreadEdit
+func StoryLaravelDiscussionThreadEdit() {
+	fmt.Print(laravelstory.RenderPage("/w/default/discussions/201/threads/401/edit", "default"))
+}
+
+// StoryLaravelDiscussionThreadDelete renders the migrated thread delete confirmation.
+//
+//storybook:group renderLaravelDiscussionThreadDelete
+func StoryLaravelDiscussionThreadDelete() {
+	fmt.Print(laravelstory.RenderPage("/w/default/discussions/201/threads/401/delete", "default"))
+}
+
+// StoryLaravelDiscussionReplyEdit renders the migrated reply edit form.
+//
+//storybook:group renderLaravelDiscussionReplyEdit
+func StoryLaravelDiscussionReplyEdit() {
+	fmt.Print(laravelstory.RenderPage("/w/default/discussions/201/threads/401/comments/501/edit", "default"))
+}
+
+// StoryLaravelDiscussionReplyDelete renders the migrated reply delete confirmation.
+//
+//storybook:group renderLaravelDiscussionReplyDelete
+func StoryLaravelDiscussionReplyDelete() {
+	fmt.Print(laravelstory.RenderPage("/w/default/discussions/201/threads/401/comments/501/delete", "default"))
+}
+
 // StoryLaravelDiscussionEdit renders the migrated edit form with versioned input.
 //
 //storybook:group renderLaravelDiscussionEdit

@@ -277,6 +277,9 @@ func repliesClauseFor(lang string, n int) string {
 	return fmt.Sprintf(" and its %d replies", n)
 }
 
+// RepliesClauseText exposes the locale-aware reply-count clause to the Laravel view layer.
+func RepliesClauseText(lang string, n int) string { return repliesClauseFor(lang, n) }
+
 // LabelKindText exposes the locale-aware label kind text to the Laravel view layer.
 func LabelKindText(lang, kind string) string { return labelKindFor(lang, kind) }
 

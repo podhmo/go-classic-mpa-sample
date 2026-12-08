@@ -73,9 +73,10 @@ func viewFuncs(ctx context.Context, pullsOn bool) template.FuncMap {
 		"hideReasonLabel": func(code string) string {
 			return legacyweb.HideReasonLabelFor(lang(), code)
 		},
-		"noun":      func(key string) string { return legacyweb.NounFor(lang(), key) },
-		"nounTitle": func(key string) string { return legacyweb.NounTitleFor(lang(), key) },
-		"dict":      templateDict,
+		"repliesClause": func(n int) string { return legacyweb.RepliesClauseText(lang(), n) },
+		"noun":          func(key string) string { return legacyweb.NounFor(lang(), key) },
+		"nounTitle":     func(key string) string { return legacyweb.NounTitleFor(lang(), key) },
+		"dict":          templateDict,
 	}
 	legacyweb.DynamicMessageFuncs(funcs, lang)
 

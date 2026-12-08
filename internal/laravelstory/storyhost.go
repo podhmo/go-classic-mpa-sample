@@ -45,6 +45,14 @@ var fixtureComments = []*store.Comment{
 	{ID: 302, IssueID: 101, Body: "Hidden comment fixture.", CreatedAt: time.Date(2026, 12, 5, 9, 45, 0, 0, time.UTC), Moderation: store.Moderation{Hidden: true, HiddenReason: store.HideReasonSpam}},
 }
 
+var fixtureDiscussionThreads = []*store.DiscussionThread{
+	{ID: 401, DiscussionID: 201, Body: "First thread fixture with **markdown**.", Version: 1, CreatedAt: time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC), Comments: []*store.DiscussionComment{
+		{ID: 501, ThreadID: 401, Body: "Reply fixture.", Version: 1, CreatedAt: time.Date(2026, 12, 5, 10, 15, 0, 0, time.UTC)},
+		{ID: 502, ThreadID: 401, Body: "Hidden reply fixture.", Version: 1, CreatedAt: time.Date(2026, 12, 5, 10, 20, 0, 0, time.UTC), Moderation: store.Moderation{Hidden: true, HiddenReason: store.HideReasonOutdated}},
+	}},
+	{ID: 402, DiscussionID: 202, IsAnswer: true, Body: "Accepted answer fixture.", Version: 1, CreatedAt: time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC)},
+}
+
 var fixtureIssues = []*store.Issue{
 	{ID: 101, WorkspaceID: 1, Title: "Migrate the issue list", Body: "Laravel vertical slice fixture.", Status: store.StatusOpen, Version: 1, CreatedAt: time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC), UpdatedAt: time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC)},
 	{ID: 102, WorkspaceID: 1, Title: "Compare pagination contracts", Body: "Fixture.", Status: store.StatusOpen, Version: 1, CreatedAt: time.Date(2026, 12, 4, 9, 0, 0, 0, time.UTC), UpdatedAt: time.Date(2026, 12, 4, 9, 0, 0, 0, time.UTC)},
@@ -279,6 +287,42 @@ func (fixtureStore) CreateDiscussion(context.Context, int64, store.DiscussionInp
 func (fixtureStore) UpdateDiscussion(context.Context, int64, store.DiscussionInput) error {
 	return errors.New("storybook fixture is read-only")
 }
+func (fixtureStore) ListDiscussionThreads(_ context.Context, discussionID int64) ([]*store.DiscussionThread, error) {
+	out := make([]*store.DiscussionThread, 0, len(fixtureDiscussionThreads))
+	for _, thread := range fixtureDiscussionThreads {
+		if thread.DiscussionID == discussionID {
+			out = append(out, thread)
+		}
+	}
+	return out, nil
+}
+func (fixtureStore) CreateDiscussionThread(context.Context, int64, string, int64) (int64, error) {
+	return 0, errors.New("storybook fixture is read-only")
+}
+func (fixtureStore) CreateDiscussionComment(context.Context, int64, int64, string, int64) (int64, error) {
+	return 0, errors.New("storybook fixture is read-only")
+}
+func (fixtureStore) SetThreadAnswer(context.Context, int64, int64, bool) error {
+	return errors.New("storybook fixture is read-only")
+}
+func (fixtureStore) UpdateDiscussionThreadVersion(context.Context, int64, int64, string, int64) error {
+	return errors.New("storybook fixture is read-only")
+}
+func (fixtureStore) DeleteDiscussionThread(context.Context, int64, int64) error {
+	return errors.New("storybook fixture is read-only")
+}
+func (fixtureStore) SetDiscussionThreadHidden(context.Context, int64, int64, string) error {
+	return errors.New("storybook fixture is read-only")
+}
+func (fixtureStore) UpdateDiscussionCommentVersion(context.Context, int64, int64, int64, string, int64) error {
+	return errors.New("storybook fixture is read-only")
+}
+func (fixtureStore) DeleteDiscussionComment(context.Context, int64, int64, int64) error {
+	return errors.New("storybook fixture is read-only")
+}
+func (fixtureStore) SetDiscussionCommentHidden(context.Context, int64, int64, int64, string) error {
+	return errors.New("storybook fixture is read-only")
+}
 
 func (s fixtureStore) SessionUser(context.Context, string, time.Duration) (*store.User, error) {
 	return nil, store.ErrNotFound
@@ -468,20 +512,30 @@ func isLiveFixturePath(r *http.Request) bool {
 	if len(parts) == 5 && parts[3] == "fragments" && parts[4] == "list" {
 		return true
 	}
-	if kind != "issues" {
-		return false
-	}
 	id, err := strconv.ParseInt(parts[3], 10, 64)
 	if err != nil {
 		return false
 	}
-	if _, err := st.GetIssueInWorkspace(r.Context(), ws.ID, id); err != nil {
-		return false
+	if kind == "issues" {
+		if _, err := st.GetIssueInWorkspace(r.Context(), ws.ID, id); err != nil {
+			return false
+		}
+	} else {
+		discussion, err := st.GetDiscussion(r.Context(), id)
+		if err != nil || discussion.WorkspaceID != ws.ID {
+			return false
+		}
 	}
-	// /w/{workspace}/issues/{id}/events and /fragments/{article,comments}
-	// overlap classic route shapes, so claim only the Laravel fixture IDs.
+	// Detail events and fragments overlap classic route shapes, so claim only
+	// the Laravel fixture IDs.
 	if len(parts) == 5 && parts[4] == "events" {
 		return true
 	}
-	return len(parts) == 6 && parts[4] == "fragments" && (parts[5] == "article" || parts[5] == "comments")
+	if len(parts) != 6 || parts[4] != "fragments" {
+		return false
+	}
+	if kind == "issues" {
+		return parts[5] == "article" || parts[5] == "comments"
+	}
+	return parts[5] == "article" || parts[5] == "threads" || parts[5] == "replies"
 }

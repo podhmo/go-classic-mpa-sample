@@ -19,8 +19,7 @@ import (
 )
 
 // discussionStore is the read/write surface for the migrated discussion
-// list and create form. Edit/detail/thread routes remain legacy fallback
-// routes in this slice.
+// list, detail, threaded posts, moderation, markdown export, and SSE slice.
 type discussionStore interface {
 	workspaceStore
 	ListDiscussions(context.Context, int64, store.DiscussionListFilter) ([]*store.Discussion, int, error)
@@ -30,6 +29,16 @@ type discussionStore interface {
 	ListLabels(context.Context, int64, string) ([]*store.Label, error)
 	CreateDiscussion(context.Context, int64, store.DiscussionInput, int64) (int64, error)
 	UpdateDiscussion(context.Context, int64, store.DiscussionInput) error
+	ListDiscussionThreads(context.Context, int64) ([]*store.DiscussionThread, error)
+	CreateDiscussionThread(context.Context, int64, string, int64) (int64, error)
+	CreateDiscussionComment(context.Context, int64, int64, string, int64) (int64, error)
+	SetThreadAnswer(context.Context, int64, int64, bool) error
+	UpdateDiscussionThreadVersion(context.Context, int64, int64, string, int64) error
+	DeleteDiscussionThread(context.Context, int64, int64) error
+	SetDiscussionThreadHidden(context.Context, int64, int64, string) error
+	UpdateDiscussionCommentVersion(context.Context, int64, int64, int64, string, int64) error
+	DeleteDiscussionComment(context.Context, int64, int64, int64) error
+	SetDiscussionCommentHidden(context.Context, int64, int64, int64, string) error
 }
 
 type Discussions struct {
