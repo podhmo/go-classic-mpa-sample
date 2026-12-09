@@ -22,7 +22,7 @@ func TestLaravelValidationSessionUsesDatabaseTable(t *testing.T) {
 	client := tests.New(t)
 	client.Get("/register").AssertOK()
 
-	client.From("/register").Post("/register", url.Values{
+	client.From("/register?next="+url.QueryEscape("/w/default/issues")).Post("/register", url.Values{
 		"name":     {"db-session-user"},
 		"password": {"short"},
 	}).AssertRedirectBackWithErrors("password")
@@ -76,38 +76,27 @@ func TestLaravelRegisterRejectsUnsafeNext(t *testing.T) {
 }
 
 func TestLaravelRegisterValidationContract(t *testing.T) {
-	srv, st := newExperimentServer(t)
-	defer srv.Close()
-	client := experimentClient(t)
-
-	hash, err := auth.HashBcryptPassword("password123")
-	if err != nil {
-		t.Fatalf("HashPassword: %v", err)
-	}
-	if _, err := st.CreateUser(t.Context(), "alice", hash); err != nil {
-		t.Fatalf("CreateUser: %v", err)
-	}
-
-	res, err := client.Get(srv.URL + "/register?next=" + url.QueryEscape("/w/default/issues"))
-	if err != nil {
-		t.Fatalf("GET register: %v", err)
-	}
-	token := csrfToken(t, readBody(t, res))
+	client := tests.New(t)
+	client.Create(factories.User, func(user *models.User) { user.Name = "alice" })
+	client.Get("/register?next=" + url.QueryEscape("/w/default/issues")).AssertOK()
 
 	for _, tt := range []struct {
 		name     string
+		field    string
 		form     url.Values
 		want     string
 		oldName  string
 		password string
 	}{
 		{
-			name: "trimmed whitespace name is required",
-			form: url.Values{"name": {"   "}, "password": {"password123"}, "next": {"https://evil.example/"}},
-			want: "Name is required.",
+			name:  "trimmed whitespace name is required",
+			field: "name",
+			form:  url.Values{"name": {"   "}, "password": {"password123"}, "next": {"https://evil.example/"}},
+			want:  "Name is required.",
 		},
 		{
 			name:     "short password",
+			field:    "password",
 			form:     url.Values{"name": {"  bob  "}, "password": {strings.Repeat("あ", 7)}, "next": {"https://evil.example/"}},
 			want:     "Password must be 8 characters or more.",
 			oldName:  "bob",
@@ -115,44 +104,41 @@ func TestLaravelRegisterValidationContract(t *testing.T) {
 		},
 		{
 			name:     "long password",
+			field:    "password",
 			form:     url.Values{"name": {"bob"}, "password": {strings.Repeat("ぱ", 25)}, "next": {"/w/default/issues"}},
 			want:     "Password must be 72 bytes or fewer.",
 			password: strings.Repeat("ぱ", 25),
 		},
 		{
 			name:    "long unicode name",
+			field:   "name",
 			form:    url.Values{"name": {strings.Repeat("名", 101)}, "password": {"password123"}, "next": {"/w/default/issues"}},
 			want:    "Name must be 100 characters or fewer.",
 			oldName: strings.Repeat("名", 101),
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			res := postLaravelRegister(t, client, srv.URL+"/register", token, tt.form)
-			body := followRegisterError(t, client, res)
-			if !strings.Contains(body, tt.want) {
-				t.Errorf("register error missing %q", tt.want)
+			client := tests.New(t)
+			registerURL := "/register?next=" + url.QueryEscape("/w/default/issues")
+			client.Get(registerURL).AssertOK()
+
+			res := client.From(registerURL).Post("/register", tt.form).AssertRedirectBackWithErrors(tt.field)
+			res.AssertSee(tt.want)
+			if tt.oldName != "" {
+				res.AssertSee(`value="` + tt.oldName + `"`)
 			}
-			if tt.oldName != "" && !strings.Contains(body, `value="`+tt.oldName+`"`) {
-				t.Errorf("redirect-back does not preserve normalized old name %q", tt.oldName)
+			if tt.password != "" {
+				res.AssertDontSee(`value="` + tt.password + `"`)
 			}
-			if tt.password != "" && strings.Contains(body, `value="`+tt.password+`"`) {
-				t.Errorf("password was flashed back into the form")
-			}
-			if !strings.Contains(body, `name="next" value="/issues"`) && !strings.Contains(body, `name="next" value="/w/default/issues"`) {
-				t.Errorf("redirect-back does not carry a sanitized next input")
-			}
+			res.AssertSee(`name="next" value="/w/default/issues"`)
 		})
 	}
 
-	res = postLaravelRegister(t, client, srv.URL+"/register", token, url.Values{
+	client.From("/register?next="+url.QueryEscape("/w/default/issues")).Post("/register", url.Values{
 		"name":     {"ALICE"},
 		"password": {"password123"},
 		"next":     {"/w/default/issues"},
-	})
-	body := followRegisterError(t, client, res)
-	if !strings.Contains(body, "That name is already taken.") {
-		t.Errorf("duplicate register error missing: %.200q", body)
-	}
+	}).AssertRedirectBackWithErrors("name").AssertSee("That name is already taken.")
 }
 
 func TestLaravelLoginIssuesLaravelSession(t *testing.T) {

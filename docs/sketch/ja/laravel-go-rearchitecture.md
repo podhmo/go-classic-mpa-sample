@@ -941,3 +941,9 @@ remember cookieの脱session再認証とserver restart persistenceはcustom harn
 
 register側はformのpassword-manager contractとlocalized next carry-overを保ち、trimmed user作成はlegacy storeではなく `AssertDatabaseHas("users", {"name":"alice"})` で確認する。login側はfactory userを使う。remember cookieとserver restartは引き続きcustom harness境界である。`go test ./tests/feature -run 'TestLaravel(RegisterFlowIssuesLaravelSession|LoginIssuesLaravelSession)'` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。
 
+## 実装ログ: register validation contract の laraveltest 移行（2026-12-09）
+
+`TestLaravelRegisterValidationContract` を `tests.New` へ移した。table-driven caseごとにsubtest内で `tests.New(t)` を作り、factory userはduplicate caseだけが使う。各caseは `AssertRedirectBackWithErrors` でsession error bagを確認しつつ、localized message、trimmed old name、password非flash、safe next hidden inputをbody assertionで確認する。
+
+browserとの差を2つ確認した。`web.Back()` はsession PreviousURLよりRefererを優先するため、`From` には `/register` ではなくquery付きの実際のform URLを渡す必要がある。また `webtest` clientは作った `testing.TB` にfailureを報告するため、table subtestではparent clientを使い回さずsubtestごとに `tests.New(t)` を作る。`go test ./tests/feature -run TestLaravelRegisterValidationContract` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。
+
