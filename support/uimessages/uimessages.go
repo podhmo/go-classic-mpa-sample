@@ -12,13 +12,11 @@ package uimessages
 // both sides.
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"html/template"
 	"math"
 	"net/http"
-	"net/url"
 	"path"
 	"reflect"
 	"strconv"
@@ -315,25 +313,6 @@ func labelScopeFor(lang string, wsID int64) string {
 	return "shared"
 }
 
-// localeContextKey: one struct type per context key (see auth.go).
-type localeContextKey struct{}
-
-// localeFromContext reports the locale withLocale stored on the request.
-// Requests that never passed the middleware (tests, fragments rendered
-// without it) default to the first supported language.
-func LangFromContext(ctx context.Context) string {
-	if lang, ok := ctx.Value(localeContextKey{}).(string); ok {
-		return lang
-	}
-	return supportedLangs[0]
-}
-
-// msgFor returns the catalog for the request's locale, for handler-side
-// strings (page titles, headings) passed to templates via the view model.
-func msgFor(r *http.Request) *Messages {
-	return CatalogFor(LangFromContext(r.Context()))
-}
-
 // LocaleResolution is the display language chosen for one request. A
 // non-empty RedirectTarget means an explicit ?lang=<code> must first persist
 // LangCookie and redirect to that cleaned target.
@@ -388,46 +367,6 @@ func LangCookie(lang string) *http.Cookie {
 		MaxAge:   365 * 24 * 3600,
 		SameSite: http.SameSiteLaxMode,
 	}
-}
-
-// withLocale resolves the display language for the request. An explicit
-// ?lang=<code> persists to a cookie and redirects to the same URL without
-// the parameter (303, so every method ends on a clean GET); otherwise the
-// cookie wins, then Accept-Language, then the default locale.
-func WithLocale(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		resolution := ResolveLocale(r)
-		if resolution.RedirectTarget != "" {
-			SetLangCookie(w, resolution.Lang)
-			http.Redirect(w, r, resolution.RedirectTarget, http.StatusSeeOther)
-			return
-		}
-		r = r.WithContext(context.WithValue(r.Context(), localeContextKey{}, resolution.Lang))
-		next.ServeHTTP(w, r)
-	})
-}
-
-// setLangCookie writes the lang cookie shared by ?lang= and /locale.
-func SetLangCookie(w http.ResponseWriter, lang string) {
-	http.SetCookie(w, LangCookie(lang))
-}
-
-// setLocale handles GET /locale?lang=<code>: the language-switcher link's
-// target. Unlike the ?lang= middleware path, which cannot know the
-// referer's query (a template never sees the current URL), this endpoint
-// redirects back to the Referer so filters like ?q= survive the switch.
-// The Referer is sanitized to a same-origin absolute path — anything else
-// falls back to the root.
-func SetLocale(w http.ResponseWriter, r *http.Request) {
-	lang := NormalizeLang(r.URL.Query().Get("lang"))
-	SetLangCookie(w, lang)
-	target := "/"
-	if ref, err := url.Parse(r.Referer()); err == nil && (ref.Host == "" || ref.Host == r.Host) {
-		if t := ref.RequestURI(); strings.HasPrefix(t, "/") && !strings.HasPrefix(t, "//") {
-			target = t
-		}
-	}
-	http.Redirect(w, r, target, http.StatusSeeOther)
 }
 
 // NormalizeLang returns lang when it is supported, otherwise the default

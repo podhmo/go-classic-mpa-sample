@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"html/template"
 	"net/http"
+	"net/url"
+	"strings"
 	"time"
 
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
@@ -80,15 +82,54 @@ func ResolveLocale(r *http.Request) LocaleResolution { return uimessages.Resolve
 func LangCookie(lang string) *http.Cookie            { return uimessages.LangCookie(lang) }
 func NormalizeLang(lang string) string               { return uimessages.NormalizeLang(lang) }
 
-func localeFromContext(ctx context.Context) string { return uimessages.LangFromContext(ctx) }
+type localeContextKey struct{}
+
+func localeFromContext(ctx context.Context) string {
+	if lang, ok := ctx.Value(localeContextKey{}).(string); ok {
+		return lang
+	}
+	return supportedLangs[0]
+}
 
 func msgFor(r *http.Request) *messages {
 	return messagesFor(localeFromContext(r.Context()))
 }
 
-func withLocale(next http.Handler) http.Handler        { return uimessages.WithLocale(next) }
-func setLocale(w http.ResponseWriter, r *http.Request) { uimessages.SetLocale(w, r) }
-func wantsJapanese(header string) bool                 { return uimessages.WantsJapanese(header) }
+// withLocale resolves the display language for the request. An explicit
+// ?lang=<code> persists to a cookie and redirects to the same URL without
+// the parameter (303, so every method ends on a clean GET); otherwise the
+// cookie wins, then Accept-Language, then the default locale.
+func withLocale(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		resolution := ResolveLocale(r)
+		if resolution.RedirectTarget != "" {
+			http.SetCookie(w, LangCookie(resolution.Lang))
+			http.Redirect(w, r, resolution.RedirectTarget, http.StatusSeeOther)
+			return
+		}
+		r = r.WithContext(context.WithValue(r.Context(), localeContextKey{}, resolution.Lang))
+		next.ServeHTTP(w, r)
+	})
+}
+
+// setLocale handles GET /locale?lang=<code>: the language-switcher link's
+// target. Unlike the ?lang= middleware path, which cannot know the
+// referer's query (a template never sees the current URL), this endpoint
+// redirects back to the Referer so filters like ?q= survive the switch.
+// The Referer is sanitized to a same-origin absolute path — anything else
+// falls back to the root.
+func setLocale(w http.ResponseWriter, r *http.Request) {
+	lang := NormalizeLang(r.URL.Query().Get("lang"))
+	http.SetCookie(w, LangCookie(lang))
+	target := "/"
+	if ref, err := url.Parse(r.Referer()); err == nil && (ref.Host == "" || ref.Host == r.Host) {
+		if t := ref.RequestURI(); strings.HasPrefix(t, "/") && !strings.HasPrefix(t, "//") {
+			target = t
+		}
+	}
+	http.Redirect(w, r, target, http.StatusSeeOther)
+}
+func wantsJapanese(header string) bool { return uimessages.WantsJapanese(header) }
 
 // fieldErrText renders a frozen store validation failure for the page's
 // locale. A zero FieldError yields "". Unknown codes fall back to the store's

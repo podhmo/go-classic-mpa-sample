@@ -1977,3 +1977,7 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 ## classic-only auth link query連結はfrozen internal/webへ置く（2026-12-10）
 
 - production resources viewはnamed routeのquery paramsでlogin/registerリンクを生成するため、context-freeな `AuthURL` はproduction contractではない。classic internal/webだけが使うfrozen helperなので実装ごとinternal/webへ移し、production `support/authflow` にはinput bounds/throttling/SafeNextのshared ruleだけを残す。
+
+## stdlib locale middleware/contextはclassic webのfrozen contract（2026-12-10）
+
+- production Laravel側は `support/i18n.State` と `shell.Locale` を使い、stdlib `uimessages.WithLocale`/`SetLocale`/context keyはclassic internal/webだけの互換機構になった。したがってこれらはproduction `support/uimessages` へ置かずinternal/webへ移す。sharedに残るのはmessage catalog、locale resolution、cookie shapeなど両側が使う純粋な語彙だけである。
