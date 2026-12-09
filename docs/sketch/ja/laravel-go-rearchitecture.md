@@ -1510,3 +1510,6 @@ production error rendererを `RouteIs("locale")` 版へ寄せ、fallback/interna
 ## 実装ログ: label link replacement の relationship Sync 化（2026-12-10）
 
 active valid inputにarchived linked labelsを畳み込んだdesired keysを `model.Sync` へ渡し、manual detach/attach diffを削除した。archived link retention feature testを確認し、backend-only変更のため `make test-storybook` は省略した。
+## 実装ログ: workspace resource creation の CreateRelated 化（2026-12-10）
+
+issue/discussion insertをworkspace relationship経由へ移し、foreign key assignmentをframework metadataへ委譲した。create/partial/validation feature testsを確認し、backend-only変更のため `make test-storybook` は省略した。

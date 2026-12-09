@@ -41,13 +41,13 @@ func CreateDiscussion(ctx context.Context, wsID int64, input DiscussionInput, au
 			return nil, err
 		}
 		discussion := &models.Discussion{
-			WorkspaceID: wsID,
-			CategoryID:  input.CategoryID,
-			AuthorID:    nullableID(authorID),
-			Title:       input.Title,
-			Body:        input.Body,
+			CategoryID: input.CategoryID,
+			AuthorID:   nullableID(authorID),
+			Title:      input.Title,
+			Body:       input.Body,
 		}
-		if err := model.Create(ctx, discussion); err != nil {
+		workspace := &models.Workspace{ID: wsID}
+		if err := model.CreateRelated(ctx, workspace, "discussions", discussion); err != nil {
 			return nil, err
 		}
 		if err := replaceDiscussionLabelLinks(ctx, discussion.ID, wsID, input.LabelIDs); err != nil {

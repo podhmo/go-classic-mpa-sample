@@ -36,13 +36,13 @@ type IssuePatch struct {
 func CreateIssue(ctx context.Context, wsID int64, input IssueInput, authorID int64) (*models.Issue, error) {
 	return db.TransactionValueWithAttempts(ctx, 3, func(ctx context.Context) (*models.Issue, error) {
 		issue := &models.Issue{
-			WorkspaceID: wsID,
-			Title:       input.Title,
-			Body:        input.Body,
-			Status:      models.IssueStatusOpen,
-			AuthorID:    nullableID(authorID),
+			Title:    input.Title,
+			Body:     input.Body,
+			Status:   models.IssueStatusOpen,
+			AuthorID: nullableID(authorID),
 		}
-		if err := model.Create(ctx, issue); err != nil {
+		workspace := &models.Workspace{ID: wsID}
+		if err := model.CreateRelated(ctx, workspace, "issues", issue); err != nil {
 			return nil, err
 		}
 		if err := replaceIssueLabelLinks(ctx, issue.ID, wsID, input.LabelIDs); err != nil {

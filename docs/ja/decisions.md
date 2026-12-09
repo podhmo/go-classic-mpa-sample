@@ -2005,3 +2005,7 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 ## archived label retentionはSync desired keysへ畳み込む（2026-12-10）
 
 - label replacementはactive inputだけをそのまま `Sync` するとarchived既存linkまで外れてしまう。legacy contractではarchived linkを保持するため、desired keysを「valid input + archived linked labels」として構成し、diff計算とtransactionはframework `model.Sync` に任せる。manual detach/attachをapp側へ残さない。
+
+## workspace resource creationはCreateRelatedを使う（2026-12-10）
+
+- issue/discussionは常にworkspace配下のresourceなので、insert時の `workspace_id` 代入をactionの手動field設定ではなくworkspace relationshipへ委譲する。shared/global rowを持つlabelはworkspace ID 0がnull semanticsを持つため、この判断には含めない。
