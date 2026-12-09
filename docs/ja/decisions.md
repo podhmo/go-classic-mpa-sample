@@ -1945,3 +1945,7 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 ## hot scoped endpointもcountなしのroute model bindingを使う（2026-12-10）
 
 - previewはkeystrokeごとに呼ばれるためissue/discussion countは要らないが、`{workspace}` slugの解釈はhandlerへ残さない。workspace packageにcountなしの `RefFromRoute` を用意し、通常の `FromRoute` と同じ `FromRouteBy` binding経路を使う。unknown workspaceは従来通りcanonical 404で、fallback workspace選択はworkspace-less previewだけに限定する。
+
+## forgiving list queryはframework QueryIntoへ移す（2026-12-10）
+
+- HTML list queryは bookmarked/stale linkを壊さず、invalid optional valueをdefaultへ落とすlegacy semanticsを持つ。Laravel Goの `QueryInto` はoptional fieldのbind/validation失敗時にpre-populated defaultへ戻すため、この用途に合う。discussion listのanswered/sort/pageを最初の対象にし、arbitrary valueのcategoryとsearch文字列はvalidationしない。trimだけはquery inputの意味論としてhandler側に残す。

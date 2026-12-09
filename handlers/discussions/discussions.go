@@ -116,24 +116,35 @@ func discussionOldInput(form discussionInput) map[string]any {
 	}
 }
 
-func parseDiscussionListFilter(r *lweb.Request) discussionload.ListFilter {
-	q := r.URL.Query()
-	f := discussionload.ListFilter{
-		CategorySlug: q.Get("category"),
-		Answered:     q.Get("answered"),
-		Query:        strings.TrimSpace(q.Get("q")),
-		Sort:         q.Get("sort"),
-		Page:         1,
+type discussionListQuery struct {
+	CategorySlug string `json:"category"`
+	Answered     string `json:"answered"`
+	Query        string `json:"q"`
+	Sort         string `json:"sort"`
+	Page         int    `json:"page"`
+}
+
+func (q *discussionListQuery) Rules() validation.Rules {
+	return validation.For(q,
+		rule.Field(&q.Answered, rule.In("yes", "no")),
+		rule.Field(&q.Sort, rule.In("oldest")),
+		rule.Field(&q.Page, rule.Min(1), rule.Max(pager.MaxListPage)),
+	)
+}
+
+func parseDiscussionListFilter(r *lweb.Request) (discussionload.ListFilter, error) {
+	query := discussionListQuery{Page: 1}
+	if err := r.QueryInto(&query); err != nil {
+		return discussionload.ListFilter{}, err
+	}
+	return discussionload.ListFilter{
+		CategorySlug: query.CategorySlug,
+		Answered:     query.Answered,
+		Query:        strings.TrimSpace(query.Query),
+		Sort:         query.Sort,
+		Page:         query.Page,
 		PerPage:      pager.DefaultListPerPage,
-	}
-	if f.Answered != "yes" && f.Answered != "no" {
-		f.Answered = ""
-	}
-	if f.Sort != "oldest" {
-		f.Sort = ""
-	}
-	f.Page = pager.ParsePage(q.Get("page"))
-	return f
+	}, nil
 }
 
 func discussionListURL(ctx context.Context, ws *models.Workspace, f discussionload.ListFilter) string {
@@ -178,7 +189,10 @@ func listPage(r *lweb.Request) (discussionListPage, error) {
 		return discussionListPage{}, err
 	}
 	ws := base.Workspace
-	f := parseDiscussionListFilter(r)
+	f, err := parseDiscussionListFilter(r)
+	if err != nil {
+		return discussionListPage{}, err
+	}
 	discussions, total, err := discussionload.ListDiscussions(r, ws.ID, f)
 	if err != nil {
 		return discussionListPage{}, err

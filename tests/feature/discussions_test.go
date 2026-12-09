@@ -181,6 +181,10 @@ func TestDiscussionListLaravelFiltersPaginationAndLiveWiring(t *testing.T) {
 			AssertSee(want.text)
 	}
 
+	client.Get("/w/default/discussions?sort=bogus&page=abc").AssertOK().
+		AssertSee("Showing 1–20 of 22 discussions").
+		AssertDontSee("filter-me discussion-00")
+
 	client.Get("/w/default/discussions?page=999").AssertOK().
 		AssertSee("Showing 21–22 of 22 discussions").
 		AssertSee("Page 2 of 2")

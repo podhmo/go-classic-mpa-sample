@@ -1441,3 +1441,6 @@ named route移行後に参照がなくなった `authURL` をproduction viewfunc
 ## 実装ログ: preview workspace lookup の route model binding 化（2026-12-10）
 
 scoped previewのworkspace lookupをcountなし `RefFromRoute` へ移し、unknown workspaceの404 regression testを追加した。backend-only変更のため `make test-storybook` は省略した。
+## 実装ログ: discussion list query の framework binding 化（2026-12-10）
+
+discussion listのanswered/sort/pageを `QueryInto` + validation rulesへ移し、bogus sort/pageがdefaultへ落ちる regression assertionを追加した。backend query parsingのみのため `make test-storybook` は省略した。
