@@ -44,7 +44,7 @@ func newExperimentServerWithDatabase(t *testing.T, dbPath string) (*httptest.Ser
 		t.Fatalf("SeedMasterData: %v", err)
 	}
 
-	legacy := legacyweb.New(st, legacyweb.WithAPIToken("test-token"))
+	legacy := legacyweb.New(st, legacyweb.WithAPIToken("test-token"), legacyweb.WithDatabase(database.DB))
 	app, err := bootstrap.NewWithDatabase(st, legacy, nil, events.NewHub(), database)
 	if err != nil {
 		t.Fatalf("New: %v", err)

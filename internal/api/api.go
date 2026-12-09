@@ -20,8 +20,12 @@ import (
 	"strings"
 	"time"
 
+	"go.laravel.com/db"
+
+	"github.com/podhmo/go-classic-mpa-sample/actions"
 	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
+	workspaceLookup "github.com/podhmo/go-classic-mpa-sample/support/workspace"
 )
 
 // Store is the consumer-side persistence contract the API needs.
@@ -107,9 +111,11 @@ const (
 // "Authorization: Bearer <token>". envToken is the optional shared
 // credential (constant-time compared; its requests are anonymous); any
 // other token is resolved through the store's api_tokens table and its
-// requests run as that user.
-func New(st Store, envToken string, repo *gitrepo.Repo) http.Handler {
-	h := &handler{store: st, repo: repo}
+// requests run as that user. database binds workspace persistence to the
+// Laravel model layer; nil keeps the standalone classic fallback on the legacy
+// store.
+func New(st Store, envToken string, repo *gitrepo.Repo, database *db.DB) http.Handler {
+	h := &handler{store: st, repo: repo, database: database}
 	mux := http.NewServeMux()
 
 	// Routes are registered methodless per path and dispatched on
@@ -262,8 +268,48 @@ func actorID(r *http.Request) int64 {
 }
 
 type handler struct {
-	store Store
-	repo  *gitrepo.Repo // nil → /api/v1/pulls* unmounted
+	store    Store
+	repo     *gitrepo.Repo // nil → /api/v1/pulls* unmounted
+	database *db.DB
+}
+
+func (h *handler) listWorkspacesRead(r *http.Request) ([]*store.Workspace, error) {
+	if h.database == nil {
+		return h.store.ListWorkspaces(r.Context())
+	}
+	return workspaceLookup.List(h.database.Context(r.Context()))
+}
+
+func (h *handler) workspaceBySlugRead(r *http.Request, slug string) (*store.Workspace, error) {
+	if h.database == nil {
+		return h.store.WorkspaceBySlug(r.Context(), slug)
+	}
+	return workspaceLookup.BySlug(h.database.Context(r.Context()), slug)
+}
+
+func (h *handler) workspaceRefBySlugRead(r *http.Request, slug string) (*store.Workspace, error) {
+	if h.database == nil {
+		return h.store.WorkspaceRefBySlug(r.Context(), slug)
+	}
+	return workspaceLookup.RefBySlug(h.database.Context(r.Context()), slug)
+}
+
+func (h *handler) createWorkspaceWrite(r *http.Request, input store.WorkspaceInput) (int64, error) {
+	if h.database == nil {
+		return h.store.CreateWorkspace(r.Context(), input)
+	}
+	workspace, err := actions.CreateWorkspace(h.database.Context(r.Context()), input)
+	if err != nil {
+		return 0, err
+	}
+	return workspace.ID, nil
+}
+
+func (h *handler) deleteWorkspaceWrite(r *http.Request, slug string) error {
+	if h.database == nil {
+		return h.store.DeleteWorkspace(r.Context(), slug)
+	}
+	return actions.DeleteWorkspace(h.database.Context(r.Context()), slug)
 }
 
 type User struct {
@@ -376,7 +422,7 @@ func queryPage(r *http.Request) int {
 // a miss) and calls fn with it.
 func (h *handler) scoped(fn func(http.ResponseWriter, *http.Request, *store.Workspace)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		ws, err := h.store.WorkspaceRefBySlug(r.Context(), r.PathValue("ws"))
+		ws, err := h.workspaceRefBySlugRead(r, r.PathValue("ws"))
 		if err != nil {
 			h.storeError(w, err)
 			return

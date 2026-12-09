@@ -34,9 +34,14 @@ import (
 	"strconv"
 	"strings"
 
+	laraveldb "go.laravel.com/db"
+	"go.laravel.com/db/sqlite"
+
+	"github.com/podhmo/go-classic-mpa-sample/actions"
 	"github.com/podhmo/go-classic-mpa-sample/internal/client"
 	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
+	workspaceLookup "github.com/podhmo/go-classic-mpa-sample/support/workspace"
 )
 
 // Backend is the persistence contract the CLI needs — the same "service
@@ -99,6 +104,30 @@ type Backend interface {
 	ListWorkspaces(ctx context.Context) ([]*store.Workspace, error)
 	CreateWorkspace(ctx context.Context, in store.WorkspaceInput) (int64, error)
 	DeleteWorkspace(ctx context.Context, slug string) error
+}
+
+// localBackend keeps the legacy resource backend while moving workspace
+// lookups and workspace management onto Laravel models/actions. Both share
+// one SQLite pool opened by the Laravel driver.
+type localBackend struct {
+	Backend
+	conn *laraveldb.DB
+}
+
+func (b localBackend) ListWorkspaces(ctx context.Context) ([]*store.Workspace, error) {
+	return workspaceLookup.List(b.conn.Context(ctx))
+}
+
+func (b localBackend) CreateWorkspace(ctx context.Context, in store.WorkspaceInput) (int64, error) {
+	workspace, err := actions.CreateWorkspace(b.conn.Context(ctx), in)
+	if err != nil {
+		return 0, err
+	}
+	return workspace.ID, nil
+}
+
+func (b localBackend) DeleteWorkspace(ctx context.Context, slug string) error {
+	return actions.DeleteWorkspace(b.conn.Context(ctx), slug)
 }
 
 // TokenStore is the extra contract "auth token" needs. Token management
@@ -219,16 +248,26 @@ func (o Options) withDefaults() Options {
 	}
 	if o.OpenLocal == nil {
 		o.OpenLocal = func(ctx context.Context, dbPath, ws string) (Backend, io.Closer, error) {
-			st, err := store.Open(dbPath)
+			database, err := laraveldb.Open(laraveldb.Config{URL: "sqlite:" + dbPath}, sqlite.Driver)
 			if err != nil {
 				return nil, nil, err
 			}
-			be, err := st.In(ctx, ws)
+			st, err := store.FromDB(database.Pool())
 			if err != nil {
-				st.Close()
+				database.Close()
 				return nil, nil, err
 			}
-			return be, st, nil
+			wsID := int64(0)
+			if ws != "" {
+				workspace, err := workspaceLookup.RefBySlug(database.Context(ctx), ws)
+				if err != nil {
+					database.Close()
+					return nil, nil, err
+				}
+				wsID = workspace.ID
+			}
+			be := localBackend{Backend: st.InID(wsID), conn: database}
+			return be, database, nil
 		}
 	}
 	if o.ResolveRepo == nil {

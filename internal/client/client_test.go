@@ -9,6 +9,9 @@ import (
 	"testing"
 	"time"
 
+	"go.laravel.com/db"
+	"go.laravel.com/db/sqlite"
+
 	"github.com/podhmo/go-classic-mpa-sample/internal/api"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 )
@@ -17,12 +20,16 @@ import (
 // and returns a client pointed at it — the remote mode path end to end.
 func newFixture(t *testing.T, token string) (*Client, *store.Store) {
 	t.Helper()
-	st, err := store.Open(t.TempDir() + "/test.db")
+	database, err := db.Open(db.Config{URL: "sqlite:" + t.TempDir() + "/test.db"}, sqlite.Driver)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { st.Close() })
-	srv := httptest.NewServer(api.New(st, token, nil))
+	t.Cleanup(func() { database.Close() })
+	st, err := store.FromDB(database.Pool())
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(api.New(st, token, nil, database))
 	t.Cleanup(srv.Close)
 	return New(srv.URL, token).In("default"), st
 }

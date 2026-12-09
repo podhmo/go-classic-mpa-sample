@@ -29,7 +29,7 @@ func workspaceDTO(ws *store.Workspace) Workspace {
 
 // GET /api/v1/workspaces → {"workspaces": [...]}
 func (h *handler) listWorkspaces(w http.ResponseWriter, r *http.Request) {
-	wss, err := h.store.ListWorkspaces(r.Context())
+	wss, err := h.listWorkspacesRead(r)
 	if err != nil {
 		h.storeError(w, err)
 		return
@@ -62,11 +62,11 @@ func (h *handler) createWorkspace(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnprocessableEntity, "Validation failed.", fields(fe))
 		return
 	}
-	if _, err := h.store.CreateWorkspace(r.Context(), input); err != nil {
+	if _, err := h.createWorkspaceWrite(r, input); err != nil {
 		h.storeError(w, err)
 		return
 	}
-	ws, err := h.store.WorkspaceBySlug(r.Context(), input.Slug)
+	ws, err := h.workspaceBySlugRead(r, input.Slug)
 	if err != nil {
 		h.storeError(w, err)
 		return
@@ -76,7 +76,7 @@ func (h *handler) createWorkspace(w http.ResponseWriter, r *http.Request) {
 
 // GET /api/v1/workspaces/{slug} → {"workspace": {...}}
 func (h *handler) getWorkspace(w http.ResponseWriter, r *http.Request) {
-	ws, err := h.store.WorkspaceBySlug(r.Context(), r.PathValue("slug"))
+	ws, err := h.workspaceBySlugRead(r, r.PathValue("slug"))
 	if err != nil {
 		h.storeError(w, err)
 		return
@@ -86,7 +86,7 @@ func (h *handler) getWorkspace(w http.ResponseWriter, r *http.Request) {
 
 // DELETE /api/v1/workspaces/{slug} → 204 — contents included.
 func (h *handler) deleteWorkspace(w http.ResponseWriter, r *http.Request) {
-	if err := h.store.DeleteWorkspace(r.Context(), r.PathValue("slug")); err != nil {
+	if err := h.deleteWorkspaceWrite(r, r.PathValue("slug")); err != nil {
 		h.storeError(w, err)
 		return
 	}

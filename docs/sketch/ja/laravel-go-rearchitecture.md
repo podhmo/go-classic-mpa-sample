@@ -189,13 +189,11 @@ pull close/repair-pin/merge の git + DB reservation + pin 更新を `actions/pu
 
 これにより `internal/laravelapp` の production code は storybook source-interpretation 用の `story_pages.go` だけになり、browser app の route handler は root `handlers/`、wiring は `bootstrap/`、application services は `services/` という upstream skeleton に近い依存方向になった。`story_pages.go` は minigo/x/storybook の compiled host boundary の都合で残っているため、storybook 整理 Phase で移動可否を再評価する。
 
-
 ## 実装ログ: legacy fallback の browser route 遮断（2026-12-09）
 
 production の strangler fallback は `web.New` ではなく `web.NewFallback` を使うようにした。`NewFallback` では `/w/{workspace}/issues` などの browser HTML route を mux に登録せず、owner を static assets、JSON API compatibility、styled 404 に限定する。workspace-less `/issues` / `/discussions` compatibility redirect は既に `handlers/compatibility` の明示 Laravel route が持つため、fallback mux 側の legacy redirect も production path では不要になった。
 
 full browser handler `web.New` は classic implementation と classic storybook corpus のために残す。これは production fallback を薄くする判断であり、classic renderer/template/story を削除する判断ではない。残る論点は、classic corpus を長期的に production package から分けるか、storybook/test-only artifact として扱うかである。
-
 
 ## 実装ログ: Laravel story source lane の分離（2026-12-09）
 
@@ -203,11 +201,9 @@ full browser handler `web.New` は classic implementation と classic storybook 
 
 classic lane は `internal/web` の implementation と story が同居したままである。Laravel lane だけ先に分離できたのは、story が既に renderer/template ではなく compiled host への薄い facade だったためである。
 
-
 ## 実装ログ: browser contract test を tests/feature へ移動（2026-12-09）
 
 `internal/laravelapp` に残っていた external browser contract test を `tests/feature/` へ移し、`internal/laravelapp` 自体を削除した。これは大型 `app_test.go` の責務分割ではなく、まず application code と test の居所を upstream skeleton に合わせる mechanical move である。残る test 整理では resource ごとのファイル分割と、framework behavior 自体を検証している部分の削減を行う。
-
 
 ## 実装ログ: 小さい resource の constructor 除去（2026-12-09）
 
@@ -215,20 +211,17 @@ classic lane は `internal/web` の implementation と story が同居したま�
 
 これで shell/preview を含む小さい resource は upstream 推奨の package-level action に揃った。`issues`、`discussions`、`pulls` はまだ同じ transitional shape が残るが、小さい resource で compile error が限定的であることを確認できたため、同じ方針で段階的に削る。
 
-
 ## 実装ログ: issue status の sub-resource 化（2026-12-09）
 
 `/w/{workspace}/issues/{id}/status` を `handlers/issuestatus.Store` へ移した。canonical workspace redirect を含む issue route model の解決は `support/issueload` に寄せ、`handlers/issues` の detail page と sub-resource で共有する。status update 自体は単一 store call のため action 抽出せず、HTTP validation と `X-Partial` response だけを handler に残す。
 
 `issue_article` fragment は comments/session user を参照しないため、partial response では detail page 全体ではなく issue/workspace だけの view data を渡す。共有 loader は HTML rendering model ではなく route model の owner であり、view model の肥大化を避ける意図がある。
 
-
 ## 実装ログ: issue comments の sub-resource 化（2026-12-09）
 
 issue の flat comment create/edit/update/delete confirmation/delete を `handlers/issuecomments`、hide/unhide を `handlers/issuecommenthides` へ移した。hide は visibility sub-resource の `Store`、unhide は `Destroy` として扱い、legacy URL は変えない。comment route model は `support/issueload.LoadComment` に集約し、workspace 外 issue への mutation は canonical redirect ではなく 404 にする従来 contract を保つ。
 
 create の `X-Partial` invalid form は detail page の `issue_comment_form` fragment を返すため、sub-resource 側でも issue + comments を load する。これは domain operation が複雑だからではなく、SSR fragment を単一 template の partial として再利用するための HTTP rendering composition である。
-
 
 ## 実装ログ: persistence/auth 変換設計（2026-12-09）
 
@@ -402,9 +395,14 @@ browser pull create/update、close/reopen、merge reservation/release/mark-merge
 
 label managementにだけあったmodel read helperを `support/labelload` へ抽出し、issue list filter、issue/discussion formのlabel選択肢もLaravel model readへ揃えた。`ListLabels` はbrowser handlerのlegacy interfaceから消え、残るlabelのlegacy store利用はAPI/CLI compatibility側だけになった。
 
-
 ## 実装ログ: workspace lookup と compatibility redirect の model 統合（2026-12-09）
 
 workspace scoped browser handlerが個別に持っていた `WorkspaceBySlug` / `WorkspaceByID` / `ListWorkspaces` の narrow interfaceを撤去し、`support/workspace` のmodel-backed helperへ寄せた。`BySlug`/`ByID` は `WithCount` 付き、`RefBySlug` はcountなしのhot path用、`LookupDefault` はdefault workspace優先・なければ最初のworkspaceというlegacy semanticsを保つ。`issueload`/`discussionload`/`pullload` からは store parameterを消し、browser handlerがread model解決のたびに `services.Store` を組み立てる形はなくなった。現状 browser側で `services.From(r).Store` に直接触れるのは legacy auth bridge/migration関連だけである。
 
-workspaceless compatibility redirectも `handlers/compatibility` 内で `model.Find` / `workspace.ByID` / `workspace.LookupDefault` を使うようにした。upstream `docs/lifecycle.md` どおり kernelはapplicationをrequest contextへ載せ、`web.WrapHandler` もstandard handlerへ同じ underlying requestを渡すため、`route.Handle` 配下のstandard handlerでは `r.Context()` がLaravel model queryへ使える。legacy fallback API/CLIはこのkernel contextを通らないので、workspace lookupのlegacy store利用はAPI/CLI側だけに残る。
+workspaceless compatibility redirectも `handlers/compatibility` 内で `model.Find` / `workspace.ByID` / `workspace.LookupDefault` を使うようにした。upstream `docs/lifecycle.md` どおり kernelはapplicationをrequest contextへ載せ、`web.WrapHandler` もstandard handlerへ同じ underlying requestを渡すため、`route.Handle` 配下のstandard handlerでは `r.Context()` がLaravel model queryへ使える。legacy fallback APIは通常のrouteでは同じkernel contextを引き継ぐが、trailing slashをlegacyへ直接回すouter wrapperやdirect mount、CLI local modeではその前提がないため、workspace lookupのlegacy store利用はAPI/CLI側だけに残る。
+
+## 実装ログ: workspace API/CLI boundary の model/action 化（2026-12-09）
+
+JSON APIのworkspace read/writeもproductionではLaravel model/actionへ移した。`internal/api` はkernel外からdirect mountされうるlegacy packageなので、`api.New` は `*db.DB` を明示依存として受け取り、workspace操作だけ `database.Context(r.Context())` へbindする。`web.WithDatabase` 経由でserver binaryのfallbackへ同じpoolを渡すため、trailing slash用outer wrapperがLaravel kernelを bypassしてもmodel queryがpanicしない。database未注入のstandalone classic fallbackだけは従来どおりlegacy storeへ落とす移行用分岐である。
+
+CLI local modeも `store.Open` ではなくLaravel sqlite driverでpoolを開き、`store.FromDB` でlegacy resource backendと共有する。workspace scope解決は `workspace.RefBySlug`、workspace list/create/deleteはmodel helper/actionを使う `localBackend` wrapperへ寄せた。issue/discussion/pullの本体操作はまだlegacy storeだが、workspaceそのもののsystem of recordはbrowser/API/CLIで揃った。API testではlegacy workspace methodsだけを失敗させるspy storeを入れ、bound databaseがある限りそれらへfall backしないことを固定した。

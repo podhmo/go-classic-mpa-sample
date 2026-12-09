@@ -20,13 +20,20 @@ type ScopedStore struct {
 // scope check and answer ErrNotFound.
 func (s *Store) In(ctx context.Context, slug string) (*ScopedStore, error) {
 	if slug == "" {
-		return &ScopedStore{s: s, wsID: 0}, nil
+		return s.InID(0), nil
 	}
 	ws, err := s.WorkspaceBySlug(ctx, slug)
 	if err != nil {
 		return nil, err
 	}
-	return &ScopedStore{s: s, wsID: ws.ID}, nil
+	return s.InID(ws.ID), nil
+}
+
+// InID returns a scoped view for an already resolved workspace id. Migration
+// boundaries that resolve the slug through Laravel models use this instead of
+// repeating the legacy lookup inside In.
+func (s *Store) InID(wsID int64) *ScopedStore {
+	return &ScopedStore{s: s, wsID: wsID}
 }
 
 // inScope is ErrNotFound when id names an issue of another workspace.

@@ -14,6 +14,9 @@ import (
 	"path/filepath"
 	"testing"
 
+	"go.laravel.com/db"
+	"go.laravel.com/db/sqlite"
+
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 )
 
@@ -24,12 +27,16 @@ const testToken = "test-token-1234"
 // have no API endpoint).
 func newServer(t *testing.T) (*httptest.Server, *store.Store) {
 	t.Helper()
-	st, err := store.Open(filepath.Join(t.TempDir(), "test.db"))
+	database, err := db.Open(db.Config{URL: "sqlite:" + filepath.Join(t.TempDir(), "test.db")}, sqlite.Driver)
 	if err != nil {
-		t.Fatalf("store.Open: %v", err)
+		t.Fatalf("db.Open: %v", err)
 	}
-	t.Cleanup(func() { st.Close() })
-	srv := httptest.NewServer(New(st, testToken, nil))
+	t.Cleanup(func() { database.Close() })
+	st, err := store.FromDB(database.Pool())
+	if err != nil {
+		t.Fatalf("store.FromDB: %v", err)
+	}
+	srv := httptest.NewServer(New(st, testToken, nil, database))
 	t.Cleanup(srv.Close)
 	return srv, st
 }

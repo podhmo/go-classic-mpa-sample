@@ -138,7 +138,7 @@ func main() {
 	}
 	go st.WatchChanges(ctx, watermark, hub.Publish)
 
-	legacyHandler := web.NewFallback(st, web.WithAPIToken(*apiToken), web.WithAPIEnabled(*apiToken != "" || hasAPITokens), web.WithHub(hub), web.WithRepo(repo))
+	legacyHandler := web.NewFallback(st, web.WithAPIToken(*apiToken), web.WithAPIEnabled(*apiToken != "" || hasAPITokens), web.WithHub(hub), web.WithRepo(repo), web.WithDatabase(database.DB))
 	var pullRepo services.PullRepo
 	if repo != nil {
 		pullRepo = repo

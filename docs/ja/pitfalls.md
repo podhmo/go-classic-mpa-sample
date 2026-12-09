@@ -145,3 +145,5 @@
 - request cancellationと切り離したcleanupでLaravel DBを使うとき、`context.Background()` だけではapplication/connection bindingが消える。`db.From(ctx).Context(context.Background())` のようにconnectionを明示的に引き継ぐ。tx内なら `db.Outside` も検討するが、単にbackgroundへ変えるだけでは `db.From` がpanicする。
 
 - `route.Handle` のstandard handlerでも kernelがapplicationをrequest contextへ載せ、`web.WrapHandler` は同じ underlying requestを渡す。body未parseのcompatibility redirectのようなstandard handlerでも `r.Context()` をLaravel model queryへ渡せる。ただしfront controllerの外側にあるlegacy muxやCLIではそのcontextは来ない。
+
+- front controllerの外側でlegacy handlerへ直接回すwrapper（例: trailing slash保全）や、test/storybookのdirect mountではkernel contextを前提にできない。legacy package内部でmodel queryを使うなら `*db.DB` を依存として渡し、`database.Context(r.Context())` へ明示bindする。Laravel kernel経由とdirect mountの両方で同じpoolを使える。

@@ -88,7 +88,7 @@ func newPullExperimentServerForRepo(t *testing.T, repo *gitrepo.Repo, pullRepo s
 		t.Fatalf("SeedMasterData: %v", err)
 	}
 
-	legacy := legacyweb.New(st, legacyweb.WithAPIToken("test-token"), legacyweb.WithRepo(repo))
+	legacy := legacyweb.New(st, legacyweb.WithAPIToken("test-token"), legacyweb.WithRepo(repo), legacyweb.WithDatabase(database.DB))
 	hub := events.NewHub()
 	app, err := bootstrap.NewWithDatabase(st, legacy, pullRepo, hub, database)
 	if err != nil {
