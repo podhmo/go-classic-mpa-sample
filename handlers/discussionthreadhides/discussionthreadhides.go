@@ -8,6 +8,7 @@ import (
 
 	lweb "go.laravel.com/web"
 
+	"github.com/podhmo/go-classic-mpa-sample/actions"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	"github.com/podhmo/go-classic-mpa-sample/services"
 	"github.com/podhmo/go-classic-mpa-sample/support/apperror"
@@ -44,7 +45,7 @@ func setHidden(r *lweb.Request, hide bool) *lweb.Response {
 			return apperror.Failure(http.StatusBadRequest, "ErrBadRequestH", "ErrHideReason", nil)
 		}
 	}
-	if err := st.SetDiscussionThreadHidden(r, page.Discussion.ID, page.Thread.ID, reason); err != nil {
+	if err := actions.SetDiscussionThreadHidden(r, page.Discussion.ID, page.Thread.ID, reason); err != nil {
 		if errors.Is(err, store.ErrInvalidHideReason) {
 			return apperror.Failure(http.StatusBadRequest, "ErrBadRequestH", "ErrHideReason", err)
 		}

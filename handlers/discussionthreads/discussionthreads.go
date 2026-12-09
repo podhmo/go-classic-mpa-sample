@@ -10,6 +10,7 @@ import (
 	"go.laravel.com/validation/rule"
 	lweb "go.laravel.com/web"
 
+	"github.com/podhmo/go-classic-mpa-sample/actions"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
 	"github.com/podhmo/go-classic-mpa-sample/services"
@@ -86,7 +87,7 @@ func Update(r *lweb.Request) *lweb.Response {
 	if res := partial.MissingVersionConflict(form.Version); res != nil {
 		return res
 	}
-	if err := st.UpdateDiscussionThreadVersion(r, page.Discussion.ID, page.Thread.ID, form.Body, form.Version); err != nil {
+	if err := actions.UpdateDiscussionThread(r, page.Discussion.ID, page.Thread.ID, form.Body, form.Version); err != nil {
 		if errors.Is(err, store.ErrVersionConflict) {
 			return lweb.Abort(http.StatusConflict)
 		}
@@ -119,7 +120,7 @@ func Destroy(r *lweb.Request) *lweb.Response {
 	if err != nil {
 		return workspace.Error(err)
 	}
-	if err := st.DeleteDiscussionThread(r, page.Discussion.ID, page.Thread.ID); err != nil {
+	if err := actions.DeleteDiscussionThread(r, page.Discussion.ID, page.Thread.ID); err != nil {
 		return workspace.Error(err)
 	}
 	return lweb.Redirect(discussionload.URL(page.Workspace, page.Discussion)).WithStatus(http.StatusSeeOther)

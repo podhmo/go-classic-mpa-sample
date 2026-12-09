@@ -381,3 +381,7 @@ discussion create/update/deleteを `actions` のtransactionへ移した。create
 ## 実装ログ: discussion posts/answer write（2026-12-09）
 
 discussion thread create、reply create、answer mark/unmarkを `actions` のtransactionへ移した。thread/reply作成はparent存在確認とdiscussion `updated_at` bump、detail hintをatomicに行う。replyのwrong-threadは `ErrInvalidThread` を保つ。answer markはqa category確認、前holderの読み取り、mark移動、discussion/list hintを一つのtransactionに入れる。partial responseのfragment DTOも `date.Now` ではなくmodelが返す `CreatedAt` を使うようにした。
+
+## 実装ログ: discussion moderation write（2026-12-09）
+
+discussion thread/reply edit/delete/hide/unhideを `actions` のtransactionへ移した。editはversion predicateつきconditional updateで、本文が変わった時だけ `edited_at` を進める。reply系のscopeは `(discussion, thread, reply)` chainを `EXISTS` で確認し、wrong-discussion/wrong-threadを404相当の `ErrNotFound` に保つ。thread deleteでanswerが消えた場合だけlist invalidationも追加するlegacy contractを保つ。これでbrowser discussion write側は一通りmodel/action境界へ揃い、残る中心はread projectionである。
