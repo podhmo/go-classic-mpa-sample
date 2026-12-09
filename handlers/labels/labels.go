@@ -32,35 +32,6 @@ type Persistence interface {
 	ArchiveLabel(ctx context.Context, id int64, archived bool) error
 }
 
-type Handlers struct {
-	store Persistence
-}
-
-func New(store Persistence) *Handlers {
-	return &Handlers{store: store}
-}
-
-func handlersFrom(r *lweb.Request) *Handlers {
-	s := services.From(r)
-	return &Handlers{store: s.Store}
-}
-
-func Index(r *lweb.Request) *lweb.Response {
-	return handlersFrom(r).Index(r)
-}
-
-func Store(r *lweb.Request) *lweb.Response {
-	return handlersFrom(r).Store(r)
-}
-
-func Edit(r *lweb.Request) *lweb.Response {
-	return handlersFrom(r).Edit(r)
-}
-
-func Update(r *lweb.Request) *lweb.Response {
-	return handlersFrom(r).Update(r)
-}
-
 type labelsPage struct {
 	layout.Base
 	IssueLabels      []*store.Label
@@ -106,35 +77,35 @@ func (f *labelInput) Rules() validation.Rules {
 	)
 }
 
-func (h *Handlers) page(r *lweb.Request) (labelsPage, error) {
-	base, err := layout.Resolve(r, h.store)
+func page(r *lweb.Request, st Persistence) (labelsPage, error) {
+	base, err := layout.Resolve(r, st)
 	if err != nil {
 		return labelsPage{}, err
 	}
-	ws, err := h.store.WorkspaceBySlug(r, r.PathValue("workspace"))
+	ws, err := st.WorkspaceBySlug(r, r.PathValue("workspace"))
 	if err != nil {
 		return labelsPage{}, err
 	}
 	return labelsPage{Base: layout.Base{Section: "labels", Workspace: ws, User: base.User}}, nil
 }
 
-func (h *Handlers) listPage(r *lweb.Request) (labelsPage, error) {
-	page, err := h.page(r)
+func listPage(r *lweb.Request, st Persistence) (labelsPage, error) {
+	page, err := page(r, st)
 	if err != nil {
 		return labelsPage{}, err
 	}
 	wsID := page.Workspace.ID
-	if page.IssueLabels, err = h.store.ListLabels(r, wsID, store.KindLabelIssue); err != nil {
+	if page.IssueLabels, err = st.ListLabels(r, wsID, store.KindLabelIssue); err != nil {
 		return labelsPage{}, err
 	}
-	if page.DiscussionLabels, err = h.store.ListLabels(r, wsID, store.KindLabelDiscussion); err != nil {
+	if page.DiscussionLabels, err = st.ListLabels(r, wsID, store.KindLabelDiscussion); err != nil {
 		return labelsPage{}, err
 	}
-	archivedIssues, err := h.store.ListArchivedLabels(r, wsID, store.KindLabelIssue)
+	archivedIssues, err := st.ListArchivedLabels(r, wsID, store.KindLabelIssue)
 	if err != nil {
 		return labelsPage{}, err
 	}
-	archivedDiscussions, err := h.store.ListArchivedLabels(r, wsID, store.KindLabelDiscussion)
+	archivedDiscussions, err := st.ListArchivedLabels(r, wsID, store.KindLabelDiscussion)
 	if err != nil {
 		return labelsPage{}, err
 	}
@@ -142,8 +113,9 @@ func (h *Handlers) listPage(r *lweb.Request) (labelsPage, error) {
 	return page, nil
 }
 
-func (h *Handlers) Index(r *lweb.Request) *lweb.Response {
-	page, err := h.listPage(r)
+func Index(r *lweb.Request) *lweb.Response {
+	st := services.From(r).Store
+	page, err := listPage(r, st)
 	if err != nil {
 		return workspace.Error(err)
 	}
@@ -159,29 +131,30 @@ func labelOldInput(form labelInput) map[string]any {
 	}
 }
 
-func (h *Handlers) createFormFragment(r *lweb.Request) *lweb.Response {
-	page, err := h.listPage(r)
+func createFormFragment(r *lweb.Request, st Persistence) *lweb.Response {
+	page, err := listPage(r, st)
 	if err != nil {
 		return lweb.Fail(err)
 	}
 	return lweb.View("labels.index", page).Fragment("label-create-form")
 }
 
-func (h *Handlers) createFormInvalid(r *lweb.Request, invalid *lweb.InputError, form labelInput) *lweb.Response {
+func createFormInvalid(r *lweb.Request, st Persistence, invalid *lweb.InputError, form labelInput) *lweb.Response {
 	return partial.InvalidForm(r, invalid, labelOldInput(form), func() *lweb.Response {
-		return h.createFormFragment(r)
+		return createFormFragment(r, st)
 	})
 }
 
-func (h *Handlers) Store(r *lweb.Request) *lweb.Response {
+func Store(r *lweb.Request) *lweb.Response {
+	st := services.From(r).Store
 	form := labelInput{lang: i18n.StateFrom(r.Context()).Lang}
 	if err := r.ValidateInto(&form); err != nil {
 		if invalid := partial.ValidationInputError(err); invalid != nil && partial.Wants(r) {
-			return h.createFormInvalid(r, invalid, form)
+			return createFormInvalid(r, st, invalid, form)
 		}
 		return lweb.Fail(err)
 	}
-	ws, err := h.store.WorkspaceBySlug(r, r.PathValue("workspace"))
+	ws, err := st.WorkspaceBySlug(r, r.PathValue("workspace"))
 	if err != nil {
 		return workspace.Error(err)
 	}
@@ -193,11 +166,11 @@ func (h *Handlers) Store(r *lweb.Request) *lweb.Response {
 	if form.Scope == "shared" {
 		createWsID = 0
 	}
-	_, err = h.store.CreateLabel(r, createWsID, form.Kind, store.LabelInput{Name: form.Name, Color: form.Color})
+	_, err = st.CreateLabel(r, createWsID, form.Kind, store.LabelInput{Name: form.Name, Color: form.Color})
 	if errors.Is(err, store.ErrDuplicateLabel) {
 		message := legacyweb.MessageText(form.lang, "ErrLabelDup")
 		if partial.Wants(r) {
-			return h.createFormInvalid(r, partial.InputError("name", message), form)
+			return createFormInvalid(r, st, partial.InputError("name", message), form)
 		}
 		return lweb.Invalid("name", message)
 	}
@@ -205,7 +178,7 @@ func (h *Handlers) Store(r *lweb.Request) *lweb.Response {
 		return lweb.Fail(err)
 	}
 	if partial.Wants(r) {
-		page, err := h.listPage(r)
+		page, err := listPage(r, st)
 		if err != nil {
 			return lweb.Fail(err)
 		}
@@ -223,8 +196,8 @@ func labelInScope(l *store.Label, ws *store.Workspace) bool {
 	return l.WorkspaceID == 0 || l.WorkspaceID == ws.ID
 }
 
-func (h *Handlers) editPage(r *lweb.Request) (labelEditPage, error) {
-	page, err := h.page(r)
+func editPage(r *lweb.Request, st Persistence) (labelEditPage, error) {
+	page, err := page(r, st)
 	if err != nil {
 		return labelEditPage{}, err
 	}
@@ -232,7 +205,7 @@ func (h *Handlers) editPage(r *lweb.Request) (labelEditPage, error) {
 	if !ok {
 		return labelEditPage{}, store.ErrNotFound
 	}
-	label, err := h.store.GetLabel(r, id)
+	label, err := st.GetLabel(r, id)
 	if err != nil {
 		return labelEditPage{}, err
 	}
@@ -246,16 +219,18 @@ func (h *Handlers) editPage(r *lweb.Request) (labelEditPage, error) {
 	}, nil
 }
 
-func (h *Handlers) Edit(r *lweb.Request) *lweb.Response {
-	page, err := h.editPage(r)
+func Edit(r *lweb.Request) *lweb.Response {
+	st := services.From(r).Store
+	page, err := editPage(r, st)
 	if err != nil {
 		return workspace.Error(err)
 	}
 	return lweb.View("labels.edit", page)
 }
 
-func (h *Handlers) Update(r *lweb.Request) *lweb.Response {
-	page, err := h.editPage(r)
+func Update(r *lweb.Request) *lweb.Response {
+	st := services.From(r).Store
+	page, err := editPage(r, st)
 	if err != nil {
 		return workspace.Error(err)
 	}
@@ -269,7 +244,7 @@ func (h *Handlers) Update(r *lweb.Request) *lweb.Response {
 	if res := partial.MissingVersionConflict(form.Version); res != nil {
 		return res
 	}
-	err = h.store.UpdateLabel(r, page.Label.ID, store.LabelInput{
+	err = st.UpdateLabel(r, page.Label.ID, store.LabelInput{
 		Name:            form.Name,
 		Color:           form.Color,
 		ExpectedVersion: form.Version,

@@ -32,10 +32,6 @@ type Store interface {
 	DeleteSession(context.Context, string) error
 }
 
-type Handlers struct {
-	store Store
-}
-
 type authPage struct {
 	layout.Base
 	Next     string
@@ -92,46 +88,18 @@ func (f *loginInput) Rules() validation.Rules {
 	)
 }
 
-func New(store Store) *Handlers {
-	return &Handlers{store: store}
-}
-
-func handlersFrom(r *lweb.Request) *Handlers {
-	s := services.From(r)
-	return &Handlers{store: s.Store}
-}
-
-func RegisterForm(r *lweb.Request) *lweb.Response {
-	return handlersFrom(r).RegisterForm(r)
-}
-
-func Register(r *lweb.Request) *lweb.Response {
-	return handlersFrom(r).Register(r)
-}
-
-func LoginForm(r *lweb.Request) *lweb.Response {
-	return handlersFrom(r).LoginForm(r)
-}
-
-func Login(r *lweb.Request) *lweb.Response {
-	return handlersFrom(r).Login(r)
-}
-
-func Logout(r *lweb.Request) *lweb.Response {
-	return handlersFrom(r).Logout(r)
-}
-
-func (h *Handlers) page(r *lweb.Request, next string) (authPage, error) {
-	base, err := layout.Resolve(r, h.store)
+func page(r *lweb.Request, st Store, next string) (authPage, error) {
+	base, err := layout.Resolve(r, st)
 	if err != nil {
 		return authPage{}, err
 	}
 	return authPage{Base: base, Next: legacyweb.SafeNext(next)}, nil
 }
 
-func (h *Handlers) RegisterForm(r *lweb.Request) *lweb.Response {
+func RegisterForm(r *lweb.Request) *lweb.Response {
+	st := services.From(r).Store
 	next := legacyweb.SafeNext(r.URL.Query().Get("next"))
-	page, err := h.page(r, next)
+	page, err := page(r, st, next)
 	if err != nil {
 		return lweb.Fail(err)
 	}
@@ -143,7 +111,8 @@ func (h *Handlers) RegisterForm(r *lweb.Request) *lweb.Response {
 	return lweb.View("auth.register", page)
 }
 
-func (h *Handlers) Register(r *lweb.Request) *lweb.Response {
+func Register(r *lweb.Request) *lweb.Response {
+	st := services.From(r).Store
 	form := registerInput{lang: i18n.StateFrom(r.Context()).Lang}
 	if err := r.ValidateInto(&form); err != nil {
 		if invalid := partial.ValidationInputError(err); invalid != nil {
@@ -157,7 +126,7 @@ func (h *Handlers) Register(r *lweb.Request) *lweb.Response {
 	if err != nil {
 		return lweb.Fail(err)
 	}
-	userID, err := h.store.CreateUser(r, form.Name, hash)
+	userID, err := st.CreateUser(r, form.Name, hash)
 	if errors.Is(err, store.ErrDuplicateName) {
 		invalid := &lweb.InputError{Fields: validation.Errors{{Field: "name", Messages: []string{legacyweb.MessageText(form.lang, "AuthNameTaken")}}}}
 		return redirectRegisterInvalid(r, invalid, form, next)
@@ -166,7 +135,7 @@ func (h *Handlers) Register(r *lweb.Request) *lweb.Response {
 		return lweb.Fail(err)
 	}
 
-	token, err := h.store.CreateSession(r, userID, legacyweb.SessionTTL)
+	token, err := st.CreateSession(r, userID, legacyweb.SessionTTL)
 	if err != nil {
 		return lweb.Fail(err)
 	}
@@ -176,9 +145,10 @@ func (h *Handlers) Register(r *lweb.Request) *lweb.Response {
 		WithCookie(legacyweb.SessionCookie(token))
 }
 
-func (h *Handlers) LoginForm(r *lweb.Request) *lweb.Response {
+func LoginForm(r *lweb.Request) *lweb.Response {
+	st := services.From(r).Store
 	next := legacyweb.SafeNext(r.URL.Query().Get("next"))
-	page, err := h.page(r, next)
+	page, err := page(r, st, next)
 	if err != nil {
 		return lweb.Fail(err)
 	}
@@ -189,14 +159,15 @@ func (h *Handlers) LoginForm(r *lweb.Request) *lweb.Response {
 	return lweb.View("auth.login", page)
 }
 
-func (h *Handlers) Login(r *lweb.Request) *lweb.Response {
+func Login(r *lweb.Request) *lweb.Response {
+	st := services.From(r).Store
 	form := loginInput{lang: i18n.StateFrom(r.Context()).Lang}
 	if err := r.ValidateInto(&form); err != nil {
 		return lweb.Fail(err)
 	}
 	next := legacyweb.SafeNext(form.Next)
 
-	user, err := h.store.AuthenticateUser(r, form.Name, form.Password)
+	user, err := st.AuthenticateUser(r, form.Name, form.Password)
 	if errors.Is(err, store.ErrInvalidCredentials) {
 		time.Sleep(legacyweb.FailedLoginDelay)
 		return lweb.Invalid("name", legacyweb.MessageText(form.lang, "AuthLoginFailed"))
@@ -205,7 +176,7 @@ func (h *Handlers) Login(r *lweb.Request) *lweb.Response {
 		return lweb.Fail(err)
 	}
 
-	token, err := h.store.CreateSession(r, user.ID, legacyweb.SessionTTL)
+	token, err := st.CreateSession(r, user.ID, legacyweb.SessionTTL)
 	if err != nil {
 		return lweb.Fail(err)
 	}
@@ -215,9 +186,10 @@ func (h *Handlers) Login(r *lweb.Request) *lweb.Response {
 		WithCookie(legacyweb.SessionCookie(token))
 }
 
-func (h *Handlers) Logout(r *lweb.Request) *lweb.Response {
+func Logout(r *lweb.Request) *lweb.Response {
+	st := services.From(r).Store
 	if c, err := r.Cookie("session"); err == nil {
-		if err := h.store.DeleteSession(r, c.Value); err != nil {
+		if err := st.DeleteSession(r, c.Value); err != nil {
 			return lweb.Fail(err)
 		}
 	}

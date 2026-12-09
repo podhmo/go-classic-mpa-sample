@@ -207,3 +207,10 @@ classic lane は `internal/web` の implementation と story が同居したま�
 ## 実装ログ: browser contract test を tests/feature へ移動（2026-12-09）
 
 `internal/laravelapp` に残っていた external browser contract test を `tests/feature/` へ移し、`internal/laravelapp` 自体を削除した。これは大型 `app_test.go` の責務分割ではなく、まず application code と test の居所を upstream skeleton に合わせる mechanical move である。残る test 整理では resource ごとのファイル分割と、framework behavior 自体を検証している部分の削減を行う。
+
+
+## 実装ログ: 小さい resource の constructor 除去（2026-12-09）
+
+`handlers/workspaces`、`handlers/auth`、`handlers/labels` から transitional な `Handlers` struct、constructor、package-level wrapper を除いた。route action は `services.From(r)` から narrow persistence interface を満たす store を直接取得し、package-level function として完結する。SSE を持つ workspaces も request ごとの struct を介さず `services.From(r).Hub` を使う。
+
+これで shell/preview を含む小さい resource は upstream 推奨の package-level action に揃った。`issues`、`discussions`、`pulls` はまだ同じ transitional shape が残るが、小さい resource で compile error が限定的であることを確認できたため、同じ方針で段階的に削る。

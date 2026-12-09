@@ -6,18 +6,20 @@ import (
 	lweb "go.laravel.com/web"
 
 	"github.com/podhmo/go-classic-mpa-sample/internal/events"
+	"github.com/podhmo/go-classic-mpa-sample/services"
 )
 
 // Events streams workspace-list invalidation hints with Laravel's SSE
 // response primitive. Payloads stay volatile hints; the browser re-fetches
 // the server-rendered list fragment instead of trusting streamed HTML or
 // client-side markdown/data reconstruction.
-func (h *Handlers) Events(r *lweb.Request) *lweb.Response {
-	if h.hub == nil {
+func Events(r *lweb.Request) *lweb.Response {
+	hub := services.From(r).Hub
+	if hub == nil {
 		return lweb.Abort(404)
 	}
 
-	ch, unsub := h.hub.Subscribe(events.WorkspacesTopic)
+	ch, unsub := hub.Subscribe(events.WorkspacesTopic)
 	return lweb.StreamEvents(func(send func(lweb.Event) error) error {
 		defer unsub()
 		for {
