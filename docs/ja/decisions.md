@@ -1892,3 +1892,7 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 ## discussion nested route lookupは全件graphではなくrelationship queryで読む（2026-12-10）
 
 - thread/reply edit/delete/hide系はdetail表示用の全thread eager loadを必要としない。parent discussionはsummary projectionでcanonical workspace checkし、対象threadだけ `threads` relationship経由でreplies付きに読む。detail表示とvalidation error再描画は従来通り全件graphを使う。
+
+## merge reservation writeでもmodel builderを使いupdated_at self-assignmentで非touchを保つ（2026-12-10）
+
+- reservation acquire/releaseはpull rowの状態遷移ではなくlease metadataなので `updated_at` を進めないcontractがある。`db.Raw("updated_at")` のself-assignmentをvaluesへ含めるとframeworkのautomatic touchを抑止できるため、raw table queryへ降りずmodel builderのtype-aware conditional updateを使う。

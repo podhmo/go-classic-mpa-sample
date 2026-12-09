@@ -1402,3 +1402,6 @@ production markdownのissue参照link生成を `routepath` へ移し、legacy co
 ## 実装ログ: discussion nested route lookup の relationship query 化（2026-12-10）
 
 thread/reply編集系loaderを全件eager load+scanからsummary parent+relationship queryへ移し、dead化したprivate full-detail route lookup helperを削除した。backend-only変更のため `make test-storybook` は省略した。
+## 実装ログ: pull merge lease write の model builder 化（2026-12-10）
+
+merge reservation acquire/releaseをtype-aware model builderへ移し、`updated_at` self-assignmentで非touch contractを保った。reservation/release後にtimestampが変わらないことをfeature assertionで固定した。backend-only変更のため `make test-storybook` は省略した。

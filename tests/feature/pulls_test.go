@@ -1495,8 +1495,22 @@ func TestPullMergeValidationAndReservationConflict(t *testing.T) {
 	if res.StatusCode != http.StatusConflict {
 		t.Fatalf("close during reservation status = %d, want 409", res.StatusCode)
 	}
+	reserved, err := st.GetPullRequest(t.Context(), pr.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reserved.UpdatedAt.Equal(pr.UpdatedAt) {
+		t.Fatalf("reservation updated_at = %v, want unchanged %v", reserved.UpdatedAt, pr.UpdatedAt)
+	}
 	if err := st.ReleaseMerge(t.Context(), pr.ID, mergeToken); err != nil {
 		t.Fatal(err)
+	}
+	released, err := st.GetPullRequest(t.Context(), pr.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !released.UpdatedAt.Equal(pr.UpdatedAt) {
+		t.Fatalf("release updated_at = %v, want unchanged %v", released.UpdatedAt, pr.UpdatedAt)
 	}
 
 	res = pullPost(t, client, srv.URL+fmt.Sprintf("/pulls/%d/status", pr.ID), pullFormValues(token, map[string]string{"status": "closed"}))

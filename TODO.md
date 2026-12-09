@@ -369,6 +369,8 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
 
 - [x] **discussion nested route lookupのrelationship query化**: thread/reply編集系のroute lookupを全件eager load+scanからrelationship queryへ寄せる。
 
+- [x] **pull merge lease writeのmodel builder化**: merge reservation acquire/releaseをtype-aware model builderへ寄せ、updated_at非touchを保つ。
+
 - [x] **zatu local backend の legacy store embedding 除去**: localBackendが全Backend methodをproduction load/actionでimplement済みかを確認し、embedded fallbackとschema ownership残差を小さく外す。
 - [x] **zatu local CLI testsのproduction backend化**: localOptionsがclassic store seamへ寄っている既存testを default localBackend へ段階移行し、frozen output/error contractの差分を分類する。
 - [x] **classic comparison API constructor boundary の分離判断**: `internal/api` に残る `NewClassic` / classic合成adapterと `NewLaravel` production adapterのpackage boundaryを inventory し、移せる最小単位だけ分ける。
