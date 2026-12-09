@@ -1450,3 +1450,9 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 - repoなしでも `/pulls*` がframework error renderer経由で404になるため、従来のunmounted routeによる404とbrowser observableなstatusは変えない。routesはrepo有無のbooleanを受け取らず、view templateのnav判定も `services.From(ctx).Pulls` から導く。
 - これはfeature flagをdomain serviceへ寄せる整理であり、pull routesをproductionで常時有効化する判断ではない。repoがないdeploymentでは全pull browser endpointがfail-closedのままである。
 
+## workspace-less compatibility redirect は stateless standard handler factory にする（2026-12-09）
+
+- workspace-less `/issues` / `/discussions` redirectはupstreamのresource CRUD handlerではなく、strangler期間のstdlib compatibility infrastructureである。fallback保持だけの `Handlers` struct/constructorを置く意味はないため、`compatibility.Collection(fallback, kind)` / `Sub(fallback, kind)` のpackage-level factoryにする。
+- これらはmethod/body forwardingのためLaravel input parsingへ入れないstandard handlerであり、このsliceでも `route.Handle` 経由のcontractは変えない。stateful handler structを消す整理であって、browser route ownershipやredirect先の変更ではない。
+- `routes.Web` はfallback handlerだけを受けてcompatibility factoryを組み立てる。bootstrapが別途 `compatibility.New` をconstructしないため、startup dependency bagはlegacy fallback/repo/database/APIの4入力へ縮む。
+

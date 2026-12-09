@@ -11,66 +11,53 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/support/workspace"
 )
 
-func New(fallback http.Handler) *Handlers {
-	return &Handlers{fallback: fallback}
-}
-
-// Handlers owns the workspace-less compatibility redirects inside the
-// Laravel router. It uses standard handlers because these routes forward the
-// original method and body without inspecting them; normal Laravel handlers
-// parse input before running. fallback is the narrow production styled-404
-// handler, not the classic browser implementation.
-type Handlers struct {
-	fallback http.Handler
-}
-
-func (h *Handlers) Collection(kind string) http.Handler {
+func Collection(fallback http.Handler, kind string) http.Handler {
 	return http.NewCrossOriginProtection().Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		ws, err := h.defaultWorkspace(r)
+		ws, err := defaultWorkspace(r)
 		if err != nil || ws == nil {
-			h.fallback.ServeHTTP(w, r)
+			fallback.ServeHTTP(w, r)
 			return
 		}
-		h.redirect(w, r, "/w/"+ws.Slug+"/"+kind)
+		redirect(w, r, "/w/"+ws.Slug+"/"+kind)
 	}))
 }
 
-func (h *Handlers) Sub(kind string) http.Handler {
+func Sub(fallback http.Handler, kind string) http.Handler {
 	return http.NewCrossOriginProtection().Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		rest := r.PathValue("rest")
 		first, _, _ := strings.Cut(rest, "/")
 
 		var slug string
 		if first == "" || first == "new" {
-			ws, err := h.defaultWorkspace(r)
+			ws, err := defaultWorkspace(r)
 			if err != nil || ws == nil {
-				h.fallback.ServeHTTP(w, r)
+				fallback.ServeHTTP(w, r)
 				return
 			}
 			slug = ws.Slug
 		} else {
 			id, err := strconv.ParseInt(first, 10, 64)
 			if err != nil || id < 1 {
-				h.fallback.ServeHTTP(w, r)
+				fallback.ServeHTTP(w, r)
 				return
 			}
-			ws, err := h.resourceWorkspace(r, kind, id)
+			ws, err := resourceWorkspace(r, kind, id)
 			if err != nil {
-				h.fallback.ServeHTTP(w, r)
+				fallback.ServeHTTP(w, r)
 				return
 			}
 			slug = ws.Slug
 		}
 
-		h.redirect(w, r, "/w/"+slug+"/"+kind+"/"+rest)
+		redirect(w, r, "/w/"+slug+"/"+kind+"/"+rest)
 	}))
 }
 
-func (h *Handlers) defaultWorkspace(r *http.Request) (*models.Workspace, error) {
+func defaultWorkspace(r *http.Request) (*models.Workspace, error) {
 	return workspace.LookupDefault(r.Context())
 }
 
-func (h *Handlers) resourceWorkspace(r *http.Request, kind string, id int64) (*models.Workspace, error) {
+func resourceWorkspace(r *http.Request, kind string, id int64) (*models.Workspace, error) {
 	var wsID int64
 	if kind == "issues" {
 		issue, err := model.Find[models.Issue](r.Context(), id)
@@ -88,7 +75,7 @@ func (h *Handlers) resourceWorkspace(r *http.Request, kind string, id int64) (*m
 	return workspace.ByID(r.Context(), wsID)
 }
 
-func (h *Handlers) redirect(w http.ResponseWriter, r *http.Request, target string) {
+func redirect(w http.ResponseWriter, r *http.Request, target string) {
 	if r.URL.RawQuery != "" {
 		target += "?" + r.URL.RawQuery
 	}

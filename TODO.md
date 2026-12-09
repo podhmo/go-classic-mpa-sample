@@ -30,6 +30,8 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
     - [x] **bearer token production adapter の抽出**: API token lookupのproduction/classic分岐をbackend boundaryへ移し、`internal/api` からdatabase直接参照を外せるか判断する。
   - [x] **`routes/api.go` ownership の再判断**: Laravel kernel上のAPI route化がCSRF/bearer auth/405/JSON error/body non-parse contractと両立するかをversion-matched docsで確認し、移すものとstdlib compatibility adapterに残すものを分ける。
 
+- [x] **workspace-less compatibility redirect の stateless handler 化**: `handlers/compatibility` のfallback保持struct/constructorを除き、stdlib redirect handlerをpackage-level factoryとして組み立て、`routes.Web` のtransitional compat dependencyを削る。
+
 - [x] **pull route registration の static wiring 化**: repo有無によるroutes conditional registrationをやめ、pull feature availabilityをmiddleware/service側でfail-closedに判定し、`routes.Web` とview funcsのstartup boolean配線を削る。
 
 - [x] **large resource handler の transitional dependencies 除去**: issues/discussions/pullsに残るrequestごとのprivate struct assemblingを除き、upstream Laravel Goらしいpackage-level action + `services.From` の形へ寄せる。

@@ -44,7 +44,7 @@ import (
 
 // Web returns the web route registration callback. Compatibility handlers and
 // the legacy fallback are explicit while the strangler migration remains.
-func Web(compat *compatibility.Handlers, legacy http.Handler) func(*routing.Router, *config.Config) {
+func Web(legacy http.Handler) func(*routing.Router, *config.Config) {
 	return func(route *routing.Router, cfg *config.Config) {
 		withoutAuth := []lweb.Middleware{laravelauth.Session[models.User]{}}
 		stateless := func(middleware ...lweb.Middleware) []lweb.Middleware {
@@ -158,8 +158,8 @@ func Web(compat *compatibility.Handlers, legacy http.Handler) func(*routing.Rout
 		// does not parse or consume the body before the redirect.
 		for _, method := range []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete} {
 			for _, kind := range []string{"issues", "discussions"} {
-				route.Handle(method+" /"+kind, compat.Collection(kind)).Without(stateless(lmiddleware.EncryptCookies{}, lmiddleware.StartSession{}, lmiddleware.ValidateCSRFToken{})...)
-				route.Handle(method+" /"+kind+"/{rest...}", compat.Sub(kind)).Without(stateless(lmiddleware.EncryptCookies{}, lmiddleware.StartSession{}, lmiddleware.ValidateCSRFToken{})...)
+				route.Handle(method+" /"+kind, compatibility.Collection(legacy, kind)).Without(stateless(lmiddleware.EncryptCookies{}, lmiddleware.StartSession{}, lmiddleware.ValidateCSRFToken{})...)
+				route.Handle(method+" /"+kind+"/{rest...}", compatibility.Sub(legacy, kind)).Without(stateless(lmiddleware.EncryptCookies{}, lmiddleware.StartSession{}, lmiddleware.ValidateCSRFToken{})...)
 			}
 		}
 

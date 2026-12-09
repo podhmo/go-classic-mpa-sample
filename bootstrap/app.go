@@ -24,7 +24,6 @@ import (
 	lweb "go.laravel.com/web"
 
 	"github.com/podhmo/go-classic-mpa-sample/database/migrations"
-	"github.com/podhmo/go-classic-mpa-sample/handlers/compatibility"
 	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
 	"github.com/podhmo/go-classic-mpa-sample/models"
 	"github.com/podhmo/go-classic-mpa-sample/resources"
@@ -273,8 +272,6 @@ func options(deps startupDependencies, overrides constructorOverrides) laravel.O
 		databaseHandle = deps.Database.DB
 	}
 
-	compat := compatibility.New(deps.Legacy)
-
 	options := laravel.Options{
 		Config:    cfg,
 		Configure: overrides.configure,
@@ -284,7 +281,7 @@ func options(deps startupDependencies, overrides constructorOverrides) laravel.O
 			Render: apperror.Render(),
 		},
 		Routes: laravel.Routes{
-			Web: routes.Web(compat, deps.Legacy),
+			Web: routes.Web(deps.Legacy),
 		},
 		Views: resources.Views,
 		ViewFuncs: func(ctx context.Context) template.FuncMap {

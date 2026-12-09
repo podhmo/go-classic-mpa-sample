@@ -859,3 +859,9 @@ exported route actionの名前とURL contractは変えず、private helperの呼
 
 templateのpull nav判定もbootstrapから渡すbooleanではなく `services.From(ctx).Pulls` から導く。repoなしfeature testの `/pulls` `/pulls/new` `/pulls/1` `/pulls/1/files` `/pulls/1/merge` が404でnav linkが出ないこと、repoありのpull create/list oracleが通ることを確認した。`go test ./...`、`go vet ./...`、gofmt を通した。UI surface自体は変えていないため `make test-storybook` はこのsliceでは省略した。
 
+## 実装ログ: workspace-less compatibility redirect の stateless handler 化（2026-12-09）
+
+`handlers/compatibility` からfallbackを保持するだけの `Handlers` structと `New` constructorを除いた。collection/sub-resource redirectはstandard handlerを返すpackage-level factoryになり、method/body forwardingのため従来どおり `route.Handle` へ登録する。`routes.Web` はtransitionalなcompat objectを受け取らず、narrow fallback handlerだけからfactoryを組み立てる。
+
+bootstrap側では `compatibility.New` をconstructしなくなり、startup dependencyが1つ縮んだ。workspace-less GET redirect、POST 307/body non-parse、real workspace redirect、invalid resource fallbackのfeature testを通した。`go test ./...`、`go vet ./...`、gofmt を通した。UI surface自体は変えていないため `make test-storybook` はこのsliceでは省略した。
+
