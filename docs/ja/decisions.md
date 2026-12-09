@@ -1852,3 +1852,7 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 ## discussion category badgeもnamed routeのquery paramsから生成する（2026-12-10）
 
 - category badgeのfilter linkはsingle query parameterなのでorderingを変えず `routePath` へ寄せられる。issue label badgeは`status`/`label`の順序がwire contractで、`urls`のsorted queryと一致しないため手書きpathに残す。
+
+## shared comment actionはbase pathではなく個別named routeを受け取る（2026-12-10）
+
+- shared comment action templateがbaseへ`/edit`/`/hide`を連結するとroute shapeをtemplate側が所有してしまう。callerごとにcomments.edit/hide/unhide/delete routeを生成し、templateは表示とfragment targetだけを持つ。

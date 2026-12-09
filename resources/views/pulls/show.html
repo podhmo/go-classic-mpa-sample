@@ -144,7 +144,7 @@
   <div class="comment-body markdown-body">{{markdownWS .Workspace .C.Body}}</div>
   {{end}}
   <div class="comment-actions">
-    {{template "shared.comment_actions" (dict "C" .C "Noun" "comment" "Base" (printf "/pulls/%d/comments/%d" .C.PRID .C.ID) "Target" (printf "#comment-%d" .C.ID))}}
+    {{template "shared.comment_actions" (dict "C" .C "Noun" "comment" "EditURL" (routePath "pulls.comments.edit" "id" .C.PRID "cid" .C.ID) "HideURL" (routePath "pulls.comments.hide" "id" .C.PRID "cid" .C.ID) "UnhideURL" (routePath "pulls.comments.unhide" "id" .C.PRID "cid" .C.ID) "DeleteURL" (routePath "pulls.comments.delete" "id" .C.PRID "cid" .C.ID) "Target" (printf "#comment-%d" .C.ID))}}
   </div>
 </li>
 {{end}}
