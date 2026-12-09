@@ -15,12 +15,8 @@ import (
 )
 
 func Store(r *lweb.Request) *lweb.Response {
-	id, err := r.PathInt("id")
-	if err != nil || id <= 0 {
-		return lweb.Abort(http.StatusNotFound)
-	}
 	svc := services.From(r)
-	pr, err := pullload.PullByID(r, id)
+	pr, err := pullload.PullFromRoute(r)
 	if err != nil {
 		return pullerror.Error(err)
 	}

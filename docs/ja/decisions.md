@@ -1651,3 +1651,8 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 
 - runtime authがframework hash/validationへ移ったため、bcrypt make/check helperはproduction supportの責務ではない。`support/passwordauth`にはzatudan固有のlegacy Argon2id verificationとopaque token primitiveだけを残し、classic store/webが使うbcrypt helperは `internal/legacybcrypt` へ移す。
 - production-owned seeder/test fixtureは `go.laravel.com/hash` のstateless primitiveを使う。demo seed passwordはfixed fixtureなので `hash.Hasher{}` のdefault costで作り、runtime login側がconfigured costへのrehashを担当する。
+
+## pull route parameterはsupport loaderのroute bindingで解決する（2026-12-10）
+
+- pull detail/edit/status/pin repairはmanual `PathInt` + `PullByID` を重複させず、`pullload.PullFromRoute` でmodel key parsing、author eager load、not-found normalizationを共有する。`PullByID` はCLI/APIなどroute parameterを持たないcontext向けのlookupとして残す。
+- numeric constraintが先に入っているためinvalid path parameterの公開contractは変わらず、zeroやunknown IDも引き続き404である。

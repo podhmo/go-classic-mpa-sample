@@ -1,7 +1,6 @@
 package pulls
 
 import (
-	"database/sql"
 	"fmt"
 	"log"
 	"net/http"
@@ -36,11 +35,7 @@ type pullDetailPage struct {
 }
 
 func requirePull(r *lweb.Request) (*models.PullRequest, error) {
-	id, err := r.PathInt("id")
-	if err != nil || id <= 0 {
-		return nil, sql.ErrNoRows
-	}
-	return pullload.PullByID(r, id)
+	return pullload.PullFromRoute(r)
 }
 
 func loadPullView(r *lweb.Request, pr *models.PullRequest) (commits []gitrepo.Commit, check *gitrepo.MergeCheck) {

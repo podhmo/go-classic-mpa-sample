@@ -1234,3 +1234,6 @@ master labelとdemo userのcount+createを `model.FirstOrCreate` へ置き換え
 ## 実装ログ: bcrypt compatibility helper の frozen internal 分離（2026-12-10）
 
 classic store/web専用のbcrypt helperを `internal/legacybcrypt` へ移し、`support/passwordauth` からframework hashと重複する関数を外した。production-owned demo seedとfeature fixtureはframework hash primitiveを使う。backend-only変更のため `make test-storybook` は省略した。
+## 実装ログ: pull route model binding の直接利用（2026-12-10）
+
+`pullload.PullFromRoute` を公開し、pull detail/edit/status/pin repairのmanual path parse+ID lookupを置き換えた。routeを持たないCLI/API向けには `PullByID` を残す。backend-only変更のため `make test-storybook` は省略した。

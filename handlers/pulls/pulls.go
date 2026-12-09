@@ -320,11 +320,7 @@ func Store(r *lweb.Request) *lweb.Response {
 }
 
 func editPage(r *lweb.Request) (pullFormPage, *models.PullRequest, error) {
-	id, err := r.PathInt("id")
-	if err != nil || id <= 0 {
-		return pullFormPage{}, nil, sql.ErrNoRows
-	}
-	pr, err := pullload.PullByID(r, id)
+	pr, err := pullload.PullFromRoute(r)
 	if err != nil {
 		return pullFormPage{}, nil, err
 	}

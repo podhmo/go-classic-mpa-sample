@@ -137,7 +137,8 @@ func StatusURL(f ListFilter, status string) string {
 	return "/pulls?" + v.Encode()
 }
 
-func pullFromRoute(r *lweb.Request) (*models.PullRequest, error) {
+// PullFromRoute resolves the `{id}` pull route parameter with its author.
+func PullFromRoute(r *lweb.Request) (*models.PullRequest, error) {
 	pull, err := pullQuery().FromRoute(r, "id")
 	if db.IsNotFound(err) {
 		return nil, sql.ErrNoRows
@@ -182,7 +183,7 @@ func Load(r *lweb.Request) (Detail, error) {
 	if err != nil {
 		return Detail{}, err
 	}
-	pr, err := pullFromRoute(r)
+	pr, err := PullFromRoute(r)
 	if err != nil {
 		return Detail{}, err
 	}
