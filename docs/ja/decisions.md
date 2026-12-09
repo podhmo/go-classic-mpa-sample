@@ -1607,3 +1607,7 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 
 - issue/discussionのpivot syncは同じlegacy contractを持つ。raw `INSERT OR IGNORE ... SELECT` / correlated DELETEを残す代わりに、archived label subqueryを使うbuilder delete、valid labelのmodel query、dedup済みidsのbuilder insertへ寄せる。missing/wrong-kind/out-of-scope idのquiet filtering、archived化済みlinkの保持、duplicate inputの無害化は維持する。
 - このcontractはfeature testで固定する。archive済みlabel linkがedit時に残ることは素直には読めない挙動なので、legacy compatibilityとして明示的にassertする。
+
+## schema object listingはbuilder query、ANALYZEはSQLite operational boundary（2026-12-10）
+
+- `actions.SchemaObjects` はsqlite_masterに対する単純なfiltered/sorted readなのでquery-builder `Pluck`へ寄せる。`ANALYZE` はSQLite固有のmaintenance statementで、table row CRUDではないためbuilder化せずproduction operational boundaryとして残す。

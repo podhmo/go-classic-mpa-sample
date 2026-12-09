@@ -1204,3 +1204,6 @@ issues/discussions/labels/pullsのnested prefix routerへ `.Name("<resource>.")`
 ## 実装ログ: label link sync の model/query-builder 化（2026-12-10）
 
 `replaceIssueLabels` / `replaceDiscussionLabels` の重複したraw SQLをshared `replaceLabelLinks` へ集約し、builder subquery delete、model valid-label query、builder insertへ置き換えた。create testではvalid label idのduplicateとbogus idを送ってquiet filteringを確認し、issue edit testではactive link削除とarchived link保持をdatabase assertionで固定した。backend-only変更のため `make test-storybook` は省略した。
+## 実装ログ: schema object listing の query-builder 化（2026-12-10）
+
+`SchemaObjects` のraw sqlite_master readをquery-builder `WhereNotLike` + `OrderBy` + `Pluck`へ置き換えた。`ANALYZE` 後の `sqlite_stat%` とinternal autoindexが漏れず、table/index出力がsort済みであることをactions testで固定した。backend-only変更のため `make test-storybook` は省略した。

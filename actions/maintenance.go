@@ -20,29 +20,19 @@ func AnalyzeDatabase(ctx context.Context) error {
 // sqlite_master, each sorted by name. Internal bookkeeping objects are
 // filtered so the result reflects the declared application schema.
 func SchemaObjects(ctx context.Context) (tables, indexes []string, err error) {
-	list := func(where string) ([]string, error) {
-		rows, err := db.From(ctx).Pool().QueryContext(ctx,
-			"SELECT name FROM sqlite_master WHERE "+where+" ORDER BY name")
-		if err != nil {
-			return nil, err
-		}
-		defer rows.Close()
-		var out []string
-		for rows.Next() {
-			var name string
-			if err := rows.Scan(&name); err != nil {
-				return nil, err
-			}
-			out = append(out, name)
-		}
-		return out, rows.Err()
+	list := func(objectType, excludedPattern string) ([]string, error) {
+		return db.Table("sqlite_master").
+			Where("type", "=", objectType).
+			WhereNotLike("name", excludedPattern, false).
+			OrderBy("name").
+			Pluck[string](ctx, "name")
 	}
 
-	tables, err = list("type='table' AND name NOT LIKE 'sqlite_stat%'")
+	tables, err = list("table", "sqlite_stat%")
 	if err != nil {
 		return nil, nil, fmt.Errorf("actions: list tables: %w", err)
 	}
-	indexes, err = list("type='index' AND name NOT LIKE 'sqlite_autoindex%'")
+	indexes, err = list("index", "sqlite_autoindex%")
 	if err != nil {
 		return nil, nil, fmt.Errorf("actions: list indexes: %w", err)
 	}
