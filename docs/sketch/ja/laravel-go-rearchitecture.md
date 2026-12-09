@@ -228,3 +228,10 @@ classic lane は `internal/web` の implementation と story が同居したま�
 issue の flat comment create/edit/update/delete confirmation/delete を `handlers/issuecomments`、hide/unhide を `handlers/issuecommenthides` へ移した。hide は visibility sub-resource の `Store`、unhide は `Destroy` として扱い、legacy URL は変えない。comment route model は `support/issueload.LoadComment` に集約し、workspace 外 issue への mutation は canonical redirect ではなく 404 にする従来 contract を保つ。
 
 create の `X-Partial` invalid form は detail page の `issue_comment_form` fragment を返すため、sub-resource 側でも issue + comments を load する。これは domain operation が複雑だからではなく、SSR fragment を単一 template の partial として再利用するための HTTP rendering composition である。
+
+
+## 実装ログ: persistence/auth 変換設計（2026-12-09）
+
+Laravel ORM/model・auth/session を採用する前提の変換設計を `docs/sketch/ja/laravel-go-persistence-auth.md` に書いた。重要な確認結果は、Laravel SQLite driverが `time.Time` を UTC datetime textとして扱い integer unix timeを読まないこと、merge reservationの `merging_at` が wall clockではなく lease token兼用であること、Laravel authがbcrypt前提でargon2id PHC hashをbulk conversionできないことである。
+
+設計の要点は、integer/datetimeの dual-writeを避けて legacy storeの SQLite encodingを先に datetime textへ揃え、merge reservationは tokenとexpiryへ分離し、passwordは login-time migration、browser sessionは `laravel_sessions` table + bridge middlewareで移行するもの。これは persistence implementation の大きな方向転換なので `docs/ja/decisions.md` にも記録した。

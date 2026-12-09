@@ -4,6 +4,7 @@
 
 - **PR #158 は Laravel Go 導入の第一段階として扱い、次は skeleton layout / resource-oriented handlers / services/actions へ寄せる**: 詳細な計画は `docs/sketch/ja/laravel-go-rearchitecture.md` を正とする。`internal/laravelapp` の monolith を behavior unchanged で `bootstrap/`、`routes/`、`handlers/`、root `resources/` へ分けてから、persistence/auth/API の ownership を再設計する。
 - **既存の cost-aware な判断は固定扱いしない**: Laravel ORM/model、users/sessions/password hash、JSON API、`/static/` の owner についての従来判断は再検討対象。ただし即時撤回ではなく、構造移行後に schema conversion matrix と compatibility contract を作って判断する。
+- **persistence/auth は Laravel model/auth/session を目標に移行し、timestamp を先に Laravel compatible datetime text へ正規化する**: cost を考慮しないリアーキテクチャ方針に基づき、`internal/store` の integer unix timestamp と hand-written SQL を長期維持する前提を撤回する。argon2id → bcrypt は login-time migration、legacy browser session は Laravel session への橋渡し middlewareで移行する。詳細な変換 matrix は `docs/sketch/ja/laravel-go-persistence-auth.md` を正とする。
 - **古典的 SSR とモダンブラウザ機能の利用だけは維持する**: Inertia/React へ寄せることは laravel-go らしさの目標に含めない。no-JS PRG、`X-Partial` fragment、SSE invalidation、View Transitions、Speculation Rules は保持する。
 - **application code は root package 側へ寄せ、infrastructure は必要な間 `internal/` に残せる**: upstream skeleton は root `bootstrap/routes/handlers/models/services/resources` を前提とする。persistence 実装や git infrastructure を `internal` に残すことと、Laravel application code 全体を `internal/laravelapp` に閉じ込めることは分けて考える。
 
