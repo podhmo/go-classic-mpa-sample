@@ -901,3 +901,9 @@ productionでは引き続き `NewServer` がshared SQLite pool、pull repo start
 
 session cookie/lifetime/expire-on-closeはzatudan contractとしてhook内で固定し、injected databaseがある場合はURLと `laravel_sessions` driver/tableを重ねる。env `DATABASE_URL` だけがあるbaselineでもdatabase sessionへ倒れるようにした。storybookのbase path/debug overrideはconstructor overrideとしてhook合成の最後に適用する。baseline appのmemory session/local envと、explicit `APP_ENV=testing` overrideをbootstrap testで固定した。`go test ./bootstrap ./tests/feature ./internal/laravelstory` を通した。UI surfaceは触っていないため `make test-storybook` はこのsliceでは省略した。
 
+## 実装ログ: Laravel seeder registration と laraveltest smoke harness（2026-12-09）
+
+`database/seeders` にupstream shapeの `All []laravel.Seeder` を追加し、`master` / `demo` を `bootstrap.Options()` へ登録した。production startupはzatudanのoperational contractどおりmaster dataを自動適用し続けるが、testと `db:seed` からはnamed seederとして呼べる。demo dataはopt-inのままなので、baseline test harnessには含めない。
+
+root `tests/tests.go` を追加し、upstream skeletonに倣って `laraveltest.Env` + `RefreshDatabase` + `SeedOnce("master")` を持つ `tests.New` を用意した。SQLiteではtestごとのin-memory databaseへ `migrations.All` が適用され、legacy baseline migrationもその経路で動いた。smoke feature testはmaster workspace rowと `/workspaces` の200/HTML renderを確認する。`go test ./tests/feature -run TestLaravelTestHarnessServesSeededWorkspaces` を通した。UI surfaceは触っていないため `make test-storybook` はこのsliceでは省略した。
+

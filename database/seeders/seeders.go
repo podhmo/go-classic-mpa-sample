@@ -4,6 +4,7 @@ package seeders
 import (
 	"context"
 
+	laravel "go.laravel.com"
 	"go.laravel.com/db"
 	"go.laravel.com/model"
 
@@ -23,6 +24,14 @@ var masterCategories = []models.DiscussionCategory{
 	{Name: "General", Slug: "general", Description: "Anything about this tracker.", Format: models.DiscussionFormatOpen},
 	{Name: "Ideas", Slug: "ideas", Description: "Share ideas for new features.", Format: models.DiscussionFormatOpen},
 	{Name: "Q&A", Slug: "qa", Description: "Ask the community — one comment can be marked as the answer.", Format: models.DiscussionFormatQA},
+}
+
+// All is the upstream seeder registry. Production startup still applies master
+// data automatically for zatudan's store.Open-style operational contract; the
+// names primarily serve db:seed and laraveltest.
+var All = []laravel.Seeder{
+	{Name: "master", Run: EnsureMasterData, WithoutEvents: true},
+	{Name: "demo", Run: EnsureDemoData, WithoutEvents: true},
 }
 
 // EnsureMasterData inserts the reference rows a usable database needs on

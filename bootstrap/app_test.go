@@ -34,6 +34,9 @@ func TestOptionsBuildsStaticBaselineApp(t *testing.T) {
 	if len(options.Migrations) != len(migrations.All) {
 		t.Fatalf("migrations = %d, want %d", len(options.Migrations), len(migrations.All))
 	}
+	if len(options.Seeders) != 2 {
+		t.Fatalf("seeders = %d, want master/demo", len(options.Seeders))
+	}
 	if options.Config != nil {
 		t.Fatal("Options should leave Config nil so Laravel/laraveltest environment overrides apply")
 	}
