@@ -17,11 +17,6 @@ func replaceLabelLinks[T any](ctx context.Context, owner *T, relation string, ws
 	if err != nil {
 		return err
 	}
-	linkedIDs := make(map[int64]bool, len(linked))
-	for _, label := range linked {
-		linkedIDs[label.ID] = true
-	}
-
 	inputIDs := uniqueLabelIDs(labelIDs)
 	var validIDs []int64
 	if len(inputIDs) != 0 {
@@ -37,34 +32,17 @@ func replaceLabelLinks[T any](ctx context.Context, owner *T, relation string, ws
 			return err
 		}
 	}
-	valid := make(map[int64]bool, len(validIDs))
-	for _, labelID := range validIDs {
-		valid[labelID] = true
-	}
-
-	var detachIDs []int64
+	// Sync normally owns the whole target set. Archived links are the one
+	// legacy exception: they are invisible to new input but must stay linked,
+	// so fold them into the desired keys before reconciling.
+	desiredIDs := append([]int64{}, validIDs...)
 	for _, label := range linked {
-		if label.Archived || valid[label.ID] {
-			continue
-		}
-		detachIDs = append(detachIDs, label.ID)
-	}
-	if len(detachIDs) != 0 {
-		if _, err := model.Detach(ctx, owner, relation, detachIDs...); err != nil {
-			return err
+		if label.Archived {
+			desiredIDs = append(desiredIDs, label.ID)
 		}
 	}
-
-	var attachIDs []int64
-	for _, labelID := range validIDs {
-		if !linkedIDs[labelID] {
-			attachIDs = append(attachIDs, labelID)
-		}
-	}
-	if len(attachIDs) == 0 {
-		return nil
-	}
-	return model.Attach(ctx, owner, relation, attachIDs...)
+	_, err = model.Sync(ctx, owner, relation, desiredIDs)
+	return err
 }
 
 func replaceIssueLabelLinks(ctx context.Context, issueID, wsID int64, labelIDs []int64) error {

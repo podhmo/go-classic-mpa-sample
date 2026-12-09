@@ -1507,3 +1507,6 @@ answer endpointのmanual `PathInt` を削除し、対象threadをdiscussion rela
 ## 実装ログ: path-derived ResolveLocale wrapper の退役（2026-12-10）
 
 production error rendererを `RouteIs("locale")` 版へ寄せ、fallback/internal webは各boundaryでexplicit booleanを渡すようにした。shared `ResolveLocale` wrapperを削除し、localized error/classic locale/fallback feature testsを確認した。テンプレート/CSSの変更はないため `make test-storybook` は省略した。
+## 実装ログ: label link replacement の relationship Sync 化（2026-12-10）
+
+active valid inputにarchived linked labelsを畳み込んだdesired keysを `model.Sync` へ渡し、manual detach/attach diffを削除した。archived link retention feature testを確認し、backend-only変更のため `make test-storybook` は省略した。

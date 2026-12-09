@@ -2001,3 +2001,7 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 ## locale endpoint identityはcaller supplied booleanのみ（2026-12-10）
 
 - `uimessages.ResolveLocale` のpath-derived convenience wrapperはproduction supportに残さない。production error rendererはmatched route名、frozen fallback/internal webはそれぞれのstdlib boundaryでpath-derived booleanを作り、shared uimessagesには `ResolveLocaleForRoute` だけを残す。
+
+## archived label retentionはSync desired keysへ畳み込む（2026-12-10）
+
+- label replacementはactive inputだけをそのまま `Sync` するとarchived既存linkまで外れてしまう。legacy contractではarchived linkを保持するため、desired keysを「valid input + archived linked labels」として構成し、diff計算とtransactionはframework `model.Sync` に任せる。manual detach/attachをapp側へ残さない。
