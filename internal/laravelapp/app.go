@@ -20,8 +20,8 @@ import (
 	lweb "go.laravel.com/web"
 
 	"github.com/podhmo/go-classic-mpa-sample/internal/events"
-	"github.com/podhmo/go-classic-mpa-sample/internal/laravelapp/resources"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
+	"github.com/podhmo/go-classic-mpa-sample/resources"
 )
 
 // appStore is the narrow persistence surface shared by all migrated Laravel

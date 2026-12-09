@@ -479,11 +479,11 @@ func fixture(name string) []*store.Workspace {
 func storybookBasePath() (string, error) {
 	var candidates []string
 	if _, file, _, ok := runtime.Caller(0); ok {
-		candidates = append(candidates, filepath.Join(filepath.Dir(file), "..", "laravelapp"))
+		candidates = append(candidates, filepath.Join(filepath.Dir(file), "..", ".."))
 	}
 	if wd, err := os.Getwd(); err == nil {
 		for dir := wd; ; dir = filepath.Dir(dir) {
-			candidates = append(candidates, filepath.Join(dir, "internal", "laravelapp"))
+			candidates = append(candidates, dir)
 			parent := filepath.Dir(dir)
 			if parent == dir {
 				break
@@ -499,7 +499,7 @@ func storybookBasePath() (string, error) {
 			return basePath, nil
 		}
 	}
-	return "", errors.New("storybook: cannot locate internal/laravelapp/resources/views")
+	return "", errors.New("storybook: cannot locate resources/views")
 }
 
 func appFor(fixtureName string) (*laravelappShim, error) {
