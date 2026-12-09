@@ -10,9 +10,9 @@
 <div class="card">
   <p>{{DeleteConfirmHTML .Issue.Title}}</p>
   <p class="muted">{{IssueDeleteWarn}}</p>
-  <form method="post" action="/w/{{.Workspace.Slug}}/issues/{{.Issue.ID}}/delete" class="form-actions">
+  <form method="post" action="{{routePath "issues.destroy" "workspace" .Workspace.Slug "id" .Issue.ID}}" class="form-actions">
     {{csrfField}}
-    <a class="btn btn-quiet" href="/w/{{.Workspace.Slug}}/issues/{{.Issue.ID}}">{{BtnCancel}}</a>
+    <a class="btn btn-quiet" href="{{routePath "issues.show" "workspace" .Workspace.Slug "id" .Issue.ID}}">{{BtnCancel}}</a>
     <button type="submit" class="btn btn-danger">{{BtnDeleteIssue}}</button>
   </form>
 </div>

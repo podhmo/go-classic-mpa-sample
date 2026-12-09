@@ -1294,3 +1294,6 @@ archived label subqueryをmodel-generated selectへ移した。dynamic pivot del
 ## 実装ログ: layout navigation の named route 化（2026-12-10）
 
 layout内のresource/auth/locale linkとlogout actionを `routePath` へ移した。relative URL outputは変えない。template surfaceを触ったため `make test-storybook` を実行した。
+## 実装ログ: issue list/form/delete view の named route 化（2026-12-10）
+
+issue collection/show/create/events/destroyへのstatic pathを `routePath` へ移した。detail/comment actionのnested pathは次slice以降。template surfaceを触ったため `make test-storybook` を実行した。

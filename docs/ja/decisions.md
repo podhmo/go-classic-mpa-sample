@@ -1746,3 +1746,7 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 
 - layout内のresource navigation、workspace title、auth/login/registerリンク、localeリンク、logout actionは `routePath` へ寄せる。aria-currentやpull feature visibilityなどの表示条件はtemplate側に残し、path生成だけrouterへ委ねる。
 - shared layoutを手動parseするstyled fallbackには2経路ある。Laravel app内fallbackはrequest contextのrouter経由で同じ `RoutePath` を使い、outer stdlib compatibility fallbackだけはapplication scopeを持たないためlayoutで使う限定的なpath copyをfrozen boundaryとして持つ。
+
+## issue collection viewもnamed routeから生成する（2026-12-10）
+
+- issue list/form/delete viewのcollection/show/create/events/destroy pathは `routePath` へ寄せる。filter queryやfragment/live dataのapp-specific pathはまだsupport/handler ownerに残し、routerが所有するstatic resource pathだけを移す。

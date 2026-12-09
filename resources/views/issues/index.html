@@ -18,7 +18,7 @@
   <a class="tab {{if eq .Filter.Status "all"}}tab-active{{end}}" href="{{issueStatusURL .Workspace .Filter "all"}}"{{if eq .Filter.Status "all"}} aria-current="page"{{end}}>{{TabAll}}</a>
 </nav>
 
-<form method="get" action="/w/{{.Workspace.Slug}}/issues" class="filter-bar" role="search" aria-label="{{IssuesFilterAria}}">
+<form method="get" action="{{routePath "issues.index" "workspace" .Workspace.Slug}}" class="filter-bar" role="search" aria-label="{{IssuesFilterAria}}">
   {{if .StatusExplicit}}<input type="hidden" name="status" value="{{.Filter.Status}}">{{end}}
   <div class="filter-field">
     <label for="filter-q">{{FilterSearch}}</label>
@@ -42,11 +42,11 @@
   </div>
   <div class="filter-actions">
     <button type="submit" class="btn">{{FilterApply}}</button>
-    {{if .HasActiveFilter}}<a class="btn btn-quiet" href="/w/{{.Workspace.Slug}}/issues">{{FilterClear}}</a>{{end}}
+    {{if .HasActiveFilter}}<a class="btn btn-quiet" href="{{routePath "issues.index" "workspace" .Workspace.Slug}}">{{FilterClear}}</a>{{end}}
   </div>
 </form>
 
-<div data-live-issues data-live-events="/w/{{.Workspace.Slug}}/issues/events" data-live-fragment="{{.FragmentURL}}">
+<div data-live-issues data-live-events="{{routePath "issues.events" "workspace" .Workspace.Slug}}" data-live-fragment="{{.FragmentURL}}">
   {{template "issue-list" .}}
 </div>
 {{end}}
@@ -59,7 +59,7 @@
   {{range .Issues}}
   <li class="issue-row">
     <div class="issue-row-main">
-      <a class="issue-title" href="/w/{{$.Workspace.Slug}}/issues/{{.ID}}">{{.Title}}</a>
+      <a class="issue-title" href="{{routePath "issues.show" "workspace" $.Workspace.Slug "id" .ID}}">{{.Title}}</a>
       <span class="issue-num">#{{.ID}}</span>
     </div>
     <div class="issue-row-meta">
@@ -78,10 +78,10 @@
 <div class="empty-state">
   {{if .HasActiveFilter}}
   <p class="empty-lead">{{IssuesEmptyFiltered}}</p>
-  <p>{{EmptyTryPre}} <a href="/w/{{.Workspace.Slug}}/issues">{{EmptyClearLink}}</a>{{EmptyTryTail}}</p>
+  <p>{{EmptyTryPre}} <a href="{{routePath "issues.index" "workspace" .Workspace.Slug}}">{{EmptyClearLink}}</a>{{EmptyTryTail}}</p>
   {{else}}
   <p class="empty-lead">{{IssuesEmptyNone}}</p>
-  <p><a class="btn btn-primary" href="/w/{{.Workspace.Slug}}/issues/new">{{IssuesEmptyCreate}}</a></p>
+  <p><a class="btn btn-primary" href="{{routePath "issues.create" "workspace" .Workspace.Slug}}">{{IssuesEmptyCreate}}</a></p>
   {{end}}
 </div>
 {{end}}
