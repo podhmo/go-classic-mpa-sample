@@ -18,7 +18,7 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
   - [x] **小さい resource handler package 化**: workspaces/auth/shell/preview/labels を `handlers/<resource>/` へ移し、handler struct 中心の monolith から package-level CRUD action 中心の構成へ寄せる。
   - [-] **issues/discussions/pulls handler package 化**: 大きい resource を `handlers/issues`、`handlers/discussions`、`handlers/pulls` へ分割し、custom verb 相当は sub-resource の意味で整理する。shared form/fragment helper の owner を決める。
   - [-] **services/actions の導入**: store/repo/hub を `services.From` 経由に寄せ、comment mutation、moderation、pull merge/status/repair-pin などの multi-step operation を `actions/` へ切り出す。cmd/zatudan 起動処理との責務も見直す。
-  - [ ] **legacy browser fallback の解体**: browser HTML の残存 ownership を inventory し、workspaceless compatibility redirect、static assets、styled fallback 404、JSON API の最終 owner を決めて legacy renderer/template/story を縮小する。
+  - [-] **legacy browser fallback の解体**: browser HTML の残存 ownership を inventory し、workspaceless compatibility redirect、static assets、styled fallback 404、JSON API の最終 owner を決めて legacy renderer/template/story を縮小する。
   - [ ] **persistence/auth の再設計**: cost を考慮しない方針に基づき、Laravel ORM/model・auth/session を使わない既存判断を再検討する。timestamp conversion matrix、transaction ownership、optimistic concurrency、merge reservation、changes table atomic write、password hash/session migration を設計する。
   - [ ] **API/test/storybook の整理**: `/api/v1` compatibility と Laravel API routes の owner を再判断し、大型 `app_test.go` を resource feature test へ分割する。resources/handlers 分離後に storybook compiled host boundary と minigo/x/storybook の不足を再評価する。
 - [x] **Laravel Go 移植実験**: `docs/sketch/ja/laravel-go.md` の strangler fig 方針に沿って、Laravel front controller と fallback を動かし、小さい resource から段階移植する。完全移行ではなく実験的な vertical slice の検証から始める。

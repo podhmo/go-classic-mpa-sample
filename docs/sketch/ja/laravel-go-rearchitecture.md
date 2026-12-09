@@ -188,3 +188,10 @@ pull close/repair-pin/merge の git + DB reservation + pin 更新を `actions/pu
 `internal/laravelapp` に残っていた transitional composition (`Handlers`, `AppStore`, `PullRepo` alias) を外した。workspace-less compatibility redirect は `handlers/compatibility`、template funcs は `support/viewfuncs` に移し、`bootstrap` は `services.Store` / `services.PullRepo` を直接受け取る。`handlers/pulls.PullRepo` も重複定義ではなく `services.PullRepo` の alias にした。
 
 これにより `internal/laravelapp` の production code は storybook source-interpretation 用の `story_pages.go` だけになり、browser app の route handler は root `handlers/`、wiring は `bootstrap/`、application services は `services/` という upstream skeleton に近い依存方向になった。`story_pages.go` は minigo/x/storybook の compiled host boundary の都合で残っているため、storybook 整理 Phase で移動可否を再評価する。
+
+
+## 実装ログ: legacy fallback の browser route 遮断（2026-12-09）
+
+production の strangler fallback は `web.New` ではなく `web.NewFallback` を使うようにした。`NewFallback` では `/w/{workspace}/issues` などの browser HTML route を mux に登録せず、owner を static assets、JSON API compatibility、styled 404 に限定する。workspace-less `/issues` / `/discussions` compatibility redirect は既に `handlers/compatibility` の明示 Laravel route が持つため、fallback mux 側の legacy redirect も production path では不要になった。
+
+full browser handler `web.New` は classic implementation と classic storybook corpus のために残す。これは production fallback を薄くする判断であり、classic renderer/template/story を削除する判断ではない。残る論点は、classic corpus を長期的に production package から分けるか、storybook/test-only artifact として扱うかである。

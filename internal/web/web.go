@@ -436,8 +436,21 @@ func renderCurrentPath(r *http.Request) string {
 	return r.URL.RequestURI()
 }
 
-// New returns the root http.Handler for the application.
+// New returns the root http.Handler for the standalone classic application.
+// The Laravel front controller uses NewFallback instead; this full browser
+// handler remains for the classic implementation and its storybook corpus.
 func New(st Store, opts ...Option) http.Handler {
+	return newRoot(st, false, opts...)
+}
+
+// NewFallback returns the production legacy fallback behind the Laravel front
+// controller. Browser HTML routes are intentionally absent there: the fallback
+// owns static assets, the JSON API compatibility surface, and the styled 404.
+func NewFallback(st Store, opts ...Option) http.Handler {
+	return newRoot(st, true, opts...)
+}
+
+func newRoot(st Store, fallbackOnly bool, opts ...Option) http.Handler {
 	var cfg config
 	for _, o := range opts {
 		o(&cfg)
@@ -451,96 +464,98 @@ func New(st Store, opts ...Option) http.Handler {
 	h := &handler{store: st, r: NewRendererWithPulls(cfg.repo != nil), hub: cfg.hub, repo: cfg.repo, clock: cfg.clock}
 
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /{$}", h.home)
-	mux.HandleFunc("GET /register", h.registerForm)
-	mux.HandleFunc("POST /register", h.register)
-	mux.HandleFunc("GET /login", h.loginForm)
-	mux.HandleFunc("POST /login", h.login)
-	mux.HandleFunc("POST /logout", h.logout)
-	mux.HandleFunc("POST /preview", h.scopedMarkdownPreview)
-	// Workspace management (docs/sketch/ja/workspaces.md).
-	mux.HandleFunc("GET /workspaces", h.listWorkspaces)
-	mux.HandleFunc("GET /workspaces/new", h.newWorkspace)
-	mux.HandleFunc("POST /workspaces", h.createWorkspace)
-	mux.HandleFunc("GET /w/{ws}/delete", h.scopedWithCounts(h.confirmDeleteWorkspace))
-	mux.HandleFunc("POST /w/{ws}/delete", h.scoped(h.deleteWorkspace))
-	// Canonical resource URLs live under /w/{slug}; the workspace-less
-	// /issues and /discussions paths stay as redirects at the bottom.
-	mux.HandleFunc("POST /w/{ws}/preview", h.scoped(h.markdownPreview))
-	mux.HandleFunc("GET /w/{ws}/issues", h.scoped(h.listIssues))
-	mux.HandleFunc("GET /w/{ws}/issues/new", h.scoped(h.newIssue))
-	mux.HandleFunc("POST /w/{ws}/issues", h.scoped(h.createIssue))
-	mux.HandleFunc("GET /w/{ws}/issues/{id}", h.scoped(h.showIssue))
-	mux.HandleFunc("GET /w/{ws}/issues/{id}/markdown", h.scoped(h.issueMarkdown))
-	mux.HandleFunc("GET /w/{ws}/issues/{id}/edit", h.scoped(h.editIssue))
-	mux.HandleFunc("POST /w/{ws}/issues/{id}/edit", h.scoped(h.updateIssue))
-	mux.HandleFunc("POST /w/{ws}/issues/{id}/status", h.scoped(h.setStatus))
-	mux.HandleFunc("GET /w/{ws}/issues/{id}/delete", h.scoped(h.confirmDelete))
-	mux.HandleFunc("POST /w/{ws}/issues/{id}/delete", h.scoped(h.deleteIssue))
-	mux.HandleFunc("POST /w/{ws}/issues/{id}/comments", h.scoped(h.createComment))
-	// Comment moderation (internal/web/comments.go): edit via a dedicated
-	// page, delete via a GET confirmation page, hide/unhide as in-place
-	// POSTs — the same shapes the issue resource itself uses.
-	mux.HandleFunc("GET /w/{ws}/issues/{id}/comments/{cid}/edit", h.scoped(h.editCommentForm))
-	mux.HandleFunc("POST /w/{ws}/issues/{id}/comments/{cid}/edit", h.scoped(h.updateComment))
-	mux.HandleFunc("GET /w/{ws}/issues/{id}/comments/{cid}/delete", h.scoped(h.confirmDeleteComment))
-	mux.HandleFunc("POST /w/{ws}/issues/{id}/comments/{cid}/delete", h.scoped(h.deleteComment))
-	mux.HandleFunc("POST /w/{ws}/issues/{id}/comments/{cid}/hide", h.scoped(h.hideComment))
-	mux.HandleFunc("POST /w/{ws}/issues/{id}/comments/{cid}/unhide", h.scoped(h.unhideComment))
-	// Label management (docs/ja/decisions.md — labels are DB-managed, not
-	// constants): /w/{ws}/labels administers both the workspace's own
-	// labels and the shared master labels.
-	mux.HandleFunc("GET /w/{ws}/labels", h.scoped(h.listLabels))
-	mux.HandleFunc("POST /w/{ws}/labels", h.scoped(h.createLabel))
-	mux.HandleFunc("GET /w/{ws}/labels/{id}/edit", h.scoped(h.editLabel))
-	mux.HandleFunc("POST /w/{ws}/labels/{id}/edit", h.scoped(h.updateLabel))
-	mux.HandleFunc("POST /w/{ws}/labels/{id}/archive", h.scoped(h.archiveLabel))
-	mux.HandleFunc("GET /w/{ws}/discussions", h.scoped(h.listDiscussions))
-	mux.HandleFunc("GET /w/{ws}/discussions/new", h.scoped(h.newDiscussion))
-	mux.HandleFunc("POST /w/{ws}/discussions", h.scoped(h.createDiscussion))
-	mux.HandleFunc("GET /w/{ws}/discussions/{id}", h.scoped(h.showDiscussion))
-	mux.HandleFunc("GET /w/{ws}/discussions/{id}/markdown", h.scoped(h.discussionMarkdown))
-	mux.HandleFunc("GET /w/{ws}/discussions/{id}/edit", h.scoped(h.editDiscussion))
-	mux.HandleFunc("POST /w/{ws}/discussions/{id}/edit", h.scoped(h.updateDiscussion))
-	mux.HandleFunc("GET /w/{ws}/discussions/{id}/delete", h.scoped(h.confirmDeleteDiscussion))
-	mux.HandleFunc("POST /w/{ws}/discussions/{id}/delete", h.scoped(h.deleteDiscussion))
-	mux.HandleFunc("POST /w/{ws}/discussions/{id}/comments", h.scoped(h.createDiscussionComment))
-	mux.HandleFunc("POST /w/{ws}/discussions/{id}/comments/{cid}/answer", h.scoped(h.setCommentAnswer))
-	// Thread and reply moderation — the same edit/delete/hide shapes as
-	// issue comments (internal/web/comments.go). Threads own the
-	// threads/{tid} tree; replies live one level under it.
-	mux.HandleFunc("GET /w/{ws}/discussions/{id}/threads/{tid}/edit", h.scoped(h.editThreadForm))
-	mux.HandleFunc("POST /w/{ws}/discussions/{id}/threads/{tid}/edit", h.scoped(h.updateThread))
-	mux.HandleFunc("GET /w/{ws}/discussions/{id}/threads/{tid}/delete", h.scoped(h.confirmDeleteThread))
-	mux.HandleFunc("POST /w/{ws}/discussions/{id}/threads/{tid}/delete", h.scoped(h.deleteThread))
-	mux.HandleFunc("POST /w/{ws}/discussions/{id}/threads/{tid}/hide", h.scoped(h.hideThread))
-	mux.HandleFunc("POST /w/{ws}/discussions/{id}/threads/{tid}/unhide", h.scoped(h.unhideThread))
-	mux.HandleFunc("GET /w/{ws}/discussions/{id}/threads/{tid}/comments/{cid}/edit", h.scoped(h.editReplyForm))
-	mux.HandleFunc("POST /w/{ws}/discussions/{id}/threads/{tid}/comments/{cid}/edit", h.scoped(h.updateReply))
-	mux.HandleFunc("GET /w/{ws}/discussions/{id}/threads/{tid}/comments/{cid}/delete", h.scoped(h.confirmDeleteReply))
-	mux.HandleFunc("POST /w/{ws}/discussions/{id}/threads/{tid}/comments/{cid}/delete", h.scoped(h.deleteReply))
-	mux.HandleFunc("POST /w/{ws}/discussions/{id}/threads/{tid}/comments/{cid}/hide", h.scoped(h.hideReply))
-	mux.HandleFunc("POST /w/{ws}/discussions/{id}/threads/{tid}/comments/{cid}/unhide", h.scoped(h.unhideReply))
-	// Live updates (docs/sketch/ja/live-updates.md): SSE change channels
-	// plus the fragment endpoints live-updates.js refetches after a hint.
-	mux.HandleFunc("GET /w/{ws}/issues/{id}/events", h.scoped(h.issueEvents))
-	mux.HandleFunc("GET /w/{ws}/issues/{id}/fragments/comments", h.scoped(h.issueCommentsFragment))
-	mux.HandleFunc("GET /w/{ws}/issues/{id}/fragments/article", h.scoped(h.issueArticleFragment))
-	mux.HandleFunc("GET /w/{ws}/discussions/{id}/events", h.scoped(h.discussionEvents))
-	mux.HandleFunc("GET /w/{ws}/discussions/{id}/fragments/threads", h.scoped(h.discussionThreadsFragment))
-	mux.HandleFunc("GET /w/{ws}/discussions/{id}/fragments/replies", h.scoped(h.discussionRepliesFragment))
-	mux.HandleFunc("GET /w/{ws}/discussions/{id}/fragments/article", h.scoped(h.discussionArticleFragment))
-	// Legacy workspace-less URLs redirect into a workspace: collections
-	// land in the default workspace, {id} paths in the resource's real
-	// one (GET/HEAD → 302, other methods → 307 keeps method and body). They must be
-	// method-scoped like the 404 catch-alls below: a method-less
-	// "/issues/{rest...}" would conflict with "GET /" (more general path,
-	// fewer methods). GET covers HEAD; other verbs get the mux's 405.
-	for _, m := range []string{"GET", "POST", "PUT", "PATCH", "DELETE"} {
-		mux.HandleFunc(m+" /issues", h.legacyCollection("issues"))
-		mux.HandleFunc(m+" /issues/{rest...}", h.legacySub("issues"))
-		mux.HandleFunc(m+" /discussions", h.legacyCollection("discussions"))
-		mux.HandleFunc(m+" /discussions/{rest...}", h.legacySub("discussions"))
+	if !fallbackOnly {
+		mux.HandleFunc("GET /{$}", h.home)
+		mux.HandleFunc("GET /register", h.registerForm)
+		mux.HandleFunc("POST /register", h.register)
+		mux.HandleFunc("GET /login", h.loginForm)
+		mux.HandleFunc("POST /login", h.login)
+		mux.HandleFunc("POST /logout", h.logout)
+		mux.HandleFunc("POST /preview", h.scopedMarkdownPreview)
+		// Workspace management (docs/sketch/ja/workspaces.md).
+		mux.HandleFunc("GET /workspaces", h.listWorkspaces)
+		mux.HandleFunc("GET /workspaces/new", h.newWorkspace)
+		mux.HandleFunc("POST /workspaces", h.createWorkspace)
+		mux.HandleFunc("GET /w/{ws}/delete", h.scopedWithCounts(h.confirmDeleteWorkspace))
+		mux.HandleFunc("POST /w/{ws}/delete", h.scoped(h.deleteWorkspace))
+		// Canonical resource URLs live under /w/{slug}; the workspace-less
+		// /issues and /discussions paths stay as redirects at the bottom.
+		mux.HandleFunc("POST /w/{ws}/preview", h.scoped(h.markdownPreview))
+		mux.HandleFunc("GET /w/{ws}/issues", h.scoped(h.listIssues))
+		mux.HandleFunc("GET /w/{ws}/issues/new", h.scoped(h.newIssue))
+		mux.HandleFunc("POST /w/{ws}/issues", h.scoped(h.createIssue))
+		mux.HandleFunc("GET /w/{ws}/issues/{id}", h.scoped(h.showIssue))
+		mux.HandleFunc("GET /w/{ws}/issues/{id}/markdown", h.scoped(h.issueMarkdown))
+		mux.HandleFunc("GET /w/{ws}/issues/{id}/edit", h.scoped(h.editIssue))
+		mux.HandleFunc("POST /w/{ws}/issues/{id}/edit", h.scoped(h.updateIssue))
+		mux.HandleFunc("POST /w/{ws}/issues/{id}/status", h.scoped(h.setStatus))
+		mux.HandleFunc("GET /w/{ws}/issues/{id}/delete", h.scoped(h.confirmDelete))
+		mux.HandleFunc("POST /w/{ws}/issues/{id}/delete", h.scoped(h.deleteIssue))
+		mux.HandleFunc("POST /w/{ws}/issues/{id}/comments", h.scoped(h.createComment))
+		// Comment moderation (internal/web/comments.go): edit via a dedicated
+		// page, delete via a GET confirmation page, hide/unhide as in-place
+		// POSTs — the same shapes the issue resource itself uses.
+		mux.HandleFunc("GET /w/{ws}/issues/{id}/comments/{cid}/edit", h.scoped(h.editCommentForm))
+		mux.HandleFunc("POST /w/{ws}/issues/{id}/comments/{cid}/edit", h.scoped(h.updateComment))
+		mux.HandleFunc("GET /w/{ws}/issues/{id}/comments/{cid}/delete", h.scoped(h.confirmDeleteComment))
+		mux.HandleFunc("POST /w/{ws}/issues/{id}/comments/{cid}/delete", h.scoped(h.deleteComment))
+		mux.HandleFunc("POST /w/{ws}/issues/{id}/comments/{cid}/hide", h.scoped(h.hideComment))
+		mux.HandleFunc("POST /w/{ws}/issues/{id}/comments/{cid}/unhide", h.scoped(h.unhideComment))
+		// Label management (docs/ja/decisions.md — labels are DB-managed, not
+		// constants): /w/{ws}/labels administers both the workspace's own
+		// labels and the shared master labels.
+		mux.HandleFunc("GET /w/{ws}/labels", h.scoped(h.listLabels))
+		mux.HandleFunc("POST /w/{ws}/labels", h.scoped(h.createLabel))
+		mux.HandleFunc("GET /w/{ws}/labels/{id}/edit", h.scoped(h.editLabel))
+		mux.HandleFunc("POST /w/{ws}/labels/{id}/edit", h.scoped(h.updateLabel))
+		mux.HandleFunc("POST /w/{ws}/labels/{id}/archive", h.scoped(h.archiveLabel))
+		mux.HandleFunc("GET /w/{ws}/discussions", h.scoped(h.listDiscussions))
+		mux.HandleFunc("GET /w/{ws}/discussions/new", h.scoped(h.newDiscussion))
+		mux.HandleFunc("POST /w/{ws}/discussions", h.scoped(h.createDiscussion))
+		mux.HandleFunc("GET /w/{ws}/discussions/{id}", h.scoped(h.showDiscussion))
+		mux.HandleFunc("GET /w/{ws}/discussions/{id}/markdown", h.scoped(h.discussionMarkdown))
+		mux.HandleFunc("GET /w/{ws}/discussions/{id}/edit", h.scoped(h.editDiscussion))
+		mux.HandleFunc("POST /w/{ws}/discussions/{id}/edit", h.scoped(h.updateDiscussion))
+		mux.HandleFunc("GET /w/{ws}/discussions/{id}/delete", h.scoped(h.confirmDeleteDiscussion))
+		mux.HandleFunc("POST /w/{ws}/discussions/{id}/delete", h.scoped(h.deleteDiscussion))
+		mux.HandleFunc("POST /w/{ws}/discussions/{id}/comments", h.scoped(h.createDiscussionComment))
+		mux.HandleFunc("POST /w/{ws}/discussions/{id}/comments/{cid}/answer", h.scoped(h.setCommentAnswer))
+		// Thread and reply moderation — the same edit/delete/hide shapes as
+		// issue comments (internal/web/comments.go). Threads own the
+		// threads/{tid} tree; replies live one level under it.
+		mux.HandleFunc("GET /w/{ws}/discussions/{id}/threads/{tid}/edit", h.scoped(h.editThreadForm))
+		mux.HandleFunc("POST /w/{ws}/discussions/{id}/threads/{tid}/edit", h.scoped(h.updateThread))
+		mux.HandleFunc("GET /w/{ws}/discussions/{id}/threads/{tid}/delete", h.scoped(h.confirmDeleteThread))
+		mux.HandleFunc("POST /w/{ws}/discussions/{id}/threads/{tid}/delete", h.scoped(h.deleteThread))
+		mux.HandleFunc("POST /w/{ws}/discussions/{id}/threads/{tid}/hide", h.scoped(h.hideThread))
+		mux.HandleFunc("POST /w/{ws}/discussions/{id}/threads/{tid}/unhide", h.scoped(h.unhideThread))
+		mux.HandleFunc("GET /w/{ws}/discussions/{id}/threads/{tid}/comments/{cid}/edit", h.scoped(h.editReplyForm))
+		mux.HandleFunc("POST /w/{ws}/discussions/{id}/threads/{tid}/comments/{cid}/edit", h.scoped(h.updateReply))
+		mux.HandleFunc("GET /w/{ws}/discussions/{id}/threads/{tid}/comments/{cid}/delete", h.scoped(h.confirmDeleteReply))
+		mux.HandleFunc("POST /w/{ws}/discussions/{id}/threads/{tid}/comments/{cid}/delete", h.scoped(h.deleteReply))
+		mux.HandleFunc("POST /w/{ws}/discussions/{id}/threads/{tid}/comments/{cid}/hide", h.scoped(h.hideReply))
+		mux.HandleFunc("POST /w/{ws}/discussions/{id}/threads/{tid}/comments/{cid}/unhide", h.scoped(h.unhideReply))
+		// Live updates (docs/sketch/ja/live-updates.md): SSE change channels
+		// plus the fragment endpoints live-updates.js refetches after a hint.
+		mux.HandleFunc("GET /w/{ws}/issues/{id}/events", h.scoped(h.issueEvents))
+		mux.HandleFunc("GET /w/{ws}/issues/{id}/fragments/comments", h.scoped(h.issueCommentsFragment))
+		mux.HandleFunc("GET /w/{ws}/issues/{id}/fragments/article", h.scoped(h.issueArticleFragment))
+		mux.HandleFunc("GET /w/{ws}/discussions/{id}/events", h.scoped(h.discussionEvents))
+		mux.HandleFunc("GET /w/{ws}/discussions/{id}/fragments/threads", h.scoped(h.discussionThreadsFragment))
+		mux.HandleFunc("GET /w/{ws}/discussions/{id}/fragments/replies", h.scoped(h.discussionRepliesFragment))
+		mux.HandleFunc("GET /w/{ws}/discussions/{id}/fragments/article", h.scoped(h.discussionArticleFragment))
+		// Legacy workspace-less URLs redirect into a workspace: collections
+		// land in the default workspace, {id} paths in the resource's real
+		// one (GET/HEAD → 302, other methods → 307 keeps method and body). They must be
+		// method-scoped like the 404 catch-alls below: a method-less
+		// "/issues/{rest...}" would conflict with "GET /" (more general path,
+		// fewer methods). GET covers HEAD; other verbs get the mux's 405.
+		for _, m := range []string{"GET", "POST", "PUT", "PATCH", "DELETE"} {
+			mux.HandleFunc(m+" /issues", h.legacyCollection("issues"))
+			mux.HandleFunc(m+" /issues/{rest...}", h.legacySub("issues"))
+			mux.HandleFunc(m+" /discussions", h.legacyCollection("discussions"))
+			mux.HandleFunc(m+" /discussions/{rest...}", h.legacySub("discussions"))
+		}
 	}
 	if cfg.apiEnabled {
 		// Method-scoped subtree patterns: a method-less "/api/v1/" would

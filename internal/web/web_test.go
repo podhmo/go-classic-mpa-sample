@@ -2021,3 +2021,34 @@ func (f *fakeStore) UpdateDiscussionCommentVersion(ctx context.Context, discussi
 func (f *fakeStore) UpdatePRCommentVersion(ctx context.Context, prID, commentID int64, body string, _ int64) error {
 	return f.UpdatePRComment(ctx, prID, commentID, body)
 }
+
+func TestLegacyFallbackServesInfrastructureButNotBrowserPages(t *testing.T) {
+	srv := httptest.NewServer(NewFallback(newFakeStore()))
+	t.Cleanup(srv.Close)
+
+	resp, err := srv.Client().Get(srv.URL + "/w/default/issues")
+	if err != nil {
+		t.Fatalf("GET browser page: %v", err)
+	}
+	bodyBytes, err := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if err != nil {
+		t.Fatalf("read browser page body: %v", err)
+	}
+	body := string(bodyBytes)
+	if resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("browser page status = %d, want 404", resp.StatusCode)
+	}
+	if strings.Contains(body, "issue-list") {
+		t.Fatal("legacy fallback served the browser issue list")
+	}
+
+	resp, err = srv.Client().Get(srv.URL + "/static/app.css")
+	if err != nil {
+		t.Fatalf("GET static asset: %v", err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("static asset status = %d, want 200", resp.StatusCode)
+	}
+}
