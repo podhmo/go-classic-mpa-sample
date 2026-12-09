@@ -1192,3 +1192,6 @@ pull feature middleware group内に `pull := route.Prefix("/pulls")` を入れ�
 ## 実装ログ: workspace resource route table の nested prefix group 化（2026-12-10）
 
 workspace scoped groupの内側に `issueRoutes` / `discussionRoutes` / `labelRoutes` を作り、issues/discussions/labelsのcollection rootとnested path repetitionをnested prefixへ集約した。route name/URL/handler contractは変更していない。`go test ./tests/feature -run 'TestIssue|TestDiscussion|TestLabel' -count=1` を通した。route table構成を変えたため `make test-storybook` も最終確認で実行する。
+## 実装ログ: view helper URL/ref function ownership の support 化（2026-12-10）
+
+issue/pull list URL builderとstatus/label URL helperをfilter ownerである `support/issueload` / `support/pullload` へ移し、`ShortRef` を `support/pullgit` へ移した。`support/viewfuncs` のhandler依存をなくし、support→handler依存をarchitecture testで禁止した。対象package testとissue/pull list feature testを通した。テンプレート出力とURL semanticsを変えない内部移動のため `make test-storybook` は省略した。

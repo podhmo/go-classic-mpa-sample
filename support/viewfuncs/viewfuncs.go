@@ -5,16 +5,17 @@ import (
 	"html/template"
 	"time"
 
-	"github.com/podhmo/go-classic-mpa-sample/handlers/issues"
-	"github.com/podhmo/go-classic-mpa-sample/handlers/pulls"
 	"github.com/podhmo/go-classic-mpa-sample/models"
 	"github.com/podhmo/go-classic-mpa-sample/resources"
 	"github.com/podhmo/go-classic-mpa-sample/services"
 	"github.com/podhmo/go-classic-mpa-sample/support/authflow"
 	"github.com/podhmo/go-classic-mpa-sample/support/i18n"
 	"github.com/podhmo/go-classic-mpa-sample/support/inputlimits"
+	"github.com/podhmo/go-classic-mpa-sample/support/issueload"
 	"github.com/podhmo/go-classic-mpa-sample/support/markdown"
 	"github.com/podhmo/go-classic-mpa-sample/support/moderation"
+	"github.com/podhmo/go-classic-mpa-sample/support/pullgit"
+	"github.com/podhmo/go-classic-mpa-sample/support/pullload"
 	"github.com/podhmo/go-classic-mpa-sample/support/uimessages"
 	"github.com/podhmo/go-classic-mpa-sample/support/viewdata"
 )
@@ -38,10 +39,10 @@ func New(ctx context.Context) template.FuncMap {
 		"authURL":        authflow.AuthURL,
 		"fmtTime":        func(t time.Time) string { return uimessages.FmtTimeFor(lang(), t) },
 		"maxTitleLen":    func() int { return inputlimits.MaxTitleRunes },
-		"issueStatusURL": issues.StatusURL,
-		"issueLabelURL":  issues.LabelURL,
-		"pullStatusURL":  pulls.StatusURL,
-		"shortRef":       pulls.ShortRef,
+		"issueStatusURL": issueload.StatusURL,
+		"issueLabelURL":  issueload.LabelURL,
+		"pullStatusURL":  pullload.StatusURL,
+		"shortRef":       pullgit.ShortRef,
 		"markdownWS": func(ws *models.Workspace, body string) template.HTML {
 			if ws == nil {
 				return markdown.RenderForWorkspaceSlug("", body)

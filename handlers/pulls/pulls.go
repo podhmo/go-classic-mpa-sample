@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"log"
 	"net/http"
-	"net/url"
 	"strconv"
 	"strings"
 
@@ -111,32 +110,6 @@ func parsePullListFilter(r *lweb.Request) (pullload.ListFilter, bool) {
 	return f, true
 }
 
-func pullListURL(f pullload.ListFilter, page int) string {
-	v := url.Values{}
-	v.Set("status", f.Status)
-	if f.Query != "" {
-		v.Set("q", f.Query)
-	}
-	v.Set("sort", f.Sort)
-	if page > 1 {
-		v.Set("page", strconv.Itoa(page))
-	}
-	return "/pulls?" + v.Encode()
-}
-
-func StatusURL(f pullload.ListFilter, status string) string {
-	v := url.Values{}
-	v.Set("status", status)
-	if f.Query != "" {
-		v.Set("q", f.Query)
-	}
-	return "/pulls?" + v.Encode()
-}
-
-func ShortRef(ref string) string {
-	return strings.TrimPrefix(strings.TrimPrefix(ref, "refs/heads/"), "refs/")
-}
-
 func page(r *lweb.Request) (layout.Base, error) {
 	base := layout.Resolve(r)
 	ws, err := workspace.LookupDefault(r)
@@ -178,7 +151,7 @@ func listPage(r *lweb.Request) (pullListPage, error) {
 		Total:           total,
 		Page:            f.Page,
 		TotalPages:      totalPages,
-		Pager:           pager.New(f.Page, totalPages, func(page int) string { return pullListURL(f, page) }),
+		Pager:           pager.New(f.Page, totalPages, func(page int) string { return pullload.ListURL(f, page) }),
 		HasActiveFilter: f.Query != "" || f.Status != models.PullStatusOpen || f.Sort != "newest",
 	}
 	if total > 0 {

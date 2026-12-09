@@ -3,6 +3,7 @@ package pullgit
 
 import (
 	"context"
+	"strings"
 
 	"github.com/podhmo/go-classic-mpa-sample/gitrepo"
 	"github.com/podhmo/go-classic-mpa-sample/models"
@@ -34,4 +35,9 @@ func FilesRange(ctx context.Context, repo Repo, pr *models.PullRequest) (from, t
 		}
 	}
 	return from, to
+}
+
+// ShortRef formats a git ref for compact display.
+func ShortRef(ref string) string {
+	return strings.TrimPrefix(strings.TrimPrefix(ref, "refs/heads/"), "refs/")
 }

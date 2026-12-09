@@ -5,6 +5,8 @@ package pullload
 import (
 	"context"
 	"database/sql"
+	"net/url"
+	"strconv"
 
 	"go.laravel.com/db"
 	"go.laravel.com/model"
@@ -125,6 +127,28 @@ func CommentInPull(ctx context.Context, prID, commentID int64) (*models.PullComm
 		return nil, err
 	}
 	return &comment, nil
+}
+
+func ListURL(f ListFilter, page int) string {
+	v := url.Values{}
+	v.Set("status", f.Status)
+	if f.Query != "" {
+		v.Set("q", f.Query)
+	}
+	v.Set("sort", f.Sort)
+	if page > 1 {
+		v.Set("page", strconv.Itoa(page))
+	}
+	return "/pulls?" + v.Encode()
+}
+
+func StatusURL(f ListFilter, status string) string {
+	v := url.Values{}
+	v.Set("status", status)
+	if f.Query != "" {
+		v.Set("q", f.Query)
+	}
+	return "/pulls?" + v.Encode()
 }
 
 func pullFromRoute(r *lweb.Request) (*models.PullRequest, error) {

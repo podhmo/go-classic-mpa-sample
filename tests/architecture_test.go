@@ -60,3 +60,11 @@ func TestBootstrapDoesNotDependOnClassicStoreOrWeb(t *testing.T) {
 		}
 	}
 }
+
+func TestSupportPackagesDoNotDependOnHandlers(t *testing.T) {
+	for _, dep := range dependencyList(t, "./support/...") {
+		if strings.HasPrefix(dep, "github.com/podhmo/go-classic-mpa-sample/handlers") {
+			t.Errorf("support package dependency reaches handler package %s", dep)
+		}
+	}
+}

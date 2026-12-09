@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -142,46 +141,6 @@ func parseIssueListFilter(r *lweb.Request) issueload.ListFilter {
 	return f
 }
 
-func issueListURL(ws *models.Workspace, f issueload.ListFilter, explicitOpen bool) string {
-	v := url.Values{}
-	if f.Status != "" && (f.Status != models.IssueStatusOpen || explicitOpen) {
-		v.Set("status", f.Status)
-	}
-	if f.Query != "" {
-		v.Set("q", f.Query)
-	}
-	if f.LabelID != 0 {
-		v.Set("label", strconv.FormatInt(f.LabelID, 10))
-	}
-	if f.Sort != "" {
-		v.Set("sort", f.Sort)
-	}
-	if f.Page > 1 {
-		v.Set("page", strconv.Itoa(f.Page))
-	}
-	if enc := v.Encode(); enc != "" {
-		return "/w/" + ws.Slug + "/issues?" + enc
-	}
-	return "/w/" + ws.Slug + "/issues"
-}
-
-func issuePageURL(ws *models.Workspace, f issueload.ListFilter, page int) string {
-	f.Page = page
-	return issueListURL(ws, f, false)
-}
-
-func StatusURL(ws *models.Workspace, f issueload.ListFilter, status string) string {
-	f.Status = status
-	f.Page = 1
-	return issueListURL(ws, f, f.Query != "")
-}
-
-func LabelURL(ws *models.Workspace, f issueload.ListFilter, labelID int64) string {
-	f.LabelID = labelID
-	f.Page = 1
-	return issueListURL(ws, f, false)
-}
-
 func workspacePage(r *lweb.Request) (layout.Base, error) {
 	base := layout.Resolve(r)
 	ws, err := workspace.FromRoute(r)
@@ -226,7 +185,7 @@ func listPage(r *lweb.Request) (issueListPage, error) {
 		Total:      total,
 		Page:       f.Page,
 		TotalPages: totalPages,
-		Pager:      pager.New(f.Page, totalPages, func(page int) string { return issuePageURL(ws, f, page) }),
+		Pager:      pager.New(f.Page, totalPages, func(page int) string { return issueload.PageURL(ws, f, page) }),
 		HasActiveFilter: f.Query != "" || f.LabelID != 0 ||
 			f.Status != models.IssueStatusOpen || f.Sort != "",
 		StatusExplicit: r.URL.Query().Get("status") != "",
@@ -236,8 +195,8 @@ func listPage(r *lweb.Request) (issueListPage, error) {
 		page.RangeEnd = min(f.Page*perPage, total)
 	}
 	fragmentQuery := ""
-	if idx := strings.Index(issueListURL(ws, f, page.StatusExplicit), "?"); idx >= 0 {
-		fragmentQuery = issueListURL(ws, f, page.StatusExplicit)[idx:]
+	if idx := strings.Index(issueload.ListURL(ws, f, page.StatusExplicit), "?"); idx >= 0 {
+		fragmentQuery = issueload.ListURL(ws, f, page.StatusExplicit)[idx:]
 	}
 	page.FragmentURL = "/w/" + ws.Slug + "/issues/fragments/list" + fragmentQuery
 	return page, nil

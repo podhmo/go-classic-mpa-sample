@@ -1589,3 +1589,8 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 ## workspace resource routesもnested prefix groupで登録する（2026-12-10）
 
 - workspace scopeの内側ではissues/discussions/labelsがそれぞれ独立したpath prefixを持つ。route tableは `scoped.Prefix` のnested groupでこの構造を表し、各登録はresource-local pathだけを書く。route name、method、URL、middleware、handler ownershipは変えない。
+
+## view helper URL/ref function ownershipはsupport側に置く（2026-12-10）
+
+- `support/viewfuncs` が `handlers/issues` / `handlers/pulls` をimportすると、view supportからHTTP handlerへ逆向きの依存が生じる。filter-preserving URL builderはfilter型を持つ `support/issueload` / `support/pullload`、git ref短縮は `support/pullgit` に置き、handlerも同じsupport関数を使う。URL文字列とfilter semanticsは変えない。
+- この境界はarchitecture testで固定し、support packageがhandler packageへ依存する再発を防ぐ。

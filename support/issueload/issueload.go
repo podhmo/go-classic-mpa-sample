@@ -6,6 +6,8 @@ import (
 	"context"
 	"database/sql"
 	"net/http"
+	"net/url"
+	"strconv"
 
 	"go.laravel.com/db"
 	"go.laravel.com/model"
@@ -23,6 +25,46 @@ func issueQuery() *model.Builder[models.Issue] {
 		WithQuery("labels", func(q *model.Builder[models.Label]) *model.Builder[models.Label] {
 			return q.OrderBy("name")
 		})
+}
+
+func ListURL(ws *models.Workspace, f ListFilter, explicitOpen bool) string {
+	v := url.Values{}
+	if f.Status != "" && (f.Status != models.IssueStatusOpen || explicitOpen) {
+		v.Set("status", f.Status)
+	}
+	if f.Query != "" {
+		v.Set("q", f.Query)
+	}
+	if f.LabelID != 0 {
+		v.Set("label", strconv.FormatInt(f.LabelID, 10))
+	}
+	if f.Sort != "" {
+		v.Set("sort", f.Sort)
+	}
+	if f.Page > 1 {
+		v.Set("page", strconv.Itoa(f.Page))
+	}
+	if enc := v.Encode(); enc != "" {
+		return "/w/" + ws.Slug + "/issues?" + enc
+	}
+	return "/w/" + ws.Slug + "/issues"
+}
+
+func PageURL(ws *models.Workspace, f ListFilter, page int) string {
+	f.Page = page
+	return ListURL(ws, f, false)
+}
+
+func StatusURL(ws *models.Workspace, f ListFilter, status string) string {
+	f.Status = status
+	f.Page = 1
+	return ListURL(ws, f, f.Query != "")
+}
+
+func LabelURL(ws *models.Workspace, f ListFilter, labelID int64) string {
+	f.LabelID = labelID
+	f.Page = 1
+	return ListURL(ws, f, false)
 }
 
 func issueFromRoute(r *lweb.Request) (*models.Issue, error) {
