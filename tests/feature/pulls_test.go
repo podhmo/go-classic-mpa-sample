@@ -1534,6 +1534,23 @@ func TestPullMergeTimeoutContextAndConcurrentUpdateReRender(t *testing.T) {
 	})
 }
 
+func TestFallbackNavReflectsPullService(t *testing.T) {
+	srv, _, _ := newPullExperimentServer(t)
+	client := experimentClient(t)
+
+	res, err := client.Get(srv.URL + "/missing-fallback-route")
+	if err != nil {
+		t.Fatalf("GET missing fallback route: %v", err)
+	}
+	body := readBody(t, res)
+	if res.StatusCode != http.StatusNotFound {
+		t.Fatalf("fallback route status = %d, want 404", res.StatusCode)
+	}
+	if !strings.Contains(body, `href="/pulls"`) {
+		t.Error("repo-backed fallback 404 did not render the pulls nav link")
+	}
+}
+
 func TestPullRoutesAndNavAbsentWithoutRepo(t *testing.T) {
 	srv, _ := newExperimentServer(t)
 	client := experimentClient(t)

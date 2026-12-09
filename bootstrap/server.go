@@ -58,7 +58,7 @@ func NewServer(deps ServerDependencies) (*Server, error) {
 		Repo:     deps.Repo,
 		Database: deps.Database,
 		API:      apiHandler,
-	}, constructorOverrides{}, infrastructure)
+	}, constructorOverrides{})
 	if err != nil {
 		return nil, err
 	}

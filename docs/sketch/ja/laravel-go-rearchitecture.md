@@ -877,3 +877,9 @@ upstream skeletonの `bootstrap.Options()` inventoryに合わせ、genericな `b
 
 この分離で、frameworkの `session.CreateTable` migration helperがapp contextのconfigを読み、contextなしでは既定 `sessions` tableを作ることが判明した。zatudanは `laravel_sessions` 固定なので、migration自体をexplicit table nameのDDLへ置き換え、app constructor経由とoperational preparation経由で同じ結果になるようにした。実 `go run ./cmd/zatudan -db <tmp>/app.db init` でschema/index reportと `.key` 生成を確認し、`go test ./bootstrap ./database/migrations ./cmd/zatudan` を通した。UI surfaceは触っていないため `make test-storybook` はこのsliceでは省略した。
 
+## 実装ログ: production fallback wiring の静的化（2026-12-09）
+
+production の `routes.Web` をupstreamと同じplain registration functionへ寄せ、constructorがfallback handlerを選んで渡す形をやめた。`resources.StaticHandler` はframework route化せず、exact-path stdlib contractを保ったまま `support/fallback.WithStatic` としてbrowser fallbackの前に静的合成する。app内styled 404は `fallback.NotFound()` を使い、request contextの `services.From` からpull repo有無を読むため、productionのpull nav表示をstartup boolで複製しない。Laravel service scopeを持たないouter trailing-slash compatibility pathだけは従来どおり `fallback.NotFoundHandler(bool)` を使う。
+
+あわせて `newWithStartupDependencies` はroute registrationを受け取らずproduction `routes.Web`固定とし、caller-supplied fallbackを使うのは `NewComparison*` / storybook経由の `routes.WebWithFallback` だけにした。repoあり/なし両方のfallback nav、認証済みstyled 404、versioned static asset、stale version 404をfeature testで確認した。UI template/static asset自体は変更していないため `make test-storybook` はこのsliceでは省略した。
+

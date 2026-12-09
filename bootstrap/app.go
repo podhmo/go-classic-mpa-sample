@@ -21,6 +21,7 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/db/sqlite"
 	lmiddleware "go.laravel.com/middleware"
+	"go.laravel.com/routing"
 	lweb "go.laravel.com/web"
 
 	"github.com/podhmo/go-classic-mpa-sample/database/migrations"
@@ -158,16 +159,20 @@ func storybookBasePath() (string, error) {
 }
 
 func newWithConfigure(legacy http.Handler, repo gitrepo.PullOperations, database *Database, logger *slog.Logger, configure func(*config.Config, *config.Env)) (*laravel.App, error) {
-	return newWithStartupDependencies(startupDependencies{
+	return newWithRoutes(startupDependencies{
 		Repo:     repo,
 		Database: database,
 	}, constructorOverrides{
 		logger:    logger,
 		configure: configure,
-	}, legacy)
+	}, routes.WebWithFallback(legacy))
 }
 
-func newWithStartupDependencies(deps startupDependencies, overrides constructorOverrides, webFallback http.Handler) (*laravel.App, error) {
+func newWithStartupDependencies(deps startupDependencies, overrides constructorOverrides) (*laravel.App, error) {
+	return newWithRoutes(deps, overrides, routes.Web)
+}
+
+func newWithRoutes(deps startupDependencies, overrides constructorOverrides, webRoutes func(*routing.Router, *config.Config)) (*laravel.App, error) {
 	if concrete, ok := deps.Repo.(*gitrepo.Repo); ok && concrete == nil {
 		deps.Repo = nil
 	}
@@ -178,7 +183,7 @@ func newWithStartupDependencies(deps startupDependencies, overrides constructorO
 		}
 		overrides.appKey = key
 	}
-	app, err := laravel.New(options(deps, overrides, webFallback))
+	app, err := laravel.New(options(deps, overrides, webRoutes))
 	if err != nil {
 		return nil, err
 	}
@@ -253,7 +258,7 @@ func sqliteDatabasePath(databaseURL string) string {
 // options assembles Laravel's application options. Static application wiring
 // lives here; constructor-specific concerns such as storybook logging and
 // generated app keys arrive through constructorOverrides.
-func options(deps startupDependencies, overrides constructorOverrides, webFallback http.Handler) laravel.Options {
+func options(deps startupDependencies, overrides constructorOverrides, webRoutes func(*routing.Router, *config.Config)) laravel.Options {
 	cfg := config.Default()
 	cfg.App.Name = "Zatudan"
 	cfg.App.Env = config.Local
@@ -298,7 +303,7 @@ func options(deps startupDependencies, overrides constructorOverrides, webFallba
 			Render: apperror.Render(),
 		},
 		Routes: laravel.Routes{
-			Web: routes.Web(webFallback),
+			Web: webRoutes,
 		},
 		Views: resources.Views,
 		ViewFuncs: func(ctx context.Context) template.FuncMap {

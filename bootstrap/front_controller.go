@@ -6,8 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/podhmo/go-classic-mpa-sample/resources"
-	"github.com/podhmo/go-classic-mpa-sample/support/securityheaders"
+	"github.com/podhmo/go-classic-mpa-sample/support/fallback"
 )
 
 // PreserveLegacyTrailingSlash routes trailing-slash requests directly to the
@@ -27,18 +26,7 @@ func PreserveLegacyTrailingSlash(app, legacy http.Handler) http.Handler {
 // MountStatic routes exact public asset paths to the resources package before
 // the legacy browser fallback. The fallback itself no longer owns assets.
 func MountStatic(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if resources.IsStaticPath(r.URL.Path) {
-			h := w.Header()
-			securityheaders.Apply(h)
-			h.Add("Vary", "Sec-Fetch-Site")
-			h.Add("Vary", "Origin")
-			h.Add("Vary", "Accept-Language")
-			resources.StaticHandler().ServeHTTP(w, r)
-			return
-		}
-		next.ServeHTTP(w, r)
-	})
+	return fallback.WithStatic(next)
 }
 
 // MountAPI routes the JSON compatibility surface to its own owner before the

@@ -37,14 +37,20 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/handlers/workspaces"
 	"github.com/podhmo/go-classic-mpa-sample/models"
 	"github.com/podhmo/go-classic-mpa-sample/support/crossorigin"
+	"github.com/podhmo/go-classic-mpa-sample/support/fallback"
 	"github.com/podhmo/go-classic-mpa-sample/support/i18n"
 	"github.com/podhmo/go-classic-mpa-sample/support/inputlimits"
 	"github.com/podhmo/go-classic-mpa-sample/support/pullfeature"
 )
 
-// Web returns the web route registration callback. Compatibility handlers and
-// the legacy fallback are explicit while the strangler migration remains.
-func Web(legacy http.Handler) func(*routing.Router, *config.Config) {
+// Web registers the production web route table.
+func Web(route *routing.Router, cfg *config.Config) {
+	WebWithFallback(fallback.WithStatic(fallback.NotFound()))(route, cfg)
+}
+
+// WebWithFallback returns web route registration for comparison tests that
+// still substitute the classic fallback. Production uses Web.
+func WebWithFallback(legacy http.Handler) func(*routing.Router, *config.Config) {
 	return func(route *routing.Router, cfg *config.Config) {
 		withoutAuth := []lweb.Middleware{laravelauth.Session[models.User]{}}
 		stateless := func(middleware ...lweb.Middleware) []lweb.Middleware {

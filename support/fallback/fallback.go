@@ -11,11 +11,30 @@ import (
 
 	"github.com/podhmo/go-classic-mpa-sample/models"
 	"github.com/podhmo/go-classic-mpa-sample/resources"
+	"github.com/podhmo/go-classic-mpa-sample/services"
 	"github.com/podhmo/go-classic-mpa-sample/support/authflow"
 	"github.com/podhmo/go-classic-mpa-sample/support/layout"
 	"github.com/podhmo/go-classic-mpa-sample/support/securityheaders"
 	"github.com/podhmo/go-classic-mpa-sample/support/uimessages"
 )
+
+// WithStatic serves exact embedded public asset paths before the browser
+// fallback. It keeps the resources package's stdlib asset contract out of the
+// Laravel route table while still letting the app fallback compose it.
+func WithStatic(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if resources.IsStaticPath(r.URL.Path) {
+			h := w.Header()
+			securityheaders.Apply(h)
+			h.Add("Vary", "Sec-Fetch-Site")
+			h.Add("Vary", "Origin")
+			h.Add("Vary", "Accept-Language")
+			resources.StaticHandler().ServeHTTP(w, r)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
 
 type page struct {
 	layout.Base
@@ -24,10 +43,23 @@ type page struct {
 	Message string
 }
 
-// NotFoundHandler returns the narrow production fallback. It renders the same
-// Laravel error view as migrated routes without depending on the classic
-// internal/web renderer or its frozen store user DTO.
+// NotFound returns the production fallback for use inside the Laravel
+// application, where request context carries the application services.
+func NotFound() http.Handler {
+	return notFoundHandler(func(r *http.Request) bool {
+		return services.From(r.Context()).Pulls != nil
+	})
+}
+
+// NotFoundHandler returns the narrow production fallback for the outer stdlib
+// compatibility path, whose requests do not carry Laravel application services.
+// It renders the same Laravel error view as migrated routes without depending
+// on the classic internal/web renderer or its frozen store user DTO.
 func NotFoundHandler(pullsOn bool) http.Handler {
+	return notFoundHandler(func(*http.Request) bool { return pullsOn })
+}
+
+func notFoundHandler(pullsOn func(*http.Request) bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		resolution := uimessages.ResolveLocale(r)
 		if resolution.RedirectTarget != "" {
@@ -47,7 +79,7 @@ func NotFoundHandler(pullsOn bool) http.Handler {
 			"lang":        func() string { return lang },
 			"jsDict":      func() template.HTMLAttr { return uimessages.JSDictFor(lang) },
 			"staticURL":   resources.StaticURL,
-			"pullsOn":     func() bool { return pullsOn },
+			"pullsOn":     func() bool { return pullsOn(r) },
 			"currentPath": func() string { return currentPath(r) },
 			"urlquery":    url.QueryEscape,
 			// Logout intentionally remains CSRF-exempt while legacy pages exist,
