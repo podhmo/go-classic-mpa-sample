@@ -335,3 +335,9 @@ login state を直接 Laravel session に移した後も、layout/error/pull cre
 `models.User` に `db:"password_hash"` 付きの legacy hash fieldを足し、register/login は `actions/accounts.go` を使うようにした。`CreateUser` は `model.Create`、login時の Argon2id→bcrypt移行は `model.Update` で `password` 設定と `password_hash` NULL化を行う。handlerが行っていた `model.Find` の読み直しは不要になり、`auth.Login` には actionが返す hash込みmodelをそのまま渡す。
 
 users tableには `changes` hintがなく、他resourceとのwrite transactionもないため、shared pool整備後の最初のmodel write対象としては最も小さい。legacy storeの同名methodsは seed/test/legacy direct surfaceに残るが、production browser authでは呼ばれない。feature testでは Argon2id rowを直接入れて login後に `$2y$` bcryptへ移行すること、72バイト超過passwordが移行されずlegacy hashを残すことを確認した。
+
+## 実装ログ: workspace mutation を Laravel transaction ownership へ移す（2026-12-09）
+
+workspace create/delete は `actions/workspaces.go` へ移し、`model.Create`/`model.Delete` と `changes` insertを同じ `db.TransactionWithAttempts` callback ctxで実行するようにした。これで shared pool導入だけでは未解決だった transaction ownershipが、最初のresourceで実際に Laravel ctxへ移った。`changes` は domain eventではなく SSE invalidation hintのwrite-through logなので、framework event dispatchへ分けず `actions.RecordChange` を同じ transactionに入れる。
+
+validation の slug uniquenessも legacy store lookupではなく `model.Unique[models.Workspace]()` へ寄せた。workspace read（list/count/delete confirmation）はまだ legacy store projectionで、API/CLI/legacy direct surfaceも legacy store methodsを使う。したがってこれは browser workspace mutationの vertical sliceであり、workspace persistence全体の移行完了ではない。

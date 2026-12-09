@@ -53,8 +53,16 @@ func TestWorkspaceSliceUsesLaravelRoutesAndLegacyFallback(t *testing.T) {
 	if got := res.Header.Get("Location"); got != "/w/laraveltest/issues" {
 		t.Errorf("Location = %q, want /w/laraveltest/issues", got)
 	}
-	if _, err := st.WorkspaceRefBySlug(t.Context(), "laraveltest"); err != nil {
+	created, err := st.WorkspaceRefBySlug(t.Context(), "laraveltest")
+	if err != nil {
 		t.Fatalf("created workspace lookup: %v", err)
+	}
+	changes, err := st.ListChanges(t.Context(), 0)
+	if err != nil {
+		t.Fatalf("ListChanges: %v", err)
+	}
+	if len(changes) != 1 || changes[0].Topic != events.WorkspacesTopic || changes[0].Kind != events.KindNew || changes[0].Target != created.ID {
+		t.Errorf("workspace creation changes = %#v, want one workspaces/new hint for %d", changes, created.ID)
 	}
 
 	res, err = client.Get(srv.URL + "/workspaces")
@@ -372,6 +380,46 @@ func TestWorkspaceDestroyRejectsLastWorkspace(t *testing.T) {
 	}
 	if count := strings.Count(body, "The last remaining workspace cannot be deleted."); count != 1 {
 		t.Errorf("last-workspace message count = %d, want 1", count)
+	}
+}
+
+func TestWorkspaceDestroyDeletesThroughModelActionAndRecordsChange(t *testing.T) {
+	srv, st := newExperimentServer(t)
+	defer srv.Close()
+	client := experimentClient(t)
+
+	createdID, err := st.CreateWorkspace(t.Context(), store.WorkspaceInput{Slug: "disposable"})
+	if err != nil {
+		t.Fatalf("CreateWorkspace: %v", err)
+	}
+	before, err := st.LatestChangeSeq(t.Context())
+	if err != nil {
+		t.Fatalf("LatestChangeSeq: %v", err)
+	}
+
+	res, err := client.Get(srv.URL + "/w/disposable/delete")
+	if err != nil {
+		t.Fatalf("GET delete: %v", err)
+	}
+	token := csrfToken(t, readBody(t, res))
+	res, err = client.PostForm(srv.URL+"/w/disposable/delete", url.Values{"_token": {token}})
+	if err != nil {
+		t.Fatalf("POST delete: %v", err)
+	}
+	_ = readBody(t, res)
+	if res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("delete status = %d, want 303", res.StatusCode)
+	}
+	if _, err := st.WorkspaceRefBySlug(t.Context(), "disposable"); err == nil {
+		t.Error("deleted workspace still exists")
+	}
+
+	changes, err := st.ListChanges(t.Context(), before)
+	if err != nil {
+		t.Fatalf("ListChanges: %v", err)
+	}
+	if len(changes) != 1 || changes[0].Topic != events.WorkspacesTopic || changes[0].Kind != events.KindDelete || changes[0].Target != createdID {
+		t.Errorf("workspace deletion changes = %#v, want one workspaces/delete hint for %d", changes, createdID)
 	}
 }
 

@@ -2,8 +2,6 @@ package actions
 
 import (
 	"context"
-	"database/sql"
-	"errors"
 
 	"go.laravel.com/db"
 	laravelhash "go.laravel.com/hash"
@@ -32,7 +30,7 @@ func CreateUser(ctx context.Context, name, passwordHash string) (*models.User, e
 // change or reset flow replaces them.
 func AuthenticateUser(ctx context.Context, name, password string) (*models.User, error) {
 	user, err := model.Query[models.User]().Where("name", "=", name).First(ctx)
-	if errors.Is(err, sql.ErrNoRows) {
+	if db.IsNotFound(err) {
 		return nil, store.ErrInvalidCredentials
 	}
 	if err != nil {

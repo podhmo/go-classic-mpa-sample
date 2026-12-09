@@ -1,0 +1,60 @@
+package actions
+
+import (
+	"context"
+
+	"go.laravel.com/db"
+	"go.laravel.com/model"
+
+	"github.com/podhmo/go-classic-mpa-sample/internal/events"
+	"github.com/podhmo/go-classic-mpa-sample/internal/store"
+	"github.com/podhmo/go-classic-mpa-sample/models"
+)
+
+// CreateWorkspace creates a workspace and its invalidation hint atomically.
+func CreateWorkspace(ctx context.Context, input store.WorkspaceInput) (*models.Workspace, error) {
+	name := input.Name
+	if name == "" {
+		name = input.Slug
+	}
+
+	return db.TransactionValueWithAttempts(ctx, 3, func(ctx context.Context) (*models.Workspace, error) {
+		workspace := &models.Workspace{Slug: input.Slug, Name: name, Description: input.Description}
+		if err := model.Create(ctx, workspace); err != nil {
+			if db.IsUniqueViolation(err) {
+				return nil, store.ErrDuplicateSlug
+			}
+			return nil, err
+		}
+		if err := RecordChange(ctx, events.Change{Topic: events.WorkspacesTopic, Kind: events.KindNew, Target: workspace.ID}); err != nil {
+			return nil, err
+		}
+		return workspace, nil
+	})
+}
+
+// DeleteWorkspace deletes a workspace and records the invalidation hint in
+// the same transaction. Content rows are removed by the schema's cascades.
+func DeleteWorkspace(ctx context.Context, slug string) error {
+	return db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
+		workspace, err := model.Query[models.Workspace]().Where("slug", "=", slug).First(ctx)
+		if db.IsNotFound(err) {
+			return store.ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+
+		count, err := db.Table("workspaces").Count(ctx)
+		if err != nil {
+			return err
+		}
+		if count <= 1 {
+			return store.ErrLastWorkspace
+		}
+		if err := model.Delete(ctx, &workspace); err != nil {
+			return err
+		}
+		return RecordChange(ctx, events.Change{Topic: events.WorkspacesTopic, Kind: events.KindDelete, Target: workspace.ID})
+	})
+}

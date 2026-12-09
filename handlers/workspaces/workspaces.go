@@ -6,10 +6,13 @@ import (
 	"fmt"
 	"net/http"
 
+	"github.com/podhmo/go-classic-mpa-sample/actions"
+	"github.com/podhmo/go-classic-mpa-sample/models"
 	"github.com/podhmo/go-classic-mpa-sample/services"
 	"github.com/podhmo/go-classic-mpa-sample/support/i18n"
 	"github.com/podhmo/go-classic-mpa-sample/support/layout"
 	"github.com/podhmo/go-classic-mpa-sample/support/workspace"
+	"go.laravel.com/model"
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
 	lweb "go.laravel.com/web"
@@ -21,11 +24,7 @@ import (
 // Persistence is the narrow store surface consumed by the workspace resource.
 type Persistence interface {
 	ListWorkspaces(context.Context) ([]*store.Workspace, error)
-	WorkspaceRefBySlug(context.Context, string) (*store.Workspace, error)
 	WorkspaceBySlug(context.Context, string) (*store.Workspace, error)
-	WorkspaceByID(context.Context, int64) (*store.Workspace, error)
-	CreateWorkspace(context.Context, store.WorkspaceInput) (int64, error)
-	DeleteWorkspace(context.Context, string) error
 }
 
 type workspacePage struct {
@@ -38,28 +37,15 @@ type workspaceInput struct {
 	Name        string `json:"name"`
 	Description string `json:"description"`
 
-	store Persistence
-	lang  string
+	lang string
 }
 
 func (f *workspaceInput) Rules() validation.Rules {
-	uniqueSlug := rule.Func(func(ctx context.Context, field validation.Field) error {
-		_, err := f.store.WorkspaceRefBySlug(ctx, field.String())
-		if errors.Is(err, store.ErrNotFound) {
-			return nil
-		}
-		if err != nil {
-			return err
-		}
-
-		return field.Fail(legacyweb.MessageText(f.lang, "ErrSlugTaken"))
-	})
-
 	return validation.For(f,
 		rule.Field(&f.Slug,
 			rule.Required.Message(legacyweb.MessageText(f.lang, "SlugRequired")),
 			rule.Regex(store.WorkspaceSlugPattern()).Message(fmt.Sprintf(legacyweb.MessageText(f.lang, "ErrSlugPattern"), store.WorkspaceSlugPattern())),
-			uniqueSlug,
+			model.Unique[models.Workspace]().Message(legacyweb.MessageText(f.lang, "ErrSlugTaken")),
 		),
 		rule.Field(&f.Name,
 			rule.Max(store.MaxTitleRunes).Message(fmt.Sprintf(legacyweb.MessageText(f.lang, "ErrTooLong"), legacyweb.FieldLabel(f.lang, "name"), store.MaxTitleRunes)),
@@ -70,14 +56,14 @@ func (f *workspaceInput) Rules() validation.Rules {
 	)
 }
 
-func page(r *lweb.Request, st Persistence) (workspacePage, error) {
+func page(r *lweb.Request) (workspacePage, error) {
 	base := layout.Resolve(r)
 
 	return workspacePage{Base: base}, nil
 }
 
 func listPage(r *lweb.Request, st Persistence) (workspacePage, error) {
-	page, err := page(r, st)
+	page, err := page(r)
 	if err != nil {
 		return workspacePage{}, err
 	}
@@ -126,8 +112,7 @@ func ListFragment(r *lweb.Request) *lweb.Response {
 }
 
 func Create(r *lweb.Request) *lweb.Response {
-	st := services.From(r).Store
-	page, err := page(r, st)
+	page, err := page(r)
 	if err != nil {
 		return lweb.Fail(err)
 	}
@@ -137,15 +122,14 @@ func Create(r *lweb.Request) *lweb.Response {
 }
 
 func Store(r *lweb.Request) *lweb.Response {
-	st := services.From(r).Store
 	lang := i18n.StateFrom(r.Context()).Lang
-	form := workspaceInput{store: st, lang: lang}
+	form := workspaceInput{lang: lang}
 	if err := r.ValidateInto(&form); err != nil {
 		return lweb.Fail(err)
 	}
 
 	in := store.WorkspaceInput{Slug: form.Slug, Name: form.Name, Description: form.Description}
-	if _, err := st.CreateWorkspace(r, in); err != nil {
+	if _, err := actions.CreateWorkspace(r, in); err != nil {
 		if errors.Is(err, store.ErrDuplicateSlug) {
 			return lweb.Invalid("slug", legacyweb.MessageText(lang, "ErrSlugTaken"))
 		}
@@ -158,7 +142,7 @@ func Store(r *lweb.Request) *lweb.Response {
 
 func Delete(r *lweb.Request) *lweb.Response {
 	st := services.From(r).Store
-	page, err := page(r, st)
+	page, err := page(r)
 	if err != nil {
 		return lweb.Fail(err)
 	}
@@ -181,9 +165,9 @@ func Destroy(r *lweb.Request) *lweb.Response {
 		return workspace.Error(err)
 	}
 
-	if err := st.DeleteWorkspace(r, slug); err != nil {
+	if err := actions.DeleteWorkspace(r, slug); err != nil {
 		if errors.Is(err, store.ErrLastWorkspace) {
-			page, pageErr := page(r, st)
+			page, pageErr := page(r)
 			if pageErr != nil {
 				return lweb.Fail(pageErr)
 			}

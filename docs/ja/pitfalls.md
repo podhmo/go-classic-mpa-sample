@@ -127,3 +127,6 @@
 
 - **推論されるcolumn名と既存schemaが違うときは `db` tagを付ける**: Laravel modelは field名をsnake_caseへ推論するため、`LegacyPassword` は `legacy_password` になる。既存 `password_hash` を読むには `db:"password_hash"` が必要。tagなしだと存在しないcolumnをselectして query errorになる。
 - **`model.Update` に nil を渡すと NULLを書けるがdirty判定はmodel field次第**: legacy hashのNULL化は `db.Values{"password_hash": nil}` で書ける。action側は返却modelを `auth.Login` へ使うため、update後のfield refreshを持つ `model.Update` を使い、raw queryでmodelだけ古いままにしない。
+
+- **Laravel transactionにraw writeを載せるにはcallback ctxの `db.Exec` を使う**: `db.Transaction` はcontextにconnection/transactionを載せる。同じpoolを使っていても `sql.DB` 側で別途 `BeginTx` するとjoinしない。mutationと `changes` hintのようにatomicにしたいwriteは、model操作もraw SQLもcallback ctx経由に統一する。
+- **SQLite write transactionは `TransactionWithAttempts` を検討する**: SQLiteにはrow-level `LockForUpdate` がなく、contentionでは `LockTimeout`/busyになりうる。短いwrite transactionは `db.TransactionWithAttempts(ctx, 3, ...)` でretryできるが、外部副作用はcallback内に置かず `AfterCommit` などへ分ける。
