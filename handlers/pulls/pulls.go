@@ -45,19 +45,15 @@ type Persistence interface {
 
 type PullRepo = services.PullRepo
 
-type Handlers struct {
+type dependencies struct {
 	store Persistence
 	repo  PullRepo
 	hub   *events.Hub
 }
 
-func New(store Persistence, repo PullRepo, hub *events.Hub) *Handlers {
-	return &Handlers{store: store, repo: repo, hub: hub}
-}
-
-func handlersFrom(r *lweb.Request) *Handlers {
+func handlersFrom(r *lweb.Request) *dependencies {
 	s := services.From(r)
-	return &Handlers{store: s.Store, repo: s.Pulls, hub: s.Hub}
+	return &dependencies{store: s.Store, repo: s.Pulls, hub: s.Hub}
 }
 
 func Index(r *lweb.Request) *lweb.Response {
@@ -203,7 +199,7 @@ func ShortRef(ref string) string {
 	return strings.TrimPrefix(strings.TrimPrefix(ref, "refs/heads/"), "refs/")
 }
 
-func (h *Handlers) page(r *lweb.Request) (layout.Base, error) {
+func (h *dependencies) page(r *lweb.Request) (layout.Base, error) {
 	base, err := layout.Resolve(r, h.store)
 	if err != nil {
 		return layout.Base{}, err
@@ -225,7 +221,7 @@ func (h *Handlers) page(r *lweb.Request) (layout.Base, error) {
 	return base, nil
 }
 
-func (h *Handlers) listPage(r *lweb.Request) (pullListPage, error) {
+func (h *dependencies) listPage(r *lweb.Request) (pullListPage, error) {
 	base, err := h.page(r)
 	if err != nil {
 		return pullListPage{}, err
@@ -265,7 +261,7 @@ func (h *Handlers) listPage(r *lweb.Request) (pullListPage, error) {
 	return page, nil
 }
 
-func (h *Handlers) Index(r *lweb.Request) *lweb.Response {
+func (h *dependencies) Index(r *lweb.Request) *lweb.Response {
 	page, err := h.listPage(r)
 	if err != nil {
 		return workspace.Error(err)
@@ -273,7 +269,7 @@ func (h *Handlers) Index(r *lweb.Request) *lweb.Response {
 	return lweb.View("pulls.index", page)
 }
 
-func (h *Handlers) formPage(r *lweb.Request, input store.PRInput, heading, action, submitLabel, cancelURL string, pr *store.PullRequest) (pullFormPage, error) {
+func (h *dependencies) formPage(r *lweb.Request, input store.PRInput, heading, action, submitLabel, cancelURL string, pr *store.PullRequest) (pullFormPage, error) {
 	base, err := h.page(r)
 	if err != nil {
 		return pullFormPage{}, err
@@ -296,7 +292,7 @@ func (h *Handlers) formPage(r *lweb.Request, input store.PRInput, heading, actio
 	}, nil
 }
 
-func (h *Handlers) createPage(r *lweb.Request, input store.PRInput) (pullFormPage, error) {
+func (h *dependencies) createPage(r *lweb.Request, input store.PRInput) (pullFormPage, error) {
 	lang := i18n.StateFrom(r.Context()).Lang
 	return h.formPage(r, input,
 		legacyweb.MessageText(lang, "NewPull"),
@@ -307,7 +303,7 @@ func (h *Handlers) createPage(r *lweb.Request, input store.PRInput) (pullFormPag
 	)
 }
 
-func (h *Handlers) Create(r *lweb.Request) *lweb.Response {
+func (h *dependencies) Create(r *lweb.Request) *lweb.Response {
 	var input store.PRInput
 	refs, err := h.repo.Refs(r)
 	if err != nil {
@@ -330,7 +326,7 @@ func (h *Handlers) Create(r *lweb.Request) *lweb.Response {
 	return lweb.View("pulls.form", page)
 }
 
-func (h *Handlers) createFormFragment(r *lweb.Request, input store.PRInput) *lweb.Response {
+func (h *dependencies) createFormFragment(r *lweb.Request, input store.PRInput) *lweb.Response {
 	page, err := h.createPage(r, input)
 	if err != nil {
 		return lweb.Fail(err)
@@ -338,14 +334,14 @@ func (h *Handlers) createFormFragment(r *lweb.Request, input store.PRInput) *lwe
 	return lweb.View("pulls.form", page).Fragment("pull-form")
 }
 
-func (h *Handlers) createFormInvalid(r *lweb.Request, invalid *lweb.InputError, form pullInput) *lweb.Response {
+func (h *dependencies) createFormInvalid(r *lweb.Request, invalid *lweb.InputError, form pullInput) *lweb.Response {
 	input := store.PRInput{BaseRef: form.Base, HeadRef: form.Head, Title: form.Title, Body: form.Body}
 	return partial.InvalidForm(r, invalid, pullOldInput(form), func() *lweb.Response {
 		return h.createFormFragment(r, input)
 	})
 }
 
-func (h *Handlers) createRefsInvalid(r *lweb.Request, form pullInput) *lweb.Response {
+func (h *dependencies) createRefsInvalid(r *lweb.Request, form pullInput) *lweb.Response {
 	invalid := partial.InputError("refs", legacyweb.MessageText(form.lang, "ErrRefsInvalid"))
 	if res := h.createFormInvalid(r, invalid, form); res != nil {
 		return res
@@ -353,7 +349,7 @@ func (h *Handlers) createRefsInvalid(r *lweb.Request, form pullInput) *lweb.Resp
 	return lweb.Redirect("/pulls/new").WithErrors(invalid).WithInput()
 }
 
-func (h *Handlers) Store(r *lweb.Request) *lweb.Response {
+func (h *dependencies) Store(r *lweb.Request) *lweb.Response {
 	form := pullInput{lang: i18n.StateFrom(r.Context()).Lang}
 	if err := r.ValidateInto(&form); err != nil {
 		if res := h.createFormInvalid(r, partial.ValidationInputError(err), form); res != nil {
@@ -423,7 +419,7 @@ func (h *Handlers) Store(r *lweb.Request) *lweb.Response {
 	return draft.WithCookie(res, form.DraftKey)
 }
 
-func (h *Handlers) editPage(r *lweb.Request) (pullFormPage, *store.PullRequest, error) {
+func (h *dependencies) editPage(r *lweb.Request) (pullFormPage, *store.PullRequest, error) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil || id <= 0 {
 		return pullFormPage{}, nil, store.ErrNotFound
@@ -454,7 +450,7 @@ func (h *Handlers) editPage(r *lweb.Request) (pullFormPage, *store.PullRequest, 
 	return page, pr, nil
 }
 
-func (h *Handlers) Edit(r *lweb.Request) *lweb.Response {
+func (h *dependencies) Edit(r *lweb.Request) *lweb.Response {
 	page, _, err := h.editPage(r)
 	if err != nil {
 		return pullerror.Error(err)
@@ -462,7 +458,7 @@ func (h *Handlers) Edit(r *lweb.Request) *lweb.Response {
 	return lweb.View("pulls.form", page)
 }
 
-func (h *Handlers) editFormInvalid(r *lweb.Request, invalid *lweb.InputError, form pullInput) *lweb.Response {
+func (h *dependencies) editFormInvalid(r *lweb.Request, invalid *lweb.InputError, form pullInput) *lweb.Response {
 	return partial.InvalidForm(r, invalid, pullOldInput(form), func() *lweb.Response {
 		page, _, err := h.editPage(r)
 		if err != nil {
@@ -472,7 +468,7 @@ func (h *Handlers) editFormInvalid(r *lweb.Request, invalid *lweb.InputError, fo
 	})
 }
 
-func (h *Handlers) Update(r *lweb.Request) *lweb.Response {
+func (h *dependencies) Update(r *lweb.Request) *lweb.Response {
 	page, pr, err := h.editPage(r)
 	if err != nil {
 		return pullerror.Error(err)

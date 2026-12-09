@@ -44,18 +44,14 @@ type Persistence interface {
 	ListComments(context.Context, int64) ([]*store.Comment, error)
 }
 
-type Handlers struct {
+type dependencies struct {
 	store Persistence
 	hub   *events.Hub
 }
 
-func New(store Persistence, hub *events.Hub) *Handlers {
-	return &Handlers{store: store, hub: hub}
-}
-
-func handlersFrom(r *lweb.Request) *Handlers {
+func handlersFrom(r *lweb.Request) *dependencies {
 	s := services.From(r)
-	return &Handlers{store: s.Store, hub: s.Hub}
+	return &dependencies{store: s.Store, hub: s.Hub}
 }
 
 func Index(r *lweb.Request) *lweb.Response {
@@ -264,7 +260,7 @@ func LabelURL(ws *store.Workspace, f store.ListFilter, labelID int64) string {
 	return issueListURL(ws, f, false)
 }
 
-func (h *Handlers) workspacePage(r *lweb.Request) (layout.Base, error) {
+func (h *dependencies) workspacePage(r *lweb.Request) (layout.Base, error) {
 	base, err := layout.Resolve(r, h.store)
 	if err != nil {
 		return layout.Base{}, err
@@ -278,7 +274,7 @@ func (h *Handlers) workspacePage(r *lweb.Request) (layout.Base, error) {
 	return base, nil
 }
 
-func (h *Handlers) listPage(r *lweb.Request) (issueListPage, error) {
+func (h *dependencies) listPage(r *lweb.Request) (issueListPage, error) {
 	base, err := h.workspacePage(r)
 	if err != nil {
 		return issueListPage{}, err
@@ -328,7 +324,7 @@ func (h *Handlers) listPage(r *lweb.Request) (issueListPage, error) {
 	return page, nil
 }
 
-func (h *Handlers) Index(r *lweb.Request) *lweb.Response {
+func (h *dependencies) Index(r *lweb.Request) *lweb.Response {
 	page, err := h.listPage(r)
 	if err != nil {
 		return workspace.Error(err)
@@ -337,7 +333,7 @@ func (h *Handlers) Index(r *lweb.Request) *lweb.Response {
 		WithHeader("Speculation-Rules", strconv.Quote(legacyweb.StaticURL("speculation-rules.json")))
 }
 
-func (h *Handlers) ListFragment(r *lweb.Request) *lweb.Response {
+func (h *dependencies) ListFragment(r *lweb.Request) *lweb.Response {
 	page, err := h.listPage(r)
 	if err != nil {
 		return workspace.Error(err)
@@ -345,7 +341,7 @@ func (h *Handlers) ListFragment(r *lweb.Request) *lweb.Response {
 	return lweb.View("issues.index", page).Fragment("issue-list")
 }
 
-func (h *Handlers) Events(r *lweb.Request) *lweb.Response {
+func (h *dependencies) Events(r *lweb.Request) *lweb.Response {
 	if h.hub == nil {
 		return lweb.Abort(http.StatusNotFound)
 	}
@@ -365,7 +361,7 @@ func (h *Handlers) Events(r *lweb.Request) *lweb.Response {
 	})
 }
 
-func (h *Handlers) detailPage(r *lweb.Request) (issueDetailPage, error) {
+func (h *dependencies) detailPage(r *lweb.Request) (issueDetailPage, error) {
 	detail, err := issueload.Load(r, h.store)
 	if err != nil {
 		return issueDetailPage{}, err
@@ -377,7 +373,7 @@ func (h *Handlers) detailPage(r *lweb.Request) (issueDetailPage, error) {
 	return issueDetailPage{Base: detail.Base, Issue: detail.Issue, Comments: comments}, nil
 }
 
-func (h *Handlers) Show(r *lweb.Request) *lweb.Response {
+func (h *dependencies) Show(r *lweb.Request) *lweb.Response {
 	page, err := h.detailPage(r)
 	if err != nil {
 		return workspace.Error(err)
@@ -385,7 +381,7 @@ func (h *Handlers) Show(r *lweb.Request) *lweb.Response {
 	return lweb.View("issues.show", page)
 }
 
-func (h *Handlers) Markdown(r *lweb.Request) *lweb.Response {
+func (h *dependencies) Markdown(r *lweb.Request) *lweb.Response {
 	page, err := h.detailPage(r)
 	if err != nil {
 		return workspace.Error(err)
@@ -395,7 +391,7 @@ func (h *Handlers) Markdown(r *lweb.Request) *lweb.Response {
 		WithHeader("Content-Disposition", fmt.Sprintf("inline; filename=%q", fmt.Sprintf("issue-%d.md", page.Issue.ID)))
 }
 
-func (h *Handlers) DetailEvents(r *lweb.Request) *lweb.Response {
+func (h *dependencies) DetailEvents(r *lweb.Request) *lweb.Response {
 	if h.hub == nil {
 		return lweb.Abort(http.StatusNotFound)
 	}
@@ -430,7 +426,7 @@ func (h *Handlers) DetailEvents(r *lweb.Request) *lweb.Response {
 	}.Response()
 }
 
-func (h *Handlers) ArticleFragment(r *lweb.Request) *lweb.Response {
+func (h *dependencies) ArticleFragment(r *lweb.Request) *lweb.Response {
 	page, err := h.detailPage(r)
 	if err != nil {
 		return workspace.Error(err)
@@ -438,7 +434,7 @@ func (h *Handlers) ArticleFragment(r *lweb.Request) *lweb.Response {
 	return lweb.View("issues.show", page).Fragment("issue_article")
 }
 
-func (h *Handlers) CommentsFragment(r *lweb.Request) *lweb.Response {
+func (h *dependencies) CommentsFragment(r *lweb.Request) *lweb.Response {
 	page, err := h.detailPage(r)
 	if err != nil {
 		return workspace.Error(err)
@@ -466,7 +462,7 @@ func (h *Handlers) CommentsFragment(r *lweb.Request) *lweb.Response {
 	return lweb.View("issues.show", page).Fragment("issue_comments_update")
 }
 
-func (h *Handlers) formPage(r *lweb.Request, input store.IssueInput, heading, action, submitLabel, detailURL string) (issueFormPage, error) {
+func (h *dependencies) formPage(r *lweb.Request, input store.IssueInput, heading, action, submitLabel, detailURL string) (issueFormPage, error) {
 	base, err := h.workspacePage(r)
 	if err != nil {
 		return issueFormPage{}, err
@@ -486,7 +482,7 @@ func (h *Handlers) formPage(r *lweb.Request, input store.IssueInput, heading, ac
 	}, nil
 }
 
-func (h *Handlers) Create(r *lweb.Request) *lweb.Response {
+func (h *dependencies) Create(r *lweb.Request) *lweb.Response {
 	lang := i18n.StateFrom(r.Context()).Lang
 	page, err := h.formPage(r, store.IssueInput{}, legacyweb.MessageText(lang, "NewIssue"), "/w/"+r.PathValue("workspace")+"/issues", legacyweb.MessageText(lang, "CreateIssue"), "")
 	if err != nil {
@@ -495,7 +491,7 @@ func (h *Handlers) Create(r *lweb.Request) *lweb.Response {
 	return lweb.View("issues.form", page)
 }
 
-func (h *Handlers) createFormFragment(r *lweb.Request, input store.IssueInput) *lweb.Response {
+func (h *dependencies) createFormFragment(r *lweb.Request, input store.IssueInput) *lweb.Response {
 	lang := i18n.StateFrom(r.Context()).Lang
 	page, err := h.formPage(r, input, legacyweb.MessageText(lang, "NewIssue"), "/w/"+r.PathValue("workspace")+"/issues", legacyweb.MessageText(lang, "CreateIssue"), "")
 	if err != nil {
@@ -504,13 +500,13 @@ func (h *Handlers) createFormFragment(r *lweb.Request, input store.IssueInput) *
 	return lweb.View("issues.form", page).Fragment("issue-form")
 }
 
-func (h *Handlers) createFormInvalid(r *lweb.Request, invalid *lweb.InputError, form issueInput) *lweb.Response {
+func (h *dependencies) createFormInvalid(r *lweb.Request, invalid *lweb.InputError, form issueInput) *lweb.Response {
 	return partial.InvalidForm(r, invalid, issueOldInput(form), func() *lweb.Response {
 		return h.createFormFragment(r, form.storeInput())
 	})
 }
 
-func (h *Handlers) Store(r *lweb.Request) *lweb.Response {
+func (h *dependencies) Store(r *lweb.Request) *lweb.Response {
 	base, err := h.workspacePage(r)
 	if err != nil {
 		return workspace.Error(err)
@@ -556,7 +552,7 @@ func (h *Handlers) Store(r *lweb.Request) *lweb.Response {
 	return res
 }
 
-func (h *Handlers) editPage(r *lweb.Request) (issueFormPage, *store.Issue, error) {
+func (h *dependencies) editPage(r *lweb.Request) (issueFormPage, *store.Issue, error) {
 	base, err := h.workspacePage(r)
 	if err != nil {
 		return issueFormPage{}, nil, err
@@ -591,7 +587,7 @@ func (h *Handlers) editPage(r *lweb.Request) (issueFormPage, *store.Issue, error
 	return page, issue, nil
 }
 
-func (h *Handlers) Edit(r *lweb.Request) *lweb.Response {
+func (h *dependencies) Edit(r *lweb.Request) *lweb.Response {
 	page, _, err := h.editPage(r)
 	if err != nil {
 		return workspace.Error(err)
@@ -599,7 +595,7 @@ func (h *Handlers) Edit(r *lweb.Request) *lweb.Response {
 	return lweb.View("issues.form", page)
 }
 
-func (h *Handlers) editFormInvalid(r *lweb.Request, invalid *lweb.InputError, form issueInput) *lweb.Response {
+func (h *dependencies) editFormInvalid(r *lweb.Request, invalid *lweb.InputError, form issueInput) *lweb.Response {
 	return partial.InvalidForm(r, invalid, issueOldInput(form), func() *lweb.Response {
 		page, _, err := h.editPage(r)
 		if err != nil {
@@ -609,7 +605,7 @@ func (h *Handlers) editFormInvalid(r *lweb.Request, invalid *lweb.InputError, fo
 	})
 }
 
-func (h *Handlers) Update(r *lweb.Request) *lweb.Response {
+func (h *dependencies) Update(r *lweb.Request) *lweb.Response {
 	page, issue, err := h.editPage(r)
 	if err != nil {
 		return workspace.Error(err)
@@ -656,7 +652,7 @@ func (h *Handlers) Update(r *lweb.Request) *lweb.Response {
 	return res
 }
 
-func (h *Handlers) deletePage(r *lweb.Request) (issueDeletePage, error) {
+func (h *dependencies) deletePage(r *lweb.Request) (issueDeletePage, error) {
 	base, err := h.workspacePage(r)
 	if err != nil {
 		return issueDeletePage{}, err
@@ -672,7 +668,7 @@ func (h *Handlers) deletePage(r *lweb.Request) (issueDeletePage, error) {
 	return issueDeletePage{Base: base, Issue: issue}, nil
 }
 
-func (h *Handlers) Delete(r *lweb.Request) *lweb.Response {
+func (h *dependencies) Delete(r *lweb.Request) *lweb.Response {
 	page, err := h.deletePage(r)
 	if err != nil {
 		return workspace.Error(err)
@@ -680,7 +676,7 @@ func (h *Handlers) Delete(r *lweb.Request) *lweb.Response {
 	return lweb.View("issues.delete", page)
 }
 
-func (h *Handlers) Destroy(r *lweb.Request) *lweb.Response {
+func (h *dependencies) Destroy(r *lweb.Request) *lweb.Response {
 	page, err := h.deletePage(r)
 	if err != nil {
 		return workspace.Error(err)

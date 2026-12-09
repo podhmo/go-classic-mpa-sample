@@ -40,18 +40,14 @@ type Persistence interface {
 	ListDiscussionThreads(context.Context, int64) ([]*store.DiscussionThread, error)
 }
 
-type Handlers struct {
+type dependencies struct {
 	store Persistence
 	hub   *events.Hub
 }
 
-func New(store Persistence, hub *events.Hub) *Handlers {
-	return &Handlers{store: store, hub: hub}
-}
-
-func handlersFrom(r *lweb.Request) *Handlers {
+func handlersFrom(r *lweb.Request) *dependencies {
 	s := services.From(r)
-	return &Handlers{store: s.Store, hub: s.Hub}
+	return &dependencies{store: s.Store, hub: s.Hub}
 }
 
 func Index(r *lweb.Request) *lweb.Response {
@@ -248,7 +244,7 @@ func discussionPageURL(ws *store.Workspace, f store.DiscussionListFilter, page i
 	return discussionListURL(ws, f)
 }
 
-func (h *Handlers) workspacePage(r *lweb.Request) (layout.Base, error) {
+func (h *dependencies) workspacePage(r *lweb.Request) (layout.Base, error) {
 	base, err := layout.Resolve(r, h.store)
 	if err != nil {
 		return layout.Base{}, err
@@ -262,7 +258,7 @@ func (h *Handlers) workspacePage(r *lweb.Request) (layout.Base, error) {
 	return base, nil
 }
 
-func (h *Handlers) listPage(r *lweb.Request) (discussionListPage, error) {
+func (h *dependencies) listPage(r *lweb.Request) (discussionListPage, error) {
 	base, err := h.workspacePage(r)
 	if err != nil {
 		return discussionListPage{}, err
@@ -311,7 +307,7 @@ func (h *Handlers) listPage(r *lweb.Request) (discussionListPage, error) {
 	return page, nil
 }
 
-func (h *Handlers) Index(r *lweb.Request) *lweb.Response {
+func (h *dependencies) Index(r *lweb.Request) *lweb.Response {
 	page, err := h.listPage(r)
 	if err != nil {
 		return workspace.Error(err)
@@ -320,7 +316,7 @@ func (h *Handlers) Index(r *lweb.Request) *lweb.Response {
 		WithHeader("Speculation-Rules", strconv.Quote(legacyweb.StaticURL("speculation-rules.json")))
 }
 
-func (h *Handlers) ListFragment(r *lweb.Request) *lweb.Response {
+func (h *dependencies) ListFragment(r *lweb.Request) *lweb.Response {
 	page, err := h.listPage(r)
 	if err != nil {
 		return workspace.Error(err)
@@ -328,7 +324,7 @@ func (h *Handlers) ListFragment(r *lweb.Request) *lweb.Response {
 	return lweb.View("discussions.index", page).Fragment("discussion-list")
 }
 
-func (h *Handlers) Events(r *lweb.Request) *lweb.Response {
+func (h *dependencies) Events(r *lweb.Request) *lweb.Response {
 	if h.hub == nil {
 		return lweb.Abort(http.StatusNotFound)
 	}
@@ -348,7 +344,7 @@ func (h *Handlers) Events(r *lweb.Request) *lweb.Response {
 	})
 }
 
-func (h *Handlers) formPage(r *lweb.Request, input store.DiscussionInput, heading, action, submitLabel, detailURL string) (discussionFormPage, error) {
+func (h *dependencies) formPage(r *lweb.Request, input store.DiscussionInput, heading, action, submitLabel, detailURL string) (discussionFormPage, error) {
 	base, err := h.workspacePage(r)
 	if err != nil {
 		return discussionFormPage{}, err
@@ -373,7 +369,7 @@ func (h *Handlers) formPage(r *lweb.Request, input store.DiscussionInput, headin
 	}, nil
 }
 
-func (h *Handlers) Create(r *lweb.Request) *lweb.Response {
+func (h *dependencies) Create(r *lweb.Request) *lweb.Response {
 	lang := i18n.StateFrom(r.Context()).Lang
 	page, err := h.formPage(r, store.DiscussionInput{}, legacyweb.MessageText(lang, "NewDiscussion"), "/w/"+r.PathValue("workspace")+"/discussions", legacyweb.MessageText(lang, "CreateDiscussion"), "")
 	if err != nil {
@@ -382,7 +378,7 @@ func (h *Handlers) Create(r *lweb.Request) *lweb.Response {
 	return lweb.View("discussions.form", page)
 }
 
-func (h *Handlers) createFormFragment(r *lweb.Request, input store.DiscussionInput) *lweb.Response {
+func (h *dependencies) createFormFragment(r *lweb.Request, input store.DiscussionInput) *lweb.Response {
 	lang := i18n.StateFrom(r.Context()).Lang
 	page, err := h.formPage(r, input, legacyweb.MessageText(lang, "NewDiscussion"), "/w/"+r.PathValue("workspace")+"/discussions", legacyweb.MessageText(lang, "CreateDiscussion"), "")
 	if err != nil {
@@ -391,13 +387,13 @@ func (h *Handlers) createFormFragment(r *lweb.Request, input store.DiscussionInp
 	return lweb.View("discussions.form", page).Fragment("discussion-form")
 }
 
-func (h *Handlers) createFormInvalid(r *lweb.Request, invalid *lweb.InputError, form discussionInput) *lweb.Response {
+func (h *dependencies) createFormInvalid(r *lweb.Request, invalid *lweb.InputError, form discussionInput) *lweb.Response {
 	return partial.InvalidForm(r, invalid, discussionOldInput(form), func() *lweb.Response {
 		return h.createFormFragment(r, form.storeInput())
 	})
 }
 
-func (h *Handlers) Store(r *lweb.Request) *lweb.Response {
+func (h *dependencies) Store(r *lweb.Request) *lweb.Response {
 	base, err := h.workspacePage(r)
 	if err != nil {
 		return workspace.Error(err)
@@ -450,7 +446,7 @@ func (h *Handlers) Store(r *lweb.Request) *lweb.Response {
 	return res
 }
 
-func (h *Handlers) editPage(r *lweb.Request) (discussionFormPage, *store.Discussion, error) {
+func (h *dependencies) editPage(r *lweb.Request) (discussionFormPage, *store.Discussion, error) {
 	base, err := h.workspacePage(r)
 	if err != nil {
 		return discussionFormPage{}, nil, err
@@ -489,7 +485,7 @@ func (h *Handlers) editPage(r *lweb.Request) (discussionFormPage, *store.Discuss
 	return page, discussion, nil
 }
 
-func (h *Handlers) Edit(r *lweb.Request) *lweb.Response {
+func (h *dependencies) Edit(r *lweb.Request) *lweb.Response {
 	page, _, err := h.editPage(r)
 	if err != nil {
 		return workspace.Error(err)
@@ -497,7 +493,7 @@ func (h *Handlers) Edit(r *lweb.Request) *lweb.Response {
 	return lweb.View("discussions.form", page)
 }
 
-func (h *Handlers) editFormInvalid(r *lweb.Request, invalid *lweb.InputError, form discussionInput) *lweb.Response {
+func (h *dependencies) editFormInvalid(r *lweb.Request, invalid *lweb.InputError, form discussionInput) *lweb.Response {
 	return partial.InvalidForm(r, invalid, discussionOldInput(form), func() *lweb.Response {
 		page, _, err := h.editPage(r)
 		if err != nil {
@@ -507,7 +503,7 @@ func (h *Handlers) editFormInvalid(r *lweb.Request, invalid *lweb.InputError, fo
 	})
 }
 
-func (h *Handlers) Update(r *lweb.Request) *lweb.Response {
+func (h *dependencies) Update(r *lweb.Request) *lweb.Response {
 	page, discussion, err := h.editPage(r)
 	if err != nil {
 		return workspace.Error(err)
@@ -561,7 +557,7 @@ func (h *Handlers) Update(r *lweb.Request) *lweb.Response {
 	return res
 }
 
-func (h *Handlers) deletePage(r *lweb.Request) (discussionDeletePage, error) {
+func (h *dependencies) deletePage(r *lweb.Request) (discussionDeletePage, error) {
 	base, err := h.workspacePage(r)
 	if err != nil {
 		return discussionDeletePage{}, err
@@ -580,7 +576,7 @@ func (h *Handlers) deletePage(r *lweb.Request) (discussionDeletePage, error) {
 	return discussionDeletePage{Base: base, Discussion: discussion}, nil
 }
 
-func (h *Handlers) Delete(r *lweb.Request) *lweb.Response {
+func (h *dependencies) Delete(r *lweb.Request) *lweb.Response {
 	page, err := h.deletePage(r)
 	if err != nil {
 		return workspace.Error(err)
@@ -588,7 +584,7 @@ func (h *Handlers) Delete(r *lweb.Request) *lweb.Response {
 	return lweb.View("discussions.delete", page)
 }
 
-func (h *Handlers) Destroy(r *lweb.Request) *lweb.Response {
+func (h *dependencies) Destroy(r *lweb.Request) *lweb.Response {
 	page, err := h.deletePage(r)
 	if err != nil {
 		return workspace.Error(err)

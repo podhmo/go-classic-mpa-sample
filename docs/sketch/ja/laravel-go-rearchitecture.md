@@ -257,3 +257,7 @@ answer endpointは既存wire contractが `/comments/{cid}/answer` で、`cid` �
 ## 実装ログ: pull files の read-only sub-resource 化（2026-12-09）
 
 `/pulls/{id}/files` を `handlers/pullfiles.Index` へ分けた。diff split/anchorの内部テストも同じ packageへ移動し、parent `handlers/pulls` は core CRUD/detail/fragments/eventsだけになった。filesは state mutationではないが独立した nested pageなので、upstreamの flat sub-resource 方針では parentに残さないほうが自然である。
+
+## 実装ログ: 大きい resource の constructor 除去（2026-12-09）
+
+issues/discussions/pulls の custom verb整理が終わったため、handler package化のTODOは完了とした。あわせて外部から使われていない exported constructor を外し、request時に `services.From` から組み立てる内部 dependencies は private typeにした。core CRUD/fragments/eventsのメソッド分割自体はまだ残るが、routesから見える形は upstream と同じ package-level CRUD action に揃っている。

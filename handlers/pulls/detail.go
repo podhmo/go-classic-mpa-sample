@@ -32,7 +32,7 @@ type pullDetailPage struct {
 	CommentError   string
 }
 
-func (h *Handlers) requirePull(r *lweb.Request) (*store.PullRequest, error) {
+func (h *dependencies) requirePull(r *lweb.Request) (*store.PullRequest, error) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil || id <= 0 {
 		return nil, store.ErrNotFound
@@ -40,7 +40,7 @@ func (h *Handlers) requirePull(r *lweb.Request) (*store.PullRequest, error) {
 	return h.store.GetPullRequest(r, id)
 }
 
-func (h *Handlers) loadPullView(r *lweb.Request, pr *store.PullRequest) (commits []gitrepo.Commit, check *gitrepo.MergeCheck) {
+func (h *dependencies) loadPullView(r *lweb.Request, pr *store.PullRequest) (commits []gitrepo.Commit, check *gitrepo.MergeCheck) {
 	from, to := pullgit.DiffRange(pr)
 	open := pr.Open()
 	if open {
@@ -66,7 +66,7 @@ func (h *Handlers) loadPullView(r *lweb.Request, pr *store.PullRequest) (commits
 	return commits, check
 }
 
-func (h *Handlers) pinRepairState(r *lweb.Request, pr *store.PullRequest) (needs, repairable bool) {
+func (h *dependencies) pinRepairState(r *lweb.Request, pr *store.PullRequest) (needs, repairable bool) {
 	expected := ""
 	if !pr.Open() {
 		expected = pr.HeadSHA
@@ -82,7 +82,7 @@ func (h *Handlers) pinRepairState(r *lweb.Request, pr *store.PullRequest) (needs
 	return true, expected != ""
 }
 
-func (h *Handlers) detailPage(r *lweb.Request) (pullDetailPage, error) {
+func (h *dependencies) detailPage(r *lweb.Request) (pullDetailPage, error) {
 	base, err := h.page(r)
 	if err != nil {
 		return pullDetailPage{}, err
@@ -108,7 +108,7 @@ func (h *Handlers) detailPage(r *lweb.Request) (pullDetailPage, error) {
 	}, nil
 }
 
-func (h *Handlers) Show(r *lweb.Request) *lweb.Response {
+func (h *dependencies) Show(r *lweb.Request) *lweb.Response {
 	page, err := h.detailPage(r)
 	if err != nil {
 		return pullerror.Error(err)
@@ -116,7 +116,7 @@ func (h *Handlers) Show(r *lweb.Request) *lweb.Response {
 	return lweb.View("pulls.show", page)
 }
 
-func (h *Handlers) ArticleFragment(r *lweb.Request) *lweb.Response {
+func (h *dependencies) ArticleFragment(r *lweb.Request) *lweb.Response {
 	page, err := h.detailPage(r)
 	if err != nil {
 		return pullerror.Error(err)
@@ -156,7 +156,7 @@ func filterPRComments(comments []*store.PRComment, ids map[int64]bool) []*store.
 	return out
 }
 
-func (h *Handlers) CommentsFragment(r *lweb.Request) *lweb.Response {
+func (h *dependencies) CommentsFragment(r *lweb.Request) *lweb.Response {
 	pr, err := h.requirePull(r)
 	if err != nil {
 		return pullerror.Error(err)
@@ -180,7 +180,7 @@ func (h *Handlers) CommentsFragment(r *lweb.Request) *lweb.Response {
 	}).Fragment("pr_comments_update")
 }
 
-func (h *Handlers) DetailEvents(r *lweb.Request) *lweb.Response {
+func (h *dependencies) DetailEvents(r *lweb.Request) *lweb.Response {
 	if h.hub == nil {
 		return lweb.Abort(http.StatusNotFound)
 	}

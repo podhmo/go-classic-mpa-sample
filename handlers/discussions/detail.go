@@ -24,7 +24,7 @@ func discussionDetailURL(ws *store.Workspace, discussion *store.Discussion) stri
 	return discussionload.URL(ws, discussion)
 }
 
-func (h *Handlers) detailPage(r *lweb.Request) (discussionDetailPage, error) {
+func (h *dependencies) detailPage(r *lweb.Request) (discussionDetailPage, error) {
 	return discussionload.Load(r, h.store)
 }
 
@@ -36,15 +36,15 @@ func findDiscussionReply(thread *store.DiscussionThread, id int64) *store.Discus
 	return discussionload.FindReply(thread, id)
 }
 
-func (h *Handlers) threadPage(r *lweb.Request) (discussionDetailPage, error) {
+func (h *dependencies) threadPage(r *lweb.Request) (discussionDetailPage, error) {
 	return discussionload.LoadThread(r, h.store)
 }
 
-func (h *Handlers) replyPage(r *lweb.Request) (discussionDetailPage, error) {
+func (h *dependencies) replyPage(r *lweb.Request) (discussionDetailPage, error) {
 	return discussionload.LoadReply(r, h.store)
 }
 
-func (h *Handlers) Show(r *lweb.Request) *lweb.Response {
+func (h *dependencies) Show(r *lweb.Request) *lweb.Response {
 	page, err := h.detailPage(r)
 	if err != nil {
 		return workspace.Error(err)
@@ -52,7 +52,7 @@ func (h *Handlers) Show(r *lweb.Request) *lweb.Response {
 	return lweb.View("discussions.show", page)
 }
 
-func (h *Handlers) Markdown(r *lweb.Request) *lweb.Response {
+func (h *dependencies) Markdown(r *lweb.Request) *lweb.Response {
 	page, err := h.detailPage(r)
 	if err != nil {
 		return workspace.Error(err)
@@ -62,7 +62,7 @@ func (h *Handlers) Markdown(r *lweb.Request) *lweb.Response {
 		WithHeader("Content-Disposition", fmt.Sprintf("inline; filename=%q", fmt.Sprintf("discussion-%d.md", page.Discussion.ID)))
 }
 
-func (h *Handlers) DetailEvents(r *lweb.Request) *lweb.Response {
+func (h *dependencies) DetailEvents(r *lweb.Request) *lweb.Response {
 	if h.hub == nil {
 		return lweb.Abort(http.StatusNotFound)
 	}
@@ -134,7 +134,7 @@ func filterDiscussionReplies(comments []*store.DiscussionComment, ids map[int64]
 	return out
 }
 
-func (h *Handlers) ArticleFragment(r *lweb.Request) *lweb.Response {
+func (h *dependencies) ArticleFragment(r *lweb.Request) *lweb.Response {
 	page, err := h.detailPage(r)
 	if err != nil {
 		return workspace.Error(err)
@@ -142,7 +142,7 @@ func (h *Handlers) ArticleFragment(r *lweb.Request) *lweb.Response {
 	return lweb.View("discussions.show", page).Fragment("discussion_article")
 }
 
-func (h *Handlers) ThreadsFragment(r *lweb.Request) *lweb.Response {
+func (h *dependencies) ThreadsFragment(r *lweb.Request) *lweb.Response {
 	ids, err := parseLaravelIDSet(r)
 	if err != nil {
 		return apperror.Failure(http.StatusBadRequest, "ErrBadRequestH", "ErrInvalidIDs", nil)
@@ -155,7 +155,7 @@ func (h *Handlers) ThreadsFragment(r *lweb.Request) *lweb.Response {
 	return lweb.View("discussions.show", page).Fragment("discussion_threads_update")
 }
 
-func (h *Handlers) RepliesFragment(r *lweb.Request) *lweb.Response {
+func (h *dependencies) RepliesFragment(r *lweb.Request) *lweb.Response {
 	threadID, err := strconv.ParseInt(r.URL.Query().Get("thread"), 10, 64)
 	if err != nil || threadID < 1 {
 		return apperror.Failure(http.StatusBadRequest, "ErrBadRequestH", "ErrInvalidThreadID", nil)
