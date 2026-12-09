@@ -79,7 +79,7 @@ func TestRenderAllStories(t *testing.T) {
 }
 
 func TestRenderAllLaravelStories(t *testing.T) {
-	b := &Book{Book: &storybook.Book{Dir: "../../internal/laravelapp", Tag: "story", Setup: bindApp}}
+	b := &Book{Book: &storybook.Book{Dir: "../../stories/laravel", Tag: "story", Setup: bindApp}}
 	stories, err := b.Stories()
 	if err != nil {
 		t.Fatal(err)
@@ -101,7 +101,7 @@ func newTestLibrary(t *testing.T) *storybook.Library {
 	t.Helper()
 	lib, err := newLibrary(bookSpecs{
 		{name: "classic", dir: webDir},
-		{name: "laravel", dir: "../../internal/laravelapp"},
+		{name: "laravel", dir: "../../stories/laravel"},
 	}, "story", nil, "classic")
 	if err != nil {
 		t.Fatal(err)
@@ -307,7 +307,7 @@ func TestLibraryRejectsUnsupportedModes(t *testing.T) {
 		{"positional", []string{"-http", ":0", "-book", "classic=" + webDir, webDir}, "positional"},
 		{"shared static", []string{"-http", ":0", "-static", "../../internal/web/static", "-book", "classic=" + webDir}, "-static"},
 		{"unknown fallback", []string{"-list", "-book", "classic=" + webDir, "-app-fallback", "laravel"}, "app fallback"},
-		{"duplicate name", []string{"-list", "-book", "classic=" + webDir, "-book", "classic=../../internal/laravelapp"}, "duplicate book name"},
+		{"duplicate name", []string{"-list", "-book", "classic=" + webDir, "-book", "classic=../../stories/laravel"}, "duplicate book name"},
 		{"slash name", []string{"-list", "-book", "x/y=" + webDir}, "must not contain"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

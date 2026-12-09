@@ -16,7 +16,7 @@
 //	storybook -o out ./internal/web         # write out/index.html + one page per story
 //	storybook -http :6006 ./internal/web    # serve them, re-interpreting on every request
 //	storybook -http :6006 -watch ./internal/web # …and reload open previews on change
-//	storybook -http :6006 -watch -book classic=./internal/web -book laravel=./internal/laravelapp -app-fallback classic
+//	storybook -http :6006 -watch -book classic=./internal/web -book laravel=./stories/laravel -app-fallback classic
 //	                                          # serve both corpora behind one library index
 package main
 

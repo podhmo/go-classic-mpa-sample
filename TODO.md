@@ -20,7 +20,7 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
   - [-] **services/actions の導入**: store/repo/hub を `services.From` 経由に寄せ、comment mutation、moderation、pull merge/status/repair-pin などの multi-step operation を `actions/` へ切り出す。cmd/zatudan 起動処理との責務も見直す。
   - [-] **legacy browser fallback の解体**: browser HTML の残存 ownership を inventory し、workspaceless compatibility redirect、static assets、styled fallback 404、JSON API の最終 owner を決めて legacy renderer/template/story を縮小する。
   - [ ] **persistence/auth の再設計**: cost を考慮しない方針に基づき、Laravel ORM/model・auth/session を使わない既存判断を再検討する。timestamp conversion matrix、transaction ownership、optimistic concurrency、merge reservation、changes table atomic write、password hash/session migration を設計する。
-  - [ ] **API/test/storybook の整理**: `/api/v1` compatibility と Laravel API routes の owner を再判断し、大型 `app_test.go` を resource feature test へ分割する。resources/handlers 分離後に storybook compiled host boundary と minigo/x/storybook の不足を再評価する。
+  - [-] **API/test/storybook の整理**: `/api/v1` compatibility と Laravel API routes の owner を再判断し、大型 `app_test.go` を resource feature test へ分割する。resources/handlers 分離後に storybook compiled host boundary と minigo/x/storybook の不足を再評価する。
 - [x] **Laravel Go 移植実験**: `docs/sketch/ja/laravel-go.md` の strangler fig 方針に沿って、Laravel front controller と fallback を動かし、小さい resource から段階移植する。完全移行ではなく実験的な vertical slice の検証から始める。
   - [x] **一次情報調査**: 公式 skeleton、pkg.go.dev、version-matched docs を `docs/sketch/ja/laravel-go.md` に整理する。
   - [x] **workspace vertical slice**: `/workspaces` 一覧・作成・削除確認/削除を Laravel handler + view に移し、それ以外の route を legacy fallback で維持する。

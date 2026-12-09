@@ -1,10 +1,10 @@
 //go:build story
 
-// Stories for the Laravel Go workspace slice. minigo interprets only this
+// Stories for the Laravel Go browser slice. minigo interprets only this
 // thin story layer; the application and fixtures stay compiled behind
 // internal/laravelstory because Laravel's dependency graph uses low-level
 // host facilities that source interpretation does not need to cover here.
-package laravelapp
+package laravelstories
 
 import (
 	"fmt"

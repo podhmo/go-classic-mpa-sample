@@ -195,3 +195,15 @@ pull close/repair-pin/merge の git + DB reservation + pin 更新を `actions/pu
 production の strangler fallback は `web.New` ではなく `web.NewFallback` を使うようにした。`NewFallback` では `/w/{workspace}/issues` などの browser HTML route を mux に登録せず、owner を static assets、JSON API compatibility、styled 404 に限定する。workspace-less `/issues` / `/discussions` compatibility redirect は既に `handlers/compatibility` の明示 Laravel route が持つため、fallback mux 側の legacy redirect も production path では不要になった。
 
 full browser handler `web.New` は classic implementation と classic storybook corpus のために残す。これは production fallback を薄くする判断であり、classic renderer/template/story を削除する判断ではない。残る論点は、classic corpus を長期的に production package から分けるか、storybook/test-only artifact として扱うかである。
+
+
+## 実装ログ: Laravel story source lane の分離（2026-12-09）
+
+`internal/laravelapp/story_pages.go` を `stories/laravel/` へ移した。このファイルは application implementation ではなく、minigo/x/storybook が source interpretation する thin story layer なので、compiled host boundary (`internal/laravelstory`) や browser contract test とは別 lane として置く。`internal/laravelapp` には production code が残らず、storybook コマンドと UI iteration docs は `stories/laravel` を参照する。
+
+classic lane は `internal/web` の implementation と story が同居したままである。Laravel lane だけ先に分離できたのは、story が既に renderer/template ではなく compiled host への薄い facade だったためである。
+
+
+## 実装ログ: browser contract test を tests/feature へ移動（2026-12-09）
+
+`internal/laravelapp` に残っていた external browser contract test を `tests/feature/` へ移し、`internal/laravelapp` 自体を削除した。これは大型 `app_test.go` の責務分割ではなく、まず application code と test の居所を upstream skeleton に合わせる mechanical move である。残る test 整理では resource ごとのファイル分割と、framework behavior 自体を検証している部分の削減を行う。
