@@ -455,7 +455,8 @@ func New(st Store, opts ...Option) http.Handler {
 
 // NewFallback returns the production legacy fallback behind the Laravel front
 // controller. Browser HTML routes are intentionally absent there: the fallback
-// owns static assets, the JSON API compatibility surface, and the styled 404.
+// owns static assets and the styled 404. bootstrap.MountAPI composes the JSON
+// compatibility surface in front of it.
 func NewFallback(st Store, opts ...Option) http.Handler {
 	return newRoot(st, true, opts...)
 }
@@ -567,7 +568,7 @@ func newRoot(st Store, fallbackOnly bool, opts ...Option) http.Handler {
 			mux.HandleFunc(m+" /discussions/{rest...}", h.legacySub("discussions"))
 		}
 	}
-	if cfg.apiEnabled {
+	if cfg.apiEnabled && !fallbackOnly {
 		// Method-scoped subtree patterns: a method-less "/api/v1/" would
 		// conflict with the catch-all "GET /" (more general path, fewer
 		// methods). Other verbs (PUT, OPTIONS, ...) keep the mux's 405.

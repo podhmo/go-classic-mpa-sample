@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/podhmo/go-classic-mpa-sample/bootstrap"
+	"github.com/podhmo/go-classic-mpa-sample/internal/api"
 	"github.com/podhmo/go-classic-mpa-sample/internal/events"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
@@ -44,8 +45,9 @@ func newExperimentServerWithDatabase(t *testing.T, dbPath string) (*httptest.Ser
 		t.Fatalf("SeedMasterData: %v", err)
 	}
 
-	legacy := legacyweb.New(st, legacyweb.WithAPIToken("test-token"), legacyweb.WithDatabase(database.DB))
-	app, err := bootstrap.NewWithDatabase(legacy, nil, events.NewHub(), database)
+	legacy := legacyweb.NewFallback(st)
+	infrastructure := bootstrap.MountAPI(legacy, api.New(st, "test-token", nil, database.DB), true)
+	app, err := bootstrap.NewWithDatabase(infrastructure, nil, events.NewHub(), database)
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -55,7 +57,7 @@ func newExperimentServerWithDatabase(t *testing.T, dbPath string) (*httptest.Ser
 		}
 	})
 
-	return httptest.NewServer(bootstrap.FrontController(app, legacy)), st, database
+	return httptest.NewServer(bootstrap.FrontController(app, infrastructure)), st, database
 }
 
 func experimentClient(t *testing.T) *http.Client {

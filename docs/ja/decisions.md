@@ -25,12 +25,12 @@
 - **home と `/locale` は Laravel へ移す**: どちらも browser shell の small endpoint で、workspace lookup、Referer sanitization、plaintext lang cookie の parity を feature test で固定できる。legacy 側実装は strangler 期間の direct mount/storybook 互換のため一旦残す。
 - **`/static/` は legacy/stdlib ownership に残す**: 現行実装は embedded asset、exact path allowlist、content hash query、immutable cache、ETag/304、gzip variant、`application/speculationrules+json` を組み合わせている。Laravel の public directory serving は物理ファイル前提でこの契約をそのまま担わず、framework route へ移しても薄い wrapper 以上の価値がない。
 - **JSON API は Laravel へ移さず `internal/api` ownership に残す**: `/api/v1` は token auth、versioned wire contract、JSON error shape、CLI client compatibility を持つ大きな surface で、browser MPA 移行の検証対象ではない。Laravel API routes の JSON error rendering が使えるとしても、移行コストに対して実験上の新情報が少ない。
-- **404 fallback は static/API が legacy に残る間は legacy shell ownershipに残す**: `route.Handle("/{fallback...}", legacy)` は temporary scaffold ではなく、stdlib mux の trailing slash/405/styled 404/static/API contract を保つ adapter と位置付ける。migrated Laravel route 自体が返す framework generic error page は別途 error page parity slice で扱う。
+- **404 fallback は legacy shell ownership、`/api/v1` composition は bootstrap infrastructure ownershipに分ける**: `web.NewFallback` は static assetsとstyled 404だけを持ち、`bootstrap.MountAPI` が `/api/v1` を `internal/api` へ先回ししてからlegacy fallbackへ渡す。`route.Handle("/{fallback...}", infrastructure)` は stdlib mux の trailing slash/styled 404/static contractを保つ adapterで、migrated Laravel route自体の error page parityは別途扱う。
 
 ## Laravel pulls legacy browser cleanup boundary（2026-12-09、Laravel Go 移植実験）
 
 - **browser `/pulls` routes は Laravel 専有にし、legacy の pulls HTML handlers/routes/templates/renderers/stories は削除する**: production は必ず `laravelapp.FrontController` 経由なので、legacy fallback 側へ同じ path を残す必要はない。legacy handler を直接立てた test/storybook mount では `/pulls` が 404 になることを明示的に固定する。
-- **API/CLI ownership は変更しない**: JSON API は legacy handler 内で mount された `internal/api`、CLI は `internal/client` 経由のまま。`internal/web.Store` に PR methods が残るのは browser のためではなく、`api.New(st, ...)` へ同じ interface 値を渡している静的型制約のため。分離するかは残存 shell/static/API 境界の判断へ送る。
+- **API/CLI ownership は `internal/api` / `internal/client` に残し、mountだけ legacy handler から分離する**: JSON API wire contractは変えないが、production compositionでは `bootstrap.MountAPI` が `api.New(st, ...)` をlegacy fallbackの前に置く。`internal/web.Store` にPR methodsが残るのは full classic comparison corpus側の制約で、production fallbackの所有物ではない。
 - **diff parsing/annotation は package 抽出せず Laravel 側を唯一の実装にする**: API diff endpoint は raw diff を返し HTML 行分解を使わないため、共有化の利用者がいない。legacy 側 copy だけを消し、`splitUnifiedDiffs` の order regression test は Laravel package へ移した。
 - **`navWorkspace` は unscoped markdown preview 用に残し、default workspace 優先へ修正する**: pulls pages からの利用は消えたが `/preview` が使う。comment と実装が食い違っていた bug #44 はこのタイミングで解消する。
 

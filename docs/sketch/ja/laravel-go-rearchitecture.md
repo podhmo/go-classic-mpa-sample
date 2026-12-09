@@ -484,3 +484,9 @@ browser handlersのpersistenceがmodel/action/query-builderへ移った結果、
 `services.Store` union削除に追随し、storybook compiled hostに残っていた大型 in-memory fixture facadeを削った。storybookの表示データは既に `sqlite::memory:` へのSQL fixtureが正なので、fixtureStoreにはlive-update endpointをfixture IDへ限定するための4 lookup (`WorkspaceBySlug` / `GetPullRequest` / `GetIssueInWorkspace` / `GetDiscussion`) だけを残す。CRUD/filter/pagination/sessionのin-memory実装は重複かつ陳腐化していたため削除した。
 
 これでstorybookのfakeは「route proxy対象かを決める narrow lookup」と「browser renderingの正であるSQL fixture」に分かれた。minigo側がJS storyのstateful interactionをどこまで解釈できるかは別問題として残る。
+
+## 実装ログ: JSON API composition の bootstrap 分離（2026-12-09）
+
+`web.NewFallback` から `/api/v1` mountを外し、production/testのinfrastructure側で `bootstrap.MountAPI` が `api.New(...)` へ先回しする形へ変えた。JSON APIのownerは従来判断通り `internal/api` のままだが、legacy browser fallbackのmuxがAPI ownerのように見える構造は解消した。これでfallbackはstatic assetsとstyled browser 404だけを持つ。full classic comparison corpus (`web.New`) では従来通り内部mountを残し、trailing-slash compatibilityを含むouter wrapperはAPIを含んだinfrastructure handlerへ委譲する。
+
+feature helperもproductionと同じく `NewFallback + MountAPI` 構成へ揃えた。`/api/v1/workspaces` のmethod errorや malformed JSONを通る既存feature testが外部compositionを覆う。

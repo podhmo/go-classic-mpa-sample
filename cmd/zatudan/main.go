@@ -36,6 +36,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/actions"
 	"github.com/podhmo/go-classic-mpa-sample/bootstrap"
 	"github.com/podhmo/go-classic-mpa-sample/database/seeders"
+	"github.com/podhmo/go-classic-mpa-sample/internal/api"
 	"github.com/podhmo/go-classic-mpa-sample/internal/events"
 	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
 	"github.com/podhmo/go-classic-mpa-sample/internal/web"
@@ -140,12 +141,13 @@ func main() {
 	}
 	go actions.WatchChanges(database.DB.Context(ctx), watermark, hub.Publish)
 
-	legacyHandler := web.NewFallback(st, web.WithAPIToken(*apiToken), web.WithAPIEnabled(*apiToken != "" || hasAPITokens), web.WithHub(hub), web.WithRepo(repo), web.WithDatabase(database.DB))
+	legacyHandler := web.NewFallback(st)
+	infrastructure := bootstrap.MountAPI(legacyHandler, api.New(st, *apiToken, repo, database.DB), *apiToken != "" || hasAPITokens)
 	var pullRepo services.PullRepo
 	if repo != nil {
 		pullRepo = repo
 	}
-	laravelApp, err := bootstrap.NewWithDatabase(legacyHandler, pullRepo, hub, database)
+	laravelApp, err := bootstrap.NewWithDatabase(infrastructure, pullRepo, hub, database)
 	if err != nil {
 		log.Fatalf("build Laravel Go experiment: %v", err)
 	}
@@ -157,7 +159,7 @@ func main() {
 
 	srv := &http.Server{
 		Addr:              *addr,
-		Handler:           bootstrap.FrontController(laravelApp, legacyHandler),
+		Handler:           bootstrap.FrontController(laravelApp, infrastructure),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		// WriteTimeout covers SSE too, but the front controller lifts it for

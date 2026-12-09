@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/podhmo/go-classic-mpa-sample/bootstrap"
+	"github.com/podhmo/go-classic-mpa-sample/internal/api"
 	"github.com/podhmo/go-classic-mpa-sample/internal/events"
 	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
@@ -88,9 +89,10 @@ func newPullExperimentServerForRepo(t *testing.T, repo *gitrepo.Repo, pullRepo s
 		t.Fatalf("SeedMasterData: %v", err)
 	}
 
-	legacy := legacyweb.New(st, legacyweb.WithAPIToken("test-token"), legacyweb.WithRepo(repo), legacyweb.WithDatabase(database.DB))
+	legacy := legacyweb.NewFallback(st)
+	infrastructure := bootstrap.MountAPI(legacy, api.New(st, "test-token", repo, database.DB), true)
 	hub := events.NewHub()
-	app, err := bootstrap.NewWithDatabase(legacy, pullRepo, hub, database)
+	app, err := bootstrap.NewWithDatabase(infrastructure, pullRepo, hub, database)
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -99,7 +101,7 @@ func newPullExperimentServerForRepo(t *testing.T, repo *gitrepo.Repo, pullRepo s
 			t.Errorf("app.Close: %v", err)
 		}
 	})
-	srv := httptest.NewServer(bootstrap.FrontController(app, legacy))
+	srv := httptest.NewServer(bootstrap.FrontController(app, infrastructure))
 	t.Cleanup(srv.Close)
 	return srv, st, repo, hub
 }

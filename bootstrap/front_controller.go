@@ -21,6 +21,22 @@ func PreserveLegacyTrailingSlash(app, legacy http.Handler) http.Handler {
 	})
 }
 
+// MountAPI routes the JSON compatibility surface to its own owner before the
+// legacy browser fallback. Keeping this outside internal/web lets NewFallback
+// shrink to static assets plus the styled browser 404.
+func MountAPI(legacy, apiHandler http.Handler, enabled bool) http.Handler {
+	if !enabled || apiHandler == nil {
+		return legacy
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/v1" || strings.HasPrefix(r.URL.Path, "/api/v1/") {
+			apiHandler.ServeHTTP(w, r)
+			return
+		}
+		legacy.ServeHTTP(w, r)
+	})
+}
+
 // LiftEventStreamWriteDeadline removes the server-wide write deadline from
 // event-stream routes before either front controller starts the response.
 // Laravel writes SSE bodies after its handler returns, so unlike the legacy
