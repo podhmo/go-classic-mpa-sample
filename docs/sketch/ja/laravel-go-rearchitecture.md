@@ -341,3 +341,9 @@ users tableには `changes` hintがなく、他resourceとのwrite transaction�
 workspace create/delete は `actions/workspaces.go` へ移し、`model.Create`/`model.Delete` と `changes` insertを同じ `db.TransactionWithAttempts` callback ctxで実行するようにした。これで shared pool導入だけでは未解決だった transaction ownershipが、最初のresourceで実際に Laravel ctxへ移った。`changes` は domain eventではなく SSE invalidation hintのwrite-through logなので、framework event dispatchへ分けず `actions.RecordChange` を同じ transactionに入れる。
 
 validation の slug uniquenessも legacy store lookupではなく `model.Unique[models.Workspace]()` へ寄せた。workspace read（list/count/delete confirmation）はまだ legacy store projectionで、API/CLI/legacy direct surfaceも legacy store methodsを使う。したがってこれは browser workspace mutationの vertical sliceであり、workspace persistence全体の移行完了ではない。
+
+## 実装ログ: workspace read projection と storybook fixture DB（2026-12-09）
+
+workspace list/delete confirmationのreadも legacy store queryから外し、`models.Workspace` に `Issues`/`Discussions` relationshipと `model:"count"` fieldを持たせて `WithCount` で読むようにした。template/layoutはまだ strangler期間の `store.Workspace` projectionを使うため、handler boundaryでlegacy型へ詰め替える。これは最終形ではなく、layout全体を model型へ寄せるまでのadapterである。
+
+model readは `services.Store` interfaceを通らないため、storybookの interface fakeだけでは workspace pageをrenderできなくなった。storybook側は `sqlite::memory:` の Laravel/legacy shared poolを1つ作り、fixture workspace/issue/discussion rowsを実SQLとしてseedする。これは minigo/x/storybook 自体の欠陥ではなく、Laravel modelがinterface abstractionではなくcontextのDB connectionを読むことで生じる fixture boundaryの変更である。詳細は `docs/sketch/ja/storybook-with-minigo.md` に記録する。

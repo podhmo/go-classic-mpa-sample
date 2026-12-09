@@ -97,8 +97,12 @@ func NewWithDatabase(st services.Store, legacy http.Handler, repo services.PullR
 	return newWithConfigure(st, legacy, repo, hub, nil, database.URL, database.DB, key, nil)
 }
 
-func NewStorybook(st services.Store, legacy http.Handler, repo services.PullRepo, hub *events.Hub, logger *slog.Logger, basePath string) (*laravel.App, error) {
-	return newWithConfigure(st, legacy, repo, hub, logger, "", nil, "", func(cfg *config.Config, _ *config.Env) {
+func NewStorybook(st services.Store, legacy http.Handler, repo services.PullRepo, hub *events.Hub, logger *slog.Logger, database *Database, basePath string) (*laravel.App, error) {
+	key, err := persistentAppKey(database.URL)
+	if err != nil {
+		return nil, err
+	}
+	return newWithConfigure(st, legacy, repo, hub, logger, database.URL, database.DB, key, func(cfg *config.Config, _ *config.Env) {
 		cfg.App.Debug = true
 		cfg.App.BasePath = basePath
 	})

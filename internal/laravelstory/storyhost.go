@@ -476,6 +476,78 @@ func fixture(name string) []*store.Workspace {
 	return workspaces
 }
 
+func storybookDatabase(fixtureName string) (*bootstrap.Database, error) {
+	database, err := bootstrap.OpenDatabase("sqlite::memory:")
+	if err != nil {
+		return nil, err
+	}
+	if err := seedStorybookWorkspaceModels(database, fixtureName); err != nil {
+		_ = database.Close()
+		return nil, err
+	}
+	return database, nil
+}
+
+func seedStorybookWorkspaceModels(database *bootstrap.Database, fixtureName string) error {
+	ctx := context.Background()
+	tx, err := database.DB.Pool().BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, "DELETE FROM workspaces"); err != nil {
+		return err
+	}
+	if fixtureName == "empty" {
+		return tx.Commit()
+	}
+
+	for _, category := range fixtureDiscussionCategories {
+		if _, err := tx.ExecContext(ctx,
+			"INSERT INTO discussion_categories(id, name, slug, description, format) VALUES(?, ?, ?, '', ?)",
+			category.ID, category.Name, category.Slug, category.Format); err != nil {
+			return err
+		}
+	}
+	storyTime := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC).Format("2006-01-02 15:04:05")
+	for _, ws := range workspaces {
+		if _, err := tx.ExecContext(ctx,
+			"INSERT INTO workspaces(id, slug, name, description, created_at) VALUES(?, ?, ?, ?, ?)",
+			ws.ID, ws.Slug, ws.Name, ws.Description, storyTime); err != nil {
+			return err
+		}
+	}
+	for _, issue := range fixtureIssues {
+		if _, err := tx.ExecContext(ctx,
+			"INSERT INTO issues(id, workspace_id, title, body, status, version, created_at, updated_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?)",
+			issue.ID, issue.WorkspaceID, issue.Title, issue.Body, issue.Status, issue.Version, storyTime, storyTime); err != nil {
+			return err
+		}
+	}
+	for id := int64(1000); id < 1000+12; id++ {
+		if _, err := tx.ExecContext(ctx,
+			"INSERT INTO issues(id, workspace_id, title, body, status, version, created_at, updated_at) VALUES(?, 2, ?, '', 'open', 1, ?, ?)",
+			id, fmt.Sprintf("Labs fixture issue %d", id), storyTime, storyTime); err != nil {
+			return err
+		}
+	}
+	for _, discussion := range fixtureDiscussions {
+		if _, err := tx.ExecContext(ctx,
+			"INSERT INTO discussions(id, workspace_id, category_id, title, body, version, created_at, updated_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?)",
+			discussion.ID, discussion.WorkspaceID, discussion.Category.ID, discussion.Title, discussion.Body, discussion.Version, storyTime, storyTime); err != nil {
+			return err
+		}
+	}
+	for id := int64(2000); id < 2000+4; id++ {
+		if _, err := tx.ExecContext(ctx,
+			"INSERT INTO discussions(id, workspace_id, category_id, title, body, version, created_at, updated_at) VALUES(?, 2, 21, ?, '', 1, ?, ?)",
+			id, fmt.Sprintf("Labs fixture discussion %d", id), storyTime, storyTime); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
 func storybookBasePath() (string, error) {
 	var candidates []string
 	if _, file, _, ok := runtime.Caller(0); ok {
@@ -511,8 +583,13 @@ func appFor(fixtureName string) (*laravelappShim, error) {
 }
 
 func appForBasePath(fixtureName, basePath string) (*laravelappShim, error) {
-	app, err := bootstrap.NewStorybook(fixtureStore{workspaces: fixture(fixtureName), labels: fixtureLabels}, http.NotFoundHandler(), fixturePullRepo{}, events.NewHub(), slog.New(slog.NewTextHandler(io.Discard, nil)), basePath)
+	database, err := storybookDatabase(fixtureName)
 	if err != nil {
+		return nil, err
+	}
+	app, err := bootstrap.NewStorybook(fixtureStore{workspaces: fixture(fixtureName), labels: fixtureLabels}, http.NotFoundHandler(), fixturePullRepo{}, events.NewHub(), slog.New(slog.NewTextHandler(io.Discard, nil)), database, basePath)
+	if err != nil {
+		_ = database.Close()
 		return nil, err
 	}
 	return &laravelappShim{app: app}, nil

@@ -11,4 +11,9 @@ type Workspace struct {
 	Name        string    `json:"name"`
 	Description string    `json:"description"`
 	CreatedAt   time.Time `json:"created_at"`
+
+	Issues           []Issue      `json:"issues,omitzero" model:"has_many"`
+	IssuesCount      int          `json:"issues_count,omitzero" model:"count"`
+	Discussions      []Discussion `json:"discussions,omitzero" model:"has_many"`
+	DiscussionsCount int          `json:"discussions_count,omitzero" model:"count"`
 }

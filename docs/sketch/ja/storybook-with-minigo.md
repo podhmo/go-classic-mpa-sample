@@ -237,3 +237,11 @@ print 型と使い分け: **見た目（マークアップ）の確認は print 
 pull detail story を足したとき、unified storybook の shared fallback だけでは `/pulls/601/events` や `/pulls/601/fragments/comments` が classic fallback へ流れる。workspace scoped issue/discussion と違って `/pulls` は top-level resource なので、consumer 側の `isLiveFixturePath` に pulls fixture ID 専用の narrow proxy を追加した。
 
 これは minigo/x/storybook の即時バグではないが、Library の fallback が「同じ absolute path を book ごとに解釈する」手段を持たないことの friction は残る。現状は consumer が fixture ID whitelist を書く方式で十分回る一方、fixture が増えると routing mirror を二重保守する。upstream に per-book path predicate/namespace hook があると、この手の live endpoint proxy は宣言的に書けそう。
+
+## Laravel model readとfixture DB（2026-12-09）
+
+workspace readを `model.Query[models.Workspace]().WithCount(...)` へ移した結果、storybookの `fixtureStore` interface fakeを通らない読み方が初めて出た。Laravel modelは `services.Store` ではなく request contextにあるDB connectionを読むため、fake methodをいくら実装しても model queryには効かない。
+
+consumer側の迂回として、`internal/laravelstory` は app構築ごとに `sqlite::memory:` の shared poolを作り、legacy schema migrationを通した後で fixture workspace/issue/discussion rowsをSQL insertする。fixtureStore自体はまだ label/issue/discussion/pullの interface fakeとして残し、model化されたprojectionだけ実SQL fixtureを読む二重構成である。labs workspaceの count表示を保つため filler rowsも入れる。
+
+これは minigo/x/storybook のbugではないが、compiled host側のfixture境界として friction がある。storybookは「interface fakeで速く決定的にrenderする」層だったのに、Laravel model化が進むほど SQL fixture/factory の整備が必要になる。upstreamの testing factoryパターンを取り込むか、storybook专用のseed APIを `internal/laravelstory` に育てるかを、model移行の広がりを見て判断する。

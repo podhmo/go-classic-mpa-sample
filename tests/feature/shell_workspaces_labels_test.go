@@ -119,6 +119,32 @@ func TestWorkspaceSliceUsesLaravelRoutesAndLegacyFallback(t *testing.T) {
 	assertCSRFMismatch(t, res)
 }
 
+func TestWorkspaceListUsesModelRelationshipCounts(t *testing.T) {
+	srv, st := newExperimentServer(t)
+	defer srv.Close()
+
+	workspace, err := st.WorkspaceRefBySlug(t.Context(), "default")
+	if err != nil {
+		t.Fatalf("WorkspaceRefBySlug: %v", err)
+	}
+	if _, err := st.CreateIssue(t.Context(), workspace.ID, store.IssueInput{Title: "counted issue", Body: "body"}, 0); err != nil {
+		t.Fatalf("CreateIssue: %v", err)
+	}
+	categoryID := discussionCategoryID(t, st, store.CategoryFormatOpen)
+	if _, err := st.CreateDiscussion(t.Context(), workspace.ID, store.DiscussionInput{Title: "counted discussion", Body: "body", CategoryID: categoryID}, 0); err != nil {
+		t.Fatalf("CreateDiscussion: %v", err)
+	}
+
+	res, err := experimentClient(t).Get(srv.URL + "/workspaces")
+	if err != nil {
+		t.Fatalf("GET workspaces: %v", err)
+	}
+	body := readBody(t, res)
+	if !strings.Contains(body, "1 issues") || !strings.Contains(body, "1 discussions") {
+		t.Errorf("workspace list does not include model relationship counts: %s", body)
+	}
+}
+
 func TestWorkspaceStoreRejectsMissingCSRFToken(t *testing.T) {
 	srv, _ := newExperimentServer(t)
 	defer srv.Close()

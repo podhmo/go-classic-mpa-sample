@@ -1,17 +1,16 @@
 package workspaces
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"net/http"
 
 	"github.com/podhmo/go-classic-mpa-sample/actions"
 	"github.com/podhmo/go-classic-mpa-sample/models"
-	"github.com/podhmo/go-classic-mpa-sample/services"
 	"github.com/podhmo/go-classic-mpa-sample/support/i18n"
 	"github.com/podhmo/go-classic-mpa-sample/support/layout"
 	"github.com/podhmo/go-classic-mpa-sample/support/workspace"
+	"go.laravel.com/db"
 	"go.laravel.com/model"
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
@@ -20,12 +19,6 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
 )
-
-// Persistence is the narrow store surface consumed by the workspace resource.
-type Persistence interface {
-	ListWorkspaces(context.Context) ([]*store.Workspace, error)
-	WorkspaceBySlug(context.Context, string) (*store.Workspace, error)
-}
 
 type workspacePage struct {
 	layout.Base
@@ -62,12 +55,47 @@ func page(r *lweb.Request) (workspacePage, error) {
 	return workspacePage{Base: base}, nil
 }
 
-func listPage(r *lweb.Request, st Persistence) (workspacePage, error) {
+func legacyWorkspace(ws models.Workspace) *store.Workspace {
+	return &store.Workspace{
+		ID:              ws.ID,
+		Slug:            ws.Slug,
+		Name:            ws.Name,
+		Description:     ws.Description,
+		CreatedAt:       ws.CreatedAt,
+		IssueCount:      ws.IssuesCount,
+		DiscussionCount: ws.DiscussionsCount,
+	}
+}
+
+func workspaceBySlug(r *lweb.Request, slug string) (*store.Workspace, error) {
+	ws, err := model.Query[models.Workspace]().WithCount("issues", "discussions").Where("slug", "=", slug).First(r)
+	if db.IsNotFound(err) {
+		return nil, store.ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return legacyWorkspace(ws), nil
+}
+
+func workspaceList(r *lweb.Request) ([]*store.Workspace, error) {
+	workspaces, err := model.Query[models.Workspace]().WithCount("issues", "discussions").OrderBy("slug").Get(r)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*store.Workspace, 0, len(workspaces))
+	for _, ws := range workspaces {
+		out = append(out, legacyWorkspace(ws))
+	}
+	return out, nil
+}
+
+func listPage(r *lweb.Request) (workspacePage, error) {
 	page, err := page(r)
 	if err != nil {
 		return workspacePage{}, err
 	}
-	workspaces, err := st.ListWorkspaces(r)
+	workspaces, err := workspaceList(r)
 	if err != nil {
 		return workspacePage{}, err
 	}
@@ -89,8 +117,7 @@ func listPage(r *lweb.Request, st Persistence) (workspacePage, error) {
 }
 
 func Index(r *lweb.Request) *lweb.Response {
-	st := services.From(r).Store
-	page, err := listPage(r, st)
+	page, err := listPage(r)
 	if err != nil {
 		return lweb.Fail(err)
 	}
@@ -102,8 +129,7 @@ func Index(r *lweb.Request) *lweb.Response {
 // renders the same named block as the full page, so the browser never
 // depends on a second, diverging list template.
 func ListFragment(r *lweb.Request) *lweb.Response {
-	st := services.From(r).Store
-	page, err := listPage(r, st)
+	page, err := listPage(r)
 	if err != nil {
 		return lweb.Fail(err)
 	}
@@ -141,12 +167,11 @@ func Store(r *lweb.Request) *lweb.Response {
 }
 
 func Delete(r *lweb.Request) *lweb.Response {
-	st := services.From(r).Store
 	page, err := page(r)
 	if err != nil {
 		return lweb.Fail(err)
 	}
-	ws, err := st.WorkspaceBySlug(r, r.PathValue("workspace"))
+	ws, err := workspaceBySlug(r, r.PathValue("workspace"))
 	if err != nil {
 		return workspace.Error(err)
 	}
@@ -158,9 +183,8 @@ func Delete(r *lweb.Request) *lweb.Response {
 }
 
 func Destroy(r *lweb.Request) *lweb.Response {
-	st := services.From(r).Store
 	slug := r.PathValue("workspace")
-	ws, err := st.WorkspaceBySlug(r, slug)
+	ws, err := workspaceBySlug(r, slug)
 	if err != nil {
 		return workspace.Error(err)
 	}

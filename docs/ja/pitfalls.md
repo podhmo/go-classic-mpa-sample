@@ -130,3 +130,5 @@
 
 - **Laravel transactionにraw writeを載せるにはcallback ctxの `db.Exec` を使う**: `db.Transaction` はcontextにconnection/transactionを載せる。同じpoolを使っていても `sql.DB` 側で別途 `BeginTx` するとjoinしない。mutationと `changes` hintのようにatomicにしたいwriteは、model操作もraw SQLもcallback ctx経由に統一する。
 - **SQLite write transactionは `TransactionWithAttempts` を検討する**: SQLiteにはrow-level `LockForUpdate` がなく、contentionでは `LockTimeout`/busyになりうる。短いwrite transactionは `db.TransactionWithAttempts(ctx, 3, ...)` でretryできるが、外部副作用はcallback内に置かず `AfterCommit` などへ分ける。
+
+- **relationship count用fieldはdb columnではなく `model` tagで除外される**: `WithCount` を使うには `Issues []Issue 'model:"has_many"'` のようなrelation fieldと `IssuesCount int 'model:"count"'` を両方定義する。`model` tag付きfieldはdb column扱いされないので、既存tableに count columnは不要。relation fieldを省略するとcountの入れ先やrelation metadataを作れない。
