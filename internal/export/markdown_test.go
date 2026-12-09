@@ -19,7 +19,7 @@ func TestIssueMarkdown(t *testing.T) {
 		{ID: 1, Body: "confirmed", CreatedAt: at.Add(2 * time.Hour), Author: &store.User{Name: "bob"}},
 		{ID: 2, Body: "no repro", CreatedAt: at.Add(3 * time.Hour)},
 	}
-	got := IssueMarkdown(i, comments, "default")
+	got := LegacyIssueMarkdown(i, comments, "default")
 	want := `# Layout broken on mobile
 
 - **Issue**: #3
@@ -52,7 +52,7 @@ no repro
 
 func TestIssueMarkdownMinimal(t *testing.T) {
 	i := &store.Issue{ID: 1, Title: "x", Status: store.StatusClosed}
-	got := IssueMarkdown(i, nil, "default")
+	got := LegacyIssueMarkdown(i, nil, "default")
 	want := `# x
 
 - **Issue**: #1
@@ -84,7 +84,7 @@ func TestDiscussionMarkdown(t *testing.T) {
 			}},
 		{ID: 2, Body: "or Z", CreatedAt: at.Add(3 * time.Hour)},
 	}
-	got := DiscussionMarkdown(d, threads, "default")
+	got := LegacyDiscussionMarkdown(d, threads, "default")
 	want := `# How to X?
 
 - **Discussion**: #2
@@ -121,7 +121,7 @@ func TestDiscussionMarkdownOpenCategoryHasNoAnsweredLine(t *testing.T) {
 		ID: 1, Title: "idea",
 		Category: store.DiscussionCategory{Name: "Ideas", Format: store.CategoryFormatOpen},
 	}
-	got := DiscussionMarkdown(d, nil, "default")
+	got := LegacyDiscussionMarkdown(d, nil, "default")
 	want := `# idea
 
 - **Discussion**: #1

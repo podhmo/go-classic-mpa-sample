@@ -598,3 +598,9 @@ Issue縦切りで `support/issueload` のlegacy conversionを外し、list/detai
 Discussion縦切りで `support/discussionload` のlegacy conversionを外し、list/detail/thread/reply readをeager-load済みの `models.Discussion` graphのまま返すようにした。`answered` aggregateは `*bool` だとtemplateでfalseもtruthyになるためplain boolへ変え、thread/replyにも `Hidden()`/`Edited()` methodを足した。nested sliceはvalue sliceのまま扱い、部分的なfragment更新ではindexベースの選択でcopy逃逸を避ける。
 
 `/api/v1`・`zatu` local backend・既存markdown exporterはlegacy shapeのままなので、`internal/legacyconv` にdiscussion conversionを追加した。production browser側はこれでIssue/Discussion双方のentity projectionからlegacy DTOが外れた。残る大きなlegacy依存はpull projection、issue/discussion input/filter/patch/status/constants、export ownershipである。
+
+## 実装ログ: markdown export の production model 化（2026-12-09）
+
+Issue/Discussion entity projectionの直利用に続き、markdown export本体もmodel projectionを受ける形へ変えた。browser endpointでは `internal/legacyconv` への逆変換がなくなり、production readからmarkdown生成までmodel graphのまま流れる。classic/API/CLI向けには `LegacyIssueMarkdown`/`LegacyDiscussionMarkdown` を用意し、frozen store shapeからの変換をexport package内のcompatibility wrapperへ閉じ込めた。
+
+pull request exportはまだlegacy shapeを使うため、shared author/moderation helperだけstore側を逆変換している。次の大きな対象はpull projection、またはissue/discussion input/filter/patch/status constantsのproduction ownership化である。

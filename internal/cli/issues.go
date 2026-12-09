@@ -172,7 +172,7 @@ func issueView(ctx context.Context, o Options, args []string) error {
 		}
 	}
 	if *markdown {
-		fmt.Fprint(o.Stdout, export.IssueMarkdown(issue, cs, bf.wsSlug()))
+		fmt.Fprint(o.Stdout, export.LegacyIssueMarkdown(issue, cs, bf.wsSlug()))
 		return nil
 	}
 	out := func(v any) error {

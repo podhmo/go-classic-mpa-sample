@@ -1237,3 +1237,8 @@ store 側は create/delete だけでなく、list row に表示される title/c
 - discussion browser projectionはlegacy `store.Discussion`/`DiscussionThread`/`DiscussionComment` DTOへ変換せず、category/author/labels/threads/replies eager-load済みのLaravel model graphを使う。`WithExists` のanswered aggregateはplain boolにし、未load検知よりtemplate/APIで自然な真偽値を優先する。
 - nested thread/reply sliceはLaravel model同様value sliceのままtemplateへ渡す。pointerが必要な選択関数だけslice index経由で要素を返し、range variableのcopyを返さない。
 - `/api/v1`、`zatu` local backend、既存markdown exporterはlegacy shapeを要求するため、`internal/legacyconv` のdiscussion conversionで境界変換する。category選択などwrite inputはまだlegacy input typeを使う。
+
+## markdown export は production model を正にし、legacy wrapperを境界へ限定する（2026-12-09）
+
+- issue/discussion markdown export本体は `models.Issue`/`models.Comment`/`models.Discussion` graphを受け取る。browser markdown endpointはlegacy DTO conversionを挟まず、production readのmodel projectionをそのままrenderする。
+- classic comparison app、`/api/v1`、`zatu` はfrozen `store` shapeを保持するため、`LegacyIssueMarkdown`/`LegacyDiscussionMarkdown` wrapper内でlegacy DTOからmodel表現へ寄せる。pull request exportはまだlegacy shapeなので、shared helperだけstore moderation/userを逆変換して利用する。

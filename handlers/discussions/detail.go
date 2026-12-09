@@ -12,7 +12,6 @@ import (
 
 	"github.com/podhmo/go-classic-mpa-sample/internal/events"
 	"github.com/podhmo/go-classic-mpa-sample/internal/export"
-	"github.com/podhmo/go-classic-mpa-sample/internal/legacyconv"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	"github.com/podhmo/go-classic-mpa-sample/models"
 	"github.com/podhmo/go-classic-mpa-sample/support/apperror"
@@ -59,7 +58,7 @@ func (h *dependencies) Markdown(r *lweb.Request) *lweb.Response {
 	if err != nil {
 		return workspace.Error(err)
 	}
-	return lweb.Text(export.DiscussionMarkdown(legacyconv.Discussion(page.Discussion), legacyconv.DiscussionThreads(page.Threads), page.Workspace.Slug)).
+	return lweb.Text(export.DiscussionMarkdown(page.Discussion, page.Threads, page.Workspace.Slug)).
 		WithHeader("Content-Type", "text/markdown; charset=utf-8").
 		WithHeader("Content-Disposition", fmt.Sprintf("inline; filename=%q", fmt.Sprintf("discussion-%d.md", page.Discussion.ID)))
 }

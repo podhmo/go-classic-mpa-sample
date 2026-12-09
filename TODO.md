@@ -12,6 +12,7 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
 
 ## To Be Implemented
 
+- [x] **markdown export の production model 化**: browser markdown endpointはlegacy DTO conversionを経由せず `models` projectionをrenderし、classic/API/CLIは明示的なlegacy wrapperを使う。
 - [x] **Discussion entity projection の production model 化**: discussion list/detail/thread/reply readはlegacy DTOではなく `models.Discussion` graphを使い、API/CLI/markdown export boundaryだけ変換する。
 - [x] **Issue entity projection の production model 化**: issue list/detail/comment readはlegacy `store.Issue`/`store.Comment`ではなく `models.Issue`/`models.Comment` を使い、markdown export/API/CLIなどlegacy wire boundaryだけ変換する。
 - [x] **user/API token の production model 化**: layout/error pageとtoken administrationのproduction readはlegacy `store.User`/`store.APIToken` projectionではなく `models.User` ベースを使い、API/CLI compatibility boundaryだけlegacy DTOへ変換する。

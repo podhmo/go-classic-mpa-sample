@@ -40,7 +40,7 @@ func PullRequestMarkdown(d PRMarkdownData) string {
 	fmt.Fprintf(&b, "- **Status**: %s\n", pr.Status)
 	fmt.Fprintf(&b, "- **Base**: %s\n", pr.BaseRef)
 	fmt.Fprintf(&b, "- **Head**: %s\n", pr.HeadRef)
-	fmt.Fprintf(&b, "- **Author**: %s\n", author(pr.Author))
+	fmt.Fprintf(&b, "- **Author**: %s\n", author(userModel(pr.Author)))
 	fmt.Fprintf(&b, "- **Created**: %s\n", rfc3339(pr.CreatedAt))
 	fmt.Fprintf(&b, "- **Updated**: %s\n", rfc3339(pr.UpdatedAt))
 	if pr.Status == store.PRStatusMerged {
@@ -67,12 +67,16 @@ func PullRequestMarkdown(d PRMarkdownData) string {
 			if c.Anchored() {
 				writeReviewComment(&b, c)
 			} else {
-				fmt.Fprintf(&b, "\n### Comment by %s · %s%s\n", author(c.Author), rfc3339(c.CreatedAt), moderationSuffix(c.Moderation))
+				fmt.Fprintf(&b, "\n### Comment by %s · %s%s\n", author(userModel(c.Author)), rfc3339(c.CreatedAt), storeModerationSuffix(c.Moderation))
 				body(&b, c.Body)
 			}
 		}
 	}
 	return b.String()
+}
+
+func storeModerationSuffix(m store.Moderation) string {
+	return moderationSuffix(moderationModel(m))
 }
 
 // writeReviewComment renders one anchored comment in the machine-readable
@@ -81,7 +85,7 @@ func PullRequestMarkdown(d PRMarkdownData) string {
 // prefixes — agents miscount them), then the body.
 func writeReviewComment(b *strings.Builder, c *store.PRComment) {
 	fmt.Fprintf(b, "\n### Review comment on `%s:L%d` (%s) · %s · %s%s\n",
-		c.Path, c.Line, c.Side, author(c.Author), rfc3339(c.CreatedAt), moderationSuffix(c.Moderation))
+		c.Path, c.Line, c.Side, author(userModel(c.Author)), rfc3339(c.CreatedAt), storeModerationSuffix(c.Moderation))
 	if c.DiffSnippet != "" {
 		lines := strings.Split(strings.TrimSuffix(c.DiffSnippet, "\n"), "\n")
 		start := c.Line - 2 // the capture context, clamped at the blob's top

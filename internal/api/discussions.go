@@ -69,7 +69,7 @@ func (h *handler) discussionMarkdown(w http.ResponseWriter, r *http.Request, ws 
 		h.storeError(w, err)
 		return
 	}
-	writeMarkdown(w, fmt.Sprintf("discussion-%d.md", id), export.DiscussionMarkdown(d, threads, ws.Slug))
+	writeMarkdown(w, fmt.Sprintf("discussion-%d.md", id), export.LegacyDiscussionMarkdown(d, threads, ws.Slug))
 }
 
 type discussionBody struct {

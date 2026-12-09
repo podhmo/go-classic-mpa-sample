@@ -263,7 +263,7 @@ func (h *handler) discussionMarkdown(w http.ResponseWriter, r *http.Request, ws 
 		h.internalError(w, r, err)
 		return
 	}
-	writeMarkdown(w, fmt.Sprintf("discussion-%d.md", discussion.ID), export.DiscussionMarkdown(discussion, threads, ws.Slug))
+	writeMarkdown(w, fmt.Sprintf("discussion-%d.md", discussion.ID), export.LegacyDiscussionMarkdown(discussion, threads, ws.Slug))
 }
 
 // editDiscussion renders the edit form populated with the current values.
