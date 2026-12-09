@@ -1387,3 +1387,6 @@ workspace削除を `FromRoute` bindingとnamed redirectへ移した。backend/in
 ## 実装ログ: pull create form URL の named route 化（2026-12-10）
 
 pull create form action/cancelを `routepath` へ移した。backend/internal変更で出力pathは不変のため `make test-storybook` は省略した。
+## 実装ログ: live fragment endpoint の named route 化（2026-12-10）
+
+detail live-updateのfragment URLをbase path連結から個別named routeへ移した。`node --check resources/static/live-updates.js` とfocused feature testsを確認し、template/static surfaceを触ったため `make test-storybook` を実行した。

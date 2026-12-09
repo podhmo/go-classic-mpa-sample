@@ -18,7 +18,7 @@
 
 {{template "issue_article" .}}
 
-<section id="comments" class="comments" data-live-kind="issue" data-live-events="{{routePath "issues.events.detail" "workspace" .Workspace.Slug "id" .Issue.ID}}" data-live-fragments="/w/{{.Workspace.Slug}}/issues/{{.Issue.ID}}/fragments" data-live-list="{{routePath "issues.index" "workspace" .Workspace.Slug}}">
+<section id="comments" class="comments" data-live-kind="issue" data-live-events="{{routePath "issues.events.detail" "workspace" .Workspace.Slug "id" .Issue.ID}}" data-live-article="{{routePath "issues.fragments.article" "workspace" .Workspace.Slug "id" .Issue.ID}}" data-live-comments="{{routePath "issues.fragments.comments" "workspace" .Workspace.Slug "id" .Issue.ID}}" data-live-list="{{routePath "issues.index" "workspace" .Workspace.Slug}}">
   <h2>{{CommentsHeading}}<span class="comment-count"{{if not .Comments}} hidden{{end}}> (<span data-comment-count>{{len .Comments}}</span>)</span></h2>
 
   <ol class="comment-list" role="list"{{if not .Comments}} hidden{{end}}>

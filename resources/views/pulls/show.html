@@ -23,7 +23,7 @@
 
 {{template "pr_article" .}}
 
-<section id="comments" class="comments" data-live-kind="pr" data-live-events="{{routePath "pulls.events.detail" "id" .PR.ID}}" data-live-fragments="/pulls/{{.PR.ID}}/fragments" data-live-list="{{routePath "pulls.index"}}">
+<section id="comments" class="comments" data-live-kind="pr" data-live-events="{{routePath "pulls.events.detail" "id" .PR.ID}}" data-live-article="{{routePath "pulls.fragments.article" "id" .PR.ID}}" data-live-comments="{{routePath "pulls.fragments.comments" "id" .PR.ID}}" data-live-list="{{routePath "pulls.index"}}">
   <h2>{{CommentsHeading}}<span class="comment-count"{{if not .Comments}} hidden{{end}}> (<span data-comment-count>{{len .Comments}}</span>)</span></h2>
 
   <ol class="comment-list" role="list"{{if not .Comments}} hidden{{end}}>

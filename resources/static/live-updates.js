@@ -21,7 +21,10 @@ if (section && typeof EventSource === "function") start(section);
 function start(section) {
   const kind = section.dataset.liveKind; // "issue" | "discussion" | "pr"
   const eventsURL = section.dataset.liveEvents;
-  const fragBase = section.dataset.liveFragments;
+  const articleURL = section.dataset.liveArticle;
+  const threadsURL = section.dataset.liveThreads;
+  const repliesURL = section.dataset.liveReplies;
+  const listFragmentURL = kind === "discussion" ? threadsURL : section.dataset.liveComments;
   const listURL = section.dataset.liveList;
   const list = section.querySelector(".comment-list");
   // PRs share the issue shape (one flat comment timeline) — only the
@@ -32,7 +35,6 @@ function start(section) {
   const listName =
     { issue: t("list_issues"), discussion: t("list_discussions"), pr: t("list_prs") }[kind] ??
     t("list_issues");
-  const fragPath = kind === "discussion" ? "threads" : "comments";
   let lost = false;
 
   // Events accumulate into one pending batch; flush() runs ~250ms after
@@ -285,7 +287,7 @@ function start(section) {
   // Refresh the main article card. "missing" means the detail resource
   // itself is gone; other failures are transient and leave the old card.
   async function refreshArticle(announceChange) {
-    const res = await fetch(`${fragBase}/article`);
+    const res = await fetch(articleURL);
     if (res.status === 404) return "missing";
     if (!res.ok) return "failed";
     const nodes = parseFragment(await res.text()).filter(
@@ -314,7 +316,7 @@ function start(section) {
       showDeleted();
       return;
     }
-    const url = `${fragBase}/${fragPath}`;
+    const url = listFragmentURL;
     const res = await fetch(url);
     if (!res.ok) return;
     const nodes = parseFragment(await res.text()).filter(
@@ -395,7 +397,7 @@ function start(section) {
         if (batch.answerIds.size) {
           const ids = [...batch.answerIds].join(",");
           const appended = await applyFragment(
-            `${fragBase}/threads?ids=${ids}`,
+            `${threadsURL}?ids=${ids}`,
             () => list,
           );
           if (appended?.length) highlight(appended);
@@ -404,7 +406,7 @@ function start(section) {
         if (batch.ids.size) {
           const ids = [...batch.ids].join(",");
           const appended = await applyFragment(
-            `${fragBase}/${fragPath}?ids=${ids}`,
+            `${listFragmentURL}?ids=${ids}`,
             () => list,
           );
           if (appended?.length) {
@@ -418,7 +420,7 @@ function start(section) {
           );
           if (!ol) continue;
           const appended = await applyFragment(
-            `${fragBase}/replies?thread=${threadId}&ids=${[...ids].join(",")}`,
+            `${repliesURL}?thread=${threadId}&ids=${[...ids].join(",")}`,
             () => ol,
           );
           if (appended?.length) {

@@ -65,7 +65,9 @@ func TestDiscussionDetailAndFragmentsUseLaravelRenderers(t *testing.T) {
 		AssertSee(`<article class="card issue-detail" id="discussion-article">`).
 		AssertSee(`question <strong>body</strong>`).
 		AssertSee(fmt.Sprintf(`data-live-events="/w/default/discussions/%d/events"`, discussion.ID)).
-		AssertSee(fmt.Sprintf(`data-live-fragments="/w/default/discussions/%d/fragments"`, discussion.ID)).
+		AssertSee(fmt.Sprintf(`data-live-article="/w/default/discussions/%d/fragments/article"`, discussion.ID)).
+		AssertSee(fmt.Sprintf(`data-live-threads="/w/default/discussions/%d/fragments/threads"`, discussion.ID)).
+		AssertSee(fmt.Sprintf(`data-live-replies="/w/default/discussions/%d/fragments/replies"`, discussion.ID)).
 		AssertSee(fmt.Sprintf(`action="/w/default/discussions/%d/comments"`, discussion.ID)).
 		AssertSee(fmt.Sprintf(`id="thread-%d"`, threadA.ID)).
 		AssertSee(fmt.Sprintf(`id="thread-%d"`, threadB.ID)).

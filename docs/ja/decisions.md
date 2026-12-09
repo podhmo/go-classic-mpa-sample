@@ -1872,3 +1872,7 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 ## pull create form actionもnamed routeから生成する（2026-12-10）
 
 - pull create formのaction/cancelは同じcollection URLだが、path連結やliteralではなく `pulls.index` から生成する。store/update系で先行したserver-side URL生成とform modelの入口を揃える。
+
+## live fragment endpointはbase path連結ではなく個別named routeを渡す（2026-12-10）
+
+- detail live-updateが必要とするarticle/comments/threads/replies endpointはすべてroute tableへ存在する。HTMLへbase pathを渡してJSへsuffix形状を所有させるより、個別endpointをdata attributeで渡す方がLaravel route ownershipに近い。ids/thread queryは従来通りclient側のincremental fetch contractとして付ける。
