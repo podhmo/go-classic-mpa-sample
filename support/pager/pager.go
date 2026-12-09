@@ -1,7 +1,11 @@
 // Package pager builds the small page window shared by server-rendered lists.
 package pager
 
-import "strconv"
+import (
+	"strconv"
+
+	"go.laravel.com/pagination"
+)
 
 const (
 	// DefaultListPerPage is the HTML list page size.
@@ -56,4 +60,18 @@ func ParsePage(raw string) int {
 		return page
 	}
 	return 1
+}
+
+// ListPage normalizes browser list pagination into Laravel's pagination input
+// while preserving the legacy fallback and overflow caps.
+func ListPage(page, perPage int) pagination.Page {
+	if page < 1 || page > MaxListPage {
+		page = 1
+	}
+	if perPage <= 0 {
+		perPage = DefaultListPerPage
+	} else if perPage > MaxListPerPage {
+		perPage = MaxListPerPage
+	}
+	return pagination.Page{Number: page, Size: perPage}
 }

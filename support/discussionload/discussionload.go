@@ -69,36 +69,22 @@ func filteredDiscussions(wsID int64, f ListFilter) *model.Builder[models.Discuss
 // ListDiscussions reads one browser list page with category/author/labels and
 // the answer existence aggregate eager-loaded, plus the total before pagination.
 func ListDiscussions(ctx context.Context, wsID int64, f ListFilter) ([]*models.Discussion, int, error) {
-	filtered := filteredDiscussions(wsID, f)
-	total, err := filtered.Count(ctx)
-	if err != nil {
-		return nil, 0, err
-	}
-	page := f.Page
-	if page < 1 || page > pager.MaxListPage {
-		page = 1
-	}
-	perPage := f.PerPage
-	if perPage <= 0 {
-		perPage = pager.DefaultListPerPage
-	} else if perPage > pager.MaxListPerPage {
-		perPage = pager.MaxListPerPage
-	}
-	query := filtered.Limit(perPage).Offset((page - 1) * perPage)
+	query := filteredDiscussions(wsID, f)
 	if f.Sort == "oldest" {
 		query = query.OrderBy("created_at").OrderBy("id")
 	} else {
 		query = query.OrderByDesc("created_at").OrderByDesc("id")
 	}
-	discussions, err := query.Get(ctx)
+	result, err := query.Paginate(ctx, pager.ListPage(f.Page, f.PerPage))
 	if err != nil {
 		return nil, 0, err
 	}
+	discussions := result.Items()
 	out := make([]*models.Discussion, 0, len(discussions))
 	for i := range discussions {
 		out = append(out, &discussions[i])
 	}
-	return out, total, nil
+	return out, result.Total(), nil
 }
 
 // ListCategories reads seed-defined discussion categories in display order.

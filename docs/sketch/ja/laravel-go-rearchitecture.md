@@ -1216,3 +1216,6 @@ plain-SQL `Seed` / `SeedCategories` とclassic seed helpersを `database/demosee
 ## 実装ログ: route integer parameter parse の `Request.PathInt` 化（2026-12-10）
 
 issues/discussions/labels/pulls/sub-resource handlersとdiscussion load helperに残っていたmanual `strconv.ParseInt(PathValue)`を `Request.PathInt` へ置き換えた。non-integer issue/label/thread/reply idが404になることをfeature assertionsで固定した。backend-only変更のため `make test-storybook` は省略した。
+## 実装ログ: resource list query の framework pagination 化（2026-12-10）
+
+`support/pager` にlegacy capを保つ `ListPage` adapterを追加し、issue/discussion/pull list loaderを `Builder.Paginate` へ置き換えた。eager-loading、sort、total、filter semanticsは変えず、issue/discussion/pull list feature testsを通した。backend query ownership変更だけなので `make test-storybook` は省略した。

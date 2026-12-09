@@ -1624,3 +1624,7 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 ## integer route parameterはRequest.PathIntでparseする（2026-12-10）
 
 - resource/sub-resource handlerが `strconv.ParseInt(r.PathValue(...))` を個別に書く必要はない。frameworkの `Request.PathInt` を使い、non-integer path parameterは既存どおり404扱いにする。positive id確認やworkspace scopingはapplication側のcontractとして残る。
+
+## resource list queryはframework paginationを使う（2026-12-10）
+
+- issues/discussions/pullsのbrowser listはfilter済みmodel builderに対するmanual count+limit/offsetではなく `Builder.Paginate` を使う。legacyのinvalid/overflow page fallbackとper-page capだけを `support/pager` のsmall adapterに残し、URL window renderingは既存SSR contractなのでframework paginatorのlink generationへは乗せない。

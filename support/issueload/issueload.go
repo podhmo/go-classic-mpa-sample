@@ -157,43 +157,26 @@ func filteredIssues(wsID int64, f ListFilter) *model.Builder[models.Issue] {
 // plus the total before pagination. The filter SQL keeps the legacy search
 // contract while the projection moves onto Laravel models.
 func ListIssues(ctx context.Context, wsID int64, f ListFilter) ([]*models.Issue, int, error) {
-	filtered := filteredIssues(wsID, f)
-	total, err := filtered.Count(ctx)
-	if err != nil {
-		return nil, 0, err
-	}
-
-	page := f.Page
-	if page < 1 || page > pager.MaxListPage {
-		page = 1
-	}
-	perPage := f.PerPage
-	if perPage <= 0 {
-		perPage = pager.DefaultListPerPage
-	} else if perPage > pager.MaxListPerPage {
-		perPage = pager.MaxListPerPage
-	}
-	query := filtered.
+	query := filteredIssues(wsID, f).
 		With("author").
 		WithQuery("labels", func(q *model.Builder[models.Label]) *model.Builder[models.Label] {
 			return q.OrderBy("name")
-		}).
-		Limit(perPage).
-		Offset((page - 1) * perPage)
+		})
 	if f.Sort == "oldest" {
 		query = query.OrderBy("created_at").OrderBy("id")
 	} else {
 		query = query.OrderByDesc("created_at").OrderByDesc("id")
 	}
-	issues, err := query.Get(ctx)
+	result, err := query.Paginate(ctx, pager.ListPage(f.Page, f.PerPage))
 	if err != nil {
 		return nil, 0, err
 	}
+	issues := result.Items()
 	out := make([]*models.Issue, 0, len(issues))
 	for i := range issues {
 		out = append(out, &issues[i])
 	}
-	return out, total, nil
+	return out, result.Total(), nil
 }
 
 // IssueInWorkspace resolves an issue only when it belongs to wsID; an id from

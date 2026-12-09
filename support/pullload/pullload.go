@@ -50,36 +50,22 @@ func filteredPulls(f ListFilter) *model.Builder[models.PullRequest] {
 // ListPullRequests reads one browser list page plus the total before
 // pagination, with authors eager-loaded through the production model.
 func ListPullRequests(ctx context.Context, f ListFilter) ([]*models.PullRequest, int, error) {
-	filtered := filteredPulls(f)
-	total, err := filtered.Count(ctx)
-	if err != nil {
-		return nil, 0, err
-	}
-	page := f.Page
-	if page < 1 || page > pager.MaxListPage {
-		page = 1
-	}
-	perPage := f.PerPage
-	if perPage <= 0 {
-		perPage = pager.DefaultListPerPage
-	} else if perPage > pager.MaxListPerPage {
-		perPage = pager.MaxListPerPage
-	}
-	query := filtered.Limit(perPage).Offset((page - 1) * perPage)
+	query := filteredPulls(f)
 	if f.Sort == "oldest" {
 		query = query.OrderBy("created_at").OrderBy("id")
 	} else {
 		query = query.OrderByDesc("created_at").OrderByDesc("id")
 	}
-	pulls, err := query.Get(ctx)
+	result, err := query.Paginate(ctx, pager.ListPage(f.Page, f.PerPage))
 	if err != nil {
 		return nil, 0, err
 	}
+	pulls := result.Items()
 	out := make([]*models.PullRequest, 0, len(pulls))
 	for i := range pulls {
 		out = append(out, &pulls[i])
 	}
-	return out, total, nil
+	return out, result.Total(), nil
 }
 
 // PullByID resolves a pull route model or the production canonical not-found.
