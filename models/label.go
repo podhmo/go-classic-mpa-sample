@@ -8,6 +8,6 @@ type Label struct {
 	Kind        string `json:"kind"`
 	Name        string `json:"name"`
 	Color       string `json:"color"`
-	Version     int64  `json:"version"`
+	Version     int64  `json:"version" db:",default"`
 	Archived    bool   `json:"archived"`
 }

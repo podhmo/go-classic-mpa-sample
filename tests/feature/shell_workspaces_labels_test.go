@@ -942,8 +942,12 @@ func TestLabelCreateValidationAndDuplicateUseRedirectBack(t *testing.T) {
 	if res.StatusCode != http.StatusSeeOther {
 		t.Fatalf("create status = %d, want 303", res.StatusCode)
 	}
-	if _, err := st.LabelByName(t.Context(), 1, store.KindLabelDiscussion, "duplicate-check"); err != nil {
+	created, err := st.LabelByName(t.Context(), 1, store.KindLabelDiscussion, "duplicate-check")
+	if err != nil {
 		t.Fatalf("created label lookup: %v", err)
+	}
+	if created.Version != 1 {
+		t.Fatalf("created label version = %d, want database default 1", created.Version)
 	}
 
 	res, err = client.PostForm(srv.URL+"/w/default/labels", url.Values{

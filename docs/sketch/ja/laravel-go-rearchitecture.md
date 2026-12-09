@@ -365,3 +365,7 @@ issue createを `actions.CreateIssue` へ移した。`model.Create` が `created
 ## 実装ログ: issue mutations（2026-12-09）
 
 issue update/delete/statusを `actions` のtransactionへ移した。updateは `db.Table` のconditional updateでversion predicateを残し、`version + 1` は `db.Raw` にする。deleteはcascadeに任せつつ detail/list/workspace-countのhintをtransaction内で記録する。statusは `CASE WHEN status != ?` を使い、no-op postで `updated_at` が進まないlegacy contractを保つ。これによりbrowser issue lifecycleのwrite側はmodel/action境界へ揃い、残るのはread projectionとcomment writeである。
+
+## 実装ログ: issue comments write（2026-12-09）
+
+issue comment create/edit/delete/hideを `actions` のtransactionへ移した。createは `models.Comment` を作り、issueの `updated_at` bumpと `issue/N` comment hintを同じtransactionへ入れる。editはversion predicateつきconditional updateで、本文が変わった時だけ `edited_at` を進める。hide/unhideは親issueのactivity timestampを進めないlegacy contractを保つ。この過程で `model.Create` がzero valueを明示INSERTし、schemaの `DEFAULT 1` を潰すことを確認したため、version列には `db:",default"` を付けた。label/issue/commentの初期version regression testも追加した。

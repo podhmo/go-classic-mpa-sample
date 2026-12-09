@@ -134,3 +134,5 @@
 - **relationship count用fieldはdb columnではなく `model` tagで除外される**: `WithCount` を使うには `Issues []Issue 'model:"has_many"'` のようなrelation fieldと `IssuesCount int 'model:"count"'` を両方定義する。`model` tag付きfieldはdb column扱いされないので、既存tableに count columnは不要。relation fieldを省略するとcountの入れ先やrelation metadataを作れない。
 
 - **optimistic concurrencyのversion条件は `model.Update` だけでは書けない**: `model.Update` はmodel自身の変更列をUPDATEするAPIで、`WHERE version = expected` を保持しない。zatudanのlabelでは Laravel query builderで `Where("version", "=", expected)` 付きUPDATEを実行し、`version` incrementには `db.Raw("version + 1")` を使う。0件時はmissingとconflictを読み直して分ける。
+
+- Laravel `model.Create` は zero value も明示的に INSERT する。DB schema側の `DEFAULT 1` を効かせたい version のような列は `db:",default"` を付けないと `0` で作成される。SQLite `RETURNING` で実際のdefault値がmodelへ返るので、作成直後の楽観lock/version表示をテストで確認する。（2026-12-09）

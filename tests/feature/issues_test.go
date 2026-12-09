@@ -353,7 +353,7 @@ func TestIssueCreateUsesLaravelRoutesAndLegacyAuthorSession(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetIssue: %v", err)
 	}
-	if created.Title != "Laravel issue" || created.Body != "created **bold**" || created.Status != store.StatusOpen {
+	if created.Title != "Laravel issue" || created.Body != "created **bold**" || created.Status != store.StatusOpen || created.Version != 1 {
 		t.Errorf("created issue mismatch: %+v", created)
 	}
 	if len(created.Labels) != 2 {
@@ -977,8 +977,8 @@ func TestIssueCommentCreateUsesLaravelRouteAndLegacyAuthorSession(t *testing.T) 
 		t.Fatalf("comments len = %d, want 1", len(comments))
 	}
 	comment := comments[0]
-	if comment.Body != "first **comment**" {
-		t.Errorf("comment body = %q, want trimmed body", comment.Body)
+	if comment.Body != "first **comment**" || comment.Version != 1 {
+		t.Errorf("comment body/version = %q/%d, want trimmed body and initial version", comment.Body, comment.Version)
 	}
 	if comment.Author == nil || comment.Author.ID != userID || comment.Author.Name != "commenter" {
 		t.Errorf("comment author = %+v, want legacy session user", comment.Author)
