@@ -8,7 +8,6 @@ import (
 	"go.laravel.com/model"
 
 	passwordauth "github.com/podhmo/go-classic-mpa-sample/internal/auth"
-	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	"github.com/podhmo/go-classic-mpa-sample/models"
 )
 
@@ -17,7 +16,7 @@ func CreateUser(ctx context.Context, name, passwordHash string) (*models.User, e
 	user := &models.User{Name: name, Password: &passwordHash}
 	if err := model.Create(ctx, user); err != nil {
 		if db.IsUniqueViolation(err) {
-			return nil, store.ErrDuplicateName
+			return nil, ErrDuplicateName
 		}
 		return nil, err
 	}
@@ -31,7 +30,7 @@ func CreateUser(ctx context.Context, name, passwordHash string) (*models.User, e
 func AuthenticateUser(ctx context.Context, name, password string) (*models.User, error) {
 	user, err := model.Query[models.User]().Where("name", "=", name).First(ctx)
 	if db.IsNotFound(err) {
-		return nil, store.ErrInvalidCredentials
+		return nil, ErrInvalidCredentials
 	}
 	if err != nil {
 		return nil, err
@@ -41,7 +40,7 @@ func AuthenticateUser(ctx context.Context, name, password string) (*models.User,
 		return &user, nil
 	}
 	if user.LegacyPassword == nil || !passwordauth.VerifyPassword(password, *user.LegacyPassword) {
-		return nil, store.ErrInvalidCredentials
+		return nil, ErrInvalidCredentials
 	}
 	if len(password) > laravelhash.MaxBytes {
 		return &user, nil

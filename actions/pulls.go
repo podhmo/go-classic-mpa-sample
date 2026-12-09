@@ -32,7 +32,7 @@ func nullableText(value string) *string {
 // reported as ErrPinFailed so the UI can offer repair.
 func CreatePull(ctx context.Context, in store.PRInput, authorID int64, pin func(prID int64) error) (int64, error) {
 	if in.BaseRef == in.HeadRef {
-		return 0, store.ErrSameRef
+		return 0, ErrSameRef
 	}
 	pull, err := db.TransactionValueWithAttempts(ctx, 3, func(ctx context.Context) (*models.PullRequest, error) {
 		pull := &models.PullRequest{
@@ -47,7 +47,7 @@ func CreatePull(ctx context.Context, in store.PRInput, authorID int64, pin func(
 		}
 		if err := model.Create(ctx, pull); err != nil {
 			if db.IsUniqueViolation(err) {
-				return nil, store.ErrDuplicatePR
+				return nil, ErrDuplicatePR
 			}
 			return nil, err
 		}
@@ -61,7 +61,7 @@ func CreatePull(ctx context.Context, in store.PRInput, authorID int64, pin func(
 	}
 	if pin != nil {
 		if err := pin(pull.ID); err != nil {
-			return pull.ID, errors.Join(store.ErrPinFailed, err)
+			return pull.ID, errors.Join(ErrPinFailed, err)
 		}
 	}
 	return pull.ID, nil
@@ -93,7 +93,7 @@ func UpdatePull(ctx context.Context, id int64, in store.PRInput) error {
 				return sql.ErrNoRows
 			}
 			if in.ExpectedVersion > 0 {
-				return store.ErrVersionConflict
+				return ErrVersionConflict
 			}
 			return sql.ErrNoRows
 		}
@@ -125,9 +125,9 @@ func DeletePull(ctx context.Context, id int64) error {
 				return err
 			}
 			if pull.MergeExpiresAt != nil && pull.MergeExpiresAt.After(time.Now().UTC()) {
-				return store.ErrMergeInProgress
+				return ErrMergeInProgress
 			}
-			return store.ErrInvalidPRTransition
+			return ErrInvalidPRTransition
 		}
 		if err := RecordChange(ctx, events.Change{Topic: events.PullRequestTopic(id), Kind: events.KindDelete, Target: id}); err != nil {
 			return err
@@ -177,9 +177,9 @@ func ClosePullRecord(ctx context.Context, id int64, headSHA, mergeBaseSHA string
 				return err
 			}
 			if pull.Status == store.PRStatusOpen && pull.MergeExpiresAt != nil && pull.MergeExpiresAt.After(time.Now().UTC()) {
-				return store.ErrMergeInProgress
+				return ErrMergeInProgress
 			}
-			return store.ErrInvalidPRTransition
+			return ErrInvalidPRTransition
 		}
 		if err := RecordChange(ctx, events.Change{Topic: events.PullRequestTopic(id), Kind: events.KindStatus, Target: id}); err != nil {
 			return err
@@ -197,7 +197,7 @@ func ReopenPull(ctx context.Context, id int64) error {
 				WHERE id = ? AND status = 'closed'`,
 			time.Now().UTC(), id)
 		if db.IsUniqueViolation(err) {
-			return store.ErrDuplicatePR
+			return ErrDuplicatePR
 		}
 		if err != nil {
 			return err
@@ -212,7 +212,7 @@ func ReopenPull(ctx context.Context, id int64) error {
 			} else if err != nil {
 				return err
 			}
-			return store.ErrInvalidPRTransition
+			return ErrInvalidPRTransition
 		}
 		if err := RecordChange(ctx, events.Change{Topic: events.PullRequestTopic(id), Kind: events.KindStatus, Target: id}); err != nil {
 			return err
@@ -283,9 +283,9 @@ func reserveMerge(ctx context.Context, id int64) (int64, error) {
 		return 0, err
 	}
 	if pull.Status != store.PRStatusOpen {
-		return 0, store.ErrInvalidPRTransition
+		return 0, ErrInvalidPRTransition
 	}
-	return 0, store.ErrMergeInProgress
+	return 0, ErrMergeInProgress
 }
 
 func releaseMerge(ctx context.Context, id int64, token int64) error {
@@ -327,13 +327,13 @@ func markMergedWithReservation(ctx context.Context, id int64, info store.PRMerge
 				return err
 			}
 			if pull.Status != store.PRStatusOpen {
-				return store.ErrInvalidPRTransition
+				return ErrInvalidPRTransition
 			}
 			if (token > 0 && (pull.MergeToken == nil || *pull.MergeToken != token)) ||
 				(token == 0 && pull.MergeExpiresAt != nil && pull.MergeExpiresAt.After(time.Now().UTC())) {
-				return store.ErrMergeInProgress
+				return ErrMergeInProgress
 			}
-			return store.ErrInvalidPRTransition
+			return ErrInvalidPRTransition
 		}
 		if err := RecordChange(ctx, events.Change{Topic: events.PullRequestTopic(id), Kind: events.KindStatus, Target: id}); err != nil {
 			return err

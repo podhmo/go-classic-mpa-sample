@@ -152,7 +152,7 @@ func Store(r *lweb.Request) *lweb.Response {
 		createWsID = 0
 	}
 	_, err = actions.CreateLabel(r, createWsID, form.Kind, store.LabelInput{Name: form.Name, Color: form.Color})
-	if errors.Is(err, store.ErrDuplicateLabel) {
+	if errors.Is(err, actions.ErrDuplicateLabel) {
 		message := legacyweb.MessageText(form.lang, "ErrLabelDup")
 		if partial.Wants(r) {
 			return createFormInvalid(r, partial.InputError("name", message), form)
@@ -233,9 +233,9 @@ func Update(r *lweb.Request) *lweb.Response {
 		ExpectedVersion: form.Version,
 	})
 	switch {
-	case errors.Is(err, store.ErrDuplicateLabel):
+	case errors.Is(err, actions.ErrDuplicateLabel):
 		return lweb.Invalid("name", legacyweb.MessageText(form.lang, "ErrLabelDup"))
-	case errors.Is(err, store.ErrVersionConflict):
+	case errors.Is(err, actions.ErrVersionConflict):
 		return lweb.Abort(http.StatusConflict)
 	case err != nil:
 		return workspace.Error(err)

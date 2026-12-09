@@ -62,7 +62,7 @@ func UpdateComment(ctx context.Context, issueID, commentID int64, body string, e
 				return sql.ErrNoRows
 			}
 			if expectedVersion > 0 {
-				return store.ErrVersionConflict
+				return ErrVersionConflict
 			}
 			return sql.ErrNoRows
 		}
@@ -94,7 +94,7 @@ func DeleteComment(ctx context.Context, issueID, commentID int64) error {
 // activity timestamp.
 func SetCommentHidden(ctx context.Context, issueID, commentID int64, reason string) error {
 	if reason != "" && !store.ValidHideReason(reason) {
-		return store.ErrInvalidHideReason
+		return ErrInvalidHideReason
 	}
 	return db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
 		var result sql.Result

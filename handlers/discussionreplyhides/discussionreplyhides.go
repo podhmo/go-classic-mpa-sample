@@ -44,7 +44,7 @@ func setHidden(r *lweb.Request, hide bool) *lweb.Response {
 		}
 	}
 	if err := actions.SetDiscussionReplyHidden(r, page.Discussion.ID, page.Thread.ID, page.Comment.ID, reason); err != nil {
-		if errors.Is(err, store.ErrInvalidHideReason) {
+		if errors.Is(err, actions.ErrInvalidHideReason) {
 			return apperror.Failure(http.StatusBadRequest, "ErrBadRequestH", "ErrHideReason", err)
 		}
 		return workspace.Error(err)

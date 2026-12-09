@@ -369,7 +369,7 @@ func (h *dependencies) Store(r *lweb.Request) *lweb.Response {
 		return h.repo.PinHead(ctx, prID, headSHA)
 	})
 	if err != nil {
-		if id == 0 || !errors.Is(err, store.ErrPinFailed) {
+		if id == 0 || !errors.Is(err, actions.ErrPinFailed) {
 			return pullerror.Error(err)
 		}
 		log.Printf("laravelapp: pulls: pin #%d on create: %v", id, err)

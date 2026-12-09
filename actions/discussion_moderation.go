@@ -38,7 +38,7 @@ func UpdateDiscussionThread(ctx context.Context, discussionID, threadID int64, b
 				return sql.ErrNoRows
 			}
 			if expectedVersion > 0 {
-				return store.ErrVersionConflict
+				return ErrVersionConflict
 			}
 			return sql.ErrNoRows
 		}
@@ -77,7 +77,7 @@ func DeleteDiscussionThread(ctx context.Context, discussionID, threadID int64) e
 // empty. Replies stay visible because they are independent posts.
 func SetDiscussionThreadHidden(ctx context.Context, discussionID, threadID int64, reason string) error {
 	if reason != "" && !store.ValidHideReason(reason) {
-		return store.ErrInvalidHideReason
+		return ErrInvalidHideReason
 	}
 	return db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
 		var result sql.Result
@@ -141,7 +141,7 @@ func UpdateDiscussionReply(ctx context.Context, discussionID, threadID, commentI
 				return sql.ErrNoRows
 			}
 			if expectedVersion > 0 {
-				return store.ErrVersionConflict
+				return ErrVersionConflict
 			}
 			return sql.ErrNoRows
 		}
@@ -175,7 +175,7 @@ func DeleteDiscussionReply(ctx context.Context, discussionID, threadID, commentI
 // empty. Moderation does not bump the parent discussion's activity timestamp.
 func SetDiscussionReplyHidden(ctx context.Context, discussionID, threadID, commentID int64, reason string) error {
 	if reason != "" && !store.ValidHideReason(reason) {
-		return store.ErrInvalidHideReason
+		return ErrInvalidHideReason
 	}
 	return db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
 		var result sql.Result

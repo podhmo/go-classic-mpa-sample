@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/podhmo/go-classic-mpa-sample/actions"
 	"github.com/podhmo/go-classic-mpa-sample/internal/export"
 	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
@@ -118,17 +119,17 @@ func (h *handler) prStoreError(w http.ResponseWriter, err error) {
 	switch {
 	case isNotFound(err):
 		writeError(w, http.StatusNotFound, "Not found.", nil)
-	case errors.Is(err, store.ErrVersionConflict):
+	case isEither(err, actions.ErrVersionConflict, store.ErrVersionConflict):
 		writeError(w, http.StatusPreconditionFailed, "Version conflict.", nil)
-	case errors.Is(err, store.ErrMergeInProgress):
+	case isEither(err, actions.ErrMergeInProgress, store.ErrMergeInProgress):
 		writeError(w, http.StatusConflict, "Another merge is already in progress.", nil)
-	case errors.Is(err, store.ErrDuplicatePR):
+	case isEither(err, actions.ErrDuplicatePR, store.ErrDuplicatePR):
 		writeError(w, http.StatusUnprocessableEntity, "An open pull request already exists for this base/head pair.", nil)
-	case errors.Is(err, store.ErrSameRef):
+	case isEither(err, actions.ErrSameRef, store.ErrSameRef):
 		writeError(w, http.StatusUnprocessableEntity, "Validation failed.", map[string]string{"head": "Base and head must differ."})
-	case errors.Is(err, store.ErrInvalidPRTransition):
+	case isEither(err, actions.ErrInvalidPRTransition, store.ErrInvalidPRTransition):
 		writeError(w, http.StatusConflict, "The pull request's status does not allow this change.", nil)
-	case errors.Is(err, store.ErrInvalidAnchor):
+	case isEither(err, actions.ErrInvalidAnchor, store.ErrInvalidAnchor):
 		writeError(w, http.StatusUnprocessableEntity, "Validation failed.", map[string]string{"path": "Invalid review-comment anchor."})
 	default:
 		writeError(w, http.StatusInternalServerError, "Internal server error.", nil)
@@ -258,7 +259,7 @@ func (h *handler) createPull(w http.ResponseWriter, r *http.Request) {
 		return h.repo.PinHead(ctx, prID, headSHA)
 	})
 	if err != nil {
-		if id == 0 || !errors.Is(err, store.ErrPinFailed) {
+		if id == 0 || !isEither(err, actions.ErrPinFailed, store.ErrPinFailed) {
 			h.prStoreError(w, err)
 			return
 		}

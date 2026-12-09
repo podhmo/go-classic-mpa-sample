@@ -34,7 +34,7 @@ func CreateLabel(ctx context.Context, wsID int64, kind string, input store.Label
 			label := &models.Label{WorkspaceID: nullableID(wsID), Kind: kind, Name: input.Name, Color: input.Color}
 			if err := model.Create(ctx, label); err != nil {
 				if db.IsUniqueViolation(err) {
-					return nil, store.ErrDuplicateLabel
+					return nil, ErrDuplicateLabel
 				}
 				return nil, err
 			}
@@ -42,7 +42,7 @@ func CreateLabel(ctx context.Context, wsID int64, kind string, input store.Label
 		case err != nil:
 			return nil, err
 		case !existing.Archived:
-			return nil, store.ErrDuplicateLabel
+			return nil, ErrDuplicateLabel
 		}
 
 		if err := model.Update(ctx, &existing, db.Values{
@@ -51,7 +51,7 @@ func CreateLabel(ctx context.Context, wsID int64, kind string, input store.Label
 			"version":  db.Raw("version + 1"),
 		}); err != nil {
 			if db.IsUniqueViolation(err) {
-				return nil, store.ErrDuplicateLabel
+				return nil, ErrDuplicateLabel
 			}
 			return nil, err
 		}
@@ -74,7 +74,7 @@ func UpdateLabel(ctx context.Context, id int64, input store.LabelInput) error {
 			"version": db.Raw("version + 1"),
 		})
 		if db.IsUniqueViolation(err) {
-			return store.ErrDuplicateLabel
+			return ErrDuplicateLabel
 		}
 		if err != nil {
 			return err
@@ -91,7 +91,7 @@ func UpdateLabel(ctx context.Context, id int64, input store.LabelInput) error {
 			return err
 		}
 		if input.ExpectedVersion > 0 {
-			return store.ErrVersionConflict
+			return ErrVersionConflict
 		}
 		return sql.ErrNoRows
 	})
@@ -109,7 +109,7 @@ func ArchiveLabel(ctx context.Context, id int64, archived bool) error {
 	}
 	if err := model.Update(ctx, &label, db.Values{"archived": archived}); err != nil {
 		if db.IsUniqueViolation(err) {
-			return store.ErrDuplicateLabel
+			return ErrDuplicateLabel
 		}
 		if db.IsNotFound(err) {
 			return sql.ErrNoRows

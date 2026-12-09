@@ -143,7 +143,7 @@ func Store(r *lweb.Request) *lweb.Response {
 			createdAt = reply.CreatedAt
 		}
 	}
-	if errors.Is(err, store.ErrInvalidThread) {
+	if errors.Is(err, actions.ErrInvalidThread) {
 		invalid := retargetError(partial.InputError("body", legacyweb.MessageText(lang, "ErrThreadOnly")))
 		if res := invalidPost(r, invalid, form, errorThreadID); res != nil {
 			return res

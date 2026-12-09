@@ -156,7 +156,7 @@ func Store(r *lweb.Request) *lweb.Response {
 	}
 
 	in, anchorErr := actions.BuildPRComment(r.Context(), svc.Pulls, page.PR, form.Body, form.Path, form.Line, form.Side)
-	if errors.Is(anchorErr, store.ErrInvalidAnchor) {
+	if errors.Is(anchorErr, actions.ErrInvalidAnchor) {
 		return apperror.Failure(http.StatusBadRequest, "ErrBadRequestH", "ErrAnchorInvalid", nil)
 	}
 	if errors.Is(anchorErr, actions.ErrAnchorPath) {
@@ -172,7 +172,7 @@ func Store(r *lweb.Request) *lweb.Response {
 	}
 	comment, err := actions.CreatePRComment(r, page.PR.ID, in, authorID)
 	if err != nil {
-		if errors.Is(err, store.ErrInvalidAnchor) {
+		if errors.Is(err, actions.ErrInvalidAnchor) {
 			return apperror.Failure(http.StatusBadRequest, "ErrBadRequestH", "ErrAnchorInvalid", err)
 		}
 		return pullerror.Error(err)

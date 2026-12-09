@@ -9,7 +9,7 @@ import (
 
 	lweb "go.laravel.com/web"
 
-	"github.com/podhmo/go-classic-mpa-sample/internal/store"
+	"github.com/podhmo/go-classic-mpa-sample/actions"
 	"github.com/podhmo/go-classic-mpa-sample/support/apperror"
 )
 
@@ -17,15 +17,15 @@ func Error(err error) *lweb.Response {
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		return lweb.Abort(http.StatusNotFound)
-	case errors.Is(err, store.ErrVersionConflict):
+	case errors.Is(err, actions.ErrVersionConflict):
 		return apperror.Failure(http.StatusConflict, "ErrVersionConflictH", "ErrVersionConflictM", err)
-	case errors.Is(err, store.ErrInvalidPRTransition):
+	case errors.Is(err, actions.ErrInvalidPRTransition):
 		return apperror.Failure(http.StatusConflict, "ErrPRTransitionH", "ErrPRTransitionM", err)
-	case errors.Is(err, store.ErrMergeInProgress):
+	case errors.Is(err, actions.ErrMergeInProgress):
 		return apperror.Failure(http.StatusConflict, "ErrNotMergeableH", "ErrMergeInProgress", err)
-	case errors.Is(err, store.ErrDuplicatePR):
+	case errors.Is(err, actions.ErrDuplicatePR):
 		return apperror.Failure(http.StatusConflict, "ErrDupPRH", "ErrDupPRM", err)
-	case errors.Is(err, store.ErrSameRef):
+	case errors.Is(err, actions.ErrSameRef):
 		return apperror.Failure(http.StatusUnprocessableEntity, "ErrSameRefH", "ErrSameRefM", err)
 	default:
 		return lweb.Fail(err)

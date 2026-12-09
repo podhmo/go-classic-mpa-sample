@@ -50,7 +50,7 @@ func setHidden(r *lweb.Request, hide bool) *lweb.Response {
 		}
 	}
 	if err := actions.SetPRCommentHidden(r, page.PR.ID, page.Comment.ID, reason); err != nil {
-		if errors.Is(err, store.ErrInvalidHideReason) {
+		if errors.Is(err, actions.ErrInvalidHideReason) {
 			return apperror.Failure(http.StatusBadRequest, "ErrBadRequestH", "ErrHideReason", err)
 		}
 		return pullerror.Error(err)

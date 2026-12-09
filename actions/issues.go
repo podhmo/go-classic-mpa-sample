@@ -66,7 +66,7 @@ func UpdateIssue(ctx context.Context, id int64, input store.IssueInput) error {
 				return findErr
 			}
 			if input.ExpectedVersion > 0 {
-				return store.ErrVersionConflict
+				return ErrVersionConflict
 			}
 			return sql.ErrNoRows
 		}
@@ -121,7 +121,7 @@ func PatchIssue(ctx context.Context, wsID, id int64, patch store.IssuePatch) err
 				return sql.ErrNoRows
 			}
 			if patch.ExpectedVersion > 0 {
-				return store.ErrVersionConflict
+				return ErrVersionConflict
 			}
 			return sql.ErrNoRows
 		}

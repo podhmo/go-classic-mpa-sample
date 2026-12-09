@@ -23,7 +23,7 @@ func CreateWorkspace(ctx context.Context, input store.WorkspaceInput) (*models.W
 		workspace := &models.Workspace{Slug: input.Slug, Name: name, Description: input.Description}
 		if err := model.Create(ctx, workspace); err != nil {
 			if db.IsUniqueViolation(err) {
-				return nil, store.ErrDuplicateSlug
+				return nil, ErrDuplicateSlug
 			}
 			return nil, err
 		}
@@ -51,7 +51,7 @@ func DeleteWorkspace(ctx context.Context, slug string) error {
 			return err
 		}
 		if count <= 1 {
-			return store.ErrLastWorkspace
+			return ErrLastWorkspace
 		}
 		if err := model.Delete(ctx, &workspace); err != nil {
 			return err

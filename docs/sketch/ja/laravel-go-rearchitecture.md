@@ -562,3 +562,9 @@ styled fallback 404についてもlegacy session lookupを止めた。fallback r
 production actions/support handlersが返すmissing resource errorをlegacy `store.ErrNotFound` から `sql.ErrNoRows` へ寄せた。Laravel Goの `db.NotFoundError` 自体が `sql.ErrNoRows` にmatchするため、model readと手動のscope/optimistic-concurrency checkを同じerror kindで扱える。これによりproduction handlerはlegacy store packageをerror sentinelのためだけに参照しなくなり始めた。
 
 `/api/v1` だけはclassic standaloneとproductionの両方をserveするcompatibility layerなので、mapping helperが `sql.ErrNoRows` と `store.ErrNotFound` の両方を受ける。classic branchがscope mismatch用に返すlegacy sentinelは残す。残りのversion conflictやdomain validation sentinelも同じ方針で、production ownerとclassic ownerを分けていく。
+
+## 実装ログ: production domain sentinel error の actions 所有化（2026-12-09）
+
+`sql.ErrNoRows` に続き、version conflict、duplicate label/slug/name/PR、invalid category/thread/hide reason/anchor/credentials、last workspace、pull transition/pin/merge-in-progressのsentinel errorをproduction `actions` 側へ移した。browser handlersとsupport/pullerrorはlegacy store errorではなくaction errorを見る。legacy `store.Err...` はclassic comparison implementationのfrozen contractとして残し、productionとのaliasは張らない。
+
+`/api/v1` はproductionとclassic standaloneの両方をserveするため、HTTP status/field errorへのmappingだけdual checkにした。production pathsが誤ってlegacy storeへfallthroughした場合はerror mappingが外れるため、constructor分離と合わせて事故を検出しやすい。残る大きなlegacy依存はsentinel errorではなく、input/projection/wire-adjacentな `store` 型である。

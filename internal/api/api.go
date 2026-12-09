@@ -291,6 +291,12 @@ func isNotFound(err error) bool {
 	return errors.Is(err, sql.ErrNoRows) || errors.Is(err, store.ErrNotFound)
 }
 
+// isEither accepts a production action error or its frozen legacy-store
+// counterpart, keeping one API mapping while both implementations exist.
+func isEither(err, production, legacy error) bool {
+	return errors.Is(err, production) || errors.Is(err, legacy)
+}
+
 // actorKey is the context key under which bearerAuth stores the resolved
 // user id (0 = anonymous).
 type actorKey struct{}
@@ -924,19 +930,19 @@ func (h *handler) storeError(w http.ResponseWriter, err error) {
 	switch {
 	case isNotFound(err):
 		writeError(w, http.StatusNotFound, "Not found.", nil)
-	case errors.Is(err, store.ErrVersionConflict):
+	case isEither(err, actions.ErrVersionConflict, store.ErrVersionConflict):
 		writeError(w, http.StatusPreconditionFailed, "Version conflict.", nil)
-	case errors.Is(err, store.ErrDuplicateSlug):
+	case isEither(err, actions.ErrDuplicateSlug, store.ErrDuplicateSlug):
 		writeError(w, http.StatusUnprocessableEntity, "Validation failed.", map[string]string{"slug": "This slug is already taken."})
-	case errors.Is(err, store.ErrLastWorkspace):
+	case isEither(err, actions.ErrLastWorkspace, store.ErrLastWorkspace):
 		writeError(w, http.StatusUnprocessableEntity, "The last remaining workspace cannot be deleted.", nil)
-	case errors.Is(err, store.ErrInvalidCategory):
+	case isEither(err, actions.ErrInvalidCategory, store.ErrInvalidCategory):
 		writeError(w, http.StatusUnprocessableEntity, "Unknown discussion category.", map[string]string{"category": "Unknown category."})
-	case errors.Is(err, store.ErrInvalidThread):
+	case isEither(err, actions.ErrInvalidThread, store.ErrInvalidThread):
 		writeError(w, http.StatusUnprocessableEntity, "Replies can only be added to a thread of this discussion.", map[string]string{"thread_id": "Invalid reply target."})
-	case errors.Is(err, store.ErrNotAnswerable):
+	case isEither(err, actions.ErrNotAnswerable, store.ErrNotAnswerable):
 		writeError(w, http.StatusUnprocessableEntity, "This thread cannot be marked as the answer.", nil)
-	case errors.Is(err, store.ErrInvalidHideReason):
+	case isEither(err, actions.ErrInvalidHideReason, store.ErrInvalidHideReason):
 		writeError(w, http.StatusUnprocessableEntity, "Validation failed.", hideReasonField())
 	default:
 		writeError(w, http.StatusInternalServerError, "Internal server error.", nil)

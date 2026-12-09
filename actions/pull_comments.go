@@ -30,7 +30,7 @@ func BuildPRComment(ctx context.Context, repo services.PullRepo, pr *store.PullR
 	lineNo, _ := strconv.Atoi(line)
 	if err := gitrepo.ValidatePath(path); err != nil || lineNo < 1 ||
 		(side != "" && side != "right" && side != "left") {
-		return in, store.ErrInvalidAnchor
+		return in, ErrInvalidAnchor
 	}
 	if side == "" {
 		side = "right"
@@ -79,7 +79,7 @@ func BuildPRComment(ctx context.Context, repo services.PullRepo, pr *store.PullR
 // the pull's activity timestamp, and records its invalidation hint atomically.
 func CreatePRComment(ctx context.Context, prID int64, in store.PRCommentInput, authorID int64) (*models.PullComment, error) {
 	if (in.Path == "") != (in.Line == 0) {
-		return nil, store.ErrInvalidAnchor
+		return nil, ErrInvalidAnchor
 	}
 	return db.TransactionValueWithAttempts(ctx, 3, func(ctx context.Context) (*models.PullComment, error) {
 		if _, err := model.Find[models.PullRequest](ctx, prID); db.IsNotFound(err) {
@@ -150,7 +150,7 @@ func UpdatePRComment(ctx context.Context, prID, commentID int64, body string, ex
 				return sql.ErrNoRows
 			}
 			if expectedVersion > 0 {
-				return store.ErrVersionConflict
+				return ErrVersionConflict
 			}
 			return sql.ErrNoRows
 		}
@@ -180,7 +180,7 @@ func DeletePRComment(ctx context.Context, prID, commentID int64) error {
 // it when reason is empty. Moderation does not bump pull activity.
 func SetPRCommentHidden(ctx context.Context, prID, commentID int64, reason string) error {
 	if reason != "" && !store.ValidHideReason(reason) {
-		return store.ErrInvalidHideReason
+		return ErrInvalidHideReason
 	}
 	return db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
 		var result sql.Result

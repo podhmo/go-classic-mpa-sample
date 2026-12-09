@@ -142,7 +142,7 @@ func Update(r *lweb.Request) *lweb.Response {
 		return res
 	}
 	if err := actions.UpdateComment(r, page.Issue.ID, page.Comment.ID, form.Body, form.Version); err != nil {
-		if errors.Is(err, store.ErrVersionConflict) {
+		if errors.Is(err, actions.ErrVersionConflict) {
 			return lweb.Abort(http.StatusConflict)
 		}
 		return workspace.Error(err)

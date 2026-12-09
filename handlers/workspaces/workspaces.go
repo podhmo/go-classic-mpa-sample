@@ -120,7 +120,7 @@ func Store(r *lweb.Request) *lweb.Response {
 
 	in := store.WorkspaceInput{Slug: form.Slug, Name: form.Name, Description: form.Description}
 	if _, err := actions.CreateWorkspace(r, in); err != nil {
-		if errors.Is(err, store.ErrDuplicateSlug) {
+		if errors.Is(err, actions.ErrDuplicateSlug) {
 			return lweb.Invalid("slug", legacyweb.MessageText(lang, "ErrSlugTaken"))
 		}
 
@@ -154,7 +154,7 @@ func Destroy(r *lweb.Request) *lweb.Response {
 	}
 
 	if err := actions.DeleteWorkspace(r, slug); err != nil {
-		if errors.Is(err, store.ErrLastWorkspace) {
+		if errors.Is(err, actions.ErrLastWorkspace) {
 			page, pageErr := page(r)
 			if pageErr != nil {
 				return lweb.Fail(pageErr)

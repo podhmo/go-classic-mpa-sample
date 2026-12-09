@@ -1205,3 +1205,8 @@ store 側は create/delete だけでなく、list row に表示される title/c
 
 - Laravel Goの `db.NotFoundError` は `sql.ErrNoRows` にmatchするため、production actions/support/handlersではmissing row/resourceのcanonical errorをlegacy `store.ErrNotFound` ではなく `sql.ErrNoRows` にする。Laravel model/queryのnot foundとも自然に統合できる。
 - `/api/v1` compatibilityはclassic standaloneとproductionの両方を抱えるため、error mappingだけは `sql.ErrNoRows` とlegacy `store.ErrNotFound` の両方を受けるadapterに留める。classic branch内でscope mismatchを表すために返すsentinelはlegacy側だけに残す。
+
+## production domain sentinel error は actions が所有する（2026-12-09）
+
+- version conflict、duplicate系、moderation、discussion category/thread、pull transition/anchor/pinのsentinel errorはproduction `actions` が返すerrorとし、browser handlers/supportは `actions.Err...` を見る。legacy `store.Err...` はclassic comparison implementation側のfrozen contractとして残し、両者をaliasで結ばない。
+- これは一時的な重複だが、productionがclassic storeへ逆向きに依存するよりstrangler boundaryとして明快である。`/api/v1` は両implementationをserveするcompatibility layerなので、mappingだけ `actions.Err...` と `store.Err...` のdual checkに留める。legacy corpus削除時にはstore側が消え、重複も解消する。

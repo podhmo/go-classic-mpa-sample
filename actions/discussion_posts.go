@@ -49,7 +49,7 @@ func CreateDiscussionReply(ctx context.Context, discussionID, threadID int64, bo
 			Where("id", "=", threadID).
 			Where("discussion_id", "=", discussionID).
 			First(ctx); db.IsNotFound(err) {
-			return nil, store.ErrInvalidThread
+			return nil, ErrInvalidThread
 		} else if err != nil {
 			return nil, err
 		}
@@ -93,7 +93,7 @@ func SetThreadAnswer(ctx context.Context, discussionID, threadID int64, answer b
 			return err
 		}
 		if answer && category.Format != store.CategoryFormatQA {
-			return store.ErrNotAnswerable
+			return ErrNotAnswerable
 		}
 
 		var previous int64

@@ -609,7 +609,7 @@ func (h *dependencies) Update(r *lweb.Request) *lweb.Response {
 
 	input := form.storeInput()
 	err = actions.UpdateIssue(r, issue.ID, input)
-	if errors.Is(err, store.ErrVersionConflict) {
+	if errors.Is(err, actions.ErrVersionConflict) {
 		return lweb.Abort(http.StatusConflict)
 	}
 	if err != nil {

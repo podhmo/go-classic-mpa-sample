@@ -15,7 +15,6 @@ import (
 
 	"github.com/podhmo/go-classic-mpa-sample/actions"
 	passwordauth "github.com/podhmo/go-classic-mpa-sample/internal/auth"
-	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
 	"github.com/podhmo/go-classic-mpa-sample/support/i18n"
 	"github.com/podhmo/go-classic-mpa-sample/support/layout"
@@ -110,7 +109,7 @@ func Register(r *lweb.Request) *lweb.Response {
 		return lweb.Fail(err)
 	}
 	user, err := actions.CreateUser(r, form.Name, hash)
-	if errors.Is(err, store.ErrDuplicateName) {
+	if errors.Is(err, actions.ErrDuplicateName) {
 		invalid := &lweb.InputError{Fields: validation.Errors{{Field: "name", Messages: []string{legacyweb.MessageText(form.lang, "AuthNameTaken")}}}}
 		return redirectRegisterInvalid(r, invalid, form, next)
 	}
@@ -142,7 +141,7 @@ func Login(r *lweb.Request) *lweb.Response {
 	next := legacyweb.SafeNext(form.Next)
 
 	user, err := actions.AuthenticateUser(r, form.Name, form.Password)
-	if errors.Is(err, store.ErrInvalidCredentials) {
+	if errors.Is(err, actions.ErrInvalidCredentials) {
 		time.Sleep(legacyweb.FailedLoginDelay)
 		return lweb.Invalid("name", legacyweb.MessageText(form.lang, "AuthLoginFailed"))
 	}

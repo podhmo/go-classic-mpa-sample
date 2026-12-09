@@ -5,10 +5,10 @@
 package api
 
 import (
-	"errors"
 	"net/http"
 	"strings"
 
+	"github.com/podhmo/go-classic-mpa-sample/actions"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 )
 
@@ -159,7 +159,7 @@ func (h *handler) labelInScope(w http.ResponseWriter, r *http.Request, ws *store
 // labelStoreError maps label-specific store errors; everything else falls
 // through to storeError.
 func (h *handler) labelStoreError(w http.ResponseWriter, err error) {
-	if errors.Is(err, store.ErrDuplicateLabel) {
+	if isEither(err, actions.ErrDuplicateLabel, store.ErrDuplicateLabel) {
 		writeError(w, http.StatusUnprocessableEntity, "Validation failed.", map[string]string{"name": "A label with this name already exists in that scope."})
 		return
 	}

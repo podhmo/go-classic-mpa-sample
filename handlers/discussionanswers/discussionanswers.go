@@ -54,7 +54,7 @@ func Store(r *lweb.Request) *lweb.Response {
 		if errors.Is(err, sql.ErrNoRows) {
 			return lweb.Abort(http.StatusNotFound)
 		}
-		if errors.Is(err, store.ErrNotAnswerable) {
+		if errors.Is(err, actions.ErrNotAnswerable) {
 			return apperror.Failure(http.StatusUnprocessableEntity, "ErrAnswerQAH", "ErrAnswerQAM", err)
 		}
 		return workspace.Error(err)

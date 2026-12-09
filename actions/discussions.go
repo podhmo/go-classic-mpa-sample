@@ -16,7 +16,7 @@ import (
 func discussionCategory(ctx context.Context, id int64) (*models.DiscussionCategory, error) {
 	category, err := model.Find[models.DiscussionCategory](ctx, id)
 	if db.IsNotFound(err) {
-		return nil, store.ErrInvalidCategory
+		return nil, ErrInvalidCategory
 	}
 	if err != nil {
 		return nil, err
@@ -86,7 +86,7 @@ func UpdateDiscussion(ctx context.Context, id int64, input store.DiscussionInput
 				return sql.ErrNoRows
 			}
 			if input.ExpectedVersion > 0 {
-				return store.ErrVersionConflict
+				return ErrVersionConflict
 			}
 			return sql.ErrNoRows
 		}

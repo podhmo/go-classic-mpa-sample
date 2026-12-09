@@ -79,7 +79,7 @@ func Store(r *lweb.Request) *lweb.Response {
 
 	svc := services.From(r)
 	if _, err := actions.MergePull(r, svc.Pulls, pr, method, message); err != nil {
-		if errors.Is(err, sql.ErrNoRows) || errors.Is(err, store.ErrVersionConflict) || errors.Is(err, store.ErrInvalidPRTransition) || errors.Is(err, store.ErrMergeInProgress) || errors.Is(err, store.ErrDuplicatePR) || errors.Is(err, store.ErrSameRef) {
+		if errors.Is(err, sql.ErrNoRows) || errors.Is(err, actions.ErrVersionConflict) || errors.Is(err, actions.ErrInvalidPRTransition) || errors.Is(err, actions.ErrMergeInProgress) || errors.Is(err, actions.ErrDuplicatePR) || errors.Is(err, actions.ErrSameRef) {
 			return pullerror.Error(err)
 		}
 		var conflict *gitrepo.ConflictError

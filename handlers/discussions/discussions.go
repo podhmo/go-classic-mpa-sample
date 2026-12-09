@@ -396,7 +396,7 @@ func (h *dependencies) Store(r *lweb.Request) *lweb.Response {
 	}
 	input := form.storeInput()
 	discussion, err := actions.CreateDiscussion(r, base.Workspace.ID, input, authorID)
-	if errors.Is(err, store.ErrInvalidCategory) {
+	if errors.Is(err, actions.ErrInvalidCategory) {
 		message := legacyweb.MessageText(form.lang, "CategoryRequired")
 		if res := h.createFormInvalid(r, partial.InputError("category_id", message), form); res != nil {
 			return res
@@ -505,14 +505,14 @@ func (h *dependencies) Update(r *lweb.Request) *lweb.Response {
 
 	input := form.storeInput()
 	err = actions.UpdateDiscussion(r, discussion.ID, input)
-	if errors.Is(err, store.ErrInvalidCategory) {
+	if errors.Is(err, actions.ErrInvalidCategory) {
 		message := legacyweb.MessageText(form.lang, "CategoryRequired")
 		if res := h.editFormInvalid(r, partial.InputError("category_id", message), form); res != nil {
 			return res
 		}
 		return lweb.Invalid("category_id", message)
 	}
-	if errors.Is(err, store.ErrVersionConflict) {
+	if errors.Is(err, actions.ErrVersionConflict) {
 		return lweb.Abort(http.StatusConflict)
 	}
 	if err != nil {
