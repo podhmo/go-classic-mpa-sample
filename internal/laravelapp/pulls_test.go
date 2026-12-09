@@ -1,4 +1,4 @@
-package laravelapp
+package laravelapp_test
 
 import (
 	"context"
@@ -14,8 +14,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/podhmo/go-classic-mpa-sample/bootstrap"
 	"github.com/podhmo/go-classic-mpa-sample/internal/events"
 	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
+	"github.com/podhmo/go-classic-mpa-sample/internal/laravelapp"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
 )
@@ -74,7 +76,7 @@ func newPullExperimentServerWithHub(t *testing.T) (*httptest.Server, *store.Stor
 	return newPullExperimentServerForRepo(t, repo, repo)
 }
 
-func newPullExperimentServerForRepo(t *testing.T, repo *gitrepo.Repo, pullRepo PullRepo) (*httptest.Server, *store.Store, *gitrepo.Repo, *events.Hub) {
+func newPullExperimentServerForRepo(t *testing.T, repo *gitrepo.Repo, pullRepo laravelapp.PullRepo) (*httptest.Server, *store.Store, *gitrepo.Repo, *events.Hub) {
 	t.Helper()
 	st, err := store.Open(filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
@@ -87,7 +89,7 @@ func newPullExperimentServerForRepo(t *testing.T, repo *gitrepo.Repo, pullRepo P
 
 	legacy := legacyweb.New(st, legacyweb.WithAPIToken("test-token"), legacyweb.WithRepo(repo))
 	hub := events.NewHub()
-	app, err := New(st, legacy, pullRepo, hub)
+	app, err := bootstrap.New(st, legacy, pullRepo, hub)
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -96,7 +98,7 @@ func newPullExperimentServerForRepo(t *testing.T, repo *gitrepo.Repo, pullRepo P
 			t.Errorf("app.Close: %v", err)
 		}
 	})
-	srv := httptest.NewServer(FrontController(app, legacy))
+	srv := httptest.NewServer(bootstrap.FrontController(app, legacy))
 	t.Cleanup(srv.Close)
 	return srv, st, repo, hub
 }
@@ -782,20 +784,6 @@ func TestLegacyPullCommentCreateAcceptsLaravelDetailForm(t *testing.T) {
 	body := readBody(t, res)
 	if res.StatusCode != http.StatusOK || !strings.Contains(body, "partial through legacy boundary") {
 		t.Fatalf("legacy partial create status/body = %d/%.200q", res.StatusCode, body)
-	}
-}
-
-func TestFileAnchorEncodingIsCollisionFree(t *testing.T) {
-	left := fileAnchor("docs-api.md")
-	right := fileAnchor("docs/api.md")
-	if left == right {
-		t.Fatalf("fileAnchor collision: %q", left)
-	}
-	if got, want := fileAnchor("a.txt"), "f-a-2etxt"; got != want {
-		t.Fatalf("fileAnchor(a.txt) = %q, want %q", got, want)
-	}
-	if got, want := fileAnchor("space.txt "), "f-space-2etxt-20"; got != want {
-		t.Fatalf("fileAnchor(space.txt ) = %q, want %q", got, want)
 	}
 }
 
@@ -1503,23 +1491,5 @@ func TestPullRoutesAndNavAbsentWithoutRepo(t *testing.T) {
 	}
 	if strings.Contains(body, `href="/pulls"`) {
 		t.Error("repo-less app should not render the pulls nav link")
-	}
-}
-
-func TestSplitUnifiedDiffsUsesChangedFileOrder(t *testing.T) {
-	changes := []gitrepo.FileChange{
-		{Status: "M", OldPath: "dir/a file.txt", NewPath: "dir/a file.txt"},
-		{Status: "A", OldPath: "b.txt", NewPath: "b.txt"},
-	}
-	patch := "diff --git a/dir/a file.txt b/dir/a file.txt\n" +
-		"--- a/dir/a file.txt\n+++ b/dir/a file.txt\n@@ -1 +1 @@\n-one\n+two\n" +
-		"diff --git a/b.txt b/b.txt\n" +
-		"--- /dev/null\n+++ b/b.txt\n@@ -0,0 +1 @@\n+x\n"
-	got := splitUnifiedDiffs(patch, changes)
-	if !strings.Contains(got["dir/a file.txt"], "+two") || strings.Contains(got["dir/a file.txt"], "+x") {
-		t.Fatalf("first file split wrong: %q", got["dir/a file.txt"])
-	}
-	if !strings.Contains(got["b.txt"], "+x") || strings.Contains(got["b.txt"], "+two") {
-		t.Fatalf("second file split wrong: %q", got["b.txt"])
 	}
 }

@@ -20,9 +20,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/podhmo/go-classic-mpa-sample/bootstrap"
 	"github.com/podhmo/go-classic-mpa-sample/internal/events"
 	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
-	"github.com/podhmo/go-classic-mpa-sample/internal/laravelapp"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 )
 
@@ -511,7 +511,7 @@ func appFor(fixtureName string) (*laravelappShim, error) {
 }
 
 func appForBasePath(fixtureName, basePath string) (*laravelappShim, error) {
-	app, err := laravelapp.NewStorybook(fixtureStore{workspaces: fixture(fixtureName), labels: fixtureLabels}, http.NotFoundHandler(), fixturePullRepo{}, events.NewHub(), slog.New(slog.NewTextHandler(io.Discard, nil)), basePath)
+	app, err := bootstrap.NewStorybook(fixtureStore{workspaces: fixture(fixtureName), labels: fixtureLabels}, http.NotFoundHandler(), fixturePullRepo{}, events.NewHub(), slog.New(slog.NewTextHandler(io.Discard, nil)), basePath)
 	if err != nil {
 		return nil, err
 	}

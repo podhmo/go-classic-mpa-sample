@@ -1,4 +1,4 @@
-package laravelapp
+package laravelapp_test
 
 import (
 	"context"
@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/podhmo/go-classic-mpa-sample/bootstrap"
 	"github.com/podhmo/go-classic-mpa-sample/internal/auth"
 	"github.com/podhmo/go-classic-mpa-sample/internal/events"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
@@ -34,7 +35,7 @@ func newExperimentServer(t *testing.T) (*httptest.Server, *store.Store) {
 	}
 
 	legacy := legacyweb.New(st, legacyweb.WithAPIToken("test-token"))
-	app, err := New(st, legacy, nil, events.NewHub())
+	app, err := bootstrap.New(st, legacy, nil, events.NewHub())
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -44,7 +45,7 @@ func newExperimentServer(t *testing.T) (*httptest.Server, *store.Store) {
 		}
 	})
 
-	return httptest.NewServer(FrontController(app, legacy)), st
+	return httptest.NewServer(bootstrap.FrontController(app, legacy)), st
 }
 
 func experimentClient(t *testing.T) *http.Client {
@@ -749,7 +750,7 @@ func TestWorkspaceEventsUsesLaravelEventStream(t *testing.T) {
 	}
 	hub := events.NewHub()
 	legacy := legacyweb.New(st)
-	app, err := New(st, legacy, nil, hub)
+	app, err := bootstrap.New(st, legacy, nil, hub)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1632,7 +1633,7 @@ func TestIssueEventsUsesLaravelEventStream(t *testing.T) {
 	}
 	hub := events.NewHub()
 	legacy := legacyweb.New(st)
-	app, err := New(st, legacy, nil, hub)
+	app, err := bootstrap.New(st, legacy, nil, hub)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1689,13 +1690,13 @@ func TestDiscussionEventsOutliveServerWriteTimeout(t *testing.T) {
 	}
 	hub := events.NewHub()
 	legacy := legacyweb.New(st)
-	app, err := New(st, legacy, nil, hub)
+	app, err := bootstrap.New(st, legacy, nil, hub)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer app.Close()
 
-	srv := httptest.NewUnstartedServer(FrontController(app, legacy))
+	srv := httptest.NewUnstartedServer(bootstrap.FrontController(app, legacy))
 	srv.Config.WriteTimeout = 25 * time.Millisecond
 	srv.Start()
 	defer srv.Close()
@@ -2850,7 +2851,7 @@ func TestDiscussionEventsUsesLaravelEventStream(t *testing.T) {
 	}
 	hub := events.NewHub()
 	legacy := legacyweb.New(st)
-	app, err := New(st, legacy, nil, hub)
+	app, err := bootstrap.New(st, legacy, nil, hub)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -3606,12 +3607,12 @@ func TestIssueMarkdownAndDetailEventsUseLaravelRoutes(t *testing.T) {
 	}
 	hub := events.NewHub()
 	legacy := legacyweb.New(st)
-	app, err := New(st, legacy, nil, hub)
+	app, err := bootstrap.New(st, legacy, nil, hub)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer app.Close()
-	srv := httptest.NewServer(FrontController(app, legacy))
+	srv := httptest.NewServer(bootstrap.FrontController(app, legacy))
 	defer srv.Close()
 
 	issueID, err := st.CreateIssue(t.Context(), 1, store.IssueInput{Title: "markdown target", Body: "issue **body**"}, 0)

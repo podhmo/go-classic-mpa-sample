@@ -1,4 +1,4 @@
-package laravelapp
+package laravelapp_test
 
 import (
 	"context"
@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/podhmo/go-classic-mpa-sample/bootstrap"
 	"github.com/podhmo/go-classic-mpa-sample/internal/events"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
@@ -611,12 +612,12 @@ func TestDiscussionMarkdownAndDetailEventsUseLaravelRoutes(t *testing.T) {
 	}
 	hub := events.NewHub()
 	legacy := legacyweb.New(st)
-	app, err := New(st, legacy, nil, hub)
+	app, err := bootstrap.New(st, legacy, nil, hub)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer app.Close()
-	srv := httptest.NewServer(FrontController(app, legacy))
+	srv := httptest.NewServer(bootstrap.FrontController(app, legacy))
 	defer srv.Close()
 
 	generalID := discussionCategoryID(t, st, store.CategoryFormatOpen)
@@ -684,4 +685,13 @@ func TestDiscussionMarkdownAndDetailEventsUseLaravelRoutes(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("timed out waiting for discussion detail event")
 	}
+}
+
+func findDiscussionThread(threads []*store.DiscussionThread, id int64) *store.DiscussionThread {
+	for _, thread := range threads {
+		if thread.ID == id {
+			return thread
+		}
+	}
+	return nil
 }

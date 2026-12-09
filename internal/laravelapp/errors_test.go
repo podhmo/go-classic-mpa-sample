@@ -1,4 +1,4 @@
-package laravelapp
+package laravelapp_test
 
 import (
 	"context"
@@ -10,7 +10,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/podhmo/go-classic-mpa-sample/bootstrap"
 	"github.com/podhmo/go-classic-mpa-sample/internal/events"
+	"github.com/podhmo/go-classic-mpa-sample/internal/laravelapp"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
 )
@@ -57,7 +59,7 @@ func TestMigratedNotFoundUsesStyledLocalizedErrorPage(t *testing.T) {
 }
 
 type failingWorkspaceListStore struct {
-	appStore
+	laravelapp.AppStore
 }
 
 func (failingWorkspaceListStore) ListWorkspaces(context.Context) ([]*store.Workspace, error) {
@@ -75,8 +77,8 @@ func TestMigratedServerErrorUsesStyledGenericPage(t *testing.T) {
 	}
 
 	legacy := legacyweb.New(base, legacyweb.WithAPIToken("test-token"))
-	st := failingWorkspaceListStore{appStore: base}
-	app, err := New(st, legacy, nil, events.NewHub())
+	st := failingWorkspaceListStore{AppStore: base}
+	app, err := bootstrap.New(st, legacy, nil, events.NewHub())
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -85,7 +87,7 @@ func TestMigratedServerErrorUsesStyledGenericPage(t *testing.T) {
 			t.Errorf("app.Close: %v", err)
 		}
 	})
-	srv := httptest.NewServer(FrontController(app, legacy))
+	srv := httptest.NewServer(bootstrap.FrontController(app, legacy))
 	defer srv.Close()
 
 	res, err := experimentClient(t).Get(srv.URL + "/workspaces")

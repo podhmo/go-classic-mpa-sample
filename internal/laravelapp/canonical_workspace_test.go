@@ -1,4 +1,4 @@
-package laravelapp
+package laravelapp_test
 
 import (
 	"fmt"

@@ -14,7 +14,7 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
 
 - [-] **Laravel Go らしいリアーキテクチャ**: PR #158 で導入済みの strangler migration を土台に、Laravel Go で最初から書いた場合に近い skeleton layout / resource handler / services/actions 構成へ寄せる。固定軸は古典的 SSR とモダンブラウザ機能の利用で、Inertia/React 化は目的にしない。計画の正は `docs/sketch/ja/laravel-go-rearchitecture.md`。
   - [x] **リアーキテクチャ計画の記録**: upstream `laravel/go` v0.3.0 skeleton、同梱 skills、version-matched framework docs を再確認し、現行構成との差分・再検討する decisions・段階計画を `docs/sketch/ja/laravel-go-rearchitecture.md` と `docs/ja/decisions.md` に記録する。
-  - [ ] **bootstrap/routes/resources layout 分離**: `internal/laravelapp/app.go` の route table や app wiring を `bootstrap/`、`routes/`、root `resources/` へ behavior unchanged で移し、storybook/test の constructor も追従する。
+  - [x] **bootstrap/routes/resources layout 分離**: `internal/laravelapp/app.go` の route table や app wiring を `bootstrap/`、`routes/`、root `resources/` へ behavior unchanged で移し、storybook/test の constructor も追従する。
   - [ ] **小さい resource handler package 化**: workspaces/auth/shell/preview/labels を `handlers/<resource>/` へ移し、handler struct 中心の monolith から package-level CRUD action 中心の構成へ寄せる。
   - [ ] **issues/discussions/pulls handler package 化**: 大きい resource を `handlers/issues`、`handlers/discussions`、`handlers/pulls` へ分割し、custom verb 相当は sub-resource の意味で整理する。shared form/fragment helper の owner を決める。
   - [ ] **services/actions の導入**: store/repo/hub を `services.From` 経由に寄せ、comment mutation、moderation、pull merge/status/repair-pin などの multi-step operation を `actions/` へ切り出す。cmd/zatudan 起動処理との責務も見直す。

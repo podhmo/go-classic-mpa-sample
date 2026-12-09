@@ -140,3 +140,9 @@ internal/
 ## 進め方
 
 各 Phase は小さい commit に分け、少なくとも Phase 1/2 の構造移行では behavior unchanged を保つ。form validation、fragment、SSE、CSRF、error page、storybook の既存 oracle を壊した場合は構造移行ではなく behavior change として明示する。
+
+## 実装ログ: Phase 1 layout 分離（2026-12-09）
+
+最初の構造 commit として、Laravel view を root `resources/views` + `resources/resources.go` へ移し、storybook の disk-backed view loader は repository root を base path にした。続いて `internal/laravelapp/app.go` を解体し、application wiring は `bootstrap/`、route table は `routes/web.go` へ移した。production server と storybook constructor は `bootstrap.New*` / `bootstrap.FrontController` を使う。
+
+この段階では handler 本体はまだ `internal/laravelapp` に残る。`internal/laravelapp.Handlers` と `NewHandlers` は resource package 分割までの transitional composition type で、最終形ではない。既存の browser contract test は external test package へ変えて `bootstrap` 経由で front controller を組み立てるようにし、template helper など package-internal の unit test だけ internal test へ分けた。これにより大型 oracle test が旧 constructor ではなく新しい bootstrap/routes 構成を直接検証する。

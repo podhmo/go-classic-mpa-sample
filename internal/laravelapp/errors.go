@@ -49,7 +49,7 @@ type errorPage struct {
 	Message string
 }
 
-func renderError(st appStore) func(*lweb.Request, error) *lweb.Response {
+func RenderError(st AppStore) func(*lweb.Request, error) *lweb.Response {
 	return func(r *lweb.Request, err error) *lweb.Response {
 		if r.ExpectsJSON() {
 			return nil

@@ -33,6 +33,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/podhmo/go-classic-mpa-sample/bootstrap"
 	"github.com/podhmo/go-classic-mpa-sample/internal/events"
 	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
 	"github.com/podhmo/go-classic-mpa-sample/internal/laravelapp"
@@ -142,7 +143,7 @@ func main() {
 	if repo != nil {
 		pullRepo = repo
 	}
-	laravelApp, err := laravelapp.New(st, legacyHandler, pullRepo, hub)
+	laravelApp, err := bootstrap.New(st, legacyHandler, pullRepo, hub)
 	if err != nil {
 		log.Fatalf("build Laravel Go experiment: %v", err)
 	}
@@ -154,7 +155,7 @@ func main() {
 
 	srv := &http.Server{
 		Addr:              *addr,
-		Handler:           laravelapp.FrontController(laravelApp, legacyHandler),
+		Handler:           bootstrap.FrontController(laravelApp, legacyHandler),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		// WriteTimeout covers SSE too, but the front controller lifts it for

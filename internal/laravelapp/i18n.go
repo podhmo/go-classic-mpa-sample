@@ -47,11 +47,11 @@ func localize(r *lweb.Request, next lweb.Next) *lweb.Response {
 	return next(r.WithContext(context.WithValue(r.Context(), localeContextKey{}, state)))
 }
 
-func localized(route *routing.Route) *routing.Route {
+func Localized(route *routing.Route) *routing.Route {
 	return route.Middleware(lweb.MiddlewareFunc(localize))
 }
 
-func viewFuncs(ctx context.Context, pullsOn bool) template.FuncMap {
+func ViewFuncs(ctx context.Context, pullsOn bool) template.FuncMap {
 	lang := func() string { return localeStateFrom(ctx).Lang }
 	funcs := template.FuncMap{
 		"lang":           lang,

@@ -19,7 +19,7 @@ type Preview struct {
 	store workspaceStore
 }
 
-func crossOriginOnly(r *lweb.Request, next lweb.Next) *lweb.Response {
+func CrossOriginOnly(r *lweb.Request, next lweb.Next) *lweb.Response {
 	if err := http.NewCrossOriginProtection().Check(r.Request); err != nil {
 		return lweb.Abort(http.StatusForbidden)
 	}
