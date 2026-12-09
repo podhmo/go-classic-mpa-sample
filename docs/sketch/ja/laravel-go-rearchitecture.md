@@ -1041,3 +1041,7 @@ legacy contract owner抽出後、classic storybookはminigo interpret時に `[]s
 
 `TestIssueCommentDeleteUsesLaravelRouteAndRecordsRemoveHint` と `TestIssueCommentHideUnhideUseLaravelCSRFAndPartialFragments` をfactory issue、production `actions.CreateComment`、production moderation constantsへ移した。deleteでは303 redirect、model not-found、remove invalidation hintを確認する。hide/unhideではpartial fragment shape、nullable hidden reason、full redirect、invalid reason 400をwebtest/model assertionで確認する。`go test ./tests/feature -run 'TestIssueComment(DeleteUsesLaravelRouteAndRecordsRemoveHint|HideUnhideUseLaravelCSRFAndPartialFragments)'` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。
 
+## 実装ログ: issue markdown/SSE test boundary の分離（2026-12-09）
+
+`TestIssueMarkdownAndDetailEventsUseLaravelRoutes` を通常responseとstreaming boundaryへ分けた。markdown exportは `TestIssueMarkdownUsesLaravelRoute` としてfactory issue/commentとwebtest header/body assertionへ移し、detail SSEは `TestIssueDetailEventsUseLaravelEventStream` としてreal network harnessに残す。SSE testがcustomなのはlegacy fallbackやstore contractのためではなく、open streamをincrementalに読む必要があるためである。`go test ./tests/feature -run 'TestIssue(MarkdownUsesLaravelRoute|DetailEventsUseLaravelEventStream)'` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。
+

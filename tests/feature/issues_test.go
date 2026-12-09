@@ -937,7 +937,32 @@ func TestIssueCommentHideUnhideUseLaravelCSRFAndPartialFragments(t *testing.T) {
 	client.Post(hideURL, url.Values{"reason": {"bogus"}}).AssertStatus(http.StatusBadRequest)
 }
 
-func TestIssueMarkdownAndDetailEventsUseLaravelRoutes(t *testing.T) {
+func TestIssueMarkdownUsesLaravelRoute(t *testing.T) {
+	client := tests.New(t)
+	ws, err := model.Query[models.Workspace]().Where("slug", "=", "default").First(client.Context())
+	if err != nil {
+		t.Fatalf("default workspace: %v", err)
+	}
+	issue := client.Create(factories.Issue.For("workspace", ws), func(issue *models.Issue) {
+		issue.Title = "markdown target"
+		issue.Body = "issue **body**"
+	})
+	if _, err := actions.CreateComment(client.Context(), issue.ID, "exported **comment**", 0); err != nil {
+		t.Fatal(err)
+	}
+
+	res := client.Get(fmt.Sprintf("/w/default/issues/%d/markdown", issue.ID)).AssertOK().
+		AssertHeader("Content-Type", "text/markdown; charset=utf-8").
+		AssertSee("# markdown target").
+		AssertSee("- **Workspace**: default").
+		AssertSee("issue **body**").
+		AssertSee("exported **comment**")
+	if got := res.Header.Get("Content-Disposition"); !strings.Contains(got, "inline;") || !strings.Contains(got, fmt.Sprintf("issue-%d.md", issue.ID)) {
+		t.Errorf("markdown disposition = %q", got)
+	}
+}
+
+func TestIssueDetailEventsUseLaravelEventStream(t *testing.T) {
 	database, err := bootstrap.OpenDatabase("sqlite:" + filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -960,40 +985,17 @@ func TestIssueMarkdownAndDetailEventsUseLaravelRoutes(t *testing.T) {
 	srv := httptest.NewServer(bootstrap.FrontController(app, legacy))
 	defer srv.Close()
 
-	issueID, err := st.CreateIssue(t.Context(), 1, store.IssueInput{Title: "markdown target", Body: "issue **body**"}, 0)
+	issueID, err := st.CreateIssue(t.Context(), 1, store.IssueInput{Title: "event target", Body: "body"}, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.CreateComment(t.Context(), issueID, "exported **comment**", 0); err != nil {
-		t.Fatal(err)
-	}
-	res, err := srv.Client().Get(srv.URL + fmt.Sprintf("/w/default/issues/%d/markdown", issueID))
-	if err != nil {
-		t.Fatalf("GET markdown: %v", err)
-	}
-	markdown := readBody(t, res)
-	if res.StatusCode != http.StatusOK {
-		t.Fatalf("markdown status = %d, want 200", res.StatusCode)
-	}
-	if got := res.Header.Get("Content-Type"); got != "text/markdown; charset=utf-8" {
-		t.Errorf("markdown content type = %q", got)
-	}
-	if got := res.Header.Get("Content-Disposition"); !strings.Contains(got, "inline;") || !strings.Contains(got, fmt.Sprintf("issue-%d.md", issueID)) {
-		t.Errorf("markdown disposition = %q", got)
-	}
-	for _, want := range []string{"# markdown target", "- **Workspace**: default", "issue **body**", "exported **comment**"} {
-		if !strings.Contains(markdown, want) {
-			t.Errorf("markdown export missing %q", want)
-		}
-	}
-
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL+fmt.Sprintf("/w/default/issues/%d/events", issueID), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	res, err = srv.Client().Do(req)
+	res, err := srv.Client().Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1471,3 +1471,8 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 - これらはmethod/body forwardingのためLaravel input parsingへ入れないstandard handlerであり、このsliceでも `route.Handle` 経由のcontractは変えない。stateful handler structを消す整理であって、browser route ownershipやredirect先の変更ではない。
 - `routes.Web` はfallback handlerだけを受けてcompatibility factoryを組み立てる。bootstrapが別途 `compatibility.New` をconstructしないため、startup dependency bagはlegacy fallback/repo/database/APIの4入力へ縮む。
 
+
+## SSE feature test は real network harness に残す（2026-12-09）
+
+- `webtest` / `laraveltest` はfinal responseを待つ同期assertion向けであり、openな `text/event-stream` responseのincremental readには向かない。SSE frame orderingとhub publish結合は引き続き `httptest.NewServer` + real client + cancellable contextで検証する。
+- ただしSSEと同じtestに置かれていたmarkdown exportのような通常responseは分離して `laraveltest` へ移す。custom harnessが残るのはstreaming/comparison boundaryだけにする。
