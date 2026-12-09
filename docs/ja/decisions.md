@@ -1803,3 +1803,7 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 ## discussion nested mutation redirectもnamed routeから生成する（2026-12-10）
 
 - discussion post/reply/answer/hide/deleteのPRG redirectは `routepath` 経由にする。thread/reply edit/delete form actionは親子3層の`.Action` compositionを含むため別sliceで扱う。
+
+## comment form actionもnamed routeから生成する（2026-12-10）
+
+- nested resourceのedit/delete form actionはpath連結ではなくcomments.update/comments.destroy routeから生成する。cancel/anchorだけはfragment付きのbrowser contractなのでdetail route生成後に `#comment-N` を付ける。まずissue commentへ適用する。

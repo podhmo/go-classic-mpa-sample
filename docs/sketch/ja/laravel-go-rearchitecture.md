@@ -1336,3 +1336,6 @@ discussion create/store/edit/update/destroyのserver-side URLを `routepath` へ
 ## 実装ログ: discussion nested mutation redirect の named route 化（2026-12-10）
 
 discussion post/reply/answer/hide/delete redirectを `routepath` へ移した。backend/internal変更で出力pathは不変のため `make test-storybook` は省略した。
+## 実装ログ: issue comment form URL の named route 化（2026-12-10）
+
+issue comment edit/delete form action/cancelを `routepath` へ移した。backend/internal変更で出力pathは不変のため `make test-storybook` は省略した。

@@ -88,17 +88,24 @@ func Store(r *lweb.Request) *lweb.Response {
 	return lweb.View("issues.show", page).Fragment("issue_comment_append")
 }
 
-func editModel(page issueload.CommentDetail, lang string) comments.EditPage {
-	detailURL := fmt.Sprintf("/w/%s/issues/%d", page.Workspace.Slug, page.Issue.ID)
+func editModel(r *lweb.Request, page issueload.CommentDetail, lang string) (comments.EditPage, error) {
+	detailURL, err := routepath.Path(r, "issues.show", "workspace", page.Workspace.Slug, "id", page.Issue.ID)
+	if err != nil {
+		return comments.EditPage{}, err
+	}
+	action, err := routepath.Path(r, "issues.comments.update", "workspace", page.Workspace.Slug, "id", page.Issue.ID, "cid", page.Comment.ID)
+	if err != nil {
+		return comments.EditPage{}, err
+	}
 	heading := fmt.Sprintf(uimessages.MessageText(lang, "EditComment"), page.Comment.ID)
 	return comments.EditPage{
 		Base:      page.Base,
 		Heading:   heading,
-		Action:    fmt.Sprintf("%s/comments/%d/edit", detailURL, page.Comment.ID),
+		Action:    action,
 		CancelURL: fmt.Sprintf("%s#comment-%d", detailURL, page.Comment.ID),
 		Body:      page.Comment.Body,
 		Version:   page.Comment.Version,
-	}
+	}, nil
 }
 
 func Edit(r *lweb.Request) *lweb.Response {
@@ -107,7 +114,11 @@ func Edit(r *lweb.Request) *lweb.Response {
 		return workspace.Error(err)
 	}
 	lang := i18n.StateFrom(r.Context()).Lang
-	return lweb.View("issues.comment_edit", editModel(page, lang))
+	model, err := editModel(r, page, lang)
+	if err != nil {
+		return lweb.Fail(err)
+	}
+	return lweb.View("issues.comment_edit", model)
 }
 
 func Update(r *lweb.Request) *lweb.Response {
@@ -132,7 +143,11 @@ func Update(r *lweb.Request) *lweb.Response {
 		}
 		return workspace.Error(err)
 	}
-	return draft.RedirectWithCleanup(editModel(page, lang).CancelURL, form.DraftKey)
+	model, err := editModel(r, page, lang)
+	if err != nil {
+		return lweb.Fail(err)
+	}
+	return draft.RedirectWithCleanup(model.CancelURL, form.DraftKey)
 }
 
 func Delete(r *lweb.Request) *lweb.Response {
@@ -141,12 +156,19 @@ func Delete(r *lweb.Request) *lweb.Response {
 		return workspace.Error(err)
 	}
 	lang := i18n.StateFrom(r.Context()).Lang
-	detailURL := fmt.Sprintf("/w/%s/issues/%d", page.Workspace.Slug, page.Issue.ID)
+	detailURL, err := routepath.Path(r, "issues.show", "workspace", page.Workspace.Slug, "id", page.Issue.ID)
+	if err != nil {
+		return lweb.Fail(err)
+	}
+	action, err := routepath.Path(r, "issues.comments.destroy", "workspace", page.Workspace.Slug, "id", page.Issue.ID, "cid", page.Comment.ID)
+	if err != nil {
+		return lweb.Fail(err)
+	}
 	return lweb.View("issues.comment_delete", comments.DeletePage{
 		Base:      page.Base,
 		Heading:   fmt.Sprintf(uimessages.MessageText(lang, "DeleteComment"), page.Comment.ID),
 		Preview:   comments.Excerpt(page.Comment.Body),
-		Action:    fmt.Sprintf("%s/comments/%d/delete", detailURL, page.Comment.ID),
+		Action:    action,
 		CancelURL: fmt.Sprintf("%s#comment-%d", detailURL, page.Comment.ID),
 	})
 }
