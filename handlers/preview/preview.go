@@ -44,12 +44,12 @@ func Store(r *lweb.Request) *lweb.Response {
 		return lweb.Fail(err)
 	}
 
-	return lweb.HTML(`<div class="markdown-body">` + string(markdown.RenderForWorkspaceSlug(workspaceSlug(ws), r.PostFormValue("body"))) + `</div>`)
-}
-
-func workspaceSlug(ws *models.Workspace) string {
+	body := r.PostFormValue("body")
+	var rendered string
 	if ws == nil {
-		return ""
+		rendered = string(markdown.RenderForWorkspaceSlug("", body))
+	} else {
+		rendered = string(markdown.RenderForWorkspace(r, ws.Slug, body))
 	}
-	return ws.Slug
+	return lweb.HTML(`<div class="markdown-body">` + rendered + `</div>`)
 }

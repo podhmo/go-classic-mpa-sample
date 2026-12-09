@@ -4,6 +4,7 @@ package markdown
 import (
 	"bytes"
 	"container/list"
+	"context"
 	"crypto/sha256"
 	"html/template"
 	"log"
@@ -14,6 +15,8 @@ import (
 	"github.com/yuin/goldmark/v2/extension"
 	"github.com/yuin/goldmark/v2/parser"
 	"github.com/yuin/goldmark/v2/renderer/html"
+
+	"github.com/podhmo/go-classic-mpa-sample/support/routepath"
 )
 
 const (
@@ -97,8 +100,9 @@ var (
 
 // markdownCacheKeyForWorkspace scopes the display cache key because issue
 // reference expansion depends on the workspace.
-func markdownCacheKeyForWorkspace(workspace string, src []byte) [32]byte {
-	return markdownCacheKey(append(append([]byte(workspace), 0), src...))
+func markdownCacheKeyForWorkspace(mode, workspace string, src []byte) [32]byte {
+	key := append(append([]byte(mode), 0), []byte(workspace)...)
+	return markdownCacheKey(append(append(key, 0), src...))
 }
 
 func markdownCacheKey(src []byte) [32]byte {
@@ -113,14 +117,30 @@ func Render(s string) template.HTML {
 	return RenderForWorkspaceSlug("", s)
 }
 
+// RenderForWorkspace renders markdown with production issue-reference links
+// generated through the workspace issue routes.
+func RenderForWorkspace(ctx context.Context, workspace, s string) template.HTML {
+	return renderMarkdown("route", workspace, s, func(num string) string {
+		return routepath.MustPath(ctx, "issues.show", "workspace", workspace, "id", num)
+	})
+}
+
 // RenderForWorkspaceSlug renders markdown with issue-reference links scoped
-// to a workspace slug.
+// to a workspace slug using the frozen classic path shape. Production callers
+// use RenderForWorkspace; this context-free form remains for the legacy
+// comparison renderer and markdown unit tests.
 func RenderForWorkspaceSlug(workspace, s string) template.HTML {
+	return renderMarkdown("legacy", workspace, s, func(num string) string {
+		return "/w/" + workspace + "/issues/" + num
+	})
+}
+
+func renderMarkdown(mode, workspace, s string, issueURL func(string) string) template.HTML {
 	cacheable := len(s)+len(workspace) <= markdownCacheMaxSource
 	src := []byte(s)
 	var key [32]byte
 	if cacheable {
-		key = markdownCacheKeyForWorkspace(workspace, src)
+		key = markdownCacheKeyForWorkspace(mode, workspace, src)
 		if cached, ok := renderedMarkdown.get(key); ok {
 			return cached
 		}
@@ -128,7 +148,7 @@ func RenderForWorkspaceSlug(workspace, s string) template.HTML {
 	var buf bytes.Buffer
 	doc := mdParser.Parse(src)
 	if workspace != "" {
-		linkifyIssueRefs(doc, src, workspace)
+		linkifyIssueRefs(doc, src, issueURL)
 	}
 	if err := mdRenderer.Render(&buf, src, doc); err != nil {
 		log.Printf("web: markdown render: %v", err)

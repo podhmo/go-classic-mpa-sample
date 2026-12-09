@@ -10,7 +10,7 @@ import (
 // linkifyIssueRefs rewrites textual #N references into links within the
 // current workspace. It operates on parsed Text nodes so references inside
 // code spans/blocks and existing Markdown links stay plain text.
-func linkifyIssueRefs(doc any, source []byte, workspace string) {
+func linkifyIssueRefs(doc any, source []byte, issueURL func(string) string) {
 	var nodes []*ast.Text
 	_ = ast.Walk(doc.(ast.Node), func(n ast.Node, entering bool) (ast.WalkStatus, error) {
 		if !entering {
@@ -54,7 +54,7 @@ func linkifyIssueRefs(doc any, source []byte, workspace string) {
 			num := value[m[4]:m[5]]
 			label := "#" + num
 			link := ast.NewText(text.NewSingleLineValueFromString(label, nil))
-			a := &ast.Link{Destination: text.NewSingleLineValueFromString("/w/"+workspace+"/issues/"+num, nil)}
+			a := &ast.Link{Destination: text.NewSingleLineValueFromString(issueURL(num), nil)}
 			a.AppendChild(link)
 			parent.InsertBefore(node, a)
 			last = nil

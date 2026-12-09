@@ -65,7 +65,7 @@ func TestRenderUsesCacheWithoutChangingOutput(t *testing.T) {
 		t.Fatalf("cached output changed: %q then %q", first, second)
 	}
 
-	key := markdownCacheKeyForWorkspace("", []byte(input))
+	key := markdownCacheKeyForWorkspace("legacy", "", []byte(input))
 	t.Cleanup(func() { renderedMarkdown.add(key, first) })
 	renderedMarkdown.add(key, "<p>cache sentinel</p>")
 	if got := Render(input); got != "<p>cache sentinel</p>" {

@@ -1393,3 +1393,6 @@ detail live-updateのfragment URLをbase path連結から個別named routeへ移
 ## 実装ログ: detail auxiliary link の route base 化（2026-12-10）
 
 issue label filter/login nextリンクのpath baseをnamed routeへ移した。template surfaceを触ったため `make test-storybook` を実行した。
+## 実装ログ: markdown issue reference URL の named route 化（2026-12-10）
+
+production markdownのissue参照link生成を `routepath` へ移し、legacy comparison rendererはcontext-freeなfrozen path生成に残した。storybook専用buildではlinkify自体を無効化するためstub signatureだけ追従した。focused feature testsと `make test-storybook` を実行した。

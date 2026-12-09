@@ -1880,3 +1880,7 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 ## detail auxiliary linkのbase pathもnamed routeから生成する（2026-12-10）
 
 - issue label filterは`status`/`label`の順序がwire contractなのでquery文字列自体はtemplateに残すが、collection path baseは `issues.index` から生成する。login nextも `/login` とdetail pathの両方をnamed routeから生成し、queryのraw-slash wireだけtemplateで連結する。
+
+## production markdownのissue参照URLはnamed routeから生成する（2026-12-10）
+
+- markdown rendererは表示用HTML cacheを持つため、frozen classic rendererのcontext-free APIは残しつつ、production template/previewでは `issues.show` を使うcontext付きrendererへ分岐する。route shapeの所有はroute tableへ寄せ、legacy comparisonは従来の `/w/{slug}/issues/{id}` 文字列生成をfrozen semanticsとして保持する。cache keyにはrenderer modeを含め、escaped route outputとlegacy outputを混ぜない。

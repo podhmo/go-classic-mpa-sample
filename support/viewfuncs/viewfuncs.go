@@ -55,7 +55,7 @@ func New(ctx context.Context) template.FuncMap {
 			if ws == nil {
 				return markdown.RenderForWorkspaceSlug("", body)
 			}
-			return markdown.RenderForWorkspaceSlug(ws.Slug, body)
+			return markdown.RenderForWorkspace(ctx, ws.Slug, body)
 		},
 		"authorName": func(u any) string {
 			if user, ok := u.(*models.User); ok && user != nil {
