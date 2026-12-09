@@ -628,3 +628,9 @@ list filterはread owner側へ移し、`support/issueload.ListFilter` と `suppo
 UI方向も確認した。skeleton defaultはInertia + Reactだが、`views.md` はserver-rendered HTML pagesを公式に扱い、named blockを `Response.Fragment` でrenderするpartial UI例もある。したがって古典的SSR/MPAとmodern browser featuresを固定軸にするこのrepositoryの方向は、Laravel Goのframework capabilityと矛盾しない。Inertia/Reactは採用しないが、それはupstream defaultではなくapp固有の選択として維持する。
 
 upstreamにない intentional divergenceは変えない。SQLite/legacy schema compatibility、versioned `/api/v1`、`zatu` CLIのlegacy backend contract、classic comparison corpus、embedded exact-path static assets、X-Partial/SSE clientはこのapp固有の境界である。upstream patternに合わせるのはproduction application codeの配置とownershipであって、これらの互換boundaryを削ることではない。
+
+## 実装ログ: pull input/filter/status constants の production ownership化（2026-12-09）
+
+pull entity projectionのmodel化に続き、pull create/update inputとlist filterもlegacy `store` typeから外した。browser formは `actions.PullInput`、list readは `support/pullload.ListFilter` を直接使い、status判定とfilter defaultは `models.PullStatus*` を正にする。pagination boundsはissue/discussionと同じ `support/pager` へ揃えた。
+
+`/api/v1` と `zatu` local backendはfrozen `store.PRInput`/`store.PRListFilter` を外部contractに保つため、`internal/legacyconv` に `PullInput`/`PullFilter` conversionを追加した。これで主要entityのbrowser read/write input/filterはproduction ownerへ移り、残るlegacy依存はvalidation helper/limits、pull comment/merge metadata input、classic comparison implementation本体である。

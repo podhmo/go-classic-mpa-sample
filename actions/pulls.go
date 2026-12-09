@@ -26,11 +26,24 @@ func nullableText(value string) *string {
 	return &value
 }
 
+// PullInput carries validated values for create/update. BaseRef/HeadRef are
+// already normalized by the caller; BaseSHA/HeadSHA are the create-time
+// resolutions recorded for display.
+type PullInput struct {
+	BaseRef         string
+	HeadRef         string
+	BaseSHA         string
+	HeadSHA         string
+	Title           string
+	Body            string
+	ExpectedVersion int64
+}
+
 // CreatePull inserts an open pull and records its list invalidation hint in
 // one transaction. The protective git pin remains outside the transaction,
 // matching the legacy contract: a failed pin leaves the row visible and is
 // reported as ErrPinFailed so the UI can offer repair.
-func CreatePull(ctx context.Context, in store.PRInput, authorID int64, pin func(prID int64) error) (int64, error) {
+func CreatePull(ctx context.Context, in PullInput, authorID int64, pin func(prID int64) error) (int64, error) {
 	if in.BaseRef == in.HeadRef {
 		return 0, ErrSameRef
 	}
@@ -69,7 +82,7 @@ func CreatePull(ctx context.Context, in store.PRInput, authorID int64, pin func(
 
 // UpdatePull replaces title/body with legacy optimistic-concurrency
 // semantics and records the detail invalidation hint atomically.
-func UpdatePull(ctx context.Context, id int64, in store.PRInput) error {
+func UpdatePull(ctx context.Context, id int64, in PullInput) error {
 	return db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
 		query := db.Table("pull_requests").Where("id", "=", id)
 		if in.ExpectedVersion > 0 {

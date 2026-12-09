@@ -81,7 +81,7 @@ func Update(r *lweb.Request) *lweb.Response {
 
 type pullListPage struct {
 	layout.Base
-	Filter          store.PRListFilter
+	Filter          pullload.ListFilter
 	Pulls           []*models.PullRequest
 	Total           int
 	Page            int
@@ -101,7 +101,7 @@ type pullFormPage struct {
 	PR          *models.PullRequest
 	Refs        []gitrepo.RefName
 	Current     string
-	Input       store.PRInput
+	Input       actions.PullInput
 }
 
 type pullInput struct {
@@ -138,14 +138,14 @@ func pullOldInput(form pullInput) map[string]any {
 	}
 }
 
-func parsePullListFilter(r *lweb.Request) (store.PRListFilter, bool) {
+func parsePullListFilter(r *lweb.Request) (pullload.ListFilter, bool) {
 	q := r.URL.Query()
-	f := store.PRListFilter{
+	f := pullload.ListFilter{
 		Status:  q.Get("status"),
 		Query:   strings.TrimSpace(q.Get("q")),
 		Sort:    q.Get("sort"),
 		Page:    pager.ParsePage(q.Get("page")),
-		PerPage: store.DefaultListPerPage,
+		PerPage: pager.DefaultListPerPage,
 	}
 	switch f.Status {
 	case "":
@@ -160,7 +160,7 @@ func parsePullListFilter(r *lweb.Request) (store.PRListFilter, bool) {
 	return f, true
 }
 
-func pullListURL(f store.PRListFilter, page int) string {
+func pullListURL(f pullload.ListFilter, page int) string {
 	v := url.Values{}
 	v.Set("status", f.Status)
 	if f.Query != "" {
@@ -173,7 +173,7 @@ func pullListURL(f store.PRListFilter, page int) string {
 	return "/pulls?" + v.Encode()
 }
 
-func StatusURL(f store.PRListFilter, status string) string {
+func StatusURL(f pullload.ListFilter, status string) string {
 	v := url.Values{}
 	v.Set("status", status)
 	if f.Query != "" {
@@ -210,7 +210,7 @@ func (h *dependencies) listPage(r *lweb.Request) (pullListPage, error) {
 	if err != nil {
 		return pullListPage{}, err
 	}
-	perPage := store.DefaultListPerPage
+	perPage := pager.DefaultListPerPage
 	totalPages := (total + perPage - 1) / perPage
 	if total > 0 && f.Page > totalPages {
 		f.Page = totalPages
@@ -245,7 +245,7 @@ func (h *dependencies) Index(r *lweb.Request) *lweb.Response {
 	return lweb.View("pulls.index", page)
 }
 
-func (h *dependencies) formPage(r *lweb.Request, input store.PRInput, heading, action, submitLabel, cancelURL string, pr *models.PullRequest) (pullFormPage, error) {
+func (h *dependencies) formPage(r *lweb.Request, input actions.PullInput, heading, action, submitLabel, cancelURL string, pr *models.PullRequest) (pullFormPage, error) {
 	base, err := h.page(r)
 	if err != nil {
 		return pullFormPage{}, err
@@ -268,7 +268,7 @@ func (h *dependencies) formPage(r *lweb.Request, input store.PRInput, heading, a
 	}, nil
 }
 
-func (h *dependencies) createPage(r *lweb.Request, input store.PRInput) (pullFormPage, error) {
+func (h *dependencies) createPage(r *lweb.Request, input actions.PullInput) (pullFormPage, error) {
 	lang := i18n.StateFrom(r.Context()).Lang
 	return h.formPage(r, input,
 		legacyweb.MessageText(lang, "NewPull"),
@@ -280,7 +280,7 @@ func (h *dependencies) createPage(r *lweb.Request, input store.PRInput) (pullFor
 }
 
 func (h *dependencies) Create(r *lweb.Request) *lweb.Response {
-	var input store.PRInput
+	var input actions.PullInput
 	refs, err := h.repo.Refs(r)
 	if err != nil {
 		return lweb.Fail(err)
@@ -302,7 +302,7 @@ func (h *dependencies) Create(r *lweb.Request) *lweb.Response {
 	return lweb.View("pulls.form", page)
 }
 
-func (h *dependencies) createFormFragment(r *lweb.Request, input store.PRInput) *lweb.Response {
+func (h *dependencies) createFormFragment(r *lweb.Request, input actions.PullInput) *lweb.Response {
 	page, err := h.createPage(r, input)
 	if err != nil {
 		return lweb.Fail(err)
@@ -311,7 +311,7 @@ func (h *dependencies) createFormFragment(r *lweb.Request, input store.PRInput) 
 }
 
 func (h *dependencies) createFormInvalid(r *lweb.Request, invalid *lweb.InputError, form pullInput) *lweb.Response {
-	input := store.PRInput{BaseRef: form.Base, HeadRef: form.Head, Title: form.Title, Body: form.Body}
+	input := actions.PullInput{BaseRef: form.Base, HeadRef: form.Head, Title: form.Title, Body: form.Body}
 	return partial.InvalidForm(r, invalid, pullOldInput(form), func() *lweb.Response {
 		return h.createFormFragment(r, input)
 	})
@@ -335,7 +335,7 @@ func (h *dependencies) Store(r *lweb.Request) *lweb.Response {
 	}
 
 	ctx := r.Context()
-	in := store.PRInput{Title: form.Title, Body: form.Body}
+	in := actions.PullInput{Title: form.Title, Body: form.Body}
 	var baseErr, headErr error
 	if in.BaseRef, baseErr = h.repo.NormalizeRef(ctx, form.Base); baseErr != nil {
 		in.BaseRef = form.Base
@@ -402,7 +402,7 @@ func (h *dependencies) editPage(r *lweb.Request) (pullFormPage, *models.PullRequ
 	if err != nil {
 		return pullFormPage{}, nil, err
 	}
-	input := store.PRInput{
+	input := actions.PullInput{
 		BaseRef:         pr.BaseRef,
 		HeadRef:         pr.HeadRef,
 		Title:           pr.Title,
@@ -461,7 +461,7 @@ func (h *dependencies) Update(r *lweb.Request) *lweb.Response {
 		return res
 	}
 
-	input := store.PRInput{
+	input := actions.PullInput{
 		BaseRef:         pr.BaseRef,
 		HeadRef:         pr.HeadRef,
 		Title:           form.Title,

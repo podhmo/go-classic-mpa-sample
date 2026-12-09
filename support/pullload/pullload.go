@@ -11,9 +11,9 @@ import (
 	"go.laravel.com/model"
 	lweb "go.laravel.com/web"
 
-	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	"github.com/podhmo/go-classic-mpa-sample/models"
 	"github.com/podhmo/go-classic-mpa-sample/support/layout"
+	"github.com/podhmo/go-classic-mpa-sample/support/pager"
 	"github.com/podhmo/go-classic-mpa-sample/support/workspace"
 )
 
@@ -21,7 +21,17 @@ func pullQuery() *model.Builder[models.PullRequest] {
 	return model.Query[models.PullRequest]().With("author")
 }
 
-func filteredPulls(f store.PRListFilter) *model.Builder[models.PullRequest] {
+// ListFilter controls ListPullRequests. Zero values apply the defaults
+// documented per field.
+type ListFilter struct {
+	Status  string // open (default), closed, merged, or all
+	Query   string // case-insensitive substring match on title OR body
+	Sort    string // newest (default) or oldest
+	Page    int    // 1-based; invalid or absurd values fall back to 1
+	PerPage int    // <= 0 defaults to 20; absurd values are capped
+}
+
+func filteredPulls(f ListFilter) *model.Builder[models.PullRequest] {
 	query := pullQuery()
 	switch f.Status {
 	case "", models.PullStatusOpen:
@@ -38,21 +48,21 @@ func filteredPulls(f store.PRListFilter) *model.Builder[models.PullRequest] {
 
 // ListPullRequests reads one browser list page plus the total before
 // pagination, with authors eager-loaded through the production model.
-func ListPullRequests(ctx context.Context, f store.PRListFilter) ([]*models.PullRequest, int, error) {
+func ListPullRequests(ctx context.Context, f ListFilter) ([]*models.PullRequest, int, error) {
 	filtered := filteredPulls(f)
 	total, err := filtered.Count(ctx)
 	if err != nil {
 		return nil, 0, err
 	}
 	page := f.Page
-	if page < 1 || page > store.MaxListPage {
+	if page < 1 || page > pager.MaxListPage {
 		page = 1
 	}
 	perPage := f.PerPage
 	if perPage <= 0 {
-		perPage = store.DefaultListPerPage
-	} else if perPage > store.MaxListPerPage {
-		perPage = store.MaxListPerPage
+		perPage = pager.DefaultListPerPage
+	} else if perPage > pager.MaxListPerPage {
+		perPage = pager.MaxListPerPage
 	}
 	query := filtered.Limit(perPage).Offset((page - 1) * perPage)
 	if f.Sort == "oldest" {

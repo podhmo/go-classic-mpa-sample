@@ -661,7 +661,7 @@ func (h *handler) listPullsRead(r *http.Request, f store.PRListFilter) ([]*store
 	if h.database == nil {
 		return h.store.ListPullRequests(r.Context(), f)
 	}
-	pulls, total, err := pullload.ListPullRequests(h.database.Context(r.Context()), f)
+	pulls, total, err := pullload.ListPullRequests(h.database.Context(r.Context()), legacyconv.PullFilter(f))
 	return legacyconv.Pulls(pulls), total, err
 }
 
@@ -693,14 +693,14 @@ func (h *handler) createPullWrite(r *http.Request, input store.PRInput, authorID
 	if h.database == nil {
 		return h.store.CreatePullRequest(r.Context(), input, authorID, pin)
 	}
-	return actions.CreatePull(h.database.Context(r.Context()), input, authorID, pin)
+	return actions.CreatePull(h.database.Context(r.Context()), legacyconv.PullInput(input), authorID, pin)
 }
 
 func (h *handler) updatePullWrite(r *http.Request, id int64, input store.PRInput) error {
 	if h.database == nil {
 		return h.store.UpdatePullRequest(r.Context(), id, input)
 	}
-	return actions.UpdatePull(h.database.Context(r.Context()), id, input)
+	return actions.UpdatePull(h.database.Context(r.Context()), id, legacyconv.PullInput(input))
 }
 
 func (h *handler) deletePullWrite(r *http.Request, id int64) error {

@@ -1261,3 +1261,9 @@ store 側は create/delete だけでなく、list row に表示される title/c
 - `laravel/go` working tree `b112e2d`（2026-12-08）と bundled skills、projectが使う `go.laravel.com v0.3.0` のMarkdown docsを再確認した。root `bootstrap/`、`routes/`、`handlers/`、`models/`、`services/`、`database/factories/`、`resources/`、`tests/feature/`、resource-oriented CRUD handler、custom verbのsub-resource化、multi-step operationの `actions/` 化という今回の再配置方向はupstreamの推奨と一致する。
 - skeletonのdefault UIはInertia + Reactだが、`views.md` はserver-rendered HTML pagesとnamed block `Fragment` を公式機能として扱う。したがって固定軸の古典的SSR/MPA + modern browser featuresはLaravel Goのsupported subsetであり、Inertia/Reactへ寄せない判断はupstream contradictではない。
 - intentional divergenceは引き続き明示する。SQLite/legacy schema、versioned `/api/v1` compatibility、classic comparison corpus、embedded static assets、SSR向けX-Partial/SSE clientはupstream skeletonにはないapp固有のcontractなので、upstream patternをそのまま適用せず境界ごとにownerを分ける。
+
+## pull input/filter/status constants も production owner を持つ（2026-12-09）
+
+- pull create/update inputは `actions.PullInput`、list filterはread ownerの `support/pullload.ListFilter` が持つ。browser handlerはlegacy `store.PRInput`/`store.PRListFilter` を組み立てず、production typeを直接使う。
+- pull statusは `models.PullStatusOpen/Closed/Merged` がproductionの正であり、legacy `store.PRStatus*` はfrozen wire/test fixture側の値として残す。pagination boundsはissue/discussionと同じく `support/pager` を使う。
+- `/api/v1` と `zatu` local backendはlegacy input/filterを外部contractに保持するため、`internal/legacyconv.PullInput`/`PullFilter` でproduction typeへ明示変換する。

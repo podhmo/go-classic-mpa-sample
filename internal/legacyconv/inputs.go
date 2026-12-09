@@ -5,6 +5,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	"github.com/podhmo/go-classic-mpa-sample/support/discussionload"
 	"github.com/podhmo/go-classic-mpa-sample/support/issueload"
+	"github.com/podhmo/go-classic-mpa-sample/support/pullload"
 )
 
 // IssueFilter converts the frozen legacy list filter at API/CLI boundaries
@@ -49,5 +50,25 @@ func DiscussionInput(input store.DiscussionInput) actions.DiscussionInput {
 	return actions.DiscussionInput{
 		Title: input.Title, Body: input.Body, CategoryID: input.CategoryID,
 		LabelIDs: input.LabelIDs, ExpectedVersion: input.ExpectedVersion,
+	}
+}
+
+// PullFilter converts the frozen legacy pull list filter at API/CLI
+// boundaries to the production query input.
+func PullFilter(f store.PRListFilter) pullload.ListFilter {
+	return pullload.ListFilter{
+		Status: f.Status, Query: f.Query, Sort: f.Sort,
+		Page: f.Page, PerPage: f.PerPage,
+	}
+}
+
+// PullInput converts the frozen legacy pull write input to the production
+// action input.
+func PullInput(input store.PRInput) actions.PullInput {
+	return actions.PullInput{
+		BaseRef: input.BaseRef, HeadRef: input.HeadRef,
+		BaseSHA: input.BaseSHA, HeadSHA: input.HeadSHA,
+		Title: input.Title, Body: input.Body,
+		ExpectedVersion: input.ExpectedVersion,
 	}
 }
