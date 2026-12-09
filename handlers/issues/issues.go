@@ -111,34 +111,44 @@ func issueOldInput(form issueInput) map[string]any {
 	}
 }
 
-func parseIssueListFilter(r *lweb.Request) issueload.ListFilter {
-	q := r.URL.Query()
-	f := issueload.ListFilter{
-		Status:  q.Get("status"),
-		Query:   strings.TrimSpace(q.Get("q")),
-		Sort:    q.Get("sort"),
-		Page:    1,
-		PerPage: pager.DefaultListPerPage,
+type issueListQuery struct {
+	Status  string `json:"status"`
+	Query   string `json:"q"`
+	Sort    string `json:"sort"`
+	Page    int    `json:"page"`
+	LabelID int64  `json:"label"`
+}
+
+func (q *issueListQuery) Rules() validation.Rules {
+	return validation.For(q,
+		rule.Field(&q.Status, rule.In(models.IssueStatusOpen, models.IssueStatusClosed, "all")),
+		rule.Field(&q.Sort, rule.In("oldest")),
+		rule.Field(&q.Page, rule.Min(1), rule.Max(pager.MaxListPage)),
+		rule.Field(&q.LabelID, rule.Min(1)),
+	)
+}
+
+func parseIssueListFilter(r *lweb.Request) (issueload.ListFilter, error) {
+	query := issueListQuery{Page: 1}
+	if err := r.QueryInto(&query); err != nil {
+		return issueload.ListFilter{}, err
 	}
-	if rawStatus := q.Get("status"); rawStatus != "" {
-		switch f.Status {
-		case models.IssueStatusOpen, models.IssueStatusClosed, "all":
-		default:
+	f := issueload.ListFilter{
+		Status:  query.Status,
+		Query:   strings.TrimSpace(query.Query),
+		Sort:    query.Sort,
+		Page:    query.Page,
+		PerPage: pager.DefaultListPerPage,
+		LabelID: query.LabelID,
+	}
+	if rawStatus := r.URL.Query().Get("status"); rawStatus != "" {
+		if f.Status == "" {
 			f.Status = models.IssueStatusOpen
 		}
 	} else if len(issueload.ParseSearchQuery(f.Query).Statuses) == 0 {
 		f.Status = models.IssueStatusOpen
 	}
-	if f.Sort != "oldest" {
-		f.Sort = ""
-	}
-	f.Page = pager.ParsePage(q.Get("page"))
-	if v := q.Get("label"); v != "" {
-		if id, err := strconv.ParseInt(v, 10, 64); err == nil && id > 0 {
-			f.LabelID = id
-		}
-	}
-	return f
+	return f, nil
 }
 
 func workspacePage(r *lweb.Request) (layout.Base, error) {
@@ -158,7 +168,10 @@ func listPage(r *lweb.Request) (issueListPage, error) {
 		return issueListPage{}, err
 	}
 	ws := base.Workspace
-	f := parseIssueListFilter(r)
+	f, err := parseIssueListFilter(r)
+	if err != nil {
+		return issueListPage{}, err
+	}
 	issues, total, err := issueload.ListIssues(r, ws.ID, f)
 	if err != nil {
 		return issueListPage{}, err

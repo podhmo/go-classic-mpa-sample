@@ -1949,3 +1949,7 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 ## forgiving list queryはframework QueryIntoへ移す（2026-12-10）
 
 - HTML list queryは bookmarked/stale linkを壊さず、invalid optional valueをdefaultへ落とすlegacy semanticsを持つ。Laravel Goの `QueryInto` はoptional fieldのbind/validation失敗時にpre-populated defaultへ戻すため、この用途に合う。discussion listのanswered/sort/pageを最初の対象にし、arbitrary valueのcategoryとsearch文字列はvalidationしない。trimだけはquery inputの意味論としてhandler側に残す。
+
+## issue status queryのfallbackはsearch syntaxより先にraw presenceを見る（2026-12-10）
+
+- legacy semanticsでは `status=bogus` のようなexplicitだがinvalidなstatusはopenへ落ち、`status` 未指定で `q=is:closed` のようなsearch tokenがある時だけstatus filterを追加しない。framework bindingではinvalid optional statusがzeroへ戻るため、binding後にraw query presenceだけを見てopen fallbackを復元する。これはURL解釈の二重所有ではなく、forgiving validationとlegacy search優先順位を繋ぐadapterである。

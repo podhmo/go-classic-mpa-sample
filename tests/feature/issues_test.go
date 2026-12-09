@@ -92,6 +92,11 @@ func TestIssueListLaravelFiltersPaginationAndLiveWiring(t *testing.T) {
 	client.Get("/w/default/issues?q=" + url.QueryEscape("is:closed")).AssertOK().
 		AssertSee("Showing 1–2 of 2 issues").
 		AssertSee("closed issue-00")
+	client.Get("/w/default/issues?status=bogus&sort=bogus&page=abc&label=abc").AssertOK().
+		AssertSee("Showing 1–20 of 21 issues").
+		AssertSee("filter-me issue-20").
+		AssertDontSee("filter-me issue-00").
+		AssertDontSee("closed issue-00")
 
 	client.Get("/w/default/issues?status=open&q=" + url.QueryEscape("is:closed")).AssertOK().
 		AssertSee(`data-live-fragment="/w/default/issues/fragments/list?q=is%3Aclosed&amp;status=open"`)

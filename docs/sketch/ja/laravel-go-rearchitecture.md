@@ -1444,3 +1444,6 @@ scoped previewのworkspace lookupをcountなし `RefFromRoute` へ移し、unkno
 ## 実装ログ: discussion list query の framework binding 化（2026-12-10）
 
 discussion listのanswered/sort/pageを `QueryInto` + validation rulesへ移し、bogus sort/pageがdefaultへ落ちる regression assertionを追加した。backend query parsingのみのため `make test-storybook` は省略した。
+## 実装ログ: issue list query の framework binding 化（2026-12-10）
+
+issue listのstatus/sort/page/labelを `QueryInto` + validation rulesへ移し、invalid valuesがlegacy defaultへ落ちる regression assertionを追加した。backend query parsingのみのため `make test-storybook` は省略した。
