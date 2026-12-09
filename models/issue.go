@@ -2,8 +2,8 @@ package models
 
 import "time"
 
-// Issue is a workspace-scoped issue. It currently backs workspace count
-// projections; issue read/write handlers migrate onto it separately.
+// Issue is a workspace-scoped issue backing browser list/detail projections
+// and issue write actions.
 type Issue struct {
 	ID          int64     `json:"id"`
 	WorkspaceID int64     `json:"workspace_id"`
@@ -14,4 +14,7 @@ type Issue struct {
 	CreatedAt   time.Time `json:"created_at"`
 	UpdatedAt   time.Time `json:"updated_at"`
 	AuthorID    *int64    `json:"author_id"`
+
+	Author *User   `json:"author,omitzero" model:"belongs_to,foreign_key=author_id"`
+	Labels []Label `json:"labels,omitzero" model:"belongs_to_many,table=issue_labels"`
 }

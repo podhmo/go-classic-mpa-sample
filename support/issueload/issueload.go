@@ -7,9 +7,12 @@ import (
 	"net/http"
 	"strconv"
 
+	"go.laravel.com/db"
+	"go.laravel.com/model"
 	lweb "go.laravel.com/web"
 
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
+	"github.com/podhmo/go-classic-mpa-sample/models"
 	"github.com/podhmo/go-classic-mpa-sample/support/layout"
 	"github.com/podhmo/go-classic-mpa-sample/support/workspace"
 )
@@ -17,13 +20,217 @@ import (
 type Store interface {
 	WorkspaceBySlug(context.Context, string) (*store.Workspace, error)
 	WorkspaceByID(context.Context, int64) (*store.Workspace, error)
-	GetIssue(context.Context, int64) (*store.Issue, error)
 }
 
-type CommentStore interface {
-	Store
-	GetIssueInWorkspace(context.Context, int64, int64) (*store.Issue, error)
-	GetComment(context.Context, int64, int64) (*store.Comment, error)
+type CommentStore = Store
+
+func issueQuery() *model.Builder[models.Issue] {
+	return model.Query[models.Issue]().
+		With("author").
+		WithQuery("labels", func(q *model.Builder[models.Label]) *model.Builder[models.Label] {
+			return q.OrderBy("name")
+		})
+}
+
+func legacyUser(user *models.User) *store.User {
+	if user == nil {
+		return nil
+	}
+	return &store.User{ID: user.ID, Name: user.Name, CreatedAt: user.CreatedAt}
+}
+
+func legacyLabel(label models.Label) store.Label {
+	workspaceID := int64(0)
+	if label.WorkspaceID != nil {
+		workspaceID = *label.WorkspaceID
+	}
+	return store.Label{
+		ID:          label.ID,
+		WorkspaceID: workspaceID,
+		Kind:        label.Kind,
+		Name:        label.Name,
+		Color:       label.Color,
+		Version:     label.Version,
+		Archived:    label.Archived,
+	}
+}
+
+// LegacyIssue converts the route model to the legacy view DTO while handlers
+// still render through the original templates.
+func LegacyIssue(issue *models.Issue) *store.Issue {
+	out := &store.Issue{
+		ID:          issue.ID,
+		WorkspaceID: issue.WorkspaceID,
+		Title:       issue.Title,
+		Body:        issue.Body,
+		Status:      issue.Status,
+		Version:     issue.Version,
+		CreatedAt:   issue.CreatedAt,
+		UpdatedAt:   issue.UpdatedAt,
+		Author:      legacyUser(issue.Author),
+	}
+	for _, label := range issue.Labels {
+		out.Labels = append(out.Labels, legacyLabel(label))
+	}
+	return out
+}
+
+// LegacyComment converts a comment route model to the legacy view DTO.
+func LegacyComment(comment *models.Comment) *store.Comment {
+	out := &store.Comment{
+		ID:        comment.ID,
+		IssueID:   comment.IssueID,
+		Body:      comment.Body,
+		Version:   comment.Version,
+		CreatedAt: comment.CreatedAt,
+		Author:    legacyUser(comment.Author),
+	}
+	if comment.EditedAt != nil {
+		out.EditedAt = *comment.EditedAt
+	}
+	out.Hidden = comment.HiddenAt != nil
+	if comment.HiddenReason != nil {
+		out.HiddenReason = *comment.HiddenReason
+	}
+	return out
+}
+
+func issueByID(r *lweb.Request, id int64) (*models.Issue, error) {
+	issue, err := issueQuery().Where("id", "=", id).First(r)
+	if db.IsNotFound(err) {
+		return nil, store.ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &issue, nil
+}
+
+func filteredIssues(wsID int64, f store.ListFilter) *model.Builder[models.Issue] {
+	query := model.Query[models.Issue]().Where("workspace_id", "=", wsID)
+	search := store.ParseIssueSearchQuery(f.Query)
+	status := f.Status
+	if status == "" {
+		status = store.StatusOpen
+		if len(search.Statuses) > 0 {
+			status = "all"
+		}
+	}
+	if status != "all" {
+		query = query.Where("status", "=", status)
+	}
+	if len(search.Statuses) > 1 {
+		query = query.WhereRaw("1 = 0")
+	} else if len(search.Statuses) == 1 {
+		query = query.Where("status", "=", search.Statuses[0])
+	}
+	for _, term := range search.Terms {
+		query = query.WhereRaw("(instr(lower(title), lower(?)) > 0 OR instr(lower(body), lower(?)) > 0)", term, term)
+	}
+	for _, name := range search.Labels {
+		query = query.WhereRaw(`EXISTS (
+			SELECT 1 FROM issue_labels il JOIN labels l ON l.id = il.label_id
+			WHERE il.issue_id = issues.id AND l.kind = ? AND lower(l.name) = lower(?)
+			AND (l.workspace_id IS NULL OR l.workspace_id = ?))`, store.KindLabelIssue, name, wsID)
+	}
+	for _, name := range search.Authors {
+		query = query.WhereRaw("EXISTS (SELECT 1 FROM users ua WHERE ua.id = issues.author_id AND ua.name = ?)", name)
+	}
+	if f.LabelID > 0 {
+		query = query.WhereRaw("EXISTS (SELECT 1 FROM issue_labels il WHERE il.issue_id = issues.id AND il.label_id = ?)", f.LabelID)
+	}
+	return query
+}
+
+// ListIssues reads one browser list page with authors and labels eager-loaded,
+// plus the total before pagination. The filter SQL keeps the legacy search
+// contract while the projection moves onto Laravel models.
+func ListIssues(r *lweb.Request, wsID int64, f store.ListFilter) ([]*store.Issue, int, error) {
+	filtered := filteredIssues(wsID, f)
+	total, err := filtered.Count(r)
+	if err != nil {
+		return nil, 0, err
+	}
+
+	page := f.Page
+	if page < 1 || page > store.MaxListPage {
+		page = 1
+	}
+	perPage := f.PerPage
+	if perPage <= 0 {
+		perPage = store.DefaultListPerPage
+	} else if perPage > store.MaxListPerPage {
+		perPage = store.MaxListPerPage
+	}
+	query := filtered.
+		With("author").
+		WithQuery("labels", func(q *model.Builder[models.Label]) *model.Builder[models.Label] {
+			return q.OrderBy("name")
+		}).
+		Limit(perPage).
+		Offset((page - 1) * perPage)
+	if f.Sort == "oldest" {
+		query = query.OrderBy("created_at").OrderBy("id")
+	} else {
+		query = query.OrderByDesc("created_at").OrderByDesc("id")
+	}
+	issues, err := query.Get(r)
+	if err != nil {
+		return nil, 0, err
+	}
+	out := make([]*store.Issue, 0, len(issues))
+	for i := range issues {
+		out = append(out, LegacyIssue(&issues[i]))
+	}
+	return out, total, nil
+}
+
+// IssueInWorkspace resolves an issue only when it belongs to wsID; an id from
+// another workspace is the same not-found as a missing row.
+func IssueInWorkspace(r *lweb.Request, wsID, issueID int64) (*store.Issue, error) {
+	issueModel, err := issueByID(r, issueID)
+	if err != nil {
+		return nil, err
+	}
+	issue := LegacyIssue(issueModel)
+	if issue.WorkspaceID != wsID {
+		return nil, store.ErrNotFound
+	}
+	return issue, nil
+}
+
+// ListComments reads an issue's timeline with authors through Laravel model
+// relationships, returning the legacy DTOs the current templates expect.
+func ListComments(r *lweb.Request, issueID int64) ([]*store.Comment, error) {
+	comments, err := model.Query[models.Comment]().
+		With("author").
+		Where("issue_id", "=", issueID).
+		OrderBy("created_at").
+		OrderBy("id").
+		Get(r)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*store.Comment, 0, len(comments))
+	for i := range comments {
+		out = append(out, LegacyComment(&comments[i]))
+	}
+	return out, nil
+}
+
+func commentByID(r *lweb.Request, issueID, commentID int64) (*models.Comment, error) {
+	comment, err := model.Query[models.Comment]().
+		With("author").
+		Where("id", "=", commentID).
+		Where("issue_id", "=", issueID).
+		First(r)
+	if db.IsNotFound(err) {
+		return nil, store.ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &comment, nil
 }
 
 type Detail struct {
@@ -44,10 +251,11 @@ func Load(r *lweb.Request, st Store) (Detail, error) {
 	if err != nil || id <= 0 {
 		return Detail{}, store.ErrNotFound
 	}
-	issue, err := st.GetIssue(r, id)
+	issueModel, err := issueByID(r, id)
 	if err != nil {
 		return Detail{}, err
 	}
+	issue := LegacyIssue(issueModel)
 	if issue.WorkspaceID != ws.ID {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			return Detail{}, store.ErrNotFound
@@ -87,13 +295,17 @@ func LoadComment(r *lweb.Request, st CommentStore) (CommentDetail, error) {
 	if err != nil || commentID <= 0 {
 		return CommentDetail{}, store.ErrNotFound
 	}
-	issue, err := st.GetIssueInWorkspace(r, ws.ID, issueID)
+	issueModel, err := issueByID(r, issueID)
 	if err != nil {
 		return CommentDetail{}, err
 	}
-	comment, err := st.GetComment(r, issue.ID, commentID)
+	issue := LegacyIssue(issueModel)
+	if issue.WorkspaceID != ws.ID {
+		return CommentDetail{}, store.ErrNotFound
+	}
+	commentModel, err := commentByID(r, issue.ID, commentID)
 	if err != nil {
 		return CommentDetail{}, err
 	}
-	return CommentDetail{Base: base, Issue: issue, Comment: comment}, nil
+	return CommentDetail{Base: base, Issue: issue, Comment: LegacyComment(commentModel)}, nil
 }

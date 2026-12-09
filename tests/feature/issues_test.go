@@ -742,13 +742,18 @@ func TestIssueDetailUsesLaravelRouteAndRendersSharedContract(t *testing.T) {
 	defer srv.Close()
 	client := experimentClient(t)
 
+	labelID, err := st.CreateLabel(t.Context(), 1, store.KindLabelIssue, store.LabelInput{Name: "detail-label", Color: "#2468ce"})
+	if err != nil {
+		t.Fatal(err)
+	}
 	linkedID, err := st.CreateIssue(t.Context(), 1, store.IssueInput{Title: "linked target", Body: "target"}, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
 	issueID, err := st.CreateIssue(t.Context(), 1, store.IssueInput{
-		Title: "detail **title**",
-		Body:  "body with **bold** and #" + strconv.FormatInt(linkedID, 10),
+		Title:    "detail **title**",
+		Body:     "body with **bold** and #" + strconv.FormatInt(linkedID, 10),
+		LabelIDs: []int64{labelID},
 	}, 0)
 	if err != nil {
 		t.Fatal(err)
@@ -770,6 +775,8 @@ func TestIssueDetailUsesLaravelRouteAndRendersSharedContract(t *testing.T) {
 		`page-detail.js`,
 		`<article class="card issue-detail" id="issue-article">`,
 		`<span class="badge badge-open">Open</span>`,
+		`style="--label-color: #2468ce"`,
+		`>detail-label</a>`,
 		`body with <strong>bold</strong>`,
 		fmt.Sprintf(`href="/w/default/issues/%d"`, linkedID),
 		`data-live-kind="issue"`,
@@ -1454,17 +1461,18 @@ func TestIssueCommentHideUnhideUseLaravelCSRFAndPartialFragments(t *testing.T) {
 }
 
 func TestIssueMarkdownAndDetailEventsUseLaravelRoutes(t *testing.T) {
-	st, err := store.Open(filepath.Join(t.TempDir(), "test.db"))
+	database, err := bootstrap.OpenDatabase("sqlite:" + filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer st.Close()
+	defer database.Close()
+	st := database.Store
 	if err := st.SeedMasterData(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	hub := events.NewHub()
 	legacy := legacyweb.New(st)
-	app, err := bootstrap.New(st, legacy, nil, hub)
+	app, err := bootstrap.NewWithDatabase(st, legacy, nil, hub, database)
 	if err != nil {
 		t.Fatal(err)
 	}

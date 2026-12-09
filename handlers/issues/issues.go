@@ -34,10 +34,7 @@ import (
 type Persistence interface {
 	WorkspaceBySlug(context.Context, string) (*store.Workspace, error)
 	WorkspaceByID(context.Context, int64) (*store.Workspace, error)
-	ListIssues(context.Context, int64, store.ListFilter) ([]*store.Issue, int, error)
 	ListLabels(context.Context, int64, string) ([]*store.Label, error)
-	GetIssue(context.Context, int64) (*store.Issue, error)
-	GetIssueInWorkspace(context.Context, int64, int64) (*store.Issue, error)
 	CreateIssue(context.Context, int64, store.IssueInput, int64) (int64, error)
 	ListComments(context.Context, int64) ([]*store.Comment, error)
 }
@@ -276,7 +273,7 @@ func (h *dependencies) listPage(r *lweb.Request) (issueListPage, error) {
 	}
 	ws := base.Workspace
 	f := parseIssueListFilter(r)
-	issues, total, err := h.store.ListIssues(r, ws.ID, f)
+	issues, total, err := issueload.ListIssues(r, ws.ID, f)
 	if err != nil {
 		return issueListPage{}, err
 	}
@@ -284,7 +281,7 @@ func (h *dependencies) listPage(r *lweb.Request) (issueListPage, error) {
 	totalPages := (total + perPage - 1) / perPage
 	if total > 0 && f.Page > totalPages {
 		f.Page = totalPages
-		issues, total, err = h.store.ListIssues(r, ws.ID, f)
+		issues, total, err = issueload.ListIssues(r, ws.ID, f)
 		if err != nil {
 			return issueListPage{}, err
 		}
@@ -361,7 +358,7 @@ func (h *dependencies) detailPage(r *lweb.Request) (issueDetailPage, error) {
 	if err != nil {
 		return issueDetailPage{}, err
 	}
-	comments, err := h.store.ListComments(r, detail.Issue.ID)
+	comments, err := issueload.ListComments(r, detail.Issue.ID)
 	if err != nil {
 		return issueDetailPage{}, err
 	}
@@ -398,7 +395,7 @@ func (h *dependencies) DetailEvents(r *lweb.Request) *lweb.Response {
 	if err != nil || id <= 0 {
 		return lweb.Abort(http.StatusNotFound)
 	}
-	issue, err := h.store.GetIssueInWorkspace(r, base.Workspace.ID, id)
+	issue, err := issueload.IssueInWorkspace(r, base.Workspace.ID, id)
 	if err != nil {
 		return workspace.Error(err)
 	}
@@ -556,7 +553,7 @@ func (h *dependencies) editPage(r *lweb.Request) (issueFormPage, *store.Issue, e
 	if err != nil || id <= 0 {
 		return issueFormPage{}, nil, store.ErrNotFound
 	}
-	issue, err := h.store.GetIssueInWorkspace(r, base.Workspace.ID, id)
+	issue, err := issueload.IssueInWorkspace(r, base.Workspace.ID, id)
 	if err != nil {
 		return issueFormPage{}, nil, err
 	}
@@ -656,7 +653,7 @@ func (h *dependencies) deletePage(r *lweb.Request) (issueDeletePage, error) {
 	if err != nil || id <= 0 {
 		return issueDeletePage{}, store.ErrNotFound
 	}
-	issue, err := h.store.GetIssueInWorkspace(r, base.Workspace.ID, id)
+	issue, err := issueload.IssueInWorkspace(r, base.Workspace.ID, id)
 	if err != nil {
 		return issueDeletePage{}, err
 	}

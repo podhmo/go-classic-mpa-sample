@@ -35,7 +35,7 @@ func loadDetail(r *lweb.Request, st services.Store) (detailPage, error) {
 	if err != nil {
 		return detailPage{}, err
 	}
-	comments, err := st.ListComments(r, detail.Issue.ID)
+	comments, err := issueload.ListComments(r, detail.Issue.ID)
 	if err != nil {
 		return detailPage{}, err
 	}
@@ -96,7 +96,7 @@ func Store(r *lweb.Request) *lweb.Response {
 		return lweb.Redirect(fmt.Sprintf("%s#comment-%d", detailURL, commentID)).WithStatus(http.StatusSeeOther)
 	}
 
-	issue, err := st.GetIssueInWorkspace(r, page.Workspace.ID, page.Issue.ID)
+	issue, err := issueload.IssueInWorkspace(r, page.Workspace.ID, page.Issue.ID)
 	if err != nil {
 		return workspace.Error(err)
 	}

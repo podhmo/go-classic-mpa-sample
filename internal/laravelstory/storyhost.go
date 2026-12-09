@@ -517,12 +517,30 @@ func seedStorybookWorkspaceModels(database *bootstrap.Database, fixtureName stri
 			return err
 		}
 	}
+	for _, label := range fixtureLabels {
+		var workspaceID any
+		if label.WorkspaceID != 0 {
+			workspaceID = label.WorkspaceID
+		}
+		archived := 0
+		if label.Archived {
+			archived = 1
+		}
+		if _, err := tx.ExecContext(ctx,
+			"INSERT INTO labels(id, workspace_id, kind, name, color, version, archived) VALUES(?, ?, ?, ?, ?, ?, ?)",
+			label.ID, workspaceID, label.Kind, label.Name, label.Color, label.Version, archived); err != nil {
+			return err
+		}
+	}
 	for _, issue := range fixtureIssues {
 		if _, err := tx.ExecContext(ctx,
 			"INSERT INTO issues(id, workspace_id, title, body, status, version, created_at, updated_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?)",
 			issue.ID, issue.WorkspaceID, issue.Title, issue.Body, issue.Status, issue.Version, storyTime, storyTime); err != nil {
 			return err
 		}
+	}
+	if _, err := tx.ExecContext(ctx, "INSERT INTO issue_labels(issue_id, label_id) VALUES(101, 11)"); err != nil {
+		return err
 	}
 	for id := int64(1000); id < 1000+12; id++ {
 		if _, err := tx.ExecContext(ctx,

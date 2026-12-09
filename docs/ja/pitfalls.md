@@ -136,3 +136,6 @@
 - **optimistic concurrencyのversion条件は `model.Update` だけでは書けない**: `model.Update` はmodel自身の変更列をUPDATEするAPIで、`WHERE version = expected` を保持しない。zatudanのlabelでは Laravel query builderで `Where("version", "=", expected)` 付きUPDATEを実行し、`version` incrementには `db.Raw("version + 1")` を使う。0件時はmissingとconflictを読み直して分ける。
 
 - Laravel `model.Create` は zero value も明示的に INSERT する。DB schema側の `DEFAULT 1` を効かせたい version のような列は `db:",default"` を付けないと `0` で作成される。SQLite `RETURNING` で実際のdefault値がmodelへ返るので、作成直後の楽観lock/version表示をテストで確認する。（2026-12-09）
+
+- Laravel model readへ移したrouteは `bootstrap.New` のdatabase未接続appでは `the application has no database` になる。test専用にlegacy storeだけを差す構築はもう browser route では成立しないので、`bootstrap.OpenDatabase` + `bootstrap.NewWithDatabase` で同じpoolを渡す。（2026-12-09）
+- `belongs_to_many` はjoin table名がLaravel慣例と違う場合 `model:"belongs_to_many,table=issue_labels"` のように明示する。zatudanの複数形join tableは慣例外。（2026-12-09）

@@ -13,4 +13,6 @@ type Comment struct {
 	EditedAt     *time.Time `json:"edited_at"`
 	HiddenAt     *time.Time `json:"hidden_at"`
 	HiddenReason *string    `json:"hidden_reason"`
+
+	Author *User `json:"author,omitzero" model:"belongs_to,foreign_key=author_id"`
 }

@@ -245,3 +245,8 @@ workspace readを `model.Query[models.Workspace]().WithCount(...)` へ移した�
 consumer側の迂回として、`internal/laravelstory` は app構築ごとに `sqlite::memory:` の shared poolを作り、legacy schema migrationを通した後で fixture workspace/issue/discussion rowsをSQL insertする。fixtureStore自体はまだ label/issue/discussion/pullの interface fakeとして残し、model化されたprojectionだけ実SQL fixtureを読む二重構成である。labs workspaceの count表示を保つため filler rowsも入れる。
 
 これは minigo/x/storybook のbugではないが、compiled host側のfixture境界として friction がある。storybookは「interface fakeで速く決定的にrenderする」層だったのに、Laravel model化が進むほど SQL fixture/factory の整備が必要になる。upstreamの testing factoryパターンを取り込むか、storybook专用のseed APIを `internal/laravelstory` に育てるかを、model移行の広がりを見て判断する。
+
+
+### issue read model化とlabel fixture（2026-12-09）
+
+issue list/detailがLaravel model readへ移ったことで、storybook SQL fixtureはissuesだけでなくlabelsと `issue_labels` linkも必要になった。fixture store側のlabel一覧とSQL側のlabel一覧を二重に持つ形はまだ残る。今後form/filterのlabel readもmodel化するなら、interface fixtureではなくfactory/seed APIを整える方が自然そうだ。

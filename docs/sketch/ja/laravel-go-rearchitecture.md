@@ -369,3 +369,7 @@ issue update/delete/statusを `actions` のtransactionへ移した。updateは `
 ## 実装ログ: issue comments write（2026-12-09）
 
 issue comment create/edit/delete/hideを `actions` のtransactionへ移した。createは `models.Comment` を作り、issueの `updated_at` bumpと `issue/N` comment hintを同じtransactionへ入れる。editはversion predicateつきconditional updateで、本文が変わった時だけ `edited_at` を進める。hide/unhideは親issueのactivity timestampを進めないlegacy contractを保つ。この過程で `model.Create` がzero valueを明示INSERTし、schemaの `DEFAULT 1` を潰すことを確認したため、version列には `db:",default"` を付けた。label/issue/commentの初期version regression testも追加した。
+
+## 実装ログ: issue read projection（2026-12-09）
+
+browser issue list/detail/edit/delete/status/comment loadをLaravel model readへ移した。`models.Issue` は `author` belongs_toと `labels` belongs_to_manyを持ち、listではfilter用SQLだけlegacy contractを保ちつつprojectionとeager loadをframeworkへ寄せる。comment timelineも `With("author")` で読む。templateはまだlegacy DTOを要求するため `support/issueload` がmodel→legacy DTO変換を引き受ける。storybookのin-memory fixture storeはmodel queryへ効かないため、SQL fixtureにもlabelsとissue_labels linkを追加した。またdatabase未接続の `bootstrap.New` testがmodel readで500になることを確認し、markdown/detail-events testをshared database構築へ直した。

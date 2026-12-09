@@ -40,7 +40,7 @@ func Store(r *lweb.Request) *lweb.Response {
 		return lweb.Redirect(detailURL).WithStatus(http.StatusSeeOther)
 	}
 
-	issue, err := st.GetIssueInWorkspace(r, page.Workspace.ID, page.Issue.ID)
+	issue, err := issueload.IssueInWorkspace(r, page.Workspace.ID, page.Issue.ID)
 	if err != nil {
 		return workspace.Error(err)
 	}
