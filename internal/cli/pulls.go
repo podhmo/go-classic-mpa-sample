@@ -16,7 +16,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/podhmo/go-classic-mpa-sample/internal/api"
+	api "github.com/podhmo/go-classic-mpa-sample/internal/apiwire"
 
 	"github.com/podhmo/go-classic-mpa-sample/internal/client"
 	"github.com/podhmo/go-classic-mpa-sample/internal/export"

@@ -9,16 +9,6 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 )
 
-type Workspace struct {
-	ID              int64  `json:"id"`
-	Slug            string `json:"slug"`
-	Name            string `json:"name"`
-	Description     string `json:"description"`
-	IssueCount      int    `json:"issue_count"`
-	DiscussionCount int    `json:"discussion_count"`
-	CreatedAt       string `json:"created_at"`
-}
-
 func workspaceDTO(ws *store.Workspace) Workspace {
 	return Workspace{
 		ID: ws.ID, Slug: ws.Slug, Name: ws.Name, Description: ws.Description,

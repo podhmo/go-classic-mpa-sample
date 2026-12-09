@@ -744,3 +744,13 @@ production fallbackを `support/fallback.NotFoundHandler` へ移し、`bootstrap
 Laravel storybookのworkspace/category/issue/discussion/thread/pull/comment/label fixtureを `internal/store` DTOから `models` shapeへ置き換えた。hide reasonは `support/moderation`、nullable relation/anchor/moderation fieldはpointerを保つfixtureにし、route claim lookupはstore互換を装わない `fixtureIndex` へ改名・縮小した。seeding SQLの形は変えず、production model vocabularyだけを正にした。
 
 これでproduction legacy type dependency narrowingの子sliceは完了した。production `handlers` / `support` / `routes` / `internal/laravelstory` から `internal/store` への直接依存はなく、残るbootstrap由来の到達は `/api/v1` compatibility ownerである `internal/api` 経由に限定される。`go test ./...`、`go vet ./...`、gofmt、`make test-storybook` を通した。
+
+## 実装ログ: API/CLI compatibility package boundary の inventory（2026-12-09）
+
+production legacy type dependency narrowingが完了しTODOが空になったため、次の論理対象としてPhase 6のAPI/CLI整理を選んだ。`go list` と `internal/client`/`internal/cli` の参照を確認すると、client/output側はserver implementationではなくwire response DTOだけを必要としている。一方 `internal/api` はwire DTO、production adapter、classic store backendを1 packageに持ち、利用側までclassic persistenceへpackage-levelで到達させている。分類を `docs/ja/decisions.md` へ記録し、まずwire DTO ownership分離、続いてproduction/classic adapter分離、`routes/api.go` 化判断のsliceをTODOへ追加した。
+
+## 実装ログ: JSON wire DTO ownership の分離（2026-12-09）
+
+`Workspace`/`User`/`Moderation`/`Issue`/`Comment`/`Label`/`Discussion*`/`PullRequest`/`PRComment`/`PRCommit` のJSON response DTOを `internal/apiwire` へ移した。server側は `internal/api/wire.go` のaliasで既存conversion codeの名前を保ち、`internal/client` と `zatu` outputはwire packageを直接importする。wire JSON shapeとserver behaviorは変えていない。
+
+`go list -deps ./internal/client` では `internal/api` server implementationへ到達しないことを確認した。`internal/client` 自体はlegacy `store.Store` interface implementationなのでstore依存は残り、それはこのsliceの対象外である。`go test ./...`、`go vet ./...`、gofmt、`make test-storybook` を通した。

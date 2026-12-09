@@ -21,24 +21,6 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 )
 
-// PullRequest is the wire shape of a store.PullRequest.
-type PullRequest struct {
-	ID          int64   `json:"id"`
-	Version     int64   `json:"version"`
-	Title       string  `json:"title"`
-	Body        string  `json:"body"`
-	Status      string  `json:"status"`
-	Base        string  `json:"base"`
-	Head        string  `json:"head"`
-	Author      *User   `json:"author"`
-	HeadSHA     string  `json:"head_sha,omitempty"`
-	MergeSHA    string  `json:"merge_sha,omitempty"`
-	MergeMethod string  `json:"merge_method,omitempty"`
-	CreatedAt   string  `json:"created_at"`
-	UpdatedAt   string  `json:"updated_at"`
-	ClosedAt    *string `json:"closed_at,omitempty"`
-}
-
 func pullRequestDTO(p *store.PullRequest) PullRequest {
 	out := PullRequest{
 		ID: p.ID, Version: p.Version, Title: p.Title, Body: p.Body, Status: p.Status,
@@ -56,22 +38,6 @@ func pullRequestDTO(p *store.PullRequest) PullRequest {
 	return out
 }
 
-// PRComment is the wire shape of a store.PRComment; the anchor fields are
-// empty for plain conversation comments.
-type PRComment struct {
-	ID          int64  `json:"id"`
-	Version     int64  `json:"version"`
-	Body        string `json:"body"`
-	Path        string `json:"path,omitempty"`
-	Line        int    `json:"line,omitempty"`
-	Side        string `json:"side,omitempty"`
-	AnchorSHA   string `json:"anchor_sha,omitempty"`
-	DiffSnippet string `json:"diff_snippet,omitempty"`
-	Author      *User  `json:"author"`
-	CreatedAt   string `json:"created_at"`
-	Moderation
-}
-
 func prCommentDTO(c *store.PRComment) PRComment {
 	return PRComment{
 		ID: c.ID, Version: c.Version, Body: c.Body,
@@ -80,14 +46,6 @@ func prCommentDTO(c *store.PRComment) PRComment {
 		Author: userDTO(c.Author), CreatedAt: fmtTime(c.CreatedAt),
 		Moderation: moderationDTO(c.Moderation),
 	}
-}
-
-// PRCommit is one head-side commit in GET /pulls/{id}.
-type PRCommit struct {
-	SHA     string `json:"sha"`
-	Subject string `json:"subject"`
-	Author  string `json:"author"`
-	Date    string `json:"date"`
 }
 
 // requirePull loads the {id} PR or answers the JSON error.

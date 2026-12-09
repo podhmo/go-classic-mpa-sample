@@ -1385,3 +1385,16 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 - `internal/laravelstory` のfixtureはfrozen `store` DTOではなく `models` / `support/moderation` のproduction vocabularyで書く。route claim用の簡易lookupもstore互換interfaceではなくfixture専用の `fixtureIndex` に縮めた。
 - production modelではshared labelの `WorkspaceID`、moderationの `HiddenAt/HiddenReason`、pull review anchorの `Path/Line/AnchorSHA/DiffSnippet` がnullableなので、SQL fixture投入時にnil/zeroの差を保つ。legacy DTOのzero-value shapeへ寄せる変換層は作らない。
 - storybook app自体はbootstrap経由でAPI compatibility compositionを含むため、package dependency上は `internal/api` 経由でstoreへ到達しうる。これはfixture ownershipとは別の `/api/v1` machine contractのintentional dependencyとして残す。
+
+## API/CLI compatibility package boundary の inventory と owner 分類（2026-12-09）
+
+- `internal/api` には3種類が同居している。wire response DTO（`Workspace`/`Issue`/`Comment`/`Discussion`/`PullRequest`など）、production Laravel database/actions adapter (`NewLaravel`)、classic comparison backend (`NewClassic` + store-backed interface) である。`internal/client` と `zatu` outputはwire DTOだけを必要とするのにserver implementation packageをimportし、結果として `internal/store` までpackage-levelで到達する。
+- 移せるもの: JSON wire response DTOはserver implementationから独立したfrozen compatibility contract packageへ移せる。これは `/api/v1` response shapeを変えず、`internal/client` がserver construction/auth/routingへ依存しないようにするための整理である。
+- 残すもの: `store.Validate*`、`store.FieldError`、entity/input/filter DTO、classic sentinel errorsは現時点ではfrozen classic/API contractとして `internal/store` に残す。production adapter側ではmodel/action/supportへ変換済みだが、classic backendとwire input validationを同時に書き換えるとsliceが大きくなりすぎる。
+- 今後の分離候補: `NewClassic` とstore-backed interfaceはclassic comparison専用adapter、`NewLaravel`はproduction machine compatibility adapterとして分けられる。Laravel `routes/api.go` 化はbearer auth、CSRF除外、wrong-method 405、JSON 404、bodyを読まないmount contractを個別に確認してから判断する。
+
+## JSON wire response DTO は apiwire が持つ（2026-12-09）
+
+- `/api/v1` response shapeは `internal/apiwire` がownするfrozen compatibility contractにする。`internal/api` はserver implementation内の簡潔さのためaliasだけを持ち、DTO definitionは持たない。
+- `internal/client` と `zatu` outputは `apiwire` を直接使う。clientはlegacy `store.Store` interfaceを実装するためstore型への依存自体は残るが、server construction/routing/classic backendを経由する依存は切れた。
+- request input/filter/entity DTOとvalidation/error vocabularyはまだ `internal/store` に残る。これらをwire contractへ移すかはclassic adapter分離sliceで扱い、このsliceではresponse DTOだけに限定する。

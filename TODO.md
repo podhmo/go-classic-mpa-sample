@@ -12,6 +12,11 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
 
 ## To Be Implemented
 
+- [-] **API/CLI compatibility package boundary narrowing**: `/api/v1` machine compatibilityをproduction implementation、frozen wire contract、classic store adapter、future `routes/api.go` ownershipへ分ける。現状の依存分類は `docs/ja/decisions.md` の「API/CLI compatibility package boundary」参照。
+  - [x] **JSON wire DTO ownership の分離**: API server implementationからwire response DTOを `internal/apiwire` 相当へ分け、`internal/client`/`zatu` outputがserver package経由でclassic storeへ依存しないようにする。
+  - [ ] **production API implementation と classic store adapter の分離**: `internal/api` に混在する `NewLaravel` production read/write adapterと `NewClassic` legacy store backendをpackage boundaryへ分け、bootstrapがmachine compatibility以外のclassic persistenceへpackage-levelで到達しない形を検討する。
+  - [ ] **`routes/api.go` ownership の再判断**: Laravel kernel上のAPI route化がCSRF/bearer auth/405/JSON error/body non-parse contractと両立するかをversion-matched docsで確認し、移すものとstdlib compatibility adapterに残すものを分ける。
+
 - [x] **production legacy type dependency narrowing**: production handler/support/bootstrap から `internal/store` への残存依存を、type ownerごとにproduction support/model/actionsかexternal compatibility contractへ分ける。inventoryと分類は `docs/ja/decisions.md` の「production legacy type dependency」参照。
   - [x] **legacy export wrapper の boundary 分離**: production markdown export本体はmodel projection専用に保ち、store-shaped classic/API/CLI wrapperとconversionを `internal/legacyconv` 側へ移して `internal/export -> internal/store` を切る。
   - [x] **production i18n/message catalog ownership化**: locale catalog、message/field label、dynamic template funcs、JS dictionary、locale resolution/cookieの正をproduction supportへ移し、legacy `internal/web` はclassic wrapperとして使う。

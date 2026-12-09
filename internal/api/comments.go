@@ -18,16 +18,6 @@ func hideReasonField() map[string]string {
 	return map[string]string{"reason": "Unknown hide reason. Valid values: " + strings.Join(store.HideReasons, ", ")}
 }
 
-// Moderation is the moderation triple embedded inline in the three
-// post DTOs: edited_at appears once the body changed, hidden +
-// hidden_reason describe the minimized state. Exported so the CLI's
-// --json views can build the same wire shape from store rows.
-type Moderation struct {
-	EditedAt     *string `json:"edited_at,omitempty"`
-	Hidden       bool    `json:"hidden"`
-	HiddenReason string  `json:"hidden_reason,omitempty"`
-}
-
 func moderationDTO(m store.Moderation) Moderation {
 	var out Moderation
 	if m.Edited() {

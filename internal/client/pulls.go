@@ -13,7 +13,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/podhmo/go-classic-mpa-sample/internal/api"
+	api "github.com/podhmo/go-classic-mpa-sample/internal/apiwire"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 )
 

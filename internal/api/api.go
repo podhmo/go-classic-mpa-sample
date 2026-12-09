@@ -900,11 +900,6 @@ func (h *handler) setCommentHiddenWrite(r *http.Request, issueID, commentID int6
 	return actions.SetCommentHidden(h.database.Context(r.Context()), issueID, commentID, reason)
 }
 
-type User struct {
-	ID   int64  `json:"id"`
-	Name string `json:"name"`
-}
-
 func userDTO(u *store.User) *User {
 	if u == nil {
 		return nil

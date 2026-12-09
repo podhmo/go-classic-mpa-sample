@@ -291,37 +291,6 @@ func deref(s *string) string {
 	return *s
 }
 
-type Label struct {
-	ID          int64  `json:"id"`
-	Version     int64  `json:"version"`
-	Name        string `json:"name"`
-	Color       string `json:"color"`
-	Kind        string `json:"kind"`
-	WorkspaceID *int64 `json:"workspace_id"` // null = shared master label
-	Archived    bool   `json:"archived"`
-}
-
-type Issue struct {
-	ID        int64   `json:"id"`
-	Version   int64   `json:"version"`
-	Title     string  `json:"title"`
-	Body      string  `json:"body"`
-	Status    string  `json:"status"`
-	Labels    []Label `json:"labels"`
-	Author    *User   `json:"author"`
-	CreatedAt string  `json:"created_at"`
-	UpdatedAt string  `json:"updated_at"`
-}
-
-type Comment struct {
-	ID        int64  `json:"id"`
-	Version   int64  `json:"version"`
-	Body      string `json:"body"`
-	Author    *User  `json:"author"`
-	CreatedAt string `json:"created_at"`
-	Moderation
-}
-
 func labelDTO(l store.Label) Label {
 	out := Label{ID: l.ID, Version: l.Version, Name: l.Name, Color: l.Color, Kind: l.Kind, Archived: l.Archived}
 	if l.WorkspaceID != 0 {

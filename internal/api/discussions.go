@@ -362,47 +362,6 @@ func derefInt(v *int64) int64 {
 	return *v
 }
 
-type DiscussionCategory struct {
-	ID          int64  `json:"id"`
-	Name        string `json:"name"`
-	Slug        string `json:"slug"`
-	Description string `json:"description"`
-	Format      string `json:"format"`
-}
-
-type Discussion struct {
-	ID        int64              `json:"id"`
-	Version   int64              `json:"version"`
-	Title     string             `json:"title"`
-	Body      string             `json:"body"`
-	Category  DiscussionCategory `json:"category"`
-	Labels    []Label            `json:"labels"`
-	Author    *User              `json:"author"`
-	Answered  bool               `json:"answered"`
-	CreatedAt string             `json:"created_at"`
-	UpdatedAt string             `json:"updated_at"`
-}
-
-type DiscussionThread struct {
-	ID        int64               `json:"id"`
-	Version   int64               `json:"version"`
-	IsAnswer  bool                `json:"is_answer"`
-	Body      string              `json:"body"`
-	Author    *User               `json:"author"`
-	CreatedAt string              `json:"created_at"`
-	Comments  []DiscussionComment `json:"comments,omitempty"`
-	Moderation
-}
-
-type DiscussionComment struct {
-	ID        int64  `json:"id"`
-	Version   int64  `json:"version"`
-	Body      string `json:"body"`
-	Author    *User  `json:"author"`
-	CreatedAt string `json:"created_at"`
-	Moderation
-}
-
 func categoryDTO(c store.DiscussionCategory) DiscussionCategory {
 	return DiscussionCategory{ID: c.ID, Name: c.Name, Slug: c.Slug, Description: c.Description, Format: c.Format}
 }
