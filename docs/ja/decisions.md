@@ -1598,3 +1598,7 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 ## resource route namesもnested routerのName prefixで構成する（2026-12-10）
 
 - issues/discussions/labels/pullsではpath prefixと同じresource単位でroute nameにも共通prefixがある。nested routerへ `.Name("<resource>.")` を付け、個別routeは `index` / `comments.update` などlocal nameだけを書く。最終的なroute name文字列は変えず、representative namesとURI対応を `routes` testで固定する。
+
+## workspace collection routesもprefix groupで登録する（2026-12-10）
+
+- `/workspaces` collectionはworkspace resourceのcollection routeなので、path/name repetitionを `route.Prefix("/workspaces").Name("workspaces.")` へ集約する。一方、scoped `/w/{workspace}/delete` はcollection path prefixを持たないため、このgroupへ入れず既存の scoped registration とroute nameを維持する。

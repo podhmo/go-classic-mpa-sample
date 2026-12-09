@@ -15,6 +15,7 @@ func TestResourceRouteNames(t *testing.T) {
 	}
 
 	for name, wantURI := range map[string]string{
+		"workspaces.fragments.list":  "/workspaces/fragments/list",
 		"issues.index":               "/w/{workspace}/issues",
 		"issues.comments.update":     "/w/{workspace}/issues/{id}/comments/{cid}/edit",
 		"discussions.threads.hide":   "/w/{workspace}/discussions/{id}/threads/{tid}/hide",

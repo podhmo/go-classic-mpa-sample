@@ -1198,3 +1198,6 @@ issue/pull list URL builderとstatus/label URL helperをfilter ownerである `s
 ## 実装ログ: resource route name prefix group 化（2026-12-10）
 
 issues/discussions/labels/pullsのnested prefix routerへ `.Name("<resource>.")` を付け、個別登録からresource名のrepetitionを外した。最終nameは従来通り `issues.index` / `discussions.threads.hide` / `pulls.comments.update` 等になることを `routes` testで固定した。一度prefix宣言まで機械置換で空にしてしまいroute duplicate errorになったが、宣言を戻してfeature subsetを通した。route table構成を変えたため `make test-storybook` も最終確認で実行する。
+## 実装ログ: workspace collection route table の prefix group 化（2026-12-10）
+
+`/workspaces` collectionのindex/create/store/fragments/eventsをnested prefix+Name prefixへ移した。scoped delete/destroyはcollection pathに属さないためgroup化せず、URL/name contractを維持した。`routes` testにrepresentative workspace fragment name/URI assertionを追加し、workspace feature subsetを通した。route table構成を変えたため `make test-storybook` も最終確認で実行する。
