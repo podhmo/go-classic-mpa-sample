@@ -80,6 +80,16 @@ func readBody(t *testing.T, res *http.Response) string {
 	return string(body)
 }
 
+func assertCSRFMismatch(t *testing.T, res *http.Response) {
+	t.Helper()
+	if res.StatusCode != http.StatusForbidden {
+		t.Fatalf("CSRF mismatch status = %d, want 403", res.StatusCode)
+	}
+	if got := res.Header.Get("X-CSRF-Error"); got != "token-mismatch" {
+		t.Fatalf("X-CSRF-Error = %q, want token-mismatch", got)
+	}
+}
+
 func TestWorkspaceSliceUsesLaravelRoutesAndLegacyFallback(t *testing.T) {
 	srv, st := newExperimentServer(t)
 	defer srv.Close()
@@ -169,9 +179,7 @@ func TestWorkspaceSliceUsesLaravelRoutesAndLegacyFallback(t *testing.T) {
 		t.Fatalf("POST legacy comment hide: %v", err)
 	}
 	_ = readBody(t, res)
-	if res.StatusCode != 419 {
-		t.Fatalf("comment hide without CSRF status = %d, want 419", res.StatusCode)
-	}
+	assertCSRFMismatch(t, res)
 }
 
 func TestWorkspaceStoreRejectsMissingCSRFToken(t *testing.T) {
@@ -183,9 +191,7 @@ func TestWorkspaceStoreRejectsMissingCSRFToken(t *testing.T) {
 		t.Fatalf("POST workspaces: %v", err)
 	}
 	_ = readBody(t, res)
-	if res.StatusCode != 419 {
-		t.Fatalf("status = %d, want 419", res.StatusCode)
-	}
+	assertCSRFMismatch(t, res)
 }
 
 func TestWorkspaceLayoutShowsLegacySessionUser(t *testing.T) {
@@ -2862,9 +2868,7 @@ func TestIssueStatusUsesLaravelRouteWithCSRFAndPartialArticle(t *testing.T) {
 		t.Fatalf("POST status without CSRF: %v", err)
 	}
 	_ = readBody(t, res)
-	if res.StatusCode != 419 {
-		t.Fatalf("status without CSRF = %d, want 419", res.StatusCode)
-	}
+	assertCSRFMismatch(t, res)
 
 	res, err = client.PostForm(srv.URL+detailPath+"/status", url.Values{
 		"_token": {token},
@@ -3016,9 +3020,7 @@ func TestIssueCommentCreateUsesLaravelRouteAndLegacyAuthorSession(t *testing.T) 
 		t.Fatalf("POST comment without CSRF: %v", err)
 	}
 	_ = readBody(t, res)
-	if res.StatusCode != 419 {
-		t.Fatalf("comment without CSRF status = %d, want 419", res.StatusCode)
-	}
+	assertCSRFMismatch(t, res)
 }
 
 func TestIssueCommentPartialPostUsesAppendAndValidationFragments(t *testing.T) {

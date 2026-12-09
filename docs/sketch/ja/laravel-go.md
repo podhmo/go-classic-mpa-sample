@@ -19,7 +19,7 @@ blog 上の主張:
 - Laravel Rust より syntax/macro の magic が少なく、compile が速く、agent が書きやすい Go syntax を重視する。
 - 新規 app には agent skills が同梱され、coding agent が version に合った docs を読む運用になっている。
 
-beta 注意: 1.0 以前は breaking changes がありうる。`go.mod` は Go `1.27`、framework `go.laravel.com v0.2.0`。application module は convention として常に `app` で、自分の package は `app/models` のように import する（本リポジトリにそのまま適用すると大きな摩擦点）。
+beta 注意: 1.0 以前は breaking changes がありうる。初回調査時の skeleton/framework は v0.2.0 だったが、2026-12-09 に本リポジトリの実験は `go.laravel.com v0.3.0` へ追従した。`go.mod` は Go `1.27`。application module は convention として常に `app` で、自分の package は `app/models` のように import する（本リポジトリにそのまま適用すると大きな摩擦点）。
 
 ## 2. 公式 skeleton の構造
 
@@ -371,3 +371,15 @@ version-matched docs v0.2.0 では `route.Match` が複数 method、`{rest...}` 
 - session/CSRF/cookie middleware は付けない。redirect 自体は state を変えないが、browser cross-site mutation は legacy outer middleware と同じ stdlib `http.CrossOriginProtection` で拒否する。
 - malformed ID、missing resource/workspace、store error などの error path だけ direct legacy handler へ delegate し、styled 404/500 を共有する。成功 path は Laravel router ownership。
 - normal handler との違いを固定するため、malformed JSON body を持つ POST でも 400 にならず 307 を返す regression test を追加した。
+
+## 22. go.laravel.com v0.3.0 upgrade（2026-12-09）
+
+`laravel/go` skeleton clone が v0.3.0 へ進んでいたため、pulls slice へ入る前に `go.laravel.com` を v0.2.0 から v0.3.0 へ上げた。upgrade guide 上の影響は次のとおり。
+
+- CSRF mismatch は 419 から 403 + `X-CSRF-Error: token-mismatch` へ変わる。zatudan は Inertia 側の 419 handling を持たないため、server-side test の expectation を共有 helper (`assertCSRFMismatch`) へ集約して更新した。
+- maintenance mode removal は影響なし。zatudan は `IsDownForMaintenance` / `PreventRequestsDuringMaintenance` / down-up command を使っていない。
+- Laravel 標準 auth の `auth.Authenticatable` interface 化も影響なし。login session ownership は legacy store にあり、`auth.Session` / `auth.ModelUsers` / `laravel.Users` は使っていない。
+- `route.Fallback` が GET/HEAD 専用になったが、zatudan は legacy fallback を `route.Handle("/{fallback...}", legacy)` にしている。これは全 method を legacy へ流す必要があるためで、v0.3.0 でも `EncryptCookies` / `StartSession` / `ValidateCSRFToken` を外す方針は変わらない。
+- v0.2.0 時代の調査ログに残る 419 や version 表記は当時の記録として読む。現在の framework version は go.mod の v0.3.0 を正とする。
+
+`go test ./internal/laravelapp` は v0.3.0 で通過。full suite の検証結果は PR へ記載する。

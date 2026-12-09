@@ -5,7 +5,7 @@ go 1.27.3
 require (
 	github.com/yuin/goldmark-alert v1.0.2
 	github.com/yuin/goldmark/v2 v2.1.16
-	go.laravel.com v0.2.0
+	go.laravel.com v0.3.0
 	golang.org/x/crypto v0.59.0
 	modernc.org/sqlite v1.62.0
 )

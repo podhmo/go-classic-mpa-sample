@@ -289,9 +289,7 @@ func TestDiscussionThreadAndReplyPostsUseLaravelContracts(t *testing.T) {
 		t.Fatalf("POST comment without CSRF: %v", err)
 	}
 	_ = readBody(t, res)
-	if res.StatusCode != 419 {
-		t.Fatalf("comment without CSRF status = %d, want 419", res.StatusCode)
-	}
+	assertCSRFMismatch(t, res)
 }
 
 func TestDiscussionAnswerMarkUsesLaravelPartialSwap(t *testing.T) {
@@ -328,9 +326,7 @@ func TestDiscussionAnswerMarkUsesLaravelPartialSwap(t *testing.T) {
 		t.Fatalf("POST answer without CSRF: %v", err)
 	}
 	_ = readBody(t, res)
-	if res.StatusCode != 419 {
-		t.Fatalf("answer without CSRF status = %d, want 419", res.StatusCode)
-	}
+	assertCSRFMismatch(t, res)
 
 	res = postPartialForm(t, client, srv.URL+answerPath, url.Values{
 		"_token": {token},

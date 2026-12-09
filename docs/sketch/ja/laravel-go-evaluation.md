@@ -48,14 +48,14 @@ minigo podhmo/minigo#1502 で multi-book index ergonomics も改善された。c
 
 - skeleton convention は `handlers/<resource>/` の lean CRUD handler package。zatudan の実験 code は既存 `internal/laravelapp` に resource struct method を集めている。これは idiomatic な greenfield layout ではなく、既存 `internal/web` との strangler boundary を小さく保つための実験配置として扱う。全面移行を採用するなら resource package 分割を再検討する。
 - auth skill は `auth.Session`・policy・explicit authorization を前提にするが、現行 zatudan は wiki-like な anonymous/edit contract で legacy users/sessions が system of record。framework の authorization pattern を strangler 移行中に持ち込まない判断は変えない。
-- v0.3.0 では CSRF mismatch が 419 ではなく 403 + `X-CSRF-Error: token-mismatch` になる。現在の実装と test は v0.2.0 の 419 を前提にしているため、version upgrade をするなら test/comment/browser expectation を一緒に更新する必要がある。
+- v0.3.0 では CSRF mismatch が 419 ではなく 403 + `X-CSRF-Error: token-mismatch` になる。2026-12-09 の upgrade では test/comment/browser expectation をこの契約へ更新した。
 - v0.3.0 では Laravel 標準 auth の user type が `auth.Authenticatable` interface を実装する。zatudan は Laravel auth を使っていないので直接影響はないが、将来 auth ownership を移す場合の cost が明示された。
 - skeleton には `upgrading-laravel-go` skill があり、upgrade 手順自体も agent 向けに同梱されている。beta 追従を続けるなら、この repo 側にも同種の upgrade skill を取り込む価値がある。
 
-現時点の判断: 実装は v0.2.0 pin のまま進めてよいが、pulls の大きな slice へ入る前に v0.3.0 へ追従するかは別途決める。少なくとも CSRF 419 前提が v0.3.0 で変わることは oracle matrix に含める。
+現時点の判断: pulls の大きな slice へ入る前に v0.3.0 へ追従した。CSRF mismatch は 403 + `X-CSRF-Error` を oracle matrix に入れる。
 
 ## 次に同じ実験を再開するとき
 
-1. 対象 version を確認する。この repo の実装は `go.laravel.com` v0.2.0 pin、2026-12-09 時点の skeleton は v0.3.0。
+1. 対象 version を確認する。この repo の実装は 2026-12-09 時点で `go.laravel.com` v0.3.0。
 2. route、GET/POST、CSRF、validation status、redirect/fragment、old input、draft cleanup、SSE topic、no-JS fallback、browser assertions を resource ごとの oracle matrix として先に書く。
 3. classic app と experimental slice を同じ contract で検証し、framework を使うこと自体より boundary が既存挙動を保てるかを見る。

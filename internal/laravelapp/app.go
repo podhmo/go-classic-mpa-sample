@@ -143,7 +143,7 @@ func newWithConfigure(st appStore, legacy http.Handler, pullsOn bool, hub *event
 				// Until every legacy layout carries a Laravel CSRF token, keep the
 				// legacy logout contract: POST only plus the stdlib cross-origin
 				// check, not Laravel session CSRF. Otherwise unmigrated pages can
-				// submit a tokenless same-origin form and receive 419 without
+				// submit a tokenless same-origin form and receive 403 without
 				// deleting the legacy session.
 				localized(route.Post("/logout", auth.Logout).Middleware(lweb.MiddlewareFunc(crossOriginOnly)).Without(lmiddleware.StartSession{}, lmiddleware.ValidateCSRFToken{})).Name("logout")
 				localized(route.Post("/preview", preview.Store).Middleware(lweb.MiddlewareFunc(crossOriginOnly)).Without(lmiddleware.StartSession{}, lmiddleware.ValidateCSRFToken{}).Limits(lweb.Limits{Body: legacyweb.MaxFormBytes})).Name("preview.store")

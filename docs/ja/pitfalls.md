@@ -90,10 +90,10 @@
 - **Laravel `Options.ViewFuncs` は startup 時に空 context で呼ばれる**: request dependent な値を map 構築時に capture すると常に startup の値になる。返した function の中で `ctx.Value` を読む dynamic function にする。
 - **Laravel `EncryptCookies` は app が付けた custom cookie も暗号化する**: legacy と共有する `session` / `lang` のような plaintext contract を持つ cookie は `middleware.EncryptCookies{Except: ...}` へ置き換えて除外しないと、もう片方の renderer が読めない cookie になる。
 - **Laravel response cookie writer は値を URL encode する**: plaintext が必要な cookie に `url.QueryEscape` 済みの値を入れると二重 encode になる。legacy 互換 cookie を移すときは raw value を入れ、browser/JS 側が最後に decode する contract を確認する。
-- **Laravel `StartSession` v0.2.0 は SSE GET も previous URL へ記録する**: EventSource は `X-Requested-With` を付けないため detail `/events` が「最後に開いたページ」になる。Referer を欠いた form POST が framework の redirect-back fallback を使うと SSE stream へ戻りうるので、detail 内 form の validation は explicit な detail URL + `WithErrors(...).WithInput()` へ寄せる。
+- **Laravel `StartSession` v0.2.0/v0.3.0 は SSE GET も previous URL へ記録する**: EventSource は `X-Requested-With` を付けないため detail `/events` が「最後に開いたページ」になる。Referer を欠いた form POST が framework の redirect-back fallback を使うと SSE stream へ戻りうるので、detail 内 form の validation は explicit な detail URL + `WithErrors(...).WithInput()` へ寄せる。
 （随時追記）
 
 ## Laravel storybook / SSE
 
 - `go.laravel.com` を minigo source interpretation に任せると、起動時の terminal detection 経由で `x/sys` の `syscall.Signal` 初期化に到達して story render が落ちる。framework 境界は compiled host として bind し、story 側は薄い print/replay だけにする。
-- Laravel `web.Event` v0.2.0 には `retry:` field がない。legacy SSE の先頭 `retry: 3000` は写経できないので、browser default（3秒）に依存する差分として明示する。
+- Laravel `web.Event` v0.2.0/v0.3.0 には `retry:` field がない。legacy SSE の先頭 `retry: 3000` は写経できないので、browser default（3秒）に依存する差分として明示する。

@@ -1013,13 +1013,13 @@ store 側は create/delete だけでなく、list row に表示される title/c
 - **comment edit/delete/hide/unhide に author-only 制限を新設しない**: legacy moderation contract には author 判定がなく、wiki-like な現行仕様を strangler 移行で変えない。session user は author 表示と comment create の author ID 解決だけに使う。
 - **hide/unhide の partial response は再読込済み comment fragment にする**: legacy と同じく invalid reason は400、nonpartial は303 + `#comment-{id}`。migrated form では `_token` を必須にし、fragment にも `csrfField` を含めて連続操作できるようにする。
 - **comment edit validation は Laravel contract に寄せる**: body required/max は legacy catalog/store constant を使い、invalid input は redirect-back + flashed errors/old input。success は303 + detail anchor で、markdown editor の exact key cleanup のためだけ `zatudan_draft_posted` cookie を返す。`X-Partial` 422 で `FlashInput` を使わない既存 invariant は変えない。
-- **detail SSE の retry directive 差分は許容する**: legacy は手書き SSE で `retry: 3000` を出すが、Laravel `EventStream` v0.2.0 には retry field がない。browser の EventSource default reconnect delay は3秒なので実効値は同じであり、frame format (`id`, `event`, JSON `data`) と25秒 keepalive だけを揃える。
+- **detail SSE の retry directive 差分は許容する**: legacy は手書き SSE で `retry: 3000` を出すが、Laravel `EventStream` v0.2.0/v0.3.0 には retry field がない。browser の EventSource default reconnect delay は3秒なので実効値は同じであり、frame format (`id`, `event`, JSON `data`) と25秒 keepalive だけを揃える。
 
 ## Laravel markdown preview は stateless な共有 endpoint として移す（2026-12-05）
 
 - **`/preview` と `/w/{workspace}/preview` は1つの read-only slice にする**: どちらも markdown editor の Write/Preview tab が使う render-only endpoint で、workspace の有無だけが違う。workspace 指定なしは legacy `navWorkspace` と同じく先頭 workspace を使い、linkify の prefix だけ変える。
 - **Laravel session/CSRF は要求しない**: endpoint は state を変更せず、Laravel 移行済みページと legacy fallback ページの両方から同じ JavaScript が呼ぶ。legacy form contract に `_token` がないため、この endpoint だけ session/CSRF を外し、browser からの cross-site POST は legacy と同じ stdlib `http.CrossOriginProtection` で拒否する。移行済み write form の CSRF 必須化は変えない。
-- **body limit は legacy と同じ 1 MiB にする**: Laravel v0.2.0 の default 2 MiBへ寄せず、legacy `maxFormBytes` を exported constant 化して route `Limits.Body` から参照する。数値を2箇所へ写さない。
+- **body limit は legacy と同じ 1 MiB にする**: Laravel v0.2.0/v0.3.0 の default 2 MiBへ寄せず、legacy `maxFormBytes` を exported constant 化して route `Limits.Body` から参照する。数値を2箇所へ写さない。
 - **preview input は transformed input ではなく raw form から読む**: global `TrimStrings` は create/edit の persisted form には合うが、markdown では leading/trailing whitespace が意味を持つ（4空白は code block）。framework input から `body` を取ると trim 済みになるため、route limit適用後の buffered raw bodyを standard `ParseForm` / `ParseMultipartForm` で読み直す。
 - **markdown renderer は legacy helperを共有する**: sanitize、linkify、workspace prefix、`markdown-body` wrapper を複製しない。workspace scoped route の lookup error は legacy scoped handlerと同じく 404/error policy に寄せ、workspaceless route は workspace がなくても nil workspace で linkify なし描画にする legacy contractを保つ。
 
@@ -1031,7 +1031,7 @@ store 側は create/delete だけでなく、list row に表示される title/c
 
 ## logout は全 layout 移行まで legacy の tokenless origin-check contract を保つ（2026-12-08）
 
-- **legacy fallback page からの logout を壊さない**: unmigrated legacy layout の logout form には Laravel `_token` がない。`/logout` を Laravel CSRF 必須にすると、`Sec-Fetch-Site` を送らない環境では 419 になり session revocation が起きない。
+- **legacy fallback page からの logout を壊さない**: unmigrated legacy layout の logout form には Laravel `_token` がない。`/logout` を Laravel CSRF 必須にすると、`Sec-Fetch-Site` を送らない環境では 403 になり session revocation が起きない。
 - **logout だけは session/CSRF middleware を外し、stdlib cross-origin check に寄せる**: legacy app が `http.NewCrossOriginProtection` に依存していた contract を front controller 移行後も保つ。Laravel layout は引き続き `csrfField` を出してよいが、token があることは logout の前提にしない。全 layout が Laravel へ移った後に再評価する。
 
 ## storybook lane は Library 統合し、Laravel view だけ storybook では disk から読む（2026-12-08）
@@ -1053,7 +1053,7 @@ store 側は create/delete だけでなく、list row に表示される title/c
 
 ## Laravel detail form validation は SSE previous URL ではなく detail URL へ戻す（2026-12-08）
 
-- **framework の redirect-back fallback を detail 内 form に使わない**: Laravel `StartSession` v0.2.0 は非 AJAX GET を previous URL へ記録し、EventSource には `X-Requested-With` が付かないため detail `/events` も対象になる。Referer を欠いた no-JS validation POST が fallback に倒れると SSE stream へ redirect されうる。
+- **framework の redirect-back fallback を detail 内 form に使わない**: Laravel `StartSession` v0.2.0/v0.3.0 は非 AJAX GET を previous URL へ記録し、EventSource には `X-Requested-With` が付かないため detail `/events` も対象になる。Referer を欠いた no-JS validation POST が fallback に倒れると SSE stream へ redirect されうる。
 - **issue comment・discussion thread/reply の validation は explicit detail redirect にする**: 通常 browser form は Referer があるため従来どおり detail へ戻るが、Referer を欠く client でも同じ detail anchor (`#comments` / `#thread-{id}`) へ `WithErrors(...).WithInput()` で戻す。`X-Partial` 422 の current-request-only old input contract は変えない。
 
 ## Laravel workspaceless compatibility redirect は standard handler として移す（2026-12-09）
@@ -1061,3 +1061,9 @@ store 側は create/delete だけでなく、list row に表示される title/c
 - **workspaceless redirect は Laravel へ移すが view/typed input handler にはしない**: `/issues`・`/discussions` 系は canonical workspace URL へ forwarding するだけで、Laravel の validation/view/session を必要としない。normal handler だと framework が route handler 前に body parse するため、`route.Handle` の standard handler で method/body を読まずに forward する。
 - **legacy の status/method contract を変えない**: GET/HEAD は 302、POST/PUT/PATCH/DELETE は method/body 保存の 307。GET route の HEAD 自動応対は framework に任せる。session/CSRF/cookie middleware は redirect には不要なので外し、browser cross-site mutation だけ legacy と同じ stdlib `http.CrossOriginProtection` で拒否する。
 - **error path だけ legacy renderer へ delegate する**: malformed ID、missing resource/workspace、store error は成功 path とは別扱いにし、styled 404/500 contract を保つため direct legacy handler へ一度だけ渡す。これは fallback routing の再帰ではなく、strangler 期間の error rendering 共有とする。
+
+## go.laravel.com は pulls slice 前に v0.3.0 へ追従する（2026-12-09）
+
+- **beta framework は大きな slice 前に latest へ寄せる**: v0.2.0 → v0.3.0 の breaking change は CSRF status、maintenance mode removal、Laravel 標準 auth interface。zatudan は maintenance mode と Laravel 標準 auth を使っておらず、CSRF test の更新コストだけだったため、pulls の大きな移行へ入る前に v0.3.0 へ上げる。
+- **CSRF mismatch は 403 + `X-CSRF-Error: token-mismatch`**: v0.2.0 の 419 前提を残さず、test では status と header の両方を共有 helper で固定する。browser/fetch 側で 419 を見る code は持たない。
+- **v0.3.0 の fallback GET/HEAD 化は zatudan の wildcard fallback へ直接適用しない**: upgrade note は `route.Fallback` の話で、zatudan は legacy の全 method/body forwarding が必要なため最初から `route.Handle("/{fallback...}", legacy)`。したがって legacy fallback から session/CSRF/cookie middleware を外す workaround は v0.3.0 でも必要なまま残す。
