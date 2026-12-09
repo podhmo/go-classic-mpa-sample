@@ -1908,3 +1908,7 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 ## localized error classificationはURL文字列ではなくroute nameを見る（2026-12-10）
 
 - error pageのmessage key選択はbrowser contract上のroute種別判断であり、path prefix/suffixの再解釈ではない。matched routeの `RouteIs` を使い、hide/archive/status/merge/comment/fragment/workspace delete/pull系をroute tableの名前で分類する。workspace-less compatibility routeはnamed production resourceではないため、この分類の対象外に残す。
+
+## hide reasonはshared formのdeclarative validationで検査する（2026-12-10）
+
+- issue/pull/discussion comment hide endpointは同じfinite vocabularyを持つ。`support/moderation.HideForm` が `Required` + `In` ruleをownし、handlerはvalidation failureをlegacy stable 400 (`ErrHideReason`) へ写像する。action層の防御的checkはHTTP以外のcaller向けに残す。

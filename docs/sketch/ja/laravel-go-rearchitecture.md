@@ -1414,3 +1414,6 @@ issue/discussion label replacementをdynamic pivot deleteからrelationship read
 ## 実装ログ: error page classification の route name 化（2026-12-10）
 
 localized error key選択をURL path文字列匹配から `RouteIs` へ移した。focused error/mutation feature testsを確認し、backend-only変更のため `make test-storybook` は省略した。
+## 実装ログ: hide reason 入力の declarative validation 化（2026-12-10）
+
+comment moderation endpointのhide reason bindingを `moderation.HideForm` + framework validationへ寄せ、deadになっていたdiscussion detailの旧helperを削除した。issue/discussion moderation feature testsを確認し、backend-only変更のため `make test-storybook` は省略した。

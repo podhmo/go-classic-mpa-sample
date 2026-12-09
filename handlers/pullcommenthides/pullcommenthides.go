@@ -40,16 +40,15 @@ func setHidden(r *lweb.Request, hide bool) *lweb.Response {
 	}
 	reason := ""
 	if hide {
-		var form struct {
-			Reason string `json:"reason"`
-		}
-		if err := r.BindInto(&form); err != nil {
+		form, err := r.Validate[moderation.HideForm]()
+		if err != nil {
+			var inputErr *lweb.InputError
+			if errors.As(err, &inputErr) {
+				return apperror.Failure(http.StatusBadRequest, "ErrBadRequestH", "ErrHideReason", nil)
+			}
 			return lweb.Fail(err)
 		}
 		reason = form.Reason
-		if !moderation.ValidHideReason(reason) {
-			return apperror.Failure(http.StatusBadRequest, "ErrBadRequestH", "ErrHideReason", nil)
-		}
 	}
 	if err := actions.SetPRCommentHidden(r, page.PR.ID, page.Comment.ID, reason); err != nil {
 		if errors.Is(err, actions.ErrInvalidHideReason) {

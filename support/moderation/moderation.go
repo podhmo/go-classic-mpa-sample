@@ -2,7 +2,12 @@
 // issue, discussion, and pull comments.
 package moderation
 
-import "slices"
+import (
+	"slices"
+
+	"go.laravel.com/validation"
+	"go.laravel.com/validation/rule"
+)
 
 const (
 	HideReasonSpam       = "spam"
@@ -22,6 +27,17 @@ var HideReasons = []string{
 	HideReasonDuplicate,
 	HideReasonResolved,
 	HideReasonLowQuality,
+}
+
+// HideForm is the request body shared by hide endpoints. Validation owns the
+// same finite vocabulary as ValidHideReason; handlers translate failures into
+// the legacy stable 400 response instead of rendering generic input errors.
+type HideForm struct {
+	Reason string `json:"reason"`
+}
+
+func (f *HideForm) Rules() validation.Rules {
+	return validation.For(f, rule.Field(&f.Reason, rule.Required, rule.In(HideReasons...)))
 }
 
 // ValidHideReason reports whether s names a hide reason; "" is invalid

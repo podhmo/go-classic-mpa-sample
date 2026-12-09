@@ -16,7 +16,6 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/services"
 	"github.com/podhmo/go-classic-mpa-sample/support/apperror"
 	"github.com/podhmo/go-classic-mpa-sample/support/discussionload"
-	"github.com/podhmo/go-classic-mpa-sample/support/moderation"
 	"github.com/podhmo/go-classic-mpa-sample/support/workspace"
 )
 
@@ -173,20 +172,4 @@ func RepliesFragment(r *lweb.Request) *lweb.Response {
 	}
 	page.Comments = filterDiscussionReplies(thread.Comments, ids)
 	return lweb.View("discussions.show", page).Fragment("discussion_replies_update")
-}
-
-func bindHideReason(r *lweb.Request, hide bool) (string, *lweb.Response) {
-	if !hide {
-		return "", nil
-	}
-	var form struct {
-		Reason string `json:"reason"`
-	}
-	if err := r.BindInto(&form); err != nil {
-		return "", lweb.Fail(err)
-	}
-	if !moderation.ValidHideReason(form.Reason) {
-		return "", apperror.Failure(http.StatusBadRequest, "ErrBadRequestH", "ErrHideReason", nil)
-	}
-	return form.Reason, nil
 }
