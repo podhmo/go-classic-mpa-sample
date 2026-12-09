@@ -14,7 +14,6 @@ import (
 	lweb "go.laravel.com/web"
 
 	"github.com/podhmo/go-classic-mpa-sample/actions"
-	"github.com/podhmo/go-classic-mpa-sample/handlers/compatibility"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
 	"github.com/podhmo/go-classic-mpa-sample/models"
@@ -169,20 +168,20 @@ func Store(r *lweb.Request) *lweb.Response {
 	}
 	page.Discussion = discussion
 	if threadID == 0 {
-		page.Thread = &store.DiscussionThread{
+		page.Thread = &models.DiscussionThread{
 			ID:           postID,
 			DiscussionID: page.Discussion.ID,
 			Body:         form.Body,
-			Author:       compatibility.LegacyUser(page.User),
+			Author:       page.User,
 			CreatedAt:    createdAt,
 		}
 		return lweb.View("discussions.show", page).Fragment("discussion_comment_append")
 	}
-	page.Comment = &store.DiscussionComment{
+	page.Comment = &models.DiscussionComment{
 		ID:        postID,
 		ThreadID:  threadID,
 		Body:      form.Body,
-		Author:    compatibility.LegacyUser(page.User),
+		Author:    page.User,
 		CreatedAt: createdAt,
 	}
 	return lweb.View("discussions.show", page).Fragment("discussion_reply_append")

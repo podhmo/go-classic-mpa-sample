@@ -17,3 +17,9 @@ type DiscussionComment struct {
 	Thread *DiscussionThread `json:"thread,omitzero" model:"belongs_to"`
 	Author *User             `json:"author,omitzero" model:"belongs_to,foreign_key=author_id"`
 }
+
+// Hidden reports whether moderation minimized the comment.
+func (c DiscussionComment) Hidden() bool { return c.HiddenAt != nil }
+
+// Edited reports whether the body changed after creation.
+func (c DiscussionComment) Edited() bool { return c.EditedAt != nil }

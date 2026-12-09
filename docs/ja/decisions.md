@@ -1231,3 +1231,9 @@ store 側は create/delete だけでなく、list row に表示される title/c
 - issue browser projectionはlegacy `store.Issue`/`store.Comment` DTOへ変換せず、author/labels eager-load済みの `models.Issue` と `models.Comment` を使う。comment作成直後のpartial appendもaction返却modelへcurrent userを載せてrenderする。
 - moderationのDB表現（`edited_at`/`hidden_at` nullable timestamp）はtemplate向けに `Hidden()`/`Edited()` methodで読み替える。`hidden_reason` pointerはproduction template helperが吸収し、legacy embedded `store.Moderation` をmodelへ持ち込まない。
 - `/api/v1`、`zatu` local backend、既存markdown exporterはlegacy wire/domain shapeを要求するため、`internal/legacyconv` で境界変換する。production read自体にlegacy conversionを混ぜない。
+
+## discussion list/detail/thread/reply read は production で models.Discussion graphを直接使う（2026-12-09）
+
+- discussion browser projectionはlegacy `store.Discussion`/`DiscussionThread`/`DiscussionComment` DTOへ変換せず、category/author/labels/threads/replies eager-load済みのLaravel model graphを使う。`WithExists` のanswered aggregateはplain boolにし、未load検知よりtemplate/APIで自然な真偽値を優先する。
+- nested thread/reply sliceはLaravel model同様value sliceのままtemplateへ渡す。pointerが必要な選択関数だけslice index経由で要素を返し、range variableのcopyを返さない。
+- `/api/v1`、`zatu` local backend、既存markdown exporterはlegacy shapeを要求するため、`internal/legacyconv` のdiscussion conversionで境界変換する。category選択などwrite inputはまだlegacy input typeを使う。

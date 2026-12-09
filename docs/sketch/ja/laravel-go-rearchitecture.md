@@ -592,3 +592,9 @@ workspace/labelに続き、layout/error pageのcurrent userとtoken administrati
 Issue縦切りで `support/issueload` のlegacy conversionを外し、list/detail/comment readを `models.Issue` / `models.Comment` のまま返すようにした。template互換が必要だったmoderationだけ、modelのnullable timestampを `Hidden()`/`Edited()` methodへ翻訳し、`hidden_reason` pointerはview helperが処理する。comment作成後のpartial appendもlegacy DTOを組み立てず、action返却modelへcurrent userを載せる。
 
 `/api/v1`・`zatu` local backend・既存markdown exporterはまだlegacy shapeを外部contractに持つため、新しい `internal/legacyconv` で明示変換する。これでsupport/handlersのproduction read pathから `store.Issue`/`store.Comment` が外れた。残っているissue周辺のlegacy依存はfilter/input/patch/status定数とexportのlegacy ownershipで、次はdiscussion entity projectionかinput/filter ownershipの分離になる。
+
+## 実装ログ: Discussion entity projection の production model 化（2026-12-09）
+
+Discussion縦切りで `support/discussionload` のlegacy conversionを外し、list/detail/thread/reply readをeager-load済みの `models.Discussion` graphのまま返すようにした。`answered` aggregateは `*bool` だとtemplateでfalseもtruthyになるためplain boolへ変え、thread/replyにも `Hidden()`/`Edited()` methodを足した。nested sliceはvalue sliceのまま扱い、部分的なfragment更新ではindexベースの選択でcopy逃逸を避ける。
+
+`/api/v1`・`zatu` local backend・既存markdown exporterはlegacy shapeのままなので、`internal/legacyconv` にdiscussion conversionを追加した。production browser側はこれでIssue/Discussion双方のentity projectionからlegacy DTOが外れた。残る大きなlegacy依存はpull projection、issue/discussion input/filter/patch/status/constants、export ownershipである。

@@ -12,6 +12,7 @@ import (
 
 	"github.com/podhmo/go-classic-mpa-sample/internal/events"
 	"github.com/podhmo/go-classic-mpa-sample/internal/export"
+	"github.com/podhmo/go-classic-mpa-sample/internal/legacyconv"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	"github.com/podhmo/go-classic-mpa-sample/models"
 	"github.com/podhmo/go-classic-mpa-sample/support/apperror"
@@ -21,7 +22,7 @@ import (
 
 type discussionDetailPage = discussionload.Detail
 
-func discussionDetailURL(ws *models.Workspace, discussion *store.Discussion) string {
+func discussionDetailURL(ws *models.Workspace, discussion *models.Discussion) string {
 	return discussionload.URL(ws, discussion)
 }
 
@@ -29,11 +30,11 @@ func (h *dependencies) detailPage(r *lweb.Request) (discussionDetailPage, error)
 	return discussionload.Load(r)
 }
 
-func findDiscussionThread(threads []*store.DiscussionThread, id int64) *store.DiscussionThread {
+func findDiscussionThread(threads []models.DiscussionThread, id int64) *models.DiscussionThread {
 	return discussionload.FindThread(threads, id)
 }
 
-func findDiscussionReply(thread *store.DiscussionThread, id int64) *store.DiscussionComment {
+func findDiscussionReply(thread *models.DiscussionThread, id int64) *models.DiscussionComment {
 	return discussionload.FindReply(thread, id)
 }
 
@@ -58,7 +59,7 @@ func (h *dependencies) Markdown(r *lweb.Request) *lweb.Response {
 	if err != nil {
 		return workspace.Error(err)
 	}
-	return lweb.Text(export.DiscussionMarkdown(page.Discussion, page.Threads, page.Workspace.Slug)).
+	return lweb.Text(export.DiscussionMarkdown(legacyconv.Discussion(page.Discussion), legacyconv.DiscussionThreads(page.Threads), page.Workspace.Slug)).
 		WithHeader("Content-Type", "text/markdown; charset=utf-8").
 		WithHeader("Content-Disposition", fmt.Sprintf("inline; filename=%q", fmt.Sprintf("discussion-%d.md", page.Discussion.ID)))
 }
@@ -109,11 +110,11 @@ func parseLaravelIDSet(r *lweb.Request) (map[int64]bool, error) {
 	return set, nil
 }
 
-func filterDiscussionThreads(threads []*store.DiscussionThread, ids map[int64]bool) []*store.DiscussionThread {
+func filterDiscussionThreads(threads []models.DiscussionThread, ids map[int64]bool) []models.DiscussionThread {
 	if ids == nil {
 		return threads
 	}
-	out := make([]*store.DiscussionThread, 0, len(ids))
+	out := make([]models.DiscussionThread, 0, len(ids))
 	for _, thread := range threads {
 		if ids[thread.ID] {
 			out = append(out, thread)
@@ -122,11 +123,11 @@ func filterDiscussionThreads(threads []*store.DiscussionThread, ids map[int64]bo
 	return out
 }
 
-func filterDiscussionReplies(comments []*store.DiscussionComment, ids map[int64]bool) []*store.DiscussionComment {
+func filterDiscussionReplies(comments []models.DiscussionComment, ids map[int64]bool) []models.DiscussionComment {
 	if ids == nil {
 		return comments
 	}
-	out := make([]*store.DiscussionComment, 0, len(ids))
+	out := make([]models.DiscussionComment, 0, len(ids))
 	for _, comment := range comments {
 		if ids[comment.ID] {
 			out = append(out, comment)

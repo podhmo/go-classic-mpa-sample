@@ -185,20 +185,23 @@ func (b localBackend) ArchiveLabel(ctx context.Context, id int64, archived bool)
 }
 
 func (b localBackend) ListDiscussions(ctx context.Context, f store.DiscussionListFilter) ([]*store.Discussion, int, error) {
-	return discussionload.ListDiscussions(b.conn.Context(ctx), b.wsID, f)
+	discussions, total, err := discussionload.ListDiscussions(b.conn.Context(ctx), b.wsID, f)
+	return legacyconv.Discussions(discussions), total, err
 }
 
 func (b localBackend) GetDiscussion(ctx context.Context, id int64) (*store.Discussion, error) {
-	return discussionload.DiscussionInWorkspace(b.conn.Context(ctx), b.wsID, id)
+	discussion, err := discussionload.DiscussionInWorkspace(b.conn.Context(ctx), b.wsID, id)
+	return legacyconv.Discussion(discussion), err
 }
 
 func (b localBackend) ListDiscussionThreads(ctx context.Context, discussionID int64) ([]*store.DiscussionThread, error) {
 	_, threads, err := discussionload.DetailInWorkspace(b.conn.Context(ctx), b.wsID, discussionID)
-	return threads, err
+	return legacyconv.DiscussionThreads(threads), err
 }
 
 func (b localBackend) ListDiscussionCategories(ctx context.Context) ([]*store.DiscussionCategory, error) {
-	return discussionload.ListCategories(b.conn.Context(ctx))
+	categories, err := discussionload.ListCategories(b.conn.Context(ctx))
+	return legacyconv.DiscussionCategories(categories), err
 }
 
 func (b localBackend) CreateIssue(ctx context.Context, in store.IssueInput, authorID int64) (int64, error) {

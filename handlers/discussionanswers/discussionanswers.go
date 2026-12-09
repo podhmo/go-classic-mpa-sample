@@ -11,7 +11,7 @@ import (
 	lweb "go.laravel.com/web"
 
 	"github.com/podhmo/go-classic-mpa-sample/actions"
-	"github.com/podhmo/go-classic-mpa-sample/internal/store"
+	"github.com/podhmo/go-classic-mpa-sample/models"
 	"github.com/podhmo/go-classic-mpa-sample/support/apperror"
 	"github.com/podhmo/go-classic-mpa-sample/support/discussionload"
 	"github.com/podhmo/go-classic-mpa-sample/support/partial"
@@ -68,7 +68,7 @@ func Store(r *lweb.Request) *lweb.Response {
 	if err != nil {
 		return workspace.Error(err)
 	}
-	threads := make([]*store.DiscussionThread, 0, 2)
+	threads := make([]models.DiscussionThread, 0, 2)
 	for _, thread := range page.Threads {
 		if thread.ID == threadID || (prevID != 0 && thread.ID == prevID) {
 			threads = append(threads, thread)

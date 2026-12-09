@@ -21,5 +21,5 @@ type Discussion struct {
 	Labels        []Label             `json:"labels,omitzero" model:"belongs_to_many,table=discussion_labels"`
 	Threads       []DiscussionThread  `json:"threads,omitzero" model:"has_many"`
 	AnswerThreads []DiscussionThread  `json:"answer_threads,omitzero" model:"has_many,scope=Answered"`
-	Answered      *bool               `json:"answered,omitzero" model:"exists=answer_threads"`
+	Answered      bool                `json:"answered,omitzero" model:"exists=answer_threads"`
 }

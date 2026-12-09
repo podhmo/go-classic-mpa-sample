@@ -100,8 +100,8 @@ func Destroy(r *lweb.Request) *lweb.Response {
 
 type discussionListPage struct {
 	layout.Base
-	Discussions     []*store.Discussion
-	Categories      []*store.DiscussionCategory
+	Discussions     []*models.Discussion
+	Categories      []*models.DiscussionCategory
 	Filter          store.DiscussionListFilter
 	Total           int
 	Page            int
@@ -115,7 +115,7 @@ type discussionListPage struct {
 
 type discussionDeletePage struct {
 	layout.Base
-	Discussion *store.Discussion
+	Discussion *models.Discussion
 }
 
 type discussionFormPage struct {
@@ -124,7 +124,7 @@ type discussionFormPage struct {
 	Action      string
 	SubmitLabel string
 	Input       store.DiscussionInput
-	Categories  []*store.DiscussionCategory
+	Categories  []*models.DiscussionCategory
 	Labels      []*models.Label
 	DetailURL   string
 }
@@ -431,7 +431,7 @@ func (h *dependencies) Store(r *lweb.Request) *lweb.Response {
 	return res
 }
 
-func (h *dependencies) editPage(r *lweb.Request) (discussionFormPage, *store.Discussion, error) {
+func (h *dependencies) editPage(r *lweb.Request) (discussionFormPage, *models.Discussion, error) {
 	base, err := h.workspacePage(r)
 	if err != nil {
 		return discussionFormPage{}, nil, err
@@ -447,7 +447,7 @@ func (h *dependencies) editPage(r *lweb.Request) (discussionFormPage, *store.Dis
 	input := store.DiscussionInput{
 		Title:           discussion.Title,
 		Body:            discussion.Body,
-		CategoryID:      discussion.Category.ID,
+		CategoryID:      discussion.CategoryID,
 		ExpectedVersion: discussion.Version,
 	}
 	for _, label := range discussion.Labels {

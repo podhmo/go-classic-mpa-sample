@@ -484,7 +484,8 @@ func (h *handler) listDiscussionsRead(r *http.Request, wsID int64, f store.Discu
 	if h.database == nil {
 		return h.store.ListDiscussions(r.Context(), wsID, f)
 	}
-	return discussionload.ListDiscussions(h.database.Context(r.Context()), wsID, f)
+	discussions, total, err := discussionload.ListDiscussions(h.database.Context(r.Context()), wsID, f)
+	return legacyconv.Discussions(discussions), total, err
 }
 
 func (h *handler) discussionInWorkspaceRead(r *http.Request, wsID, id int64) (*store.Discussion, error) {
@@ -498,7 +499,8 @@ func (h *handler) discussionInWorkspaceRead(r *http.Request, wsID, id int64) (*s
 		}
 		return discussion, nil
 	}
-	return discussionload.DiscussionInWorkspace(h.database.Context(r.Context()), wsID, id)
+	discussion, err := discussionload.DiscussionInWorkspace(h.database.Context(r.Context()), wsID, id)
+	return legacyconv.Discussion(discussion), err
 }
 
 func (h *handler) discussionDetailRead(r *http.Request, wsID, id int64) (*store.Discussion, []*store.DiscussionThread, error) {
@@ -513,14 +515,16 @@ func (h *handler) discussionDetailRead(r *http.Request, wsID, id int64) (*store.
 		}
 		return discussion, threads, nil
 	}
-	return discussionload.DetailInWorkspace(h.database.Context(r.Context()), wsID, id)
+	discussion, threads, err := discussionload.DetailInWorkspace(h.database.Context(r.Context()), wsID, id)
+	return legacyconv.Discussion(discussion), legacyconv.DiscussionThreads(threads), err
 }
 
 func (h *handler) discussionCategoriesRead(r *http.Request) ([]*store.DiscussionCategory, error) {
 	if h.database == nil {
 		return h.store.ListDiscussionCategories(r.Context())
 	}
-	return discussionload.ListCategories(h.database.Context(r.Context()))
+	categories, err := discussionload.ListCategories(h.database.Context(r.Context()))
+	return legacyconv.DiscussionCategories(categories), err
 }
 
 func (h *handler) discussionThreadRead(r *http.Request, discussionID, threadID int64) (*store.DiscussionThread, error) {
@@ -536,7 +540,8 @@ func (h *handler) discussionThreadRead(r *http.Request, discussionID, threadID i
 		}
 		return nil, store.ErrNotFound
 	}
-	return discussionload.ThreadInDiscussion(h.database.Context(r.Context()), discussionID, threadID)
+	thread, err := discussionload.ThreadInDiscussion(h.database.Context(r.Context()), discussionID, threadID)
+	return legacyconv.DiscussionThread(thread), err
 }
 
 func (h *handler) discussionReplyRead(r *http.Request, discussionID, threadID, commentID int64) (*store.DiscussionComment, error) {
@@ -552,7 +557,8 @@ func (h *handler) discussionReplyRead(r *http.Request, discussionID, threadID, c
 		}
 		return nil, store.ErrNotFound
 	}
-	return discussionload.ReplyInThread(h.database.Context(r.Context()), discussionID, threadID, commentID)
+	reply, err := discussionload.ReplyInThread(h.database.Context(r.Context()), discussionID, threadID, commentID)
+	return legacyconv.DiscussionComment(reply), err
 }
 
 func (h *handler) createDiscussionWrite(r *http.Request, wsID int64, input store.DiscussionInput, authorID int64) (int64, error) {

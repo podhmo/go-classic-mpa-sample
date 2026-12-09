@@ -163,3 +163,7 @@
 ## templateの promoted Moderation と Laravel model nullable column（2026-12-09）
 
 legacy templateは `.Hidden` / `.Edited` / `.HiddenReason` をembedded `store.Moderation` のpromoted fieldとして読んでいた。Laravel modelではDB columnが `hidden_at` / `edited_at` / `hidden_reason` のnullable pointerなので、そのまま `.Hidden` は存在せず、`.HiddenReason` もstringではない。production model直利用ではmodel側に `Hidden()`/`Edited()` methodを足し、template helper側で `*string`/`string` の両方を受ける。field名とmethod名は衝突するため `HiddenReason()` methodは生やせず、helperで吸収するほうが安全である。
+
+## WithExistsの*boolはtemplateでは真偽値に見えない（2026-12-09）
+
+Laravel Goの `exists=...` aggregateは `*bool` もboolも受けられる。`*bool` はload済みならfalseでもnon-nilなので、Go templateの `{{if .Answered}}` では常にtruthyになる。SSR templateへ直接渡すmodelではplain boolを使い、「aggregateをloadしたか」を区別する必要があるmachine boundaryだけpointerを検討する。

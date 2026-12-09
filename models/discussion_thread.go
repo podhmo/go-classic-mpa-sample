@@ -28,3 +28,9 @@ type DiscussionThread struct {
 func (DiscussionThread) Answered(q *model.Builder[DiscussionThread]) *model.Builder[DiscussionThread] {
 	return q.WhereEq("is_answer", true)
 }
+
+// Hidden reports whether moderation minimized the thread.
+func (c DiscussionThread) Hidden() bool { return c.HiddenAt != nil }
+
+// Edited reports whether the body changed after creation.
+func (c DiscussionThread) Edited() bool { return c.EditedAt != nil }
