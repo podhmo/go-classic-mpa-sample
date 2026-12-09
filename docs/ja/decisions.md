@@ -1783,3 +1783,7 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 ## mutation redirectもserver-sideでnamed routeから生成する（2026-12-10）
 
 - templateだけでなくPRG redirectもcanonical route tableへ寄せる。issue comment create/delete/hideのようにroute paramがhandlerのmodelへ既に載っている箇所から `support/routepath` を使う。edit/delete formのactionやshared baseはmodel compositionと一緒に別sliceで扱う。
+
+## issue mutationのserver-side URLもnamed routeから生成する（2026-12-10）
+
+- issue create form action、store redirect、edit form action/cancel、destroy redirectは `routepath` 経由にする。list fragment URLはquery文字列を含むlive-update contractなのでこのsliceでは手書きpathに残す。

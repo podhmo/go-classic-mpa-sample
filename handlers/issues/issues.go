@@ -26,6 +26,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/support/layout"
 	"github.com/podhmo/go-classic-mpa-sample/support/pager"
 	"github.com/podhmo/go-classic-mpa-sample/support/partial"
+	"github.com/podhmo/go-classic-mpa-sample/support/routepath"
 	"github.com/podhmo/go-classic-mpa-sample/support/uimessages"
 	"github.com/podhmo/go-classic-mpa-sample/support/workspace"
 )
@@ -337,6 +338,14 @@ func CommentsFragment(r *lweb.Request) *lweb.Response {
 	return lweb.View("issues.show", page).Fragment("issue_comments_update")
 }
 
+func issueCollectionPath(r *lweb.Request) (string, error) {
+	return routepath.Path(r, "issues.store", "workspace", r.PathValue("workspace"))
+}
+
+func issueDetailPath(r *lweb.Request, workspaceSlug string, issueID int64) (string, error) {
+	return routepath.Path(r, "issues.show", "workspace", workspaceSlug, "id", issueID)
+}
+
 func formPage(r *lweb.Request, input actions.IssueInput, heading, action, submitLabel, detailURL string) (issueFormPage, error) {
 	base, err := workspacePage(r)
 	if err != nil {
@@ -359,7 +368,11 @@ func formPage(r *lweb.Request, input actions.IssueInput, heading, action, submit
 
 func Create(r *lweb.Request) *lweb.Response {
 	lang := i18n.StateFrom(r.Context()).Lang
-	page, err := formPage(r, actions.IssueInput{}, uimessages.MessageText(lang, "NewIssue"), "/w/"+r.PathValue("workspace")+"/issues", uimessages.MessageText(lang, "CreateIssue"), "")
+	action, err := issueCollectionPath(r)
+	if err != nil {
+		return lweb.Fail(err)
+	}
+	page, err := formPage(r, actions.IssueInput{}, uimessages.MessageText(lang, "NewIssue"), action, uimessages.MessageText(lang, "CreateIssue"), "")
 	if err != nil {
 		return workspace.Error(err)
 	}
@@ -368,7 +381,11 @@ func Create(r *lweb.Request) *lweb.Response {
 
 func createFormFragment(r *lweb.Request, input actions.IssueInput) *lweb.Response {
 	lang := i18n.StateFrom(r.Context()).Lang
-	page, err := formPage(r, input, uimessages.MessageText(lang, "NewIssue"), "/w/"+r.PathValue("workspace")+"/issues", uimessages.MessageText(lang, "CreateIssue"), "")
+	action, err := issueCollectionPath(r)
+	if err != nil {
+		return lweb.Fail(err)
+	}
+	page, err := formPage(r, input, uimessages.MessageText(lang, "NewIssue"), action, uimessages.MessageText(lang, "CreateIssue"), "")
 	if err != nil {
 		return lweb.Fail(err)
 	}
@@ -404,7 +421,10 @@ func Store(r *lweb.Request) *lweb.Response {
 		return workspace.Error(err)
 	}
 
-	detailURL := fmt.Sprintf("/w/%s/issues/%d", base.Workspace.Slug, issue.ID)
+	detailURL, err := issueDetailPath(r, base.Workspace.Slug, issue.ID)
+	if err != nil {
+		return lweb.Fail(err)
+	}
 	var res *lweb.Response
 	if partial.Wants(r) {
 		res = lweb.View("issues.form", issueFormPage{
@@ -445,10 +465,17 @@ func editPage(r *lweb.Request) (issueFormPage, *models.Issue, error) {
 		input.LabelIDs = append(input.LabelIDs, label.ID)
 	}
 	lang := i18n.StateFrom(r.Context()).Lang
-	detailURL := fmt.Sprintf("/w/%s/issues/%d", base.Workspace.Slug, issue.ID)
+	detailURL, err := issueDetailPath(r, base.Workspace.Slug, issue.ID)
+	if err != nil {
+		return issueFormPage{}, nil, err
+	}
+	editURL, err := routepath.Path(r, "issues.update", "workspace", base.Workspace.Slug, "id", issue.ID)
+	if err != nil {
+		return issueFormPage{}, nil, err
+	}
 	page, err := formPage(r, input,
 		fmt.Sprintf(uimessages.MessageText(lang, "EditIssue"), issue.ID),
-		detailURL+"/edit",
+		editURL,
 		uimessages.MessageText(lang, "BtnSaveChanges"),
 		detailURL,
 	)
@@ -551,5 +578,9 @@ func Destroy(r *lweb.Request) *lweb.Response {
 	if err := actions.DeleteIssue(r, page.Issue.ID); err != nil {
 		return workspace.Error(err)
 	}
-	return lweb.Redirect("/w/" + page.Workspace.Slug + "/issues").WithStatus(http.StatusSeeOther)
+	collectionURL, err := routepath.Path(r, "issues.index", "workspace", page.Workspace.Slug)
+	if err != nil {
+		return lweb.Fail(err)
+	}
+	return lweb.Redirect(collectionURL).WithStatus(http.StatusSeeOther)
 }
