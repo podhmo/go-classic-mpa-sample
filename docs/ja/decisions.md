@@ -1336,3 +1336,23 @@ store 側は create/delete だけでなく、list row に表示される title/c
 - exported `bootstrap.Options` / `Dependencies` は外部から使われていなかったため公開面から外し、内部でも小さな `startupDependencies{Legacy, Repo, Database}` へ縮小した。production callerは `ServerDependencies` を `NewServer` へ渡す形を正とし、test/comparisonだけ低level constructorのlegacy injectionを使う。
 - storybook silent logger、generated persistent app key、storybook debug/basePath configのようなconstructor固有の調整はstartup dependencyではないので `constructorOverrides` へ分離した。framework options本体にはstartup inputだけを渡し、static wiringとconstructor overrideを混ぜない。
 - upstreamのno-argument `bootstrap.Options()` に完全に揃うには、legacy fallback injectionとrepo有無によるconditional pull route registrationをroutesのstatic wiringから外す必要がある。これはstrangler migration完了前のtest/comparison contractと衝突するため現時点では内部の小さなstartup dependencyに留める。
+
+## production legacy type dependency の inventory と owner 分類（2026-12-09）
+
+upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `database-and-models` / `validation-and-input` skills、version-matched `structure.md` / `services.md` / `models.md` / `validation.md` を再確認した。upstreamではmodelはplain struct、write inputはhandler/action側のdedicated input、shared value object/errorは `support/`、multi-step operationだけ `actions/` に置く。したがってproductionがlegacy `store` DTOやclassic helperを型レベルで共有する必要はなく、machine-facing compatibilityだけがfrozen shapeを持つのが自然である。
+
+`go list` のdependency inventoryでは、production `actions`/`services`/`models`/`database` 本体は既に `internal/store` へ到達しない。残る経路は次の5系統である。
+
+1. `handlers/{issues,discussions} -> internal/export -> internal/store`: markdown export本体はmodel化済みだが、classic/API/CLI向けwrapperとstore-shaped conversionが同じpackageにいるため、production handlerまでtransitive dependencyが広がっている。
+2. `support/viewfuncs -> internal/legacyconv -> internal/store`: production templateのauthor表示だけのためにlegacy conversion packageへ依存している。production viewはmodel authorを直接読める。
+3. `handlers/*`、`support/{apperror,comments,i18n}`、`bootstrap`、`routes` -> `internal/web -> internal/store`: message catalog、locale、markdown renderer、auth validation constants、form limit、security header、styled fallbackをclassic web packageから借りている。
+4. `handlers/compatibility -> internal/store`: styled fallbackのuser resolverが `store.User` shapeを返すため、bootstrap/routesもtransitiveにstoreへ到達する。
+5. `internal/laravelstory -> internal/store`: SQL fixtureへ移った後もfixture定義だけがlegacy DTOを使っている。production startupではないが、Laravel側storybookのownershipとしては残存依存である。
+
+移せるものと残すものは次の通り。
+
+- **production ownershipへ移す**: markdown export本体のmodel-only package分離、locale/message catalogとview helper、markdown renderer、form body limit、auth input/delay/next URL helper、security header policy、styled fallbackのnarrow adapter、storybook fixture shape。これらはbrowser/SSRの表示・validation policyであり、wire compatibilityではない。
+- **`legacyconv` へ残す/寄せる**: store-shaped markdown export wrapper、API/CLI boundaryのentity/input/filter変換。production modelからfrozen legacy DTOへの変換はここに集約し、production packageが変換のためにstoreをimportしない。
+- **`internal/store` に残す**: `store.Validate*` / `FieldError` / error codes、`IssueInput`/`IssuePatch`/`DiscussionInput`/`PRInput`/`PRListFilter`/`PRCommentInput`/`PRMergeInfo`、entity DTO、classic persistence implementation本体。これらは `/api/v1`、`zatu` local backend、classic comparison corpusのexternal compatibility contractであり、greenfield production ownershipへ移さない。
+- **`internal/api` / `internal/client` / `internal/cli` / `internal/web` のstore依存はintentional**: machine compatibilityとclassic standalone implementationなので narrowing対象外。ただしproduction handler/support/bootstrapがそれらを経由してstoreへ到達する経路は順次切る。
+- **database packageのstore参照はtest-only compatibility check**: schema migration後もclassic storeが開けることを確認するためのもので、production dependencyではない。必要ならtest helper側へ寄せるが、application dependency graphの分類には含めない。

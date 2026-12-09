@@ -708,3 +708,9 @@ typed nilを避けるため、cmdとclassic web mountではnilでないconcrete 
 exported `bootstrap.Options` / `Dependencies` は外部使用がなく、migration用の公開dependency bagになっていたため非公開化した。内部配線は `startupDependencies{Legacy, Repo, Database}` だけを受け、storybook logger、persistent app key、debug/basePath configureは `constructorOverrides` 側へ分けた。これでframework optionsのstatic wiringとconstructor固有overrideが同じstructへ混ざらない。
 
 production callerの公開contractは `ServerDependencies` + `NewServer` に寄った。`New` / `NewWithDatabase` はtest/comparisonとinit migration用の低level constructorとして残る。upstreamのno-argument `bootstrap.Options()` そのものには、legacy fallback injectionとpull route conditional registrationが残る限り到達できない。無理にno-arg化せず、この制約はdecisionsへ記録した。
+
+## 実装ログ: production legacy type dependency の inventory（2026-12-09）
+
+TODOが空になったため、次の対象としてproduction legacy type dependency narrowingを選び、upstream skeleton/skills/version-matched docsと `go list` dependency graphを再確認した。production `actions`/`services`/`models`/`database` は既に `internal/store` へ到達しない一方、markdown export compatibility wrapper、viewfuncsのauthor conversion、classic `internal/web` helper借用、styled fallback user shape、storybook fixture DTOの5系統が残っている。
+
+分類結果は `docs/ja/decisions.md` の「production legacy type dependency の inventory と owner 分類」を正とする。browser SSRの表示/validation policyはproduction support側へ移し、`store.Validate*`・input/filter/entity DTO・classic persistence implementationは `/api/v1`/`zatu`/classic comparisonのfrozen contractとして残す。TODOにはexport wrapper分離、i18n/message catalog、markdown/form/auth/security helper、styled fallback、storybook fixtureのsliceを追加した。
