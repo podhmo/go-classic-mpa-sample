@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 
+	"go.laravel.com/db"
+	"go.laravel.com/model"
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
 	lweb "go.laravel.com/web"
@@ -15,6 +17,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/actions"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
+	"github.com/podhmo/go-classic-mpa-sample/models"
 	"github.com/podhmo/go-classic-mpa-sample/services"
 	"github.com/podhmo/go-classic-mpa-sample/support/i18n"
 	"github.com/podhmo/go-classic-mpa-sample/support/layout"
@@ -24,9 +27,6 @@ import (
 
 type Persistence interface {
 	WorkspaceBySlug(context.Context, string) (*store.Workspace, error)
-	ListLabels(ctx context.Context, wsID int64, kind string) ([]*store.Label, error)
-	ListArchivedLabels(ctx context.Context, wsID int64, kind string) ([]*store.Label, error)
-	GetLabel(ctx context.Context, id int64) (*store.Label, error)
 }
 
 type labelsPage struct {
@@ -83,23 +83,69 @@ func page(r *lweb.Request, st Persistence) (labelsPage, error) {
 	return labelsPage{Base: layout.Base{Section: "labels", Workspace: ws, User: base.User}}, nil
 }
 
+func legacyLabel(label models.Label) *store.Label {
+	workspaceID := int64(0)
+	if label.WorkspaceID != nil {
+		workspaceID = *label.WorkspaceID
+	}
+	return &store.Label{
+		ID:          label.ID,
+		WorkspaceID: workspaceID,
+		Kind:        label.Kind,
+		Name:        label.Name,
+		Color:       label.Color,
+		Version:     label.Version,
+		Archived:    label.Archived,
+	}
+}
+
+func visibleLabels(r *lweb.Request, wsID int64, kind string, archived bool) ([]*store.Label, error) {
+	labels, err := model.Query[models.Label]().
+		Where("kind", "=", kind).
+		Where("archived", "=", archived).
+		WhereGroup(func(q *model.Builder[models.Label]) *model.Builder[models.Label] {
+			return q.WhereNull("workspace_id").OrWhere("workspace_id", "=", wsID)
+		}).
+		OrderBy("name").
+		Get(r)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*store.Label, 0, len(labels))
+	for _, label := range labels {
+		out = append(out, legacyLabel(label))
+	}
+	return out, nil
+}
+
+func labelByID(r *lweb.Request, id int64) (*store.Label, error) {
+	label, err := model.Find[models.Label](r, id)
+	if db.IsNotFound(err) {
+		return nil, store.ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return legacyLabel(label), nil
+}
+
 func listPage(r *lweb.Request, st Persistence) (labelsPage, error) {
 	page, err := page(r, st)
 	if err != nil {
 		return labelsPage{}, err
 	}
 	wsID := page.Workspace.ID
-	if page.IssueLabels, err = st.ListLabels(r, wsID, store.KindLabelIssue); err != nil {
+	if page.IssueLabels, err = visibleLabels(r, wsID, store.KindLabelIssue, false); err != nil {
 		return labelsPage{}, err
 	}
-	if page.DiscussionLabels, err = st.ListLabels(r, wsID, store.KindLabelDiscussion); err != nil {
+	if page.DiscussionLabels, err = visibleLabels(r, wsID, store.KindLabelDiscussion, false); err != nil {
 		return labelsPage{}, err
 	}
-	archivedIssues, err := st.ListArchivedLabels(r, wsID, store.KindLabelIssue)
+	archivedIssues, err := visibleLabels(r, wsID, store.KindLabelIssue, true)
 	if err != nil {
 		return labelsPage{}, err
 	}
-	archivedDiscussions, err := st.ListArchivedLabels(r, wsID, store.KindLabelDiscussion)
+	archivedDiscussions, err := visibleLabels(r, wsID, store.KindLabelDiscussion, true)
 	if err != nil {
 		return labelsPage{}, err
 	}
@@ -199,7 +245,7 @@ func editPage(r *lweb.Request, st Persistence) (labelEditPage, error) {
 	if !ok {
 		return labelEditPage{}, store.ErrNotFound
 	}
-	label, err := st.GetLabel(r, id)
+	label, err := labelByID(r, id)
 	if err != nil {
 		return labelEditPage{}, err
 	}

@@ -353,3 +353,7 @@ model readは `services.Store` interfaceを通らないため、storybookの int
 label create/update/archive を `actions/labels.go` へ移した。createは同じ kind/scope/nameのarchived rowを復活させるlegacy semanticsを保ち、active duplicateだけを `ErrDuplicateLabel` にする。updateの `ExpectedVersion` は `model.Update` だけでは WHERE句へ残せないため、Laravel query builderの conditional update (`WHERE id AND version`) + `db.Raw("version + 1")` で実装し、0件時に row existenceを読み直して missingとversion conflictを分ける。
 
 label mutationには `changes` hintがないため transactionは create/restoreや conditional writeのatomicityだけに使う。read/list/edit lookupはまだlegacy storeで、templateも `store.Label` のまま。feature testでは archived label復活、stale versionの409、concurrent write側の保持を確認した。
+
+## 実装ログ: label read projection（2026-12-09）
+
+label managementのlist/edit lookupも `models.Label` へ移し、shared (`workspace_id NULL`) と workspace scoped rowのunionは `WhereGroup(...WhereNull(...).OrWhere(...))` で読む。template/layoutはまだ `store.Label` projectionなので handler boundaryでlegacy型へ変換する。archive sub-resourceのscope checkも `model.Find` を使い、browser label managementからは label tableの legacy store read/writeがなくなった。残るlegacy参照は workspace lookup、issue/discussion側のlabel attachment、API/CLIである。

@@ -6,10 +6,13 @@ import (
 	"net/http"
 	"strconv"
 
+	"go.laravel.com/db"
+	"go.laravel.com/model"
 	lweb "go.laravel.com/web"
 
 	"github.com/podhmo/go-classic-mpa-sample/actions"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
+	"github.com/podhmo/go-classic-mpa-sample/models"
 	"github.com/podhmo/go-classic-mpa-sample/services"
 	"github.com/podhmo/go-classic-mpa-sample/support/apperror"
 	"github.com/podhmo/go-classic-mpa-sample/support/workspace"
@@ -25,11 +28,18 @@ func Store(r *lweb.Request) *lweb.Response {
 	if err != nil || id <= 0 {
 		return workspace.Error(store.ErrNotFound)
 	}
-	label, err := st.GetLabel(r, id)
+	label, err := model.Find[models.Label](r, id)
+	if db.IsNotFound(err) {
+		return workspace.Error(store.ErrNotFound)
+	}
 	if err != nil {
 		return workspace.Error(err)
 	}
-	if label.WorkspaceID != 0 && label.WorkspaceID != ws.ID {
+	workspaceID := int64(0)
+	if label.WorkspaceID != nil {
+		workspaceID = *label.WorkspaceID
+	}
+	if workspaceID != 0 && workspaceID != ws.ID {
 		return workspace.Error(store.ErrNotFound)
 	}
 
