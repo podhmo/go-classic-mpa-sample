@@ -46,6 +46,23 @@ func TestEnsureMasterDataSeedsWorkspaceAndCategoriesIdempotently(t *testing.T) {
 	if workspace.Name != "default" || workspace.Description != "Default workspace." {
 		t.Fatalf("workspace = %+v", workspace)
 	}
+	labelCount, err := db.Table("labels").Count(ctx)
+	if err != nil {
+		t.Fatalf("count labels: %v", err)
+	}
+	if labelCount != len(masterLabels) {
+		t.Fatalf("labels = %d, want %d", labelCount, len(masterLabels))
+	}
+	for _, want := range masterLabels {
+		got, err := model.Query[models.Label]().WhereNull("workspace_id").Where("kind", "=", want.Kind).Where("name", "=", want.Name).First(ctx)
+		if err != nil {
+			t.Fatalf("label %q: %v", want.Name, err)
+		}
+		if got.Color != want.Color || got.Archived {
+			t.Fatalf("label %q = %+v", want.Name, got)
+		}
+	}
+
 	count, err := db.Table("discussion_categories").Count(ctx)
 	if err != nil {
 		t.Fatalf("count categories: %v", err)
@@ -61,6 +78,25 @@ func TestEnsureMasterDataSeedsWorkspaceAndCategoriesIdempotently(t *testing.T) {
 		if got.Name != want.Name || got.Format != want.Format || got.Description != want.Description {
 			t.Fatalf("category %q = %+v, want %+v", want.Slug, got, want)
 		}
+	}
+}
+
+func TestEnsureMasterDataRestoresMissingSharedLabelsWithoutDuplicating(t *testing.T) {
+	ctx := openTestDatabase(t)
+	if _, err := db.Exec(ctx, "DELETE FROM labels"); err != nil {
+		t.Fatalf("clear labels: %v", err)
+	}
+	for i := 0; i < 2; i++ {
+		if err := EnsureMasterData(ctx); err != nil {
+			t.Fatalf("EnsureMasterData %d: %v", i, err)
+		}
+	}
+	count, err := db.Table("labels").Count(ctx)
+	if err != nil {
+		t.Fatalf("count labels: %v", err)
+	}
+	if count != len(masterLabels) {
+		t.Fatalf("labels = %d, want %d", count, len(masterLabels))
 	}
 }
 

@@ -10,6 +10,13 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/models"
 )
 
+var masterLabels = []models.Label{
+	{Kind: "issue", Name: "Bug", Color: "#d73a4a"},
+	{Kind: "issue", Name: "Documentation", Color: "#1f6feb"},
+	{Kind: "issue", Name: "Enhancement", Color: "#a2eeef"},
+	{Kind: "issue", Name: "Feature", Color: "#0075ca"},
+}
+
 var masterCategories = []models.DiscussionCategory{
 	{Name: "Announcements", Slug: "announcements", Description: "Project news and updates.", Format: models.DiscussionFormatOpen},
 	{Name: "General", Slug: "general", Description: "Anything about this tracker.", Format: models.DiscussionFormatOpen},
@@ -19,9 +26,10 @@ var masterCategories = []models.DiscussionCategory{
 
 // EnsureMasterData inserts the reference rows a usable database needs on
 // top of the schema: one initial workspace and the fixed discussion
-// categories. It is idempotent and deliberately does not resurrect a
-// deleted default workspace while other workspaces remain. Shared labels
-// are schema data inserted by the legacy schema migration.
+// categories and shared labels. It is idempotent and deliberately does not
+// resurrect a deleted default workspace while other workspaces remain. The
+// legacy schema migration still duplicates these rows for its comparison
+// corpus; seeders are the production owner.
 func EnsureMasterData(ctx context.Context) error {
 	return db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
 		workspaces, err := db.Table("workspaces").Count(ctx)
@@ -31,6 +39,24 @@ func EnsureMasterData(ctx context.Context) error {
 		if workspaces == 0 {
 			workspace := &models.Workspace{Slug: "default", Name: "default", Description: "Default workspace."}
 			if err := model.Create(ctx, workspace); err != nil {
+				return err
+			}
+		}
+
+		for _, label := range masterLabels {
+			exists, err := model.Query[models.Label]().
+				WhereNull("workspace_id").
+				Where("kind", "=", label.Kind).
+				Where("name", "=", label.Name).
+				Count(ctx)
+			if err != nil {
+				return err
+			}
+			if exists != 0 {
+				continue
+			}
+			label := label
+			if err := model.Create(ctx, &label); err != nil {
 				return err
 			}
 		}

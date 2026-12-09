@@ -502,3 +502,7 @@ feature helperもproductionと同じく `NewFallback + MountAPI` 構成へ揃え
 production compositionをinventoryすると、`web.NewFallback` に残るbrowser面はstyled 404だけになった。workspaceless compatibility redirectはLaravel handler、resource pageはLaravel routes、`/static`はresources/bootstrap、`/api/v1`はinternal/api/bootstrapへ分離済みである。したがってlegacy browser fallback解体タスクは完了とみなす。
 
 classic `internal/web` のrenderer/template/storyはproduction fallbackとしてではなく、unified storybookのclassic laneとlegacy contract testのcomparison corpusとして残す。corpus自体の削除は別判断であり、Laravel自然構成への移行を阻害するものではなくなった。
+
+## 実装ログ: shared master labels の seeder 化（2026-12-09）
+
+`database/seeders.EnsureMasterData` は初期workspaceとdiscussion categoriesに加えて、shared master labels (`Bug` / `Documentation` / `Enhancement` / `Feature`) もidempotentに補う。既存rowがある場合はcolorやarchivedを上書きしない。legacy schema migrationの `defaultLabelsDDL` はcomparison corpusと旧DB migrationのためまだ残るが、productionのmaster data ownerはseeder側へ寄った。これで将来schema DDLからdata insertを外してもstartup/initの補完経路が残る。
