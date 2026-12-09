@@ -1,7 +1,6 @@
 package pulls
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"log"
@@ -31,21 +30,16 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/support/workspace"
 )
 
-type Persistence interface {
-	ListWorkspaces(context.Context) ([]*store.Workspace, error)
-}
-
 type PullRepo = services.PullRepo
 
 type dependencies struct {
-	store Persistence
-	repo  PullRepo
-	hub   *events.Hub
+	repo PullRepo
+	hub  *events.Hub
 }
 
 func handlersFrom(r *lweb.Request) *dependencies {
 	s := services.From(r)
-	return &dependencies{store: s.Store, repo: s.Pulls, hub: s.Hub}
+	return &dependencies{repo: s.Pulls, hub: s.Hub}
 }
 
 func Index(r *lweb.Request) *lweb.Response {
@@ -193,19 +187,11 @@ func ShortRef(ref string) string {
 
 func (h *dependencies) page(r *lweb.Request) (layout.Base, error) {
 	base := layout.Resolve(r)
-	workspaces, err := h.store.ListWorkspaces(r)
+	ws, err := workspace.LookupDefault(r)
 	if err != nil {
 		return layout.Base{}, err
 	}
-	if len(workspaces) > 0 {
-		base.Workspace = workspaces[0]
-		for _, ws := range workspaces {
-			if ws.Slug == store.DefaultWorkspaceSlug {
-				base.Workspace = ws
-				break
-			}
-		}
-	}
+	base.Workspace = ws
 	base.Section = "pulls"
 	return base, nil
 }

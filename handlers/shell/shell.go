@@ -9,12 +9,11 @@ import (
 	lweb "go.laravel.com/web"
 
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
-	"github.com/podhmo/go-classic-mpa-sample/services"
 	"github.com/podhmo/go-classic-mpa-sample/support/workspace"
 )
 
 func Home(r *lweb.Request) *lweb.Response {
-	ws, err := workspace.LookupDefault(r.Context(), services.From(r).Store)
+	ws, err := workspace.LookupDefault(r)
 	if err != nil {
 		return lweb.Fail(err)
 	}

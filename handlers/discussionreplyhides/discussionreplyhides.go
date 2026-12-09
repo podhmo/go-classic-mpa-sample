@@ -10,7 +10,6 @@ import (
 
 	"github.com/podhmo/go-classic-mpa-sample/actions"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
-	"github.com/podhmo/go-classic-mpa-sample/services"
 	"github.com/podhmo/go-classic-mpa-sample/support/apperror"
 	"github.com/podhmo/go-classic-mpa-sample/support/discussionload"
 	"github.com/podhmo/go-classic-mpa-sample/support/partial"
@@ -27,8 +26,7 @@ func Destroy(r *lweb.Request) *lweb.Response {
 }
 
 func setHidden(r *lweb.Request, hide bool) *lweb.Response {
-	st := services.From(r).Store
-	page, err := discussionload.LoadReply(r, st)
+	page, err := discussionload.LoadReply(r)
 	if err != nil {
 		return workspace.Error(err)
 	}
@@ -55,7 +53,7 @@ func setHidden(r *lweb.Request, hide bool) *lweb.Response {
 	if !partial.Wants(r) {
 		return lweb.Redirect(anchor).WithStatus(http.StatusSeeOther)
 	}
-	page, err = discussionload.LoadReply(r, st)
+	page, err = discussionload.LoadReply(r)
 	if err != nil {
 		return workspace.Error(err)
 	}

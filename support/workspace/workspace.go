@@ -8,25 +8,80 @@ import (
 	"net/http"
 	"strings"
 
+	"go.laravel.com/db"
+	"go.laravel.com/model"
 	lweb "go.laravel.com/web"
 
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
+	"github.com/podhmo/go-classic-mpa-sample/models"
 )
 
-type LookupStore interface {
-	WorkspaceRefBySlug(context.Context, string) (*store.Workspace, error)
-	ListWorkspaces(context.Context) ([]*store.Workspace, error)
+// Legacy converts a workspace model to the legacy view DTO while layout and
+// compatibility code keep that shape.
+func Legacy(ws *models.Workspace) *store.Workspace {
+	return &store.Workspace{
+		ID:              ws.ID,
+		Slug:            ws.Slug,
+		Name:            ws.Name,
+		Description:     ws.Description,
+		CreatedAt:       ws.CreatedAt,
+		IssueCount:      ws.IssuesCount,
+		DiscussionCount: ws.DiscussionsCount,
+	}
 }
 
-func LookupDefault(ctx context.Context, st LookupStore) (*store.Workspace, error) {
-	ws, err := st.WorkspaceRefBySlug(ctx, store.DefaultWorkspaceSlug)
+// List reads every workspace with its issue/discussion counts.
+func List(ctx context.Context) ([]*store.Workspace, error) {
+	workspaces, err := model.Query[models.Workspace]().WithCount("issues", "discussions").OrderBy("slug").Get(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*store.Workspace, 0, len(workspaces))
+	for i := range workspaces {
+		out = append(out, Legacy(&workspaces[i]))
+	}
+	return out, nil
+}
+
+func find(ctx context.Context, column string, value any, counts bool) (*store.Workspace, error) {
+	query := model.Query[models.Workspace]().Where(column, "=", value)
+	if counts {
+		query = query.WithCount("issues", "discussions")
+	}
+	ws, err := query.First(ctx)
+	if db.IsNotFound(err) {
+		return nil, store.ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return Legacy(&ws), nil
+}
+
+// BySlug reads one workspace with counts populated.
+func BySlug(ctx context.Context, slug string) (*store.Workspace, error) {
+	return find(ctx, "slug", slug, true)
+}
+
+// ByID reads one workspace with counts populated.
+func ByID(ctx context.Context, id int64) (*store.Workspace, error) {
+	return find(ctx, "id", id, true)
+}
+
+// RefBySlug reads one workspace without content counts for hot scoped routes.
+func RefBySlug(ctx context.Context, slug string) (*store.Workspace, error) {
+	return find(ctx, "slug", slug, false)
+}
+
+func LookupDefault(ctx context.Context) (*store.Workspace, error) {
+	ws, err := RefBySlug(ctx, store.DefaultWorkspaceSlug)
 	if err == nil {
 		return ws, nil
 	}
 	if !errors.Is(err, store.ErrNotFound) {
 		return nil, err
 	}
-	list, err := st.ListWorkspaces(ctx)
+	list, err := List(ctx)
 	if err != nil {
 		return nil, err
 	}

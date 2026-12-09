@@ -1,25 +1,19 @@
 package compatibility
 
 import (
-	"context"
 	"net/http"
 	"strconv"
 	"strings"
 
+	"go.laravel.com/model"
+
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
+	"github.com/podhmo/go-classic-mpa-sample/models"
 	"github.com/podhmo/go-classic-mpa-sample/support/workspace"
 )
 
-type Store interface {
-	WorkspaceRefBySlug(context.Context, string) (*store.Workspace, error)
-	ListWorkspaces(context.Context) ([]*store.Workspace, error)
-	WorkspaceByID(context.Context, int64) (*store.Workspace, error)
-	GetIssue(context.Context, int64) (*store.Issue, error)
-	GetDiscussion(context.Context, int64) (*store.Discussion, error)
-}
-
-func New(store Store, legacy http.Handler) *Handlers {
-	return &Handlers{store: store, legacy: legacy}
+func New(legacy http.Handler) *Handlers {
+	return &Handlers{legacy: legacy}
 }
 
 // Handlers owns the workspace-less compatibility redirects inside the
@@ -27,7 +21,6 @@ func New(store Store, legacy http.Handler) *Handlers {
 // original method and body without inspecting them; normal Laravel handlers
 // parse input before running.
 type Handlers struct {
-	store  Store
 	legacy http.Handler
 }
 
@@ -74,25 +67,25 @@ func (h *Handlers) Sub(kind string) http.Handler {
 }
 
 func (h *Handlers) defaultWorkspace(r *http.Request) (*store.Workspace, error) {
-	return workspace.LookupDefault(r.Context(), h.store)
+	return workspace.LookupDefault(r.Context())
 }
 
 func (h *Handlers) resourceWorkspace(r *http.Request, kind string, id int64) (*store.Workspace, error) {
 	var wsID int64
 	if kind == "issues" {
-		issue, err := h.store.GetIssue(r.Context(), id)
+		issue, err := model.Find[models.Issue](r.Context(), id)
 		if err != nil {
 			return nil, err
 		}
 		wsID = issue.WorkspaceID
 	} else {
-		discussion, err := h.store.GetDiscussion(r.Context(), id)
+		discussion, err := model.Find[models.Discussion](r.Context(), id)
 		if err != nil {
 			return nil, err
 		}
 		wsID = discussion.WorkspaceID
 	}
-	return h.store.WorkspaceByID(r.Context(), wsID)
+	return workspace.ByID(r.Context(), wsID)
 }
 
 func (h *Handlers) redirect(w http.ResponseWriter, r *http.Request, target string) {

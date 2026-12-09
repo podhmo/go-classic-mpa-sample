@@ -9,7 +9,6 @@ import (
 
 	"github.com/podhmo/go-classic-mpa-sample/actions"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
-	"github.com/podhmo/go-classic-mpa-sample/services"
 	"github.com/podhmo/go-classic-mpa-sample/support/apperror"
 	"github.com/podhmo/go-classic-mpa-sample/support/issueload"
 	"github.com/podhmo/go-classic-mpa-sample/support/partial"
@@ -18,8 +17,7 @@ import (
 )
 
 func Store(r *lweb.Request) *lweb.Response {
-	st := services.From(r).Store
-	page, err := issueload.Load(r, st)
+	page, err := issueload.Load(r)
 	if err != nil {
 		return workspace.Error(err)
 	}

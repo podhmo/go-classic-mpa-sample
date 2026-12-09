@@ -3,7 +3,6 @@
 package issueload
 
 import (
-	"context"
 	"net/http"
 	"strconv"
 
@@ -16,13 +15,6 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/support/layout"
 	"github.com/podhmo/go-classic-mpa-sample/support/workspace"
 )
-
-type Store interface {
-	WorkspaceBySlug(context.Context, string) (*store.Workspace, error)
-	WorkspaceByID(context.Context, int64) (*store.Workspace, error)
-}
-
-type CommentStore = Store
 
 func issueQuery() *model.Builder[models.Issue] {
 	return model.Query[models.Issue]().
@@ -233,14 +225,23 @@ func commentByID(r *lweb.Request, issueID, commentID int64) (*models.Comment, er
 	return &comment, nil
 }
 
+// CommentInIssue resolves one comment in an issue with its author.
+func CommentInIssue(r *lweb.Request, issueID, commentID int64) (*store.Comment, error) {
+	comment, err := commentByID(r, issueID, commentID)
+	if err != nil {
+		return nil, err
+	}
+	return LegacyComment(comment), nil
+}
+
 type Detail struct {
 	layout.Base
 	Issue *store.Issue
 }
 
-func Load(r *lweb.Request, st Store) (Detail, error) {
+func Load(r *lweb.Request) (Detail, error) {
 	base := layout.Resolve(r)
-	ws, err := st.WorkspaceBySlug(r, r.PathValue("workspace"))
+	ws, err := workspace.BySlug(r, r.PathValue("workspace"))
 	if err != nil {
 		return Detail{}, err
 	}
@@ -260,7 +261,7 @@ func Load(r *lweb.Request, st Store) (Detail, error) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			return Detail{}, store.ErrNotFound
 		}
-		real, err := st.WorkspaceByID(r, issue.WorkspaceID)
+		real, err := workspace.ByID(r, issue.WorkspaceID)
 		if err != nil {
 			return Detail{}, err
 		}
@@ -278,9 +279,9 @@ type CommentDetail struct {
 // LoadComment resolves a comment inside the workspace-scoped issue. Unlike
 // Load, cross-workspace issue URLs are not canonicalized here because comment
 // mutation routes are not idempotent GETs.
-func LoadComment(r *lweb.Request, st CommentStore) (CommentDetail, error) {
+func LoadComment(r *lweb.Request) (CommentDetail, error) {
 	base := layout.Resolve(r)
-	ws, err := st.WorkspaceBySlug(r, r.PathValue("workspace"))
+	ws, err := workspace.BySlug(r, r.PathValue("workspace"))
 	if err != nil {
 		return CommentDetail{}, err
 	}

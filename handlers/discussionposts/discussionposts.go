@@ -17,7 +17,6 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
 	"github.com/podhmo/go-classic-mpa-sample/models"
-	"github.com/podhmo/go-classic-mpa-sample/services"
 	"github.com/podhmo/go-classic-mpa-sample/support/discussionload"
 	"github.com/podhmo/go-classic-mpa-sample/support/i18n"
 	"github.com/podhmo/go-classic-mpa-sample/support/partial"
@@ -54,7 +53,7 @@ func parseReplyThreadID(raw string) (int64, bool) {
 
 func invalidPost(r *lweb.Request, invalid *lweb.InputError, form input, threadID int64) *lweb.Response {
 	return partial.InvalidForm(r, invalid, map[string]any{"body": form.Body, "thread_id": form.ThreadID}, func() *lweb.Response {
-		page, err := discussionload.Load(r, services.From(r).Store)
+		page, err := discussionload.Load(r)
 		if err != nil {
 			return lweb.Fail(err)
 		}
@@ -74,8 +73,7 @@ func invalidPost(r *lweb.Request, invalid *lweb.InputError, form input, threadID
 }
 
 func Store(r *lweb.Request) *lweb.Response {
-	st := services.From(r).Store
-	page, err := discussionload.Load(r, st)
+	page, err := discussionload.Load(r)
 	if err != nil {
 		return workspace.Error(err)
 	}

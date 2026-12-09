@@ -12,7 +12,6 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
 	"github.com/podhmo/go-classic-mpa-sample/models"
-	"github.com/podhmo/go-classic-mpa-sample/services"
 	"github.com/podhmo/go-classic-mpa-sample/support/comments"
 	"github.com/podhmo/go-classic-mpa-sample/support/draft"
 	"github.com/podhmo/go-classic-mpa-sample/support/i18n"
@@ -30,8 +29,8 @@ type detailPage struct {
 	CommentDraft string
 }
 
-func loadDetail(r *lweb.Request, st services.Store) (detailPage, error) {
-	detail, err := issueload.Load(r, st)
+func loadDetail(r *lweb.Request) (detailPage, error) {
+	detail, err := issueload.Load(r)
 	if err != nil {
 		return detailPage{}, err
 	}
@@ -62,8 +61,7 @@ func legacyComment(comment *models.Comment, author *store.User) *store.Comment {
 }
 
 func Store(r *lweb.Request) *lweb.Response {
-	st := services.From(r).Store
-	page, err := loadDetail(r, st)
+	page, err := loadDetail(r)
 	if err != nil {
 		return workspace.Error(err)
 	}
@@ -119,8 +117,7 @@ func editModel(page issueload.CommentDetail, lang string) comments.EditPage {
 }
 
 func Edit(r *lweb.Request) *lweb.Response {
-	st := services.From(r).Store
-	page, err := issueload.LoadComment(r, st)
+	page, err := issueload.LoadComment(r)
 	if err != nil {
 		return workspace.Error(err)
 	}
@@ -129,8 +126,7 @@ func Edit(r *lweb.Request) *lweb.Response {
 }
 
 func Update(r *lweb.Request) *lweb.Response {
-	st := services.From(r).Store
-	page, err := issueload.LoadComment(r, st)
+	page, err := issueload.LoadComment(r)
 	if err != nil {
 		return workspace.Error(err)
 	}
@@ -155,8 +151,7 @@ func Update(r *lweb.Request) *lweb.Response {
 }
 
 func Delete(r *lweb.Request) *lweb.Response {
-	st := services.From(r).Store
-	page, err := issueload.LoadComment(r, st)
+	page, err := issueload.LoadComment(r)
 	if err != nil {
 		return workspace.Error(err)
 	}
@@ -172,8 +167,7 @@ func Delete(r *lweb.Request) *lweb.Response {
 }
 
 func Destroy(r *lweb.Request) *lweb.Response {
-	st := services.From(r).Store
-	page, err := issueload.LoadComment(r, st)
+	page, err := issueload.LoadComment(r)
 	if err != nil {
 		return workspace.Error(err)
 	}

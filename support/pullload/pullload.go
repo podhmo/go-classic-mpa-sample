@@ -3,7 +3,6 @@
 package pullload
 
 import (
-	"context"
 	"strconv"
 	"time"
 
@@ -16,11 +15,6 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/support/layout"
 	"github.com/podhmo/go-classic-mpa-sample/support/workspace"
 )
-
-type Store interface {
-	WorkspaceRefBySlug(context.Context, string) (*store.Workspace, error)
-	ListWorkspaces(context.Context) ([]*store.Workspace, error)
-}
 
 func pullQuery() *model.Builder[models.PullRequest] {
 	return model.Query[models.PullRequest]().With("author")
@@ -198,9 +192,9 @@ type Detail struct {
 	PR *store.PullRequest
 }
 
-func Base(r *lweb.Request, st Store) (layout.Base, error) {
+func Base(r *lweb.Request) (layout.Base, error) {
 	base := layout.Resolve(r)
-	ws, err := workspace.LookupDefault(r, st)
+	ws, err := workspace.LookupDefault(r)
 	if err != nil {
 		return layout.Base{}, err
 	}
@@ -209,8 +203,8 @@ func Base(r *lweb.Request, st Store) (layout.Base, error) {
 	return base, nil
 }
 
-func Load(r *lweb.Request, st Store) (Detail, error) {
-	base, err := Base(r, st)
+func Load(r *lweb.Request) (Detail, error) {
+	base, err := Base(r)
 	if err != nil {
 		return Detail{}, err
 	}
@@ -231,8 +225,8 @@ type CommentDetail struct {
 	Comment *store.PRComment
 }
 
-func LoadComment(r *lweb.Request, st Store) (CommentDetail, error) {
-	detail, err := Load(r, st)
+func LoadComment(r *lweb.Request) (CommentDetail, error) {
+	detail, err := Load(r)
 	if err != nil {
 		return CommentDetail{}, err
 	}

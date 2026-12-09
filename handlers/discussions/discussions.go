@@ -1,7 +1,6 @@
 package discussions
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -27,22 +26,13 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/support/workspace"
 )
 
-// Store is the remaining legacy surface around the migrated discussion
-// resource: workspace lookup and label options. Discussion projections and
-// writes now run through Laravel models/actions.
-type Persistence interface {
-	WorkspaceBySlug(context.Context, string) (*store.Workspace, error)
-	WorkspaceByID(context.Context, int64) (*store.Workspace, error)
-}
-
 type dependencies struct {
-	store Persistence
-	hub   *events.Hub
+	hub *events.Hub
 }
 
 func handlersFrom(r *lweb.Request) *dependencies {
 	s := services.From(r)
-	return &dependencies{store: s.Store, hub: s.Hub}
+	return &dependencies{hub: s.Hub}
 }
 
 func Index(r *lweb.Request) *lweb.Response {
@@ -241,7 +231,7 @@ func discussionPageURL(ws *store.Workspace, f store.DiscussionListFilter, page i
 
 func (h *dependencies) workspacePage(r *lweb.Request) (layout.Base, error) {
 	base := layout.Resolve(r)
-	ws, err := h.store.WorkspaceBySlug(r, r.PathValue("workspace"))
+	ws, err := workspace.BySlug(r, r.PathValue("workspace"))
 	if err != nil {
 		return layout.Base{}, err
 	}

@@ -3,27 +3,20 @@
 package preview
 
 import (
-	"context"
 	"mime"
 
 	lweb "go.laravel.com/web"
 
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
-	"github.com/podhmo/go-classic-mpa-sample/services"
 	"github.com/podhmo/go-classic-mpa-sample/support/workspace"
 )
 
-type WorkspaceStore interface {
-	WorkspaceRefBySlug(context.Context, string) (*store.Workspace, error)
-	ListWorkspaces(context.Context) ([]*store.Workspace, error)
-}
-
 func workspaceForRequest(r *lweb.Request) (*store.Workspace, error) {
 	if slug := r.PathValue("workspace"); slug != "" {
-		return services.From(r).Store.WorkspaceRefBySlug(r, slug)
+		return workspace.RefBySlug(r, slug)
 	}
-	workspaces, err := services.From(r).Store.ListWorkspaces(r)
+	workspaces, err := workspace.List(r)
 	if err != nil || len(workspaces) == 0 {
 		return nil, nil
 	}

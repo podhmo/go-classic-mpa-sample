@@ -228,7 +228,7 @@ func Options(deps Dependencies) laravel.Options {
 		cfg.Session.Table = "laravel_sessions"
 	}
 
-	compat := compatibility.New(deps.Store, deps.Legacy)
+	compat := compatibility.New(deps.Legacy)
 
 	options := laravel.Options{
 		Config:    cfg,

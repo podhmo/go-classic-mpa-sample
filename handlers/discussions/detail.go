@@ -25,7 +25,7 @@ func discussionDetailURL(ws *store.Workspace, discussion *store.Discussion) stri
 }
 
 func (h *dependencies) detailPage(r *lweb.Request) (discussionDetailPage, error) {
-	return discussionload.Load(r, h.store)
+	return discussionload.Load(r)
 }
 
 func findDiscussionThread(threads []*store.DiscussionThread, id int64) *store.DiscussionThread {
@@ -37,11 +37,11 @@ func findDiscussionReply(thread *store.DiscussionThread, id int64) *store.Discus
 }
 
 func (h *dependencies) threadPage(r *lweb.Request) (discussionDetailPage, error) {
-	return discussionload.LoadThread(r, h.store)
+	return discussionload.LoadThread(r)
 }
 
 func (h *dependencies) replyPage(r *lweb.Request) (discussionDetailPage, error) {
-	return discussionload.LoadReply(r, h.store)
+	return discussionload.LoadReply(r)
 }
 
 func (h *dependencies) Show(r *lweb.Request) *lweb.Response {

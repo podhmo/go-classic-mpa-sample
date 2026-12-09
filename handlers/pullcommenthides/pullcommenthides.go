@@ -10,7 +10,6 @@ import (
 
 	"github.com/podhmo/go-classic-mpa-sample/actions"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
-	"github.com/podhmo/go-classic-mpa-sample/services"
 	"github.com/podhmo/go-classic-mpa-sample/support/apperror"
 	"github.com/podhmo/go-classic-mpa-sample/support/partial"
 	"github.com/podhmo/go-classic-mpa-sample/support/pullerror"
@@ -32,8 +31,7 @@ func Destroy(r *lweb.Request) *lweb.Response {
 }
 
 func setHidden(r *lweb.Request, hide bool) *lweb.Response {
-	st := services.From(r).Store
-	page, err := pullload.LoadComment(r, st)
+	page, err := pullload.LoadComment(r)
 	if err != nil {
 		return pullerror.Error(err)
 	}

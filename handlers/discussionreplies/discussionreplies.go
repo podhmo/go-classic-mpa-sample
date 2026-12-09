@@ -13,7 +13,6 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/actions"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
-	"github.com/podhmo/go-classic-mpa-sample/services"
 	"github.com/podhmo/go-classic-mpa-sample/support/comments"
 	"github.com/podhmo/go-classic-mpa-sample/support/discussionload"
 	"github.com/podhmo/go-classic-mpa-sample/support/draft"
@@ -63,7 +62,7 @@ func editModel(page discussionload.Detail, lang string) comments.EditPage {
 }
 
 func Edit(r *lweb.Request) *lweb.Response {
-	page, err := discussionload.LoadReply(r, services.From(r).Store)
+	page, err := discussionload.LoadReply(r)
 	if err != nil {
 		return workspace.Error(err)
 	}
@@ -71,8 +70,7 @@ func Edit(r *lweb.Request) *lweb.Response {
 }
 
 func Update(r *lweb.Request) *lweb.Response {
-	st := services.From(r).Store
-	page, err := discussionload.LoadReply(r, st)
+	page, err := discussionload.LoadReply(r)
 	if err != nil {
 		return workspace.Error(err)
 	}
@@ -97,7 +95,7 @@ func Update(r *lweb.Request) *lweb.Response {
 }
 
 func Delete(r *lweb.Request) *lweb.Response {
-	page, err := discussionload.LoadReply(r, services.From(r).Store)
+	page, err := discussionload.LoadReply(r)
 	if err != nil {
 		return workspace.Error(err)
 	}
@@ -114,8 +112,7 @@ func Delete(r *lweb.Request) *lweb.Response {
 }
 
 func Destroy(r *lweb.Request) *lweb.Response {
-	st := services.From(r).Store
-	page, err := discussionload.LoadReply(r, st)
+	page, err := discussionload.LoadReply(r)
 	if err != nil {
 		return workspace.Error(err)
 	}

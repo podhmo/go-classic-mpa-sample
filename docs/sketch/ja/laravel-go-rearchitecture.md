@@ -401,3 +401,10 @@ browser pull create/update、close/reopen、merge reservation/release/mark-merge
 ## 実装ログ: shared label read projection（2026-12-09）
 
 label managementにだけあったmodel read helperを `support/labelload` へ抽出し、issue list filter、issue/discussion formのlabel選択肢もLaravel model readへ揃えた。`ListLabels` はbrowser handlerのlegacy interfaceから消え、残るlabelのlegacy store利用はAPI/CLI compatibility側だけになった。
+
+
+## 実装ログ: workspace lookup と compatibility redirect の model 統合（2026-12-09）
+
+workspace scoped browser handlerが個別に持っていた `WorkspaceBySlug` / `WorkspaceByID` / `ListWorkspaces` の narrow interfaceを撤去し、`support/workspace` のmodel-backed helperへ寄せた。`BySlug`/`ByID` は `WithCount` 付き、`RefBySlug` はcountなしのhot path用、`LookupDefault` はdefault workspace優先・なければ最初のworkspaceというlegacy semanticsを保つ。`issueload`/`discussionload`/`pullload` からは store parameterを消し、browser handlerがread model解決のたびに `services.Store` を組み立てる形はなくなった。現状 browser側で `services.From(r).Store` に直接触れるのは legacy auth bridge/migration関連だけである。
+
+workspaceless compatibility redirectも `handlers/compatibility` 内で `model.Find` / `workspace.ByID` / `workspace.LookupDefault` を使うようにした。upstream `docs/lifecycle.md` どおり kernelはapplicationをrequest contextへ載せ、`web.WrapHandler` もstandard handlerへ同じ underlying requestを渡すため、`route.Handle` 配下のstandard handlerでは `r.Context()` がLaravel model queryへ使える。legacy fallback API/CLIはこのkernel contextを通らないので、workspace lookupのlegacy store利用はAPI/CLI側だけに残る。

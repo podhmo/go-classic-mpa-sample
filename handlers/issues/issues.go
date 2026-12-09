@@ -1,7 +1,6 @@
 package issues
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -30,23 +29,13 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/support/workspace"
 )
 
-// Store is the persistence surface for the migrated issue list, detail,
-// status toggle, flat-comment timeline, moderation, markdown export, and SSE slice.
-type Persistence interface {
-	WorkspaceBySlug(context.Context, string) (*store.Workspace, error)
-	WorkspaceByID(context.Context, int64) (*store.Workspace, error)
-	CreateIssue(context.Context, int64, store.IssueInput, int64) (int64, error)
-	ListComments(context.Context, int64) ([]*store.Comment, error)
-}
-
 type dependencies struct {
-	store Persistence
-	hub   *events.Hub
+	hub *events.Hub
 }
 
 func handlersFrom(r *lweb.Request) *dependencies {
 	s := services.From(r)
-	return &dependencies{store: s.Store, hub: s.Hub}
+	return &dependencies{hub: s.Hub}
 }
 
 func Index(r *lweb.Request) *lweb.Response {
@@ -257,7 +246,7 @@ func LabelURL(ws *store.Workspace, f store.ListFilter, labelID int64) string {
 
 func (h *dependencies) workspacePage(r *lweb.Request) (layout.Base, error) {
 	base := layout.Resolve(r)
-	ws, err := h.store.WorkspaceBySlug(r, r.PathValue("workspace"))
+	ws, err := workspace.BySlug(r, r.PathValue("workspace"))
 	if err != nil {
 		return layout.Base{}, err
 	}
@@ -354,7 +343,7 @@ func (h *dependencies) Events(r *lweb.Request) *lweb.Response {
 }
 
 func (h *dependencies) detailPage(r *lweb.Request) (issueDetailPage, error) {
-	detail, err := issueload.Load(r, h.store)
+	detail, err := issueload.Load(r)
 	if err != nil {
 		return issueDetailPage{}, err
 	}

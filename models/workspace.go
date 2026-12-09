@@ -2,9 +2,8 @@ package models
 
 import "time"
 
-// Workspace is a container of issues and discussions. Counted list/detail
-// views still use store queries during the persistence migration because
-// those counts are read projections rather than workspace columns.
+// Workspace is a container of issues and discussions. Issue/discussion
+// counts are relationship aggregates rather than workspace columns.
 type Workspace struct {
 	ID          int64     `json:"id"`
 	Slug        string    `json:"slug"`

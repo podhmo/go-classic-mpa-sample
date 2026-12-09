@@ -30,7 +30,7 @@ type mergePage struct {
 }
 
 func page(r *lweb.Request) (mergePage, error) {
-	detail, err := pullload.Load(r, services.From(r).Store)
+	detail, err := pullload.Load(r)
 	if err != nil {
 		return mergePage{}, err
 	}

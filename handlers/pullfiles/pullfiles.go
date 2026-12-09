@@ -62,7 +62,7 @@ type diffLine struct {
 
 func Index(r *lweb.Request) *lweb.Response {
 	svc := services.From(r)
-	loaded, err := pullload.Load(r, svc.Store)
+	loaded, err := pullload.Load(r)
 	if err != nil {
 		return pullerror.Error(err)
 	}

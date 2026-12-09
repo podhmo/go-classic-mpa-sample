@@ -109,7 +109,7 @@ integer timestamp と datetime text が混ざると SQLite の type ordering と
 依存が少なく、写経ではなく価値がある順。
 
 1. `models/user.go` — auth providerとlayout user resolutionの基盤。**done**。browser register/loginのusers write/readも `actions/accounts.go` の Laravel model操作へ移し、legacy storeの `CreateUser`/`AuthenticateUser` は production browser authのsystem of recordではなくなった。
-2. `models/workspace.go` / `models/label.go` — workspaceはbrowser create/deleteのmodel action化・ `model.Unique` 移行・browser list/delete readの `WithCount` model projection化が済み、mutationと `changes` insertは `db.TransactionWithAttempts` に入った。API/CLI/compatibility/他resourceのworkspace lookupはまだlegacy store。labelはbrowser managementのread/writeをmodel/action化済みで、optimistic concurrencyもLaravel query builder上に移行済み。issue/discussion attachmentとAPI/CLIは未着手。
+2. `models/workspace.go` / `models/label.go` — workspaceはbrowser create/deleteのmodel action化・ `model.Unique` 移行・browser list/delete readの `WithCount` model projection化が済み、mutationと `changes` insertは `db.TransactionWithAttempts` に入った。browser scoped routeとworkspaceless compatibility redirectのworkspace lookupもmodel化済みで、残るlegacy lookupはAPI/CLI側。labelはbrowser managementのread/writeをmodel/action化済みで、optimistic concurrencyもLaravel query builder上に移行済み。issue/discussion attachmentとAPI/CLIは未着手。
 3. `models/issue.go` / `models/comment.go` — issue create/update/delete/statusとcomment create/edit/delete/hideはmodel/query-builder action化済みで、label linkや楽観lock、no-op timestamp、 `changes` hintもtransaction内。workspace lookupとAPI/CLI compatibility、legacy session/table撤去、route model解決の更なる整理は未着手。
 4. `models/discussion.go` / thread/reply — nested関係とanswer constraintが複雑なので後回し。
 5. `models/pull_request.go` / `models/pr_comment.go` — merge reservation redesignと一緒に行う。

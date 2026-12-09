@@ -13,14 +13,12 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/actions"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	"github.com/podhmo/go-classic-mpa-sample/models"
-	"github.com/podhmo/go-classic-mpa-sample/services"
 	"github.com/podhmo/go-classic-mpa-sample/support/apperror"
 	"github.com/podhmo/go-classic-mpa-sample/support/workspace"
 )
 
 func Store(r *lweb.Request) *lweb.Response {
-	st := services.From(r).Store
-	ws, err := st.WorkspaceBySlug(r, r.PathValue("workspace"))
+	ws, err := workspace.BySlug(r, r.PathValue("workspace"))
 	if err != nil {
 		return workspace.Error(err)
 	}

@@ -37,8 +37,7 @@ func editModel(page pullload.CommentDetail, lang string) comments.EditPage {
 }
 
 func Edit(r *lweb.Request) *lweb.Response {
-	st := services.From(r).Store
-	page, err := pullload.LoadComment(r, st)
+	page, err := pullload.LoadComment(r)
 	if err != nil {
 		return pullerror.Error(err)
 	}
@@ -47,8 +46,7 @@ func Edit(r *lweb.Request) *lweb.Response {
 }
 
 func Update(r *lweb.Request) *lweb.Response {
-	st := services.From(r).Store
-	page, err := pullload.LoadComment(r, st)
+	page, err := pullload.LoadComment(r)
 	if err != nil {
 		return pullerror.Error(err)
 	}
@@ -70,8 +68,7 @@ func Update(r *lweb.Request) *lweb.Response {
 }
 
 func Delete(r *lweb.Request) *lweb.Response {
-	st := services.From(r).Store
-	page, err := pullload.LoadComment(r, st)
+	page, err := pullload.LoadComment(r)
 	if err != nil {
 		return pullerror.Error(err)
 	}
@@ -87,8 +84,7 @@ func Delete(r *lweb.Request) *lweb.Response {
 }
 
 func Destroy(r *lweb.Request) *lweb.Response {
-	st := services.From(r).Store
-	page, err := pullload.LoadComment(r, st)
+	page, err := pullload.LoadComment(r)
 	if err != nil {
 		return pullerror.Error(err)
 	}
@@ -124,8 +120,8 @@ type detailPage struct {
 	CommentDraft string
 }
 
-func detail(r *lweb.Request, st pullload.Store) (detailPage, error) {
-	loaded, err := pullload.Load(r, st)
+func detail(r *lweb.Request) (detailPage, error) {
+	loaded, err := pullload.Load(r)
 	if err != nil {
 		return detailPage{}, err
 	}
@@ -138,8 +134,7 @@ func detail(r *lweb.Request, st pullload.Store) (detailPage, error) {
 
 func Store(r *lweb.Request) *lweb.Response {
 	svc := services.From(r)
-	st := svc.Store
-	page, err := detail(r, st)
+	page, err := detail(r)
 	if err != nil {
 		return pullerror.Error(err)
 	}
