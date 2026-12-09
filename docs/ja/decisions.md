@@ -1542,3 +1542,8 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 
 - `internal/client` が外部へ返すDTO/error vocabularyはfrozen legacy contractのままだが、remote API harnessのdatabase準備やfixture writeにclassic store implementationを使う必要はない。API serverがproduction adapterなら、fixture DBもLaravel migrations/master seederで作り、user/token/issue/demo dataはproduction actions/seedersで投入する。
 - test-only `clientFixture` はfrozen store convenience methodの形を残すadapterであり、production domain ownerではない。wire DTOとerror mappingのcompatibility test対象は変えない。
+
+## production API adapter testsのfixtureもLaravel migration/actionで用意する（2026-12-10）
+
+- `internal/api` のproduction `NewLaravel` testsがschema/seed/fixture writeにclassic storeを使うと、legacy sessionsやlegacy write semanticsをproduction adapter testへ持ち込む。production adapter testsはLaravel migrations/master seederでDBを準備し、label/issue/comment/discussion/user/token fixtureはproduction actions/models/seedersで投入する。
+- `NewClassic` testsだけはclassic comparison backendそのものを対象にしているため、引き続きfrozen storeをconstructする。API wire DTO/error vocabularyはfrozen compatibility contractなので、このfixture変更で書き換えない。

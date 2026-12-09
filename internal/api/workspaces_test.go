@@ -21,10 +21,8 @@ func TestWorkspaceEndpointsUseLaravelModelsWhenDatabaseIsBound(t *testing.T) {
 		t.Fatalf("db.Open: %v", err)
 	}
 	t.Cleanup(func() { database.Close() })
-	st, err := store.FromDB(database.Pool())
-	if err != nil {
-		t.Fatalf("store.FromDB: %v", err)
-	}
+	prepareAPIFixtureDatabase(t, database)
+	st := &apiFixture{database: database}
 	labelID, err := st.CreateLabel(t.Context(), 0, store.KindLabelIssue, store.LabelInput{Name: "bug", Color: "#ff0000"})
 	if err != nil {
 		t.Fatalf("CreateLabel: %v", err)
@@ -36,15 +34,20 @@ func TestWorkspaceEndpointsUseLaravelModelsWhenDatabaseIsBound(t *testing.T) {
 	if _, err := st.CreateComment(t.Context(), issueID, "model-read comment", 0); err != nil {
 		t.Fatalf("CreateComment: %v", err)
 	}
-	if _, err := database.Pool().ExecContext(t.Context(),
-		"INSERT INTO discussion_categories(name, slug, description, format) VALUES('Q&A', 'qa', '', 'qa')"); err != nil {
-		t.Fatalf("seed category: %v", err)
-	}
 	categories, err := st.ListDiscussionCategories(t.Context())
 	if err != nil || len(categories) == 0 {
 		t.Fatalf("ListDiscussionCategories: %v len=%d", err, len(categories))
 	}
-	discussionID, err := st.CreateDiscussion(t.Context(), 1, store.DiscussionInput{Title: "model-read discussion", Body: "body", CategoryID: categories[0].ID}, 0)
+	var qaCategoryID int64
+	for _, category := range categories {
+		if category.Slug == "qa" {
+			qaCategoryID = category.ID
+		}
+	}
+	if qaCategoryID == 0 {
+		t.Fatalf("qa category missing: %+v", categories)
+	}
+	discussionID, err := st.CreateDiscussion(t.Context(), 1, store.DiscussionInput{Title: "model-read discussion", Body: "body", CategoryID: qaCategoryID}, 0)
 	if err != nil {
 		t.Fatalf("CreateDiscussion: %v", err)
 	}

@@ -80,9 +80,7 @@ func TestPullsAPIUseLaravelModelsWhenDatabaseIsBound(t *testing.T) {
 		t.Fatalf("db.Open: %v", err)
 	}
 	t.Cleanup(func() { database.Close() })
-	if _, err := store.FromDB(database.Pool()); err != nil {
-		t.Fatalf("store.FromDB: %v", err)
-	}
+	prepareAPIFixtureDatabase(t, database)
 	srv := httptest.NewServer(NewLaravel(testToken, repo, database))
 	t.Cleanup(srv.Close)
 

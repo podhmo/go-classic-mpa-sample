@@ -8,6 +8,7 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -17,28 +18,123 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/db/sqlite"
 
+	"go.laravel.com/model"
+
+	"github.com/podhmo/go-classic-mpa-sample/actions"
+	"github.com/podhmo/go-classic-mpa-sample/database/migrations"
+	"github.com/podhmo/go-classic-mpa-sample/database/seeders"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
+	"github.com/podhmo/go-classic-mpa-sample/models"
 )
 
 const testToken = "test-token-1234"
 
-// newServer boots the API handler over a fresh store and returns the
-// server plus the store handle (needed to seed labels/categories that
-// have no API endpoint).
-func newServer(t *testing.T) (*httptest.Server, *store.Store) {
+// apiFixture is the test-only production fixture owner behind API adapter
+// tests. Method names mirror the small frozen-store convenience surface the
+// tests use, but writes/reads go through production actions and seeders.
+type apiFixture struct {
+	database *db.DB
+}
+
+func (f *apiFixture) ctx(ctx context.Context) context.Context {
+	return f.database.Context(ctx)
+}
+
+func (f *apiFixture) SeedDemoData(ctx context.Context) error {
+	return seeders.EnsureDemoData(f.ctx(ctx))
+}
+
+func (f *apiFixture) ListDiscussionCategories(ctx context.Context) ([]models.DiscussionCategory, error) {
+	return model.Query[models.DiscussionCategory]().OrderBy("name").Get(f.ctx(ctx))
+}
+
+func (f *apiFixture) CreateLabel(ctx context.Context, wsID int64, kind string, in store.LabelInput) (int64, error) {
+	label, err := actions.CreateLabel(f.ctx(ctx), wsID, kind, actions.LabelInput{Name: in.Name, Color: in.Color})
+	if err != nil {
+		return 0, err
+	}
+	return label.ID, nil
+}
+
+func (f *apiFixture) CreateIssue(ctx context.Context, wsID int64, in store.IssueInput, authorID int64) (int64, error) {
+	issue, err := actions.CreateIssue(f.ctx(ctx), wsID, actions.IssueInput{Title: in.Title, Body: in.Body, LabelIDs: in.LabelIDs}, authorID)
+	if err != nil {
+		return 0, err
+	}
+	return issue.ID, nil
+}
+
+func (f *apiFixture) CreateComment(ctx context.Context, issueID int64, body string, authorID int64) (int64, error) {
+	comment, err := actions.CreateComment(f.ctx(ctx), issueID, body, authorID)
+	if err != nil {
+		return 0, err
+	}
+	return comment.ID, nil
+}
+
+func (f *apiFixture) CreateDiscussion(ctx context.Context, wsID int64, in store.DiscussionInput, authorID int64) (int64, error) {
+	discussion, err := actions.CreateDiscussion(f.ctx(ctx), wsID, actions.DiscussionInput{Title: in.Title, Body: in.Body, CategoryID: in.CategoryID, LabelIDs: in.LabelIDs}, authorID)
+	if err != nil {
+		return 0, err
+	}
+	return discussion.ID, nil
+}
+
+func (f *apiFixture) CreateDiscussionThread(ctx context.Context, discussionID int64, body string, authorID int64) (int64, error) {
+	thread, err := actions.CreateDiscussionThread(f.ctx(ctx), discussionID, body, authorID)
+	if err != nil {
+		return 0, err
+	}
+	return thread.ID, nil
+}
+
+func (f *apiFixture) CreateDiscussionComment(ctx context.Context, discussionID, threadID int64, body string, authorID int64) (int64, error) {
+	reply, err := actions.CreateDiscussionReply(f.ctx(ctx), discussionID, threadID, body, authorID)
+	if err != nil {
+		return 0, err
+	}
+	return reply.ID, nil
+}
+
+func (f *apiFixture) CreateUser(ctx context.Context, name, passwordHash string) (int64, error) {
+	user, err := actions.CreateUser(f.ctx(ctx), name, passwordHash)
+	if err != nil {
+		return 0, err
+	}
+	return user.ID, nil
+}
+
+func (f *apiFixture) CreateAPIToken(ctx context.Context, userID int64) (string, error) {
+	return actions.CreateAPIToken(f.ctx(ctx), userID)
+}
+
+func (f *apiFixture) DeleteAPIToken(ctx context.Context, token string) error {
+	return actions.DeleteAPIToken(f.ctx(ctx), token)
+}
+
+func prepareAPIFixtureDatabase(t *testing.T, database *db.DB) {
+	t.Helper()
+	if _, err := (db.Migrator{DB: database, Migrations: migrations.All}).Migrate(context.Background()); err != nil {
+		t.Fatalf("migrate fixture database: %v", err)
+	}
+	if err := seeders.EnsureMasterData(database.Context(context.Background())); err != nil {
+		t.Fatalf("seed fixture master data: %v", err)
+	}
+}
+
+// newServer boots the production API handler over a Laravel-migrated temp DB
+// and returns the server plus its production fixture handle.
+func newServer(t *testing.T) (*httptest.Server, *apiFixture) {
 	t.Helper()
 	database, err := db.Open(db.Config{URL: "sqlite:" + filepath.Join(t.TempDir(), "test.db")}, sqlite.Driver)
 	if err != nil {
 		t.Fatalf("db.Open: %v", err)
 	}
 	t.Cleanup(func() { database.Close() })
-	st, err := store.FromDB(database.Pool())
-	if err != nil {
-		t.Fatalf("store.FromDB: %v", err)
-	}
+	prepareAPIFixtureDatabase(t, database)
 	srv := httptest.NewServer(NewLaravel(testToken, nil, database))
 	t.Cleanup(srv.Close)
-	return srv, st
+	return srv, &apiFixture{database: database}
 }
 
 // do sends an authorized JSON request and returns status + decoded body.

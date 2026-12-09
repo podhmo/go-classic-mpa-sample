@@ -1159,3 +1159,6 @@ issue/discussion/workspace list SSEとissue/discussion detail SSEのcustom harne
 ## 実装ログ: client API fixture backend の production migration/action 化（2026-12-10）
 
 `internal/client` testsのAPI harnessから `store.FromDB` を外し、Laravel migrationsとproduction master seederでDBを準備する形へ移した。fixture user/token/issue/demo dataはtest-only `clientFixture`経由でproduction actions/seedersを呼ぶ。clientが返すfrozen DTO/error vocabularyはwire contractなので変更しない。`go test ./internal/client -count=1` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。
+## 実装ログ: production API adapter fixture の migration/action 化（2026-12-10）
+
+`internal/api` production adapter testsから `store.FromDB` schema preparationを外し、Laravel migrations/master seederを使う形へ移した。test-only `apiFixture`がproduction actions/models/seedersへ委譲し、workspace/model-read testのraw category insertもmaster category lookupへ置き換えた。classic pull API testsの `NewClassic` + store constructionはcomparison backend対象として残る。`go test ./internal/api -count=1` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。
