@@ -819,58 +819,35 @@ func TestWorkspaceEventsUsesLaravelEventStream(t *testing.T) {
 }
 
 func TestLabelManagementUsesLaravelRoutes(t *testing.T) {
-	srv, st := newExperimentServer(t)
-	defer srv.Close()
-	client := experimentClient(t)
+	client := tests.New(t)
+	ws := workspaceBySlug(t, client.Context(), "default")
+	label := client.Create(factories.Label.For("workspace", ws), func(label *models.Label) {
+		label.Name = "migration"
+		label.Color = "#123456"
+	})
+	shared := client.Create(factories.Label.State(factories.DiscussionLabel), func(label *models.Label) {
+		label.Name = "shared-question"
+		label.Color = "#654321"
+	})
+	labelsURL := "/w/default/labels"
 
-	labelID, err := st.CreateLabel(t.Context(), 1, store.KindLabelIssue, store.LabelInput{Name: "migration", Color: "#123456"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	sharedID, err := st.CreateLabel(t.Context(), 0, store.KindLabelDiscussion, store.LabelInput{Name: "shared-question", Color: "#654321"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	client.Get(labelsURL).AssertOK().
+		AssertSee("migration").
+		AssertSee("shared-question").
+		AssertSee(`action="/w/default/labels"`).
+		AssertSee(`data-error="f-label-name-error"`)
 
-	res, err := client.Get(srv.URL + "/w/default/labels")
-	if err != nil {
-		t.Fatal(err)
-	}
-	list := readBody(t, res)
-	if res.StatusCode != http.StatusOK {
-		t.Fatalf("labels status = %d, want 200; body %.200q", res.StatusCode, list)
-	}
-	for _, want := range []string{"migration", "shared-question", `action="/w/default/labels"`, `data-error="f-label-name-error"`} {
-		if !strings.Contains(list, want) {
-			t.Errorf("labels page missing %q", want)
-		}
-	}
-
-	res, err = client.Get(fmt.Sprintf("%s/w/default/labels/%d/edit", srv.URL, labelID))
-	if err != nil {
-		t.Fatal(err)
-	}
-	edit := readBody(t, res)
-	if res.StatusCode != http.StatusOK || !strings.Contains(edit, `value="migration"`) {
-		t.Fatalf("edit status/body = %d/%.200q", res.StatusCode, edit)
-	}
-	token := csrfToken(t, edit)
-
-	res, err = client.PostForm(fmt.Sprintf("%s/w/default/labels/%d/edit", srv.URL, labelID), url.Values{
-		"_token":  {token},
+	editURL := fmt.Sprintf("/w/default/labels/%d/edit", label.ID)
+	client.Get(editURL).AssertOK().
+		AssertSee(`value="migration"`)
+	client.WithoutRedirects().Post(editURL, url.Values{
 		"name":    {"migration-renamed"},
 		"color":   {"#abcdef"},
-		"kind":    {store.KindLabelIssue},
+		"kind":    {models.LabelKindIssue},
 		"version": {"1"},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	_ = readBody(t, res)
-	if res.StatusCode != http.StatusSeeOther {
-		t.Fatalf("update status = %d, want 303", res.StatusCode)
-	}
-	updated, err := st.GetLabel(t.Context(), labelID)
+	}).AssertStatus(http.StatusSeeOther).
+		AssertRedirect(labelsURL)
+	updated, err := model.Find[models.Label](client.Context(), label.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -878,18 +855,11 @@ func TestLabelManagementUsesLaravelRoutes(t *testing.T) {
 		t.Fatalf("updated label = %+v", updated)
 	}
 
-	res, err = client.PostForm(fmt.Sprintf("%s/w/default/labels/%d/archive", srv.URL, sharedID), url.Values{
-		"_token":   {token},
+	client.WithoutRedirects().Post(fmt.Sprintf("/w/default/labels/%d/archive", shared.ID), url.Values{
 		"archived": {"1"},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	_ = readBody(t, res)
-	if res.StatusCode != http.StatusSeeOther {
-		t.Fatalf("archive status = %d, want 303", res.StatusCode)
-	}
-	archived, err := st.GetLabel(t.Context(), sharedID)
+	}).AssertStatus(http.StatusSeeOther).
+		AssertRedirect(labelsURL)
+	archived, err := model.Find[models.Label](client.Context(), shared.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -897,14 +867,7 @@ func TestLabelManagementUsesLaravelRoutes(t *testing.T) {
 		t.Fatal("shared label was not archived")
 	}
 
-	res, err = client.Get(srv.URL + "/w/default/labels/999999/edit")
-	if err != nil {
-		t.Fatal(err)
-	}
-	_ = readBody(t, res)
-	if res.StatusCode != http.StatusNotFound {
-		t.Fatalf("missing label status = %d, want 404", res.StatusCode)
-	}
+	client.Get("/w/default/labels/999999/edit").AssertNotFound()
 }
 
 func TestLabelCreateValidationAndDuplicateUseRedirectBack(t *testing.T) {

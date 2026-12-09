@@ -1057,3 +1057,6 @@ legacy contract owner抽出後、classic storybookはminigo interpret時に `[]s
 ## 実装ログ: stale validation/canonical workspace test の laraveltest 移行（2026-12-10）
 
 `stale_validation_test.go` のissue/discussion/comment/label edit testsと `canonical_workspace_test.go` のissue canonical redirect testを `tests.New` へ移した。stale fixtureはfactory issue/discussion/labelとproduction `actions.Update*` concurrent writeで作り、submitted version preservation、corrected stale write 409、missing version 409、current row preservationをwebtest/model assertionで確認する。canonical redirectはfactory workspace/issueへ移し、GET rebaseとwrong-workspace POST 404を `WithoutRedirects` / webtest assertionで確認する。`go test ./tests/feature -run 'Test(Stale|IssueDetailRedirectsGETToCanonicalWorkspace)' -count=1` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。
+## 実装ログ: label edit/archive test の laraveltest 移行（2026-12-10）
+
+`TestLabelManagementUsesLaravelRoutes` を `tests.New` へ移した。workspace-scoped issue labelとshared discussion labelをfactory graphで作り、list/edit/update/archive/missing labelをwebtest assertion、write確認をLaravel model queryへ寄せた。browser-like same-origin form POSTを使うためCSRF token scrapingは残さない。`go test ./tests/feature -run TestLabelManagementUsesLaravelRoutes -count=1` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。
