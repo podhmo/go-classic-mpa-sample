@@ -155,6 +155,8 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
 
 - [x] **production-owned package test の legacy store fixture 除去**: actions/seeders testがschema初期化のためだけにclassic storeを使わないよう、Laravel migration baselineへ寄せる。
 
+- [x] **discussion post/moderation actions の query-builder 化**: answer mark、activity bump、hide/unhide、reply deleteのraw SQLをLaravel query builderへ寄せる。
+
 - [x] **zatu local backend の legacy store embedding 除去**: localBackendが全Backend methodをproduction load/actionでimplement済みかを確認し、embedded fallbackとschema ownership残差を小さく外す。
 - [x] **zatu local CLI testsのproduction backend化**: localOptionsがclassic store seamへ寄っている既存testを default localBackend へ段階移行し、frozen output/error contractの差分を分類する。
 - [x] **classic comparison API constructor boundary の分離判断**: `internal/api` に残る `NewClassic` / classic合成adapterと `NewLaravel` production adapterのpackage boundaryを inventory し、移せる最小単位だけ分ける。

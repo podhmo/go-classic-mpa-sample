@@ -25,7 +25,7 @@ func CreateDiscussionThread(ctx context.Context, discussionID int64, body string
 		if err := model.Create(ctx, thread); err != nil {
 			return nil, err
 		}
-		if _, err := db.Exec(ctx, "UPDATE discussions SET updated_at = ? WHERE id = ?", thread.CreatedAt, discussionID); err != nil {
+		if _, err := db.Table("discussions").Where("id", "=", discussionID).Update(ctx, db.Values{"updated_at": thread.CreatedAt}); err != nil {
 			return nil, err
 		}
 		if err := RecordChange(ctx, events.Change{Topic: events.DiscussionTopic(discussionID), Kind: events.KindThread, Target: thread.ID}); err != nil {
@@ -57,7 +57,7 @@ func CreateDiscussionReply(ctx context.Context, discussionID, threadID int64, bo
 		if err := model.Create(ctx, reply); err != nil {
 			return nil, err
 		}
-		if _, err := db.Exec(ctx, "UPDATE discussions SET updated_at = ? WHERE id = ?", reply.CreatedAt, discussionID); err != nil {
+		if _, err := db.Table("discussions").Where("id", "=", discussionID).Update(ctx, db.Values{"updated_at": reply.CreatedAt}); err != nil {
 			return nil, err
 		}
 		if err := RecordChange(ctx, events.Change{Topic: events.DiscussionTopic(discussionID), Kind: events.KindReply, Target: reply.ID, Parent: threadID}); err != nil {
@@ -96,9 +96,10 @@ func SetThreadAnswer(ctx context.Context, discussionID, threadID int64, answer b
 		}
 
 		var previous int64
-		previous, err = db.SelectOne[int64](ctx,
-			"SELECT id FROM discussion_threads WHERE discussion_id = ? AND is_answer = 1",
-			discussionID)
+		previous, err = db.Table("discussion_threads").
+			Where("discussion_id", "=", discussionID).
+			Where("is_answer", "=", true).
+			Value[int64](ctx, "id")
 		if db.IsNotFound(err) {
 			previous = 0
 		} else if err != nil {
@@ -106,18 +107,19 @@ func SetThreadAnswer(ctx context.Context, discussionID, threadID int64, answer b
 		}
 
 		if answer {
-			if _, err := db.Exec(ctx,
-				"UPDATE discussion_threads SET is_answer = 0 WHERE discussion_id = ? AND is_answer = 1",
-				discussionID); err != nil {
+			if _, err := db.Table("discussion_threads").
+				Where("discussion_id", "=", discussionID).
+				Where("is_answer", "=", true).
+				Update(ctx, db.Values{"is_answer": false}); err != nil {
 				return err
 			}
-			if _, err := db.Exec(ctx, "UPDATE discussion_threads SET is_answer = 1 WHERE id = ?", threadID); err != nil {
+			if _, err := db.Table("discussion_threads").Where("id", "=", threadID).Update(ctx, db.Values{"is_answer": true}); err != nil {
 				return err
 			}
-		} else if _, err := db.Exec(ctx, "UPDATE discussion_threads SET is_answer = 0 WHERE id = ?", threadID); err != nil {
+		} else if _, err := db.Table("discussion_threads").Where("id", "=", threadID).Update(ctx, db.Values{"is_answer": false}); err != nil {
 			return err
 		}
-		if _, err := db.Exec(ctx, "UPDATE discussions SET updated_at = ? WHERE id = ?", time.Now().UTC(), discussionID); err != nil {
+		if _, err := db.Table("discussions").Where("id", "=", discussionID).Update(ctx, db.Values{"updated_at": time.Now().UTC()}); err != nil {
 			return err
 		}
 		if err := RecordChange(ctx, events.Change{Topic: events.DiscussionTopic(discussionID), Kind: events.KindAnswer, Target: threadID, Parent: previous}); err != nil {

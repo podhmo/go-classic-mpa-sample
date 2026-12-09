@@ -80,21 +80,15 @@ func SetDiscussionThreadHidden(ctx context.Context, discussionID, threadID int64
 		return ErrInvalidHideReason
 	}
 	return db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
-		var result sql.Result
-		var err error
-		if reason == "" {
-			result, err = db.Exec(ctx,
-				"UPDATE discussion_threads SET hidden_at = NULL, hidden_reason = NULL WHERE id = ? AND discussion_id = ?",
-				threadID, discussionID)
-		} else {
-			result, err = db.Exec(ctx,
-				"UPDATE discussion_threads SET hidden_at = ?, hidden_reason = ? WHERE id = ? AND discussion_id = ?",
-				time.Now().UTC(), reason, threadID, discussionID)
+		values := db.Values{"hidden_at": nil, "hidden_reason": nil}
+		if reason != "" {
+			values["hidden_at"] = time.Now().UTC()
+			values["hidden_reason"] = reason
 		}
-		if err != nil {
-			return err
-		}
-		affected, err := result.RowsAffected()
+		affected, err := db.Table("discussion_threads").
+			Where("id", "=", threadID).
+			Where("discussion_id", "=", discussionID).
+			Update(ctx, values)
 		if err != nil {
 			return err
 		}
@@ -153,14 +147,7 @@ func UpdateDiscussionReply(ctx context.Context, discussionID, threadID, commentI
 // chain resolves.
 func DeleteDiscussionReply(ctx context.Context, discussionID, threadID, commentID int64) error {
 	return db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
-		result, err := db.Exec(ctx,
-			`DELETE FROM discussion_comments
-				WHERE id = ? AND thread_id = ? AND `+discussionReplyChainExists,
-			commentID, threadID, discussionID)
-		if err != nil {
-			return err
-		}
-		affected, err := result.RowsAffected()
+		affected, err := discussionReplyQuery(discussionID, threadID, commentID).Delete(ctx)
 		if err != nil {
 			return err
 		}
@@ -178,23 +165,12 @@ func SetDiscussionReplyHidden(ctx context.Context, discussionID, threadID, comme
 		return ErrInvalidHideReason
 	}
 	return db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
-		var result sql.Result
-		var err error
-		if reason == "" {
-			result, err = db.Exec(ctx,
-				`UPDATE discussion_comments SET hidden_at = NULL, hidden_reason = NULL
-					WHERE id = ? AND thread_id = ? AND `+discussionReplyChainExists,
-				commentID, threadID, discussionID)
-		} else {
-			result, err = db.Exec(ctx,
-				`UPDATE discussion_comments SET hidden_at = ?, hidden_reason = ?
-					WHERE id = ? AND thread_id = ? AND `+discussionReplyChainExists,
-				time.Now().UTC(), reason, commentID, threadID, discussionID)
+		values := db.Values{"hidden_at": nil, "hidden_reason": nil}
+		if reason != "" {
+			values["hidden_at"] = time.Now().UTC()
+			values["hidden_reason"] = reason
 		}
-		if err != nil {
-			return err
-		}
-		affected, err := result.RowsAffected()
+		affected, err := discussionReplyQuery(discussionID, threadID, commentID).Update(ctx, values)
 		if err != nil {
 			return err
 		}
