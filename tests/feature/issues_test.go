@@ -797,110 +797,58 @@ func TestIssueCommentValidationRedirectsBackWithOldInput(t *testing.T) {
 }
 
 func TestIssueCommentEditUsesLaravelRouteWithValidationConflictAndDraftCleanup(t *testing.T) {
-	srv, st := newExperimentServer(t)
-	defer srv.Close()
-	client := experimentClient(t)
-
-	issueID, err := st.CreateIssue(t.Context(), 1, store.IssueInput{Title: "comment edit target", Body: "body"}, 0)
+	client := tests.New(t)
+	ws, err := model.Query[models.Workspace]().Where("slug", "=", "default").First(client.Context())
+	if err != nil {
+		t.Fatalf("default workspace: %v", err)
+	}
+	issue := client.Create(factories.Issue.For("workspace", ws), func(issue *models.Issue) {
+		issue.Title = "comment edit target"
+		issue.Body = "body"
+	})
+	comment, err := actions.CreateComment(client.Context(), issue.ID, "original **body**", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	commentID, err := st.CreateComment(t.Context(), issueID, "original **body**", 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	editPath := fmt.Sprintf("/w/default/issues/%d/comments/%d/edit", issueID, commentID)
-	res, err := client.Get(srv.URL + editPath)
-	if err != nil {
-		t.Fatalf("GET comment edit: %v", err)
-	}
-	formHTML := readBody(t, res)
-	if res.StatusCode != http.StatusOK {
-		t.Fatalf("GET comment edit status = %d, want 200", res.StatusCode)
-	}
-	for _, want := range []string{`name="_token"`, `name="version" value="1"`, "original **body**", `page-form.js`} {
-		if !strings.Contains(formHTML, want) {
-			t.Errorf("comment edit form missing %q", want)
-		}
-	}
-	token := csrfToken(t, formHTML)
+	editURL := fmt.Sprintf("/w/default/issues/%d/comments/%d/edit", issue.ID, comment.ID)
+	client.Get(editURL).AssertOK().
+		AssertSee(`name="_token"`).
+		AssertSee(`name="version" value="1"`).
+		AssertSee("original **body**").
+		AssertSee(`page-form.js`)
 
-	tooLong := strings.Repeat("x", store.MaxBodyRunes+1)
-	res, err = client.PostForm(srv.URL+editPath, url.Values{
-		"_token":  {token},
+	tooLong := strings.Repeat("x", inputlimits.MaxBodyRunes+1)
+	client.WithoutRedirects().From(editURL).Post(editURL, url.Values{
 		"version": {"1"},
 		"body":    {tooLong},
-	})
-	if err != nil {
-		t.Fatalf("POST invalid comment edit: %v", err)
-	}
-	_ = readBody(t, res)
-	if res.StatusCode != http.StatusFound {
-		t.Fatalf("invalid comment edit status = %d, want redirect-back 302", res.StatusCode)
-	}
-	backURL := res.Header.Get("Location")
-	if strings.HasPrefix(backURL, "/") {
-		backURL = srv.URL + backURL
-	}
-	res, err = client.Get(backURL)
-	if err != nil {
-		t.Fatalf("GET comment edit redirect-back: %v", err)
-	}
-	body := readBody(t, res)
-	for _, want := range []string{"Body must be", `aria-invalid="true"`, strings.Repeat("x", 80)} {
-		if !strings.Contains(body, want) {
-			t.Errorf("comment edit validation re-render missing %q", want)
-		}
-	}
+	}).AssertRedirectBackWithErrors("body")
+	client.Get(editURL).AssertOK().
+		AssertSee("Body must be").
+		AssertSee(`aria-invalid="true"`).
+		AssertSee(strings.Repeat("x", 80))
 
-	draftKey := "draft:anonymous:/w/default/issues/1/comments/2/edit:comment-body:version=1"
-	res, err = client.PostForm(srv.URL+editPath, url.Values{
-		"_token":    {token},
+	draftKey := fmt.Sprintf("draft:anonymous:/w/default/issues/%d/comments/%d/edit:comment-body:version=1", issue.ID, comment.ID)
+	res := client.WithoutRedirects().Post(editURL, url.Values{
 		"version":   {"1"},
 		"body":      {"  edited **body**  "},
 		"draft_key": {draftKey},
 	})
-	if err != nil {
-		t.Fatalf("POST comment edit: %v", err)
-	}
-	_ = readBody(t, res)
-	if res.StatusCode != http.StatusSeeOther {
-		t.Fatalf("comment edit status = %d, want 303", res.StatusCode)
-	}
-	wantLocation := fmt.Sprintf("/w/default/issues/%d#comment-%d", issueID, commentID)
-	if got := res.Header.Get("Location"); got != wantLocation {
-		t.Errorf("comment edit redirect = %q, want %q", got, wantLocation)
-	}
-	var cleanup *http.Cookie
-	for _, cookie := range res.Cookies() {
-		if cookie.Name == "zatudan_draft_posted" {
-			cleanup = cookie
-		}
-	}
-	if cleanup == nil || cleanup.Value == "" {
-		t.Errorf("comment edit did not return the draft cleanup cookie")
-	}
+	res.AssertStatus(http.StatusSeeOther).
+		AssertRedirect(fmt.Sprintf("/w/default/issues/%d#comment-%d", issue.ID, comment.ID)).
+		AssertCookie("zatudan_draft_posted", draftKey)
 
-	comment, err := st.GetComment(t.Context(), issueID, commentID)
+	updated, err := model.Find[models.Comment](client.Context(), comment.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if comment.Body != "edited **body**" || !comment.Edited() || comment.Version != 2 {
-		t.Errorf("comment after edit = %+v, want trimmed edited body at version 2", comment)
+	if updated.Body != "edited **body**" || !updated.Edited() || updated.Version != 2 {
+		t.Errorf("comment after edit = %+v, want trimmed edited body at version 2", updated)
 	}
 
-	res, err = client.PostForm(srv.URL+editPath, url.Values{
-		"_token":  {token},
+	client.Post(editURL, url.Values{
 		"version": {"1"},
 		"body":    {"stale write"},
-	})
-	if err != nil {
-		t.Fatalf("POST stale comment edit: %v", err)
-	}
-	_ = readBody(t, res)
-	if res.StatusCode != http.StatusConflict {
-		t.Fatalf("stale comment edit status = %d, want 409", res.StatusCode)
-	}
+	}).AssertStatus(http.StatusConflict)
 }
 
 func TestIssueCommentDeleteUsesLaravelRouteAndRecordsRemoveHint(t *testing.T) {

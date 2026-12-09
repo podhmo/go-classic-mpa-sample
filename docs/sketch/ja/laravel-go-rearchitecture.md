@@ -1033,3 +1033,7 @@ legacy contract owner抽出後、classic storybookはminigo interpret時に `[]s
 
 `TestIssueDetailFragmentsUseLaravelRenderers` をfactory issueとproduction `actions.CreateComment` へ移し、article/comments fragment shape、requested id filtering、invalid ids 400をwebtest assertionで確認する。`TestIssueCommentValidationRedirectsBackWithOldInput` もfactory issueと `inputlimits.MaxBodyRunes` へ移した。comment validation redirectは `#comments` fragmentを持つため、bare Refererとexact比較する `AssertRedirectBackWithErrors` ではなく `AssertRedirect(detail+"#comments").AssertInvalid("body")` を使う。`go test ./tests/feature -run 'TestIssue(DetailFragmentsUseLaravelRenderers|CommentValidationRedirectsBackWithOldInput)'` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。
 
+## 実装ログ: issue comment edit route の laraveltest 移行（2026-12-09）
+
+`TestIssueCommentEditUsesLaravelRouteWithValidationConflictAndDraftCleanup` をfactory issueとproduction `actions.CreateComment` へ移した。edit form contract、too-long redirect-back/error re-render、trimmed update、Edited/version increment、draft cleanup cookie、stale version 409をwebtest/model assertionで確認する。draft keyはhard-coded legacy idではなくfixtureのissue/comment idから組み立てる。`go test ./tests/feature -run TestIssueCommentEditUsesLaravelRouteWithValidationConflictAndDraftCleanup` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。
+
