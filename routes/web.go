@@ -71,7 +71,7 @@ func WebWithFallback(legacy http.Handler) func(*routing.Router, *config.Config) 
 		// deleting the legacy session.
 		i18n.Localized(route.Post("/logout", auth.Logout).Middleware(lweb.MiddlewareFunc(crossorigin.Only)).Without(lmiddleware.ValidateCSRFToken{})).Name("logout")
 		i18n.Localized(route.Post("/preview", preview.Store).Middleware(lweb.MiddlewareFunc(crossorigin.Only)).Without(stateless(lmiddleware.StartSession{}, lmiddleware.ValidateCSRFToken{})...).Limits(lweb.Limits{Body: inputlimits.MaxFormBytes})).Name("preview.store")
-		scoped := route.Prefix("/w/{workspace}")
+		scoped := route.Prefix("/w/{workspace}").Where("id", routing.Number).Where("cid", routing.Number).Where("tid", routing.Number)
 		i18n.Localized(scoped.Post("/preview", preview.Store).Middleware(lweb.MiddlewareFunc(crossorigin.Only)).Without(stateless(lmiddleware.StartSession{}, lmiddleware.ValidateCSRFToken{})...).Limits(lweb.Limits{Body: inputlimits.MaxFormBytes})).Name("preview.workspace.store")
 		workspaceRoutes := route.Prefix("/workspaces").Name("workspaces.")
 		i18n.Localized(workspaceRoutes.Get("/", workspaces.Index)).Name("index")
@@ -142,7 +142,7 @@ func WebWithFallback(legacy http.Handler) func(*routing.Router, *config.Config) 
 		i18n.Localized(labelRoutes.Post("/{id}/archive", labelarchives.Store)).Name("archive")
 
 		route.Middleware(lweb.MiddlewareFunc(pullfeature.Enabled)).Group(func(route *routing.Router) {
-			pull := route.Prefix("/pulls").Name("pulls.")
+			pull := route.Prefix("/pulls").Name("pulls.").Where("id", routing.Number).Where("cid", routing.Number)
 			i18n.Localized(pull.Get("/", pulls.Index)).Name("index")
 			i18n.Localized(pull.Get("/new", pulls.Create)).Name("create")
 			i18n.Localized(pull.Post("/", pulls.Store)).Name("store")

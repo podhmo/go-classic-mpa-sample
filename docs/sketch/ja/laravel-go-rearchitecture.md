@@ -1219,3 +1219,6 @@ issues/discussions/labels/pulls/sub-resource handlersとdiscussion load helper�
 ## 実装ログ: resource list query の framework pagination 化（2026-12-10）
 
 `support/pager` にlegacy capを保つ `ListPage` adapterを追加し、issue/discussion/pull list loaderを `Builder.Paginate` へ置き換えた。eager-loading、sort、total、filter semanticsは変えず、issue/discussion/pull list feature testsを通した。backend query ownership変更だけなので `make test-storybook` は省略した。
+## 実装ログ: numeric route parameter constraint 化（2026-12-10）
+
+workspace scoped routesとpull routesに `routing.Number` constraintを付け、non-numeric id/cid/tidがrouter layerで404になるようにした。既存feature assertionは同じ404 contractを確認し、route name testも通した。route table構成を変えたため `make test-storybook` も最終確認で実行する。

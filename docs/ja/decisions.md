@@ -1628,3 +1628,7 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 ## resource list queryはframework paginationを使う（2026-12-10）
 
 - issues/discussions/pullsのbrowser listはfilter済みmodel builderに対するmanual count+limit/offsetではなく `Builder.Paginate` を使う。legacyのinvalid/overflow page fallbackとper-page capだけを `support/pager` のsmall adapterに残し、URL window renderingは既存SSR contractなのでframework paginatorのlink generationへは乗せない。
+
+## numeric route parameterはrouter constraintで絞る（2026-12-10）
+
+- `{id}` / `{cid}` / `{tid}` は数値route parameterなので、handlerへ入る前に `routing.Number` constraintでnon-numericを404へ落とす。workspace slugは既存database rowを締め直す危険があるためconstraintしない。`0`以下のid判定とworkspace scopingは引き続きhandler/supportのapplication contractとする。
