@@ -21,13 +21,13 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
     - [x] **discussion contract vocabulary の抽出**: Discussion/Category/Thread/Comment/input/filter/format constants/validation/discussion sentinel errorsをowner packageへ移す。
     - [x] **pull contract vocabulary の抽出**: PullRequest/PRComment/input/filter/merge metadata/status constants/validation/pull sentinel errorsをowner packageへ移す。
     - [x] **shared account/moderation/error vocabulary の抽出**: User/APIToken/Moderation、ErrNotFound/ErrVersionConflictなどcross-resource sentinel errorをowner packageへ移す。
-  - [-] **production API implementation と classic store adapter の分離**: `internal/api` に混在する `NewLaravel` production read/write adapterと `NewClassic` legacy store backendをpackage boundaryへ分け、bootstrapがmachine compatibility以外のclassic persistenceへpackage-levelで到達しない形を検討する。
+  - [x] **production API implementation と classic store adapter の分離**: `internal/api` に混在する `NewLaravel` production read/write adapterと `NewClassic` legacy store backendをpackage boundaryへ分け、bootstrapがmachine compatibility以外のclassic persistenceへpackage-levelで到達しない形を検討する。
     - [x] **workspace production adapter の抽出**: workspace read/writeを `internal/laravelapi` へ移し、handlerのworkspace分岐をnarrow backend呼び出しへ置き換える。
     - [x] **issue/comment production adapter の抽出**: issue/comment read/writeを `internal/laravelapi` へ移し、handlerのissue/comment分岐をnarrow backend呼び出しへ置き換える。
     - [x] **label production adapter の抽出**: label read/writeを `internal/laravelapi` へ移し、handlerのlabel分岐をnarrow backend呼び出しへ置き換える。
     - [x] **discussion production adapter の抽出**: discussion/thread/reply read/writeを `internal/laravelapi` へ移し、handlerのdiscussion分岐をnarrow backend呼び出しへ置き換える。
     - [x] **pull production adapter の抽出**: pull/comment/merge read/writeを `internal/laravelapi` へ移し、handlerのpull分岐とgit pin/merge orchestration ownerを整理する。
-    - [ ] **bearer token production adapter の抽出**: API token lookupのproduction/classic分岐をbackend boundaryへ移し、`internal/api` からdatabase直接参照を外せるか判断する。
+    - [x] **bearer token production adapter の抽出**: API token lookupのproduction/classic分岐をbackend boundaryへ移し、`internal/api` からdatabase直接参照を外せるか判断する。
   - [ ] **`routes/api.go` ownership の再判断**: Laravel kernel上のAPI route化がCSRF/bearer auth/405/JSON error/body non-parse contractと両立するかをversion-matched docsで確認し、移すものとstdlib compatibility adapterに残すものを分ける。
 
 - [x] **production legacy type dependency narrowing**: production handler/support/bootstrap から `internal/store` への残存依存を、type ownerごとにproduction support/model/actionsかexternal compatibility contractへ分ける。inventoryと分類は `docs/ja/decisions.md` の「production legacy type dependency」参照。

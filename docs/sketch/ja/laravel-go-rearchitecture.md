@@ -823,3 +823,9 @@ pull/commentのread/write、close/reopen、merge記録を `internal/laravelapi.P
 
 API handlerからpullの `database == nil` 分岐とmerge writeの直接orchestrationは消えた。diff、changed-file anchor validation、commit log、pin repairなどread-onlyまたはrepair用のgit accessはHTTP compatibility handlerの責務として残る。`go test ./...`、`go vet ./...`、gofmt を通した。UI surfaceは触っていないため `make test-storybook` はこのsliceでは省略した。
 
+## 実装ログ: bearer token production API adapter の抽出（2026-12-09）
+
+API token lookupを `internal/laravelapi.Tokens` へ移し、bearer middlewareはnarrow `tokenBackend` だけを呼ぶようにした。classic側はfrozen store methodがそのままinterfaceを満たすためwrapperを増やさない。これでworkspace/issue/label/discussion/pull/authのproduction adapter抽出がそろい、`internal/api` のrequest handling pathからproduction database direct referenceと `database == nil` resource分岐を除去した。
+
+残る `*db.DB` は `NewLaravel` / `newHandler` でproduction adaptersをconstructするための境界だけである。`go test ./...`、`go vet ./...`、gofmt を通した。UI surfaceは触っていないため `make test-storybook` はこのsliceでは省略した。
+

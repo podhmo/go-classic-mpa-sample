@@ -1432,3 +1432,9 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 - classic backendはstore interfaceを直接満たせない。legacy storeはpersistenceだけを持ち、close時のpin/head/merge-base解決とmerge時のreservation/git/pin orchestrationがないため、`classicPullBackend` が従来どおりの互換手順を合成する。これは新しいdomain ownerではなくclassic compatibility adapterである。
 - `/api/v1/pulls` のhandlerにはref validation、diff/comment anchor用のread-only git operation、wire conversion、HTTP mappingだけを残す。merge/closeのwrite orchestrationはbackend semantic methodへ移し、productionとclassicで分岐しない。
 
+## bearer token production API adapter は laravelapi が持つ（2026-12-09）
+
+- bearer token lookupもresource backendと同じくnarrow interfaceへ寄せる。`internal/api` のmiddlewareは `tokenBackend.APITokenUser` だけを呼び、production `actions.APITokenUser` かclassic storeかを知らない。
+- production adapter `internal/laravelapi.Tokens` はproduction user modelを `legacyconv.User` へ写像する。classic backendはfrozen store methodをそのまま使うため追加のclassic wrapperは不要である。
+- このsliceで `internal/api` からproduction databaseを条件分岐して直接参照するコードはなくなった。`NewLaravel` / `newHandler` はadapter constructionのために `*db.DB` を受け取るが、request handlerとauth middlewareは `database` fieldを持たず、production/classic implementation差はconstructor boundaryに閉じる。
+

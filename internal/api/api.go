@@ -29,7 +29,6 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
 	"github.com/podhmo/go-classic-mpa-sample/internal/laravelapi"
 	"github.com/podhmo/go-classic-mpa-sample/internal/legacycontract"
-	"github.com/podhmo/go-classic-mpa-sample/models"
 )
 
 // Store is the consumer-side persistence contract the classic standalone API
@@ -138,19 +137,21 @@ func newHandler(st Store, envToken string, repo gitrepo.PullOperations, database
 	if concrete, ok := repo.(*gitrepo.Repo); ok && concrete == nil {
 		repo = nil
 	}
-	h := &handler{store: st, repo: repo, database: database}
+	h := &handler{store: st, repo: repo}
 	if database == nil {
 		h.workspaces = st
 		h.issues = st
 		h.labels = st
 		h.discussions = classicDiscussionBackend{store: st}
 		h.pulls = classicPullBackend{store: st}
+		h.tokens = st
 	} else {
 		h.workspaces = laravelapi.NewWorkspaces(database)
 		h.issues = laravelapi.NewIssues(database)
 		h.labels = laravelapi.NewLabels(database)
 		h.discussions = laravelapi.NewDiscussions(database)
 		h.pulls = laravelapi.NewPulls(database)
+		h.tokens = laravelapi.NewTokens(database)
 	}
 	mux := http.NewServeMux()
 
@@ -228,7 +229,7 @@ func newHandler(st Store, envToken string, repo gitrepo.PullOperations, database
 		writeError(w, http.StatusNotFound, "Not found.", nil)
 	})
 
-	return bearerAuth(envToken, st, database, mux)
+	return bearerAuth(envToken, h.tokens, mux)
 }
 
 // methodDispatch runs the handler registered for r.Method, or answers 405
@@ -266,7 +267,7 @@ func methodDispatch(methods map[string]http.HandlerFunc) http.HandlerFunc {
 // authenticates as anonymous (actor id 0); anything else is looked up in
 // api_tokens, where the row's user becomes the request's actor. The header
 // check is case-insensitive per RFC 9110 field-name and auth-scheme rules.
-func bearerAuth(envToken string, st Store, database *db.DB, next http.Handler) http.Handler {
+func bearerAuth(envToken string, tokens tokenBackend, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		got, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 		if !ok || got == "" {
@@ -277,19 +278,9 @@ func bearerAuth(envToken string, st Store, database *db.DB, next http.Handler) h
 		if envToken != "" && subtle.ConstantTimeCompare([]byte(got), []byte(envToken)) == 1 {
 			actorID = 0 // shared token: no user identity, writes stay anonymous
 		} else {
-			var err error
-			if database == nil {
-				var u *legacycontract.User
-				u, err = st.APITokenUser(r.Context(), got)
-				if err == nil {
-					actorID = u.ID
-				}
-			} else {
-				var u *models.User
-				u, err = actions.APITokenUser(database.Context(r.Context()), got)
-				if err == nil {
-					actorID = u.ID
-				}
+			u, err := tokens.APITokenUser(r.Context(), got)
+			if err == nil {
+				actorID = u.ID
 			}
 			if err != nil {
 				if isNotFound(err) {
@@ -380,6 +371,10 @@ type discussionBackend interface {
 	SetDiscussionCommentHidden(ctx context.Context, discussionID, threadID, commentID int64, reason string) error
 }
 
+type tokenBackend interface {
+	APITokenUser(ctx context.Context, token string) (*legacycontract.User, error)
+}
+
 type pullBackend interface {
 	ListPullRequests(ctx context.Context, f legacycontract.PRListFilter) ([]*legacycontract.PullRequest, int, error)
 	GetPullRequest(ctx context.Context, id int64) (*legacycontract.PullRequest, error)
@@ -400,12 +395,12 @@ type pullBackend interface {
 type handler struct {
 	store       Store
 	repo        gitrepo.PullOperations // nil → /api/v1/pulls* unmounted
-	database    *db.DB
 	workspaces  workspaceBackend
 	issues      issueBackend
 	labels      labelBackend
 	discussions discussionBackend
 	pulls       pullBackend
+	tokens      tokenBackend
 }
 
 func (h *handler) listWorkspacesRead(r *http.Request) ([]*legacycontract.Workspace, error) {
