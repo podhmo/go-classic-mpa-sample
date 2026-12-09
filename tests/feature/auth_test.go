@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"go.laravel.com/db"
+	"go.laravel.com/model"
 
 	"github.com/podhmo/go-classic-mpa-sample/actions"
 	"github.com/podhmo/go-classic-mpa-sample/database/factories"
@@ -461,8 +462,8 @@ func TestLaravelLoginMigratesLegacyArgonPasswordThroughModelAction(t *testing.T)
 	if err != nil {
 		t.Fatalf("HashPassword: %v", err)
 	}
-	if _, err := database.DB.Pool().ExecContext(t.Context(),
-		"INSERT INTO users(name, password_hash, created_at) VALUES('legacy', ?, '2026-01-01 00:00:00')", legacy); err != nil {
+	legacyUser := models.User{Name: "legacy", LegacyPassword: &legacy}
+	if err := model.Create(database.DB.Context(t.Context()), &legacyUser); err != nil {
 		t.Fatalf("insert legacy user: %v", err)
 	}
 
@@ -499,8 +500,8 @@ func TestLaravelLoginSkipsMigrationForLegacyPasswordBeyondBcryptLimit(t *testing
 	if err != nil {
 		t.Fatalf("HashPassword: %v", err)
 	}
-	if _, err := database.DB.Pool().ExecContext(t.Context(),
-		"INSERT INTO users(name, password_hash, created_at) VALUES('long-legacy', ?, '2026-01-01 00:00:00')", legacy); err != nil {
+	legacyUser := models.User{Name: "long-legacy", LegacyPassword: &legacy}
+	if err := model.Create(database.DB.Context(t.Context()), &legacyUser); err != nil {
 		t.Fatalf("insert legacy user: %v", err)
 	}
 

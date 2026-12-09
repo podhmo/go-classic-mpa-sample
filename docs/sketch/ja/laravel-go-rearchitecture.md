@@ -1144,3 +1144,6 @@ root `tests` に`go list -deps`ベースのarchitecture testを追加し、produ
 ## 実装ログ: pull custom harness master seed の production seeder 化（2026-12-10）
 
 repo-dependent pull custom harnessのmaster data準備をlegacy `Store.SeedMasterData`からproduction `seeders.EnsureMasterData`へ切り替えた。pull fixture本体とrepo-dependent harness構造はこのsliceでは変えず、master data ownershipだけをproduction側へ寄せた。`go test ./tests/feature -run 'TestPullListFilterAndPagination|TestPullDetailShowsLiveGitStateAndPinWarning' -count=1` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。
+## 実装ログ: legacy password auth fixture の model insert 化（2026-12-10）
+
+legacy password migration testsのuser fixtureをraw SQL insertからproduction model insertへ切り替えた。legacy hashカラム自体はcompat contractなので残し、fixtureの生成経路だけmodelに寄せた。migration後のpassword/password_hash確認はDB assertionとして残る。`go test ./tests/feature -run 'TestLaravelLoginMigratesLegacyArgonPasswordThroughModelAction|TestLaravelLoginSkipsMigrationForLegacyPasswordBeyondBcryptLimit' -count=1 -v` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。
