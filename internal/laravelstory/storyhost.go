@@ -5,15 +5,11 @@ package laravelstory
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os"
-	"path/filepath"
 	"regexp"
-	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -279,38 +275,8 @@ func seedStorybookWorkspaceModels(database *bootstrap.Database, fixtureName stri
 	return tx.Commit()
 }
 
-func storybookBasePath() (string, error) {
-	var candidates []string
-	if _, file, _, ok := runtime.Caller(0); ok {
-		candidates = append(candidates, filepath.Join(filepath.Dir(file), "..", ".."))
-	}
-	if wd, err := os.Getwd(); err == nil {
-		for dir := wd; ; dir = filepath.Dir(dir) {
-			candidates = append(candidates, dir)
-			parent := filepath.Dir(dir)
-			if parent == dir {
-				break
-			}
-		}
-	}
-	for _, candidate := range candidates {
-		basePath, err := filepath.Abs(candidate)
-		if err != nil {
-			continue
-		}
-		if info, err := os.Stat(filepath.Join(basePath, "resources", "views")); err == nil && info.IsDir() {
-			return basePath, nil
-		}
-	}
-	return "", errors.New("storybook: cannot locate resources/views")
-}
-
 func appFor(fixtureName string) (*laravelappShim, error) {
-	basePath, err := storybookBasePath()
-	if err != nil {
-		return nil, err
-	}
-	return appForBasePath(fixtureName, basePath)
+	return appForBasePath(fixtureName, "")
 }
 
 func appForBasePath(fixtureName, basePath string) (*laravelappShim, error) {
@@ -318,7 +284,12 @@ func appForBasePath(fixtureName, basePath string) (*laravelappShim, error) {
 	if err != nil {
 		return nil, err
 	}
-	app, err := bootstrap.NewStorybook(http.NotFoundHandler(), fixturePullRepo{}, database, basePath)
+	var app appHandle
+	if basePath == "" {
+		app, err = bootstrap.NewStorybook(http.NotFoundHandler(), fixturePullRepo{}, database)
+	} else {
+		app, err = bootstrap.NewStorybookWithBasePath(http.NotFoundHandler(), fixturePullRepo{}, database, basePath)
+	}
 	if err != nil {
 		_ = database.Close()
 		return nil, err
@@ -422,22 +393,20 @@ func (fixturePullRepo) PinHead(context.Context, int64, string) error {
 	return nil
 }
 
+type appHandle interface {
+	ServeHTTP(http.ResponseWriter, *http.Request)
+	Close() error
+}
+
 // laravelappShim hides the concrete framework type inside the host boundary.
 type laravelappShim struct {
-	app interface {
-		ServeHTTP(http.ResponseWriter, *http.Request)
-		Close() error
-	}
+	app appHandle
 }
 
 // RenderPage renders one GET path through the real Laravel application and
 // returns the response body for a print story.
 func RenderPage(path, fixtureName string) string {
-	basePath, err := storybookBasePath()
-	if err != nil {
-		panic(err)
-	}
-	return renderPageWithBasePath(path, fixtureName, basePath)
+	return renderPageWithBasePath(path, fixtureName, "")
 }
 
 const storybookFixtureQuery = "__storybook_fixture"

@@ -1312,3 +1312,8 @@ store 側は create/delete だけでなく、list row に表示される title/c
 - `bootstrap.Options` の入力では `DatabaseURL` と `*db.DB` を別々に受けず、`bootstrap.Database{URL, DB}` だけを保持する。database-backed session、migration driver、`Options.DB`、persistent app keyはすべてこの1単位から導く。URLなしでpoolだけ、またはpoolなしでURLだけ渡す不整合な状態はconstructor内部で作らない。
 - `NewWithDatabase` / `NewStorybook` 成功時はframework sourceの `App.Close` ownershipに合わせ、database poolはappがcloseする。`cmd/zatudan` と `initDB` ではappへの引き渡し後に `database.Close` を重ねない。constructor失敗時やappを作らないraw use（CLI client、factory/seeder/unit test）だけcallerがcloseする。
 - `tests/feature` の一部にはappへ渡したdatabaseをさらにcloseする移行期のcleanupが残る。ただし `TestMigratedServerErrorUsesStyledGenericPage` はDB closeを障害注入として使うため、通常のcleanupルールとは区別する。
+
+## storybook BasePath は bootstrap 側で推定する（2026-12-09）
+
+- 通常のstorybook constructionではcallerがrepository rootを探索しない。`bootstrap.NewStorybook` がbootstrap source位置とworking directory ancestorsから `resources/views` を持つrootを推定し、disk-backed debug view loader用の `cfg.App.BasePath` へ入れる。production constructorにはBasePathを出さない。
+- viewをtemp dirへcopyして差分を確認するtestだけは例外的に `NewStorybookWithBasePath` を使う。これはroot探索をcallerへ戻すものではなく、test fixtureのoverride専用hookとして通常constructorと分ける。

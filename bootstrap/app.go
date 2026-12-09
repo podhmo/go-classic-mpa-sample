@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -86,12 +87,56 @@ func NewWithDatabase(legacy http.Handler, repo gitrepo.PullOperations, database 
 	return newWithConfigure(legacy, repo, database, nil, nil)
 }
 
-func NewStorybook(legacy http.Handler, repo gitrepo.PullOperations, database *Database, basePath string) (*laravel.App, error) {
+func NewStorybook(legacy http.Handler, repo gitrepo.PullOperations, database *Database) (*laravel.App, error) {
+	return newStorybook(legacy, repo, database, "")
+}
+
+// NewStorybookWithBasePath is the test override used when views were copied to
+// a temporary directory. Normal storybook construction infers the repository
+// root internally.
+func NewStorybookWithBasePath(legacy http.Handler, repo gitrepo.PullOperations, database *Database, basePath string) (*laravel.App, error) {
+	return newStorybook(legacy, repo, database, basePath)
+}
+
+func newStorybook(legacy http.Handler, repo gitrepo.PullOperations, database *Database, basePath string) (*laravel.App, error) {
+	if basePath == "" {
+		inferred, err := storybookBasePath()
+		if err != nil {
+			return nil, err
+		}
+		basePath = inferred
+	}
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	return newWithConfigure(legacy, repo, database, logger, func(cfg *config.Config, _ *config.Env) {
 		cfg.App.Debug = true
 		cfg.App.BasePath = basePath
 	})
+}
+
+func storybookBasePath() (string, error) {
+	var candidates []string
+	if _, file, _, ok := runtime.Caller(0); ok {
+		candidates = append(candidates, filepath.Join(filepath.Dir(file), ".."))
+	}
+	if wd, err := os.Getwd(); err == nil {
+		for dir := wd; ; dir = filepath.Dir(dir) {
+			candidates = append(candidates, dir)
+			parent := filepath.Dir(dir)
+			if parent == dir {
+				break
+			}
+		}
+	}
+	for _, candidate := range candidates {
+		basePath, err := filepath.Abs(candidate)
+		if err != nil {
+			continue
+		}
+		if info, err := os.Stat(filepath.Join(basePath, "resources", "views")); err == nil && info.IsDir() {
+			return basePath, nil
+		}
+	}
+	return "", errors.New("storybook: cannot locate resources/views")
 }
 
 func newWithConfigure(legacy http.Handler, repo gitrepo.PullOperations, database *Database, logger *slog.Logger, configure func(*config.Config, *config.Env)) (*laravel.App, error) {

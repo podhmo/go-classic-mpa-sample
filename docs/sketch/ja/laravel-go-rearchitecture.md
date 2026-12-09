@@ -684,3 +684,9 @@ production constructorからlogger注入を外した。`NewWithLogger` を削除
 `bootstrap.Options` の入力から重複した `DatabaseURL` / `*db.DB` / `AppKey` を外し、`bootstrap.Database{URL, DB}` を単位にした。persistent app keyはconstructor内でdatabase URLから導き、database-backed session、migration driver、`Options.DB` も同じ単位から配線する。
 
 ownershipはframework sourceに合わせてapp側へ寄せた。`NewWithDatabase` / `NewStorybook` が成功した後は `App.Close` がpoolをcloseするので、`cmd/zatudan` 本線と `initDB` 成功系では `database.Close` を重ねない。`initDB` でapp構築後のanalyze/schema inspectionに失敗した場合も `laravelApp.Close` を使う。appを作らないraw useとconstructor失敗時だけcaller closeを残す。`tests/feature` には移行期の重複closeが残り、500 testではdatabase close自体を障害注入に使っている点に注意する。
+
+## 実装ログ: storybook BasePath の内部化（2026-12-09）
+
+repository root探索を `internal/laravelstory` から `bootstrap` へ移した。通常の `NewStorybook` はbase path引数を取らず、bootstrap source位置とworking directory ancestorsから `resources/views` を持つrootを推定してdebug view loaderへ渡す。`internal/laravelstory` は `os` / `filepath` / `runtime` をimportせず、RenderPageもroot探索を持たない。
+
+temp dirへcopyしたviewを読むdisk reload testだけは `NewStorybookWithBasePath` を使う。これは通常constructorとは別のtest overrideで、production startup contractにBasePathを復活させないための境界にする。
