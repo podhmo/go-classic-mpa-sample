@@ -1941,3 +1941,7 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 ## production template funcはnamed routeへ移した時点で退役させる（2026-12-10）
 
 - `authURL` はclassic internal/webのcontext-free helperとして残すが、production resources viewでは `routePath` が `next` query生成まで担うため登録を続ける意味がない。未使用のproduction template funcはviewfuncsから外し、legacy側だけがfrozen helperを呼ぶ形にする。
+
+## hot scoped endpointもcountなしのroute model bindingを使う（2026-12-10）
+
+- previewはkeystrokeごとに呼ばれるためissue/discussion countは要らないが、`{workspace}` slugの解釈はhandlerへ残さない。workspace packageにcountなしの `RefFromRoute` を用意し、通常の `FromRoute` と同じ `FromRouteBy` binding経路を使う。unknown workspaceは従来通りcanonical 404で、fallback workspace選択はworkspace-less previewだけに限定する。

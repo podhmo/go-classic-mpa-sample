@@ -14,8 +14,8 @@ import (
 )
 
 func workspaceForRequest(r *lweb.Request) (*models.Workspace, error) {
-	if slug := r.PathValue("workspace"); slug != "" {
-		return workspace.RefBySlug(r, slug)
+	if r.PathValue("workspace") != "" {
+		return workspace.RefFromRoute(r)
 	}
 	workspaces, err := workspace.List(r)
 	if err != nil || len(workspaces) == 0 {

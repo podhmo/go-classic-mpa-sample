@@ -257,6 +257,12 @@ func TestMarkdownPreviewUsesLaravelRouteWithoutSessionCSRF(t *testing.T) {
 	}
 }
 
+func TestMarkdownPreviewRejectsUnknownWorkspaceRouteModel(t *testing.T) {
+	client := tests.New(t)
+
+	client.Post("/w/missing/preview", url.Values{"body": {"x"}}).AssertStatus(http.StatusNotFound)
+}
+
 func TestMarkdownPreviewPreservesLeadingMarkdownWhitespace(t *testing.T) {
 	client := tests.New(t)
 

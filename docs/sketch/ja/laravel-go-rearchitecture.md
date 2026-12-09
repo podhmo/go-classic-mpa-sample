@@ -1438,3 +1438,6 @@ production locale resolutionが `RouteIs("locale")` を使うようにし、fall
 ## 実装ログ: production authURL template func の退役（2026-12-10）
 
 named route移行後に参照がなくなった `authURL` をproduction viewfuncsから削除した。auth/i18n feature testsを確認し、render output unchangedのbackend cleanupなので `make test-storybook` は省略した。
+## 実装ログ: preview workspace lookup の route model binding 化（2026-12-10）
+
+scoped previewのworkspace lookupをcountなし `RefFromRoute` へ移し、unknown workspaceの404 regression testを追加した。backend-only変更のため `make test-storybook` は省略した。

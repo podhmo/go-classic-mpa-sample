@@ -46,11 +46,12 @@ func find(ctx context.Context, column string, value any, counts bool) (*models.W
 	return &ws, nil
 }
 
-// FromRoute resolves the `{workspace}` slug with content counts populated.
-func FromRoute(r *lweb.Request) (*models.Workspace, error) {
-	ws, err := model.Query[models.Workspace]().
-		WithCount("issues", "discussions").
-		FromRouteBy(r, "workspace", "slug")
+func fromRoute(r *lweb.Request, counts bool) (*models.Workspace, error) {
+	query := model.Query[models.Workspace]()
+	if counts {
+		query = query.WithCount("issues", "discussions")
+	}
+	ws, err := query.FromRouteBy(r, "workspace", "slug")
 	if db.IsNotFound(err) {
 		return nil, sql.ErrNoRows
 	}
@@ -58,6 +59,17 @@ func FromRoute(r *lweb.Request) (*models.Workspace, error) {
 		return nil, err
 	}
 	return &ws, nil
+}
+
+// FromRoute resolves the `{workspace}` slug with content counts populated.
+func FromRoute(r *lweb.Request) (*models.Workspace, error) {
+	return fromRoute(r, true)
+}
+
+// RefFromRoute resolves the `{workspace}` slug without content counts for hot
+// scoped endpoints that only need identity/slug fields.
+func RefFromRoute(r *lweb.Request) (*models.Workspace, error) {
+	return fromRoute(r, false)
 }
 
 // BySlug reads one workspace with counts populated.
