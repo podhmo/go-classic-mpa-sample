@@ -989,3 +989,9 @@ legacy contract owner抽出後、classic storybookはminigo interpret時に `[]s
 
 これで `make test-storybook` が再び通る。storybook testはclassic comparison laneとLaravel laneの両方を含むため、alias ownerを動かすsliceではUI非変更でも一度実行する必要がある。`make test-storybook` を通した。
 
+## 実装ログ: issue create/edit validation の laraveltest 移行（2026-12-09）
+
+`TestIssueCreateValidationRedirectsBackWithOldInput` を `tests.New` へ移し、browser-like form GET、`From` 付きPOST、session error bag、old input、draft cleanup cookie非発行をwebtest assertionで確認するようにした。最初のredirect responseのcookieを見る必要があるため `WithoutRedirects()` を使い、error renderingは同じjarの次GETで確認する。
+
+`TestIssueEditValidationAndConflict` はvalidationとstale conflictを分けた。validation側は `factories.Issue.For("workspace", ws)` のproduction graphで `TestIssueEditValidationRedirectsBackWithOldInput` として移行し、stale conflict側は `TestIssueEditRejectsStaleVersion` としてcustom harnessに残した。partial create/editも引き続き別境界である。`go test ./tests/feature -run 'TestIssue(CreateValidationRedirectsBackWithOldInput|EditValidationRedirectsBackWithOldInput|EditRejectsStaleVersion)'` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。
+

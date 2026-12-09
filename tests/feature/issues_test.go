@@ -13,11 +13,16 @@ import (
 	"testing"
 	"time"
 
+	"go.laravel.com/model"
+
 	"github.com/podhmo/go-classic-mpa-sample/bootstrap"
+	"github.com/podhmo/go-classic-mpa-sample/database/factories"
 	"github.com/podhmo/go-classic-mpa-sample/internal/auth"
 	"github.com/podhmo/go-classic-mpa-sample/internal/events"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
+	"github.com/podhmo/go-classic-mpa-sample/models"
+	"github.com/podhmo/go-classic-mpa-sample/tests"
 )
 
 func TestIssueListLaravelFiltersPaginationAndLiveWiring(t *testing.T) {
@@ -376,51 +381,20 @@ func TestIssueCreateUsesLaravelRoutesAndAuthenticatedAuthor(t *testing.T) {
 }
 
 func TestIssueCreateValidationRedirectsBackWithOldInput(t *testing.T) {
-	srv, _ := newExperimentServer(t)
-	defer srv.Close()
-	client := experimentClient(t)
+	client := tests.New(t)
+	formURL := "/w/default/issues/new"
+	client.Get(formURL).AssertOK()
 
-	res, err := client.Get(srv.URL + "/w/default/issues/new")
-	if err != nil {
-		t.Fatalf("GET new issue: %v", err)
-	}
-	token := csrfToken(t, readBody(t, res))
-	res, err = client.PostForm(srv.URL+"/w/default/issues", url.Values{
-		"_token": {token},
-		"title":  {"   "},
-		"body":   {"keep me"},
-	})
-	if err != nil {
-		t.Fatalf("POST invalid issue: %v", err)
-	}
-	_ = readBody(t, res)
-	if res.StatusCode != http.StatusFound {
-		t.Fatalf("invalid create status = %d, want redirect-back 302", res.StatusCode)
-	}
-	location := res.Header.Get("Location")
-	if u, err := url.Parse(location); err != nil || u.Path != "/w/default/issues/new" {
-		t.Fatalf("redirect-back Location = %q, want form path", location)
-	}
-	for _, c := range res.Cookies() {
-		if c.Name == "zatudan_draft_posted" {
-			t.Fatalf("invalid create set draft cookie: %#v", c)
-		}
-	}
+	res := client.WithoutRedirects().From(formURL).Post("/w/default/issues", url.Values{
+		"title": {"   "},
+		"body":  {"keep me"},
+	}).AssertRedirectBackWithErrors("title")
+	res.AssertCookieMissing("zatudan_draft_posted")
 
-	res, err = client.Get(location)
-	if err != nil {
-		t.Fatalf("GET redirect-back: %v", err)
-	}
-	body := readBody(t, res)
-	for _, want := range []string{
-		"Title is required.",
-		`>keep me</textarea>`,
-		`aria-invalid="true"`,
-	} {
-		if !strings.Contains(body, want) {
-			t.Errorf("validation re-render missing %q", want)
-		}
-	}
+	client.Get(formURL).AssertOK().
+		AssertSee("Title is required.").
+		AssertSee(`>keep me</textarea>`).
+		AssertSee(`aria-invalid="true"`)
 }
 
 func TestIssueCreatePartialPostUses422FormAndRedirectFragment(t *testing.T) {
@@ -591,7 +565,31 @@ func TestIssueEditUsesLaravelRoutes(t *testing.T) {
 	}
 }
 
-func TestIssueEditValidationAndConflict(t *testing.T) {
+func TestIssueEditValidationRedirectsBackWithOldInput(t *testing.T) {
+	client := tests.New(t)
+	ws, err := model.Query[models.Workspace]().Where("slug", "=", "default").First(client.Context())
+	if err != nil {
+		t.Fatalf("default workspace: %v", err)
+	}
+	issue := client.Create(factories.Issue.For("workspace", ws), func(issue *models.Issue) {
+		issue.Title = "validation target"
+		issue.Body = "before"
+	})
+
+	editURL := fmt.Sprintf("/w/default/issues/%d/edit", issue.ID)
+	client.Get(editURL).AssertOK()
+	client.WithoutRedirects().From(editURL).Post(editURL, url.Values{
+		"title":   {""},
+		"body":    {"edited issue draft"},
+		"version": {"1"},
+	}).AssertRedirectBackWithErrors("title")
+
+	client.Get(editURL).AssertOK().
+		AssertSee("Title is required.").
+		AssertSee(`>edited issue draft</textarea>`)
+}
+
+func TestIssueEditRejectsStaleVersion(t *testing.T) {
 	srv, st := newExperimentServer(t)
 	defer srv.Close()
 	client := experimentClient(t)
@@ -606,28 +604,6 @@ func TestIssueEditValidationAndConflict(t *testing.T) {
 		t.Fatal(err)
 	}
 	token := csrfToken(t, readBody(t, res))
-
-	res, err = client.PostForm(srv.URL+path, url.Values{
-		"_token":  {token},
-		"title":   {""},
-		"body":    {"edited issue draft"},
-		"version": {"1"},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	_ = readBody(t, res)
-	if res.StatusCode != http.StatusFound {
-		t.Fatalf("invalid edit status = %d, want redirect-back 302", res.StatusCode)
-	}
-	res, err = client.Get(res.Header.Get("Location"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	body := readBody(t, res)
-	if !strings.Contains(body, "Title is required.") || !strings.Contains(body, `>edited issue draft</textarea>`) {
-		t.Errorf("edit validation re-render missing error/old input")
-	}
 
 	if err := st.UpdateIssue(t.Context(), issueID, store.IssueInput{Title: "someone else", Body: "concurrent"}); err != nil {
 		t.Fatal(err)
