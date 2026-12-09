@@ -506,3 +506,7 @@ classic `internal/web` のrenderer/template/storyはproduction fallbackとして
 ## 実装ログ: shared master labels の seeder 化（2026-12-09）
 
 `database/seeders.EnsureMasterData` は初期workspaceとdiscussion categoriesに加えて、shared master labels (`Bug` / `Documentation` / `Enhancement` / `Feature`) もidempotentに補う。既存rowがある場合はcolorやarchivedを上書きしない。legacy schema migrationの `defaultLabelsDDL` はcomparison corpusと旧DB migrationのためまだ残るが、productionのmaster data ownerはseeder側へ寄った。これで将来schema DDLからdata insertを外してもstartup/initの補完経路が残る。
+
+## 実装ログ: storybook boundary / minigo gaps の inventory（2026-12-09）
+
+`docs/sketch/ja/minigo-storybook-gaps.md` に x/storybook gapsを集約した。multi-book static export未対応、shared `/static/` first-match、`Book.Static` のcwd基準解決、compiled host boundary、read-only fixture、filter表示名の小さな不一致を確認した。zatudan側で必要な迂回は `applicationStaticDir` と narrow fixtureStoreだけで、これらはproduction構造を歪めない。storybook boundaryは現状のcompiled host + SQL fixture方針を維持する。
