@@ -20,6 +20,10 @@ import (
 
 var ErrAnchorPath = errors.New("pull comment anchor path is outside the diff")
 
+func pullCommentQuery(prID int64) *model.Builder[models.PullComment] {
+	return model.Related[models.PullComment](&models.PullRequest{ID: prID}, "comments")
+}
+
 // PullCommentInput carries the validated body plus optional review anchor.
 // Empty Path means a conversation comment; anchored comments carry all of
 // Line/Side/AnchorSHA/DiffSnippet as the legacy-compatible projection.
@@ -141,7 +145,7 @@ func CreatePRComment(ctx context.Context, prID int64, in PullCommentInput, autho
 // semantics, stamping edited_at only when the text changed.
 func UpdatePRComment(ctx context.Context, prID, commentID int64, body string, expectedVersion int64) error {
 	return db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
-		query := model.Query[models.PullComment]().Where("id", "=", commentID).Where("pr_id", "=", prID)
+		query := pullCommentQuery(prID).Where("id", "=", commentID)
 		if expectedVersion > 0 {
 			query = query.Where("version", "=", expectedVersion)
 		}
@@ -154,7 +158,7 @@ func UpdatePRComment(ctx context.Context, prID, commentID int64, body string, ex
 			return err
 		}
 		if affected == 0 {
-			exists, err := model.Query[models.PullComment]().Where("id", "=", commentID).Where("pr_id", "=", prID).Count(ctx)
+			exists, err := pullCommentQuery(prID).Where("id", "=", commentID).Count(ctx)
 			if err != nil {
 				return err
 			}
@@ -173,7 +177,7 @@ func UpdatePRComment(ctx context.Context, prID, commentID int64, body string, ex
 // DeletePRComment permanently removes a comment scoped to its pull.
 func DeletePRComment(ctx context.Context, prID, commentID int64) error {
 	return db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
-		affected, err := model.Query[models.PullComment]().Where("id", "=", commentID).Where("pr_id", "=", prID).Delete(ctx)
+		affected, err := pullCommentQuery(prID).Where("id", "=", commentID).Delete(ctx)
 		if err != nil {
 			return err
 		}
@@ -196,7 +200,7 @@ func SetPRCommentHidden(ctx context.Context, prID, commentID int64, reason strin
 			values["hidden_at"] = time.Now().UTC()
 			values["hidden_reason"] = reason
 		}
-		affected, err := model.Query[models.PullComment]().Where("id", "=", commentID).Where("pr_id", "=", prID).Update(ctx, values)
+		affected, err := pullCommentQuery(prID).Where("id", "=", commentID).Update(ctx, values)
 		if err != nil {
 			return err
 		}

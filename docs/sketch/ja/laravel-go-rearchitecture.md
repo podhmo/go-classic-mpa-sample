@@ -1459,3 +1459,6 @@ replies fragmentのrequired `thread` idを `QueryInto` + `rule.Required/rule.Min
 ## 実装ログ: issue comment write scope の relationship query 化（2026-12-10）
 
 issue comment update/delete/hideのparent scopeを `model.Related` へ移し、comment CRUD/moderation feature testsを確認した。backend-only変更のため `make test-storybook` は省略した。
+## 実装ログ: pull comment write scope の relationship query 化（2026-12-10）
+
+pull comment update/delete/hideのparent scopeを `model.Related` へ移し、comment edit/delete/hide feature testsを確認した。repo-independentなDB write scopeだけの変更で、pull harnessはproduction actionsを共有するため backend-onlyとして `make test-storybook` は省略した。
