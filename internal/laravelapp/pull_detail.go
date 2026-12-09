@@ -25,6 +25,7 @@ type pullDetailPage struct {
 	PinNeedsRepair bool
 	PinRepairable  bool
 	Comments       []*store.PRComment
+	Comment        *store.PRComment
 	CommentDraft   string
 	CommentError   string
 }

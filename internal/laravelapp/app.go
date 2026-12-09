@@ -222,6 +222,8 @@ func newWithConfigure(st appStore, legacy http.Handler, repo PullRepo, hub *even
 					localized(route.Get("/pulls/{id}/events", pulls.DetailEvents)).Name("pulls.events.detail")
 					localized(route.Get("/pulls/{id}/fragments/article", pulls.ArticleFragment)).Name("pulls.fragments.article")
 					localized(route.Get("/pulls/{id}/fragments/comments", pulls.CommentsFragment)).Name("pulls.fragments.comments")
+					localized(route.Get("/pulls/{id}/files", pulls.Files)).Name("pulls.files")
+					localized(route.Post("/pulls/{id}/comments", pulls.StoreComment)).Name("pulls.comments.store")
 					localized(route.Get("/pulls/{id}/edit", pulls.Edit)).Name("pulls.edit")
 					localized(route.Post("/pulls/{id}/edit", pulls.Update)).Name("pulls.update")
 					localized(route.Get("/pulls/{id}/comments/{cid}/edit", pulls.EditComment)).Name("pulls.comments.edit")

@@ -1,5 +1,13 @@
 # 決定事項（Decisions）
 
+## Laravel pulls files/comment creation boundary（2026-12-09、Laravel Go 移植実験）
+
+- **files page と comment create POST は同じ slice で Laravel へ移す**: line-comment form は files page にしかなく、plain/anchored comment が同じ `/pulls/{id}/comments` endpoint を共有するため。これで detail slice に残っていた legacy create fragment の CSRF token 不整合を解消する。
+- **diff parsing/annotation は migration 中だけ `internal/web` と `internal/laravelapp` で重複させる**: legacy cleanup で旧 renderer を消すまでの temporary duplication とし、pulls git mutation slice までは写経を保つ。汎用 diff renderer として package 抽出するかは、cleanup 時に API/UI の残存利用者を見て決める。
+- **line-comment form は legacy と同じく partial submit 化しない**: create POST の `X-Partial` response は conversation `<li>` append で、files table の行へ挿入する形ではない。partial append は detail の conversation composer で検証し、files form は classic POST → files anchor への 303 を維持する。
+- **anchor 検証は `ChangedFiles` membership を system of record にする**: path/line/side の shape error は 400、PR diff に無い path は 422。Laravel migrated route の styled error parity は未完了で、現状は framework generic error page を許容する。
+
+
 ## Laravel auth/session ownership（2026-12-05、Laravel Go 移植実験）
 
 - **strangler 期間の認証 system of record は legacy `users`/`sessions` に残す**: Laravel `auth.Session` と ORM users へ移すには password hash 形式（argon2 → bcrypt）と session schema の同時移行が必要で、fallback 側と login state が分かれる。Laravel 側は `/login`/`/logout` の browser route と view だけを持ち、credential check・session issuance/revocation は `internal/store` の既存 API を使う。

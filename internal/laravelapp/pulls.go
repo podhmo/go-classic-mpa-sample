@@ -27,6 +27,7 @@ type pullStore interface {
 	CreatePullRequest(context.Context, store.PRInput, int64, func(int64) error) (int64, error)
 	UpdatePullRequest(context.Context, int64, store.PRInput) error
 	ListPRComments(context.Context, int64) ([]*store.PRComment, error)
+	CreatePRComment(context.Context, int64, store.PRCommentInput, int64) (int64, error)
 	UpdatePRCommentVersion(context.Context, int64, int64, string, int64) error
 	DeletePRComment(context.Context, int64, int64) error
 	SetPRCommentHidden(context.Context, int64, int64, string) error
@@ -40,6 +41,10 @@ type PullRepo interface {
 	RevParsePair(context.Context, string, string) (string, string, error)
 	Log(context.Context, string, string) ([]gitrepo.Commit, error)
 	CheckMergeResolved(context.Context, string, string) (*gitrepo.MergeCheck, error)
+	MergeBase(context.Context, string, string) (string, error)
+	ChangedFiles(context.Context, string, string) ([]gitrepo.FileChange, error)
+	Diff(context.Context, string, string, ...string) (string, bool, error)
+	Snippet(context.Context, string, string, int, int) (string, int, error)
 	PinRepairState(context.Context, int64, string) (bool, string, error)
 	PinHead(context.Context, int64, string) error
 }

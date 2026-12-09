@@ -41,10 +41,13 @@ func initPullTestRepo(t *testing.T) *gitrepo.Repo {
 	run("commit", "-qm", "initial")
 	run("branch", "feat")
 	run("checkout", "-q", "feat")
+	if err := os.WriteFile(filepath.Join(dir, "a.txt"), []byte("one changed\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(filepath.Join(dir, "b.txt"), []byte("two\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	run("add", "b.txt")
+	run("add", "a.txt", "b.txt")
 	run("commit", "-qm", "feature change")
 	run("checkout", "-q", "main")
 
@@ -451,16 +454,21 @@ func TestPullEditValidationAndVersionConflict(t *testing.T) {
 
 func seedOpenPull(t *testing.T, st *store.Store, repo *gitrepo.Repo) *store.PullRequest {
 	t.Helper()
-	baseSHA, headSHA, err := repo.RevParsePair(t.Context(), "refs/heads/main", "refs/heads/feat")
+	return seedOpenPullRefs(t, st, repo, "refs/heads/feat", "detail pull")
+}
+
+func seedOpenPullRefs(t *testing.T, st *store.Store, repo *gitrepo.Repo, headRef, title string) *store.PullRequest {
+	t.Helper()
+	baseSHA, headSHA, err := repo.RevParsePair(t.Context(), "refs/heads/main", headRef)
 	if err != nil {
 		t.Fatalf("RevParsePair: %v", err)
 	}
 	id, err := st.CreatePullRequest(t.Context(), store.PRInput{
 		BaseRef: "refs/heads/main",
-		HeadRef: "refs/heads/feat",
+		HeadRef: headRef,
 		BaseSHA: baseSHA,
 		HeadSHA: headSHA,
-		Title:   "detail pull",
+		Title:   title,
 		Body:    "detail body",
 	}, 0, nil)
 	if err != nil {
@@ -766,5 +774,268 @@ func TestLegacyPullCommentCreateAcceptsLaravelDetailForm(t *testing.T) {
 	body := readBody(t, res)
 	if res.StatusCode != http.StatusOK || !strings.Contains(body, "partial through legacy boundary") {
 		t.Fatalf("legacy partial create status/body = %d/%.200q", res.StatusCode, body)
+	}
+}
+
+func TestPullFilesShowsDiffAndOpenLineCommentForm(t *testing.T) {
+	srv, st, repo := newPullExperimentServer(t)
+	pr := seedOpenPull(t, st, repo)
+	client := experimentClient(t)
+
+	res, err := client.Get(srv.URL + fmt.Sprintf("/pulls/%d/files", pr.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := readBody(t, res)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("files status/body = %d/%.200q", res.StatusCode, body)
+	}
+	for _, want := range []string{
+		"a.txt",
+		"b.txt",
+		"diff-add",
+		"diff-del",
+		`id="f-a-txt-L1-left"`,
+		`#f-a-txt-L1-left`,
+		"one changed",
+		"two",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("files body missing %q", want)
+		}
+	}
+	if strings.Contains(body, `class="line-comment-form`) {
+		t.Error("files page rendered a line comment form without an open-row query")
+	}
+
+	res, err = client.Get(srv.URL + fmt.Sprintf("/pulls/%d/files?path=a.txt&line=1&side=left", pr.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	body = readBody(t, res)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("open files status/body = %d/%.200q", res.StatusCode, body)
+	}
+	if strings.Count(body, `class="line-comment-form`) != 1 {
+		pos := strings.Index(body, `id="f-a-txt-L1-left"`)
+		if pos < 0 {
+			pos = 0
+		}
+		t.Fatalf("open line form count = %d, want 1: %.1500q", strings.Count(body, `class="line-comment-form`), body[pos:])
+	}
+	for _, want := range []string{`name="_token"`, `name="path" value="a.txt"`, `name="line" value="1"`, `name="side" value="left"`, `name="back" value="files"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("open line form missing %q", want)
+		}
+	}
+}
+
+func TestPullCommentCreatePlainPartialNoJSAndCSRF(t *testing.T) {
+	srv, st, repo := newPullExperimentServer(t)
+	pr := seedOpenPull(t, st, repo)
+	client := experimentClient(t)
+	res, err := client.Get(srv.URL + fmt.Sprintf("/pulls/%d", pr.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	token := csrfToken(t, readBody(t, res))
+
+	res = pullPost(t, client, srv.URL+fmt.Sprintf("/pulls/%d/comments", pr.ID), url.Values{"body": {"missing token"}})
+	assertCSRFMismatch(t, res)
+	res.Body.Close()
+
+	res = pullPostWithHeaders(t, client, srv.URL+fmt.Sprintf("/pulls/%d/comments", pr.ID), pullFormValues(token, map[string]string{
+		"body": "",
+	}), map[string]string{"X-Partial": "1"})
+	body := readBody(t, res)
+	if res.StatusCode != http.StatusUnprocessableEntity {
+		t.Fatalf("empty partial create status/body = %d/%.200q", res.StatusCode, body)
+	}
+	if !strings.Contains(body, `<form method="post" action="/pulls/1/comments"`) || !strings.Contains(body, "required") {
+		t.Errorf("empty partial create did not return the form fragment: %.200q", body)
+	}
+	comments, err := st.ListPRComments(t.Context(), pr.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(comments) != 0 {
+		t.Fatalf("empty validation created comments: %+v", comments)
+	}
+
+	res = pullPostWithHeaders(t, client, srv.URL+fmt.Sprintf("/pulls/%d/comments", pr.ID), pullFormValues(token, map[string]string{
+		"body": "plain partial",
+	}), map[string]string{"X-Partial": "1"})
+	body = readBody(t, res)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("partial create status/body = %d/%.200q", res.StatusCode, body)
+	}
+	for _, want := range []string{"id=\"pr-meta\"", "plain partial", `name="_token"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("partial append missing %q", want)
+		}
+	}
+
+	res = pullPost(t, client, srv.URL+fmt.Sprintf("/pulls/%d/comments", pr.ID), pullFormValues(token, map[string]string{
+		"body": "plain no-js",
+	}))
+	res.Body.Close()
+	if res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("no-js create status = %d, want 303", res.StatusCode)
+	}
+	if got, want := res.Header.Get("Location"), fmt.Sprintf("/pulls/%d#comment-2", pr.ID); got != want {
+		t.Fatalf("no-js create Location = %q, want %q", got, want)
+	}
+	comments, err = st.ListPRComments(t.Context(), pr.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(comments) != 2 || comments[0].Body != "plain partial" || comments[1].Body != "plain no-js" {
+		t.Fatalf("comments after create = %+v", comments)
+	}
+}
+
+func TestPullCommentCreateAnchoredValidationAndSnippet(t *testing.T) {
+	srv, st, repo := newPullExperimentServer(t)
+	pr := seedOpenPull(t, st, repo)
+	client := experimentClient(t)
+	res, err := client.Get(srv.URL + fmt.Sprintf("/pulls/%d/files?path=a.txt&line=1&side=left", pr.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	token := csrfToken(t, readBody(t, res))
+
+	res = pullPost(t, client, srv.URL+fmt.Sprintf("/pulls/%d/comments", pr.ID), pullFormValues(token, map[string]string{
+		"body": "bad line",
+		"path": "a.txt",
+		"line": "abc",
+		"side": "left",
+	}))
+	res.Body.Close()
+	if res.StatusCode != http.StatusBadRequest {
+		t.Fatalf("bad line status = %d, want 400", res.StatusCode)
+	}
+
+	res = pullPost(t, client, srv.URL+fmt.Sprintf("/pulls/%d/comments", pr.ID), pullFormValues(token, map[string]string{
+		"body": "outside diff",
+		"path": "README.md",
+		"line": "1",
+		"side": "right",
+	}))
+	res.Body.Close()
+	if res.StatusCode != http.StatusUnprocessableEntity {
+		t.Fatalf("outside diff status = %d, want 422", res.StatusCode)
+	}
+
+	res = pullPost(t, client, srv.URL+fmt.Sprintf("/pulls/%d/comments", pr.ID), pullFormValues(token, map[string]string{
+		"body": "left side anchor",
+		"path": "a.txt",
+		"line": "1",
+		"side": "left",
+		"back": "files",
+	}))
+	res.Body.Close()
+	if res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("left anchor status = %d, want 303", res.StatusCode)
+	}
+	if got, want := res.Header.Get("Location"), fmt.Sprintf("/pulls/%d/files#comment-1", pr.ID); got != want {
+		t.Fatalf("left anchor Location = %q, want %q", got, want)
+	}
+
+	res = pullPost(t, client, srv.URL+fmt.Sprintf("/pulls/%d/comments", pr.ID), pullFormValues(token, map[string]string{
+		"body": "right side anchor",
+		"path": "b.txt",
+		"line": "1",
+		"side": "right",
+	}))
+	res.Body.Close()
+	if res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("right anchor status = %d, want 303", res.StatusCode)
+	}
+
+	comments, err := st.ListPRComments(t.Context(), pr.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(comments) != 2 {
+		t.Fatalf("anchored comments = %+v", comments)
+	}
+	left, right := comments[0], comments[1]
+	headSHA, err := repo.RevParse(t.Context(), pr.HeadRef)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if left.Path != "a.txt" || left.Line != 1 || left.Side != "left" || left.AnchorSHA != headSHA {
+		t.Fatalf("left anchor = %+v, head %q", left, headSHA)
+	}
+	if !strings.Contains(left.DiffSnippet, "one") || strings.Contains(left.DiffSnippet, "one changed") {
+		t.Fatalf("left snippet = %q, want merge-base blob", left.DiffSnippet)
+	}
+	if right.Path != "b.txt" || right.Side != "right" || right.AnchorSHA != headSHA || !strings.Contains(right.DiffSnippet, "two") {
+		t.Fatalf("right anchor = %+v, head %q", right, headSHA)
+	}
+}
+
+func TestPullFilesRenameAndLeftAnchorUseOldPath(t *testing.T) {
+	srv, st, repo := newPullExperimentServer(t)
+	run := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		cmd.Dir = repo.Dir
+		cmd.Env = append(os.Environ(),
+			"GIT_AUTHOR_NAME=test", "GIT_AUTHOR_EMAIL=test@example.com",
+			"GIT_COMMITTER_NAME=test", "GIT_COMMITTER_EMAIL=test@example.com")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %s: %v\n%s", strings.Join(args, " "), err, out)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(repo.Dir, "c.txt"), []byte("one\ntwo\nthree\nfour\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	run("add", "c.txt")
+	run("commit", "-qm", "add rename base")
+	run("checkout", "-qb", "rename", "main")
+	run("mv", "c.txt", "renamed.txt")
+	if err := os.WriteFile(filepath.Join(repo.Dir, "renamed.txt"), []byte("one\ntwo renamed\nthree\nfour\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	run("add", "renamed.txt")
+	run("commit", "-qm", "rename c")
+	run("checkout", "-q", "main")
+
+	pr := seedOpenPullRefs(t, st, repo, "refs/heads/rename", "rename pull")
+	client := experimentClient(t)
+	res, err := client.Get(srv.URL + fmt.Sprintf("/pulls/%d/files", pr.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := readBody(t, res)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("rename files status/body = %d/%.200q", res.StatusCode, body)
+	}
+	if !strings.Contains(body, "c.txt → renamed.txt") {
+		t.Fatalf("rename files body lacks rename header: %.500q", body)
+	}
+
+	res, err = client.Get(srv.URL + fmt.Sprintf("/pulls/%d/files?path=c.txt&line=2&side=left", pr.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	token := csrfToken(t, readBody(t, res))
+	res = pullPost(t, client, srv.URL+fmt.Sprintf("/pulls/%d/comments", pr.ID), pullFormValues(token, map[string]string{
+		"body": "rename left anchor",
+		"path": "c.txt",
+		"line": "2",
+		"side": "left",
+	}))
+	res.Body.Close()
+	if res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("rename left anchor status = %d, want 303", res.StatusCode)
+	}
+	comments, err := st.ListPRComments(t.Context(), pr.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(comments) != 1 || comments[0].Path != "c.txt" || comments[0].Side != "left" || !strings.Contains(comments[0].DiffSnippet, "one") {
+		t.Fatalf("rename left comments = %+v", comments)
 	}
 }

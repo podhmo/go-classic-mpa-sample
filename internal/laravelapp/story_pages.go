@@ -195,6 +195,14 @@ func StoryLaravelPullDetail() {
 	fmt.Print(laravelstory.RenderPage("/pulls/601", "default"))
 }
 
+// StoryLaravelPullFiles renders per-file diff rows, an open line-comment
+// form, and anchored review comments.
+//
+//storybook:group renderLaravelPullFiles
+func StoryLaravelPullFiles() {
+	fmt.Print(laravelstory.RenderPage("/pulls/601/files?path=internal/live/client.js&line=11&side=right", "default"))
+}
+
 // StoryLaravelWorkspaceList renders the migrated workspace index with
 // several rows, counts, and the live-update fragment/script wiring.
 //

@@ -440,3 +440,21 @@ server-side feature test では、live commit subject/clean merge/pin warning、
 移行途中の既知 edge として、Laravel detail から legacy comment create へ partial POST すると、即時 append される `<li>` は legacy renderer 由来なので moderation form に `_token` がない瞬間がありうる。store commit event が detail SSE へ流れ、Laravel comments fragment へ置き換われば解消するが、SSE 到着前に hide/unhide すると CSRF 403 になりうる。次の files/comment creation slice で create POST 自体を Laravel へ移すまでの transitional mismatch とする。boundary 自体は feature test で固定し、`_token` 付き no-JS POST は 303、`X-Partial` POST は legacy fragment 200 で comment row が作られることを確認した。
 
 storybook 側では unified library fallback が `/pulls` top-level live endpoint を Laravel fixture へ流せず、consumer の narrow proxy に fixture ID whitelist を追加した。minigo/x/storybook の不具合というより per-book absolute path routing hook がない friction なので、詳細は `storybook-with-minigo.md` に記録した。別途、detail meta が legacy から `· · Last updated` と二重中点になる既存表示バグを見つけたため bugs.md #45 に記録した。今回は parity を優先して直していない。
+
+## 26. pulls files/comment creation slice（2026-12-09）
+
+`GET /pulls/{id}/files` と `POST /pulls/{id}/comments` を Laravel route/view へ移し、detail slice で残っていた transitional mismatch（Laravel detail から legacy create への POST）を解消した。files page からの line comment、detail の conversation comment、no-JS/partial、CSRF が同じ Laravel endpoint に集約された。
+
+実装メモ:
+
+- diff 表示の range は detail と同じで、open PR は live merge-base → live head、closed/merged PR は recorded SHA / pin ref の archive range を使う。combined diff は `ChangedFiles` の path と `diff --git` header を対応付けて file ごとに分割し、8MiB truncation 時だけ per-file diff へ fallback する。binary file 判定、rename の `old → new`、delete の `/dev/null` 表示も legacy contract を写した。
+- unified diff parsing/annotation は legacy `internal/web` 側の unexported helper を写経した。pulls migration 中の temporary duplication とし、共通化するか legacy cleanup で消すかは後続 slice に送る。写経中に既存 bug を2件見つけ、legacy/Laravel 両方で直した。1件は `RowID` を代入する前に `CommentURL` を組み立てていて fragment が空になる問題、もう1件は rename 以外でも `path → path` と二重表示される問題（bugs.md #46/#47）。
+- line anchor は deletion だけ left side（old path/old line number）、context/addition は right side（new path/new line number）へ向ける。rename では old/new 両 path に付いた anchored comments を1つの file card へ集め、作成時刻順に並べる。left side comment は rename 前の old path を保持する。
+- `POST /pulls/{id}/comments` は plain/anchored を optional field で分岐する。body は typed input validation、anchor は `gitrepo.ValidatePath` + positive line + side 検証に加えて、対象 path が `ChangedFiles` に含まれることを確認する。open PR では live head SHA を `AnchorSHA` とし、left side なら live merge-base、right side なら live head の blob から前後2行の `DiffSnippet` を保存する。closed/merged PR では recorded SHA / merge-base を使う。
+- validation error の no-JS 応答は既存 Laravel slice と同じ redirect-back + flashed errors/old input、`X-Partial` 応答は 422 `pr_comment_form` fragment。成功時の `X-Partial` は conversation append 用の `pr_comment_append` fragment。no-JS 成功は plain なら detail anchor、anchored/`back=files` なら files anchor へ 303。
+- files page の line-comment form は legacy と同じく `data-partial` を付けない。append fragment は conversation `<li>` であり、diff table row へ挿入する形ではないため。これは partial submit の漏れではなく response shape の違いによる。
+- malformed anchor は 400、diff 外 path は 422 だが、styled legacy error page ではなく framework generic error page になる。metadata shell の duplicate/same-ref error と同じく、pulls cleanup slice で error parity を判断する。
+
+server-side feature test では、files page の diff rows/open form/CSRF token、plain comment の CSRF 403+header・partial 422・partial append・no-JS 303、left/right anchored comment の validation・redirect・`AnchorSHA`/`DiffSnippet` snapshot、rename file の header と old path/left line anchor を固定した。rename test では 100% rename だと差分行がなく anchor を検証できないため、類似度を保ったまま1行だけ変更する fixture を作った。storybook fixture には fixed merge-base、changed file、diff、snippet を追加し、`StoryLaravelPullFiles` で open line-comment form を render できるようにした。`make test-storybook` を含む full validation は通過。
+
+minigo/x/storybook 側の新しい不足や迂回は出なかった。fixture は compiled host boundary のまま `PullRepo` fake を満たすだけで足りた。

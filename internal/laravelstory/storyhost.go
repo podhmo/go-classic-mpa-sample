@@ -220,6 +220,10 @@ func (s fixtureStore) UpdatePullRequest(context.Context, int64, store.PRInput) e
 	panic("storybook: UpdatePullRequest not implemented")
 }
 
+func (s fixtureStore) CreatePRComment(context.Context, int64, store.PRCommentInput, int64) (int64, error) {
+	panic("storybook: CreatePRComment not implemented")
+}
+
 func (s fixtureStore) ListPRComments(_ context.Context, prID int64) ([]*store.PRComment, error) {
 	out := make([]*store.PRComment, 0, len(fixturePRComments))
 	for _, comment := range fixturePRComments {
@@ -535,6 +539,35 @@ func (fixturePullRepo) Log(context.Context, string, string) ([]gitrepo.Commit, e
 
 func (fixturePullRepo) CheckMergeResolved(context.Context, string, string) (*gitrepo.MergeCheck, error) {
 	return &gitrepo.MergeCheck{Status: gitrepo.MergeClean}, nil
+}
+
+func (fixturePullRepo) MergeBase(context.Context, string, string) (string, error) {
+	return "0123456789abcdef0123456789abcdef01234567", nil
+}
+
+func (fixturePullRepo) ChangedFiles(context.Context, string, string) ([]gitrepo.FileChange, error) {
+	return []gitrepo.FileChange{
+		{Status: "M", OldPath: "internal/live/client.js", NewPath: "internal/live/client.js"},
+	}, nil
+}
+
+func (fixturePullRepo) Diff(context.Context, string, string, ...string) (string, bool, error) {
+	return `diff --git a/internal/live/client.js b/internal/live/client.js
+index 1111111..2222222 100644
+--- a/internal/live/client.js
++++ b/internal/live/client.js
+@@ -10,7 +10,8 @@
+ context
+-oldFetch()
++newFetch()
++scheduleRefetch()
+ context
+`, false, nil
+}
+
+func (fixturePullRepo) Snippet(context.Context, string, string, int, int) (string, int, error) {
+	return `newFetch()
+scheduleRefetch()`, 11, nil
 }
 
 func (fixturePullRepo) PinRepairState(_ context.Context, id int64, _ string) (bool, string, error) {

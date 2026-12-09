@@ -311,12 +311,12 @@ func annotateDiffLines(lines []diffLine, prID int64, ch gitrepo.FileChange, comm
 		q.Set("path", path)
 		q.Set("line", strconv.Itoa(lineNo))
 		q.Set("side", side)
+		line.RowID = fmt.Sprintf("%s-L%d-%s", anchor, lineNo, side)
 		line.CommentURL = fmt.Sprintf("/pulls/%d/files?%s#%s", prID, q.Encode(), line.RowID)
 		line.CommentPath = path
 		line.CommentLine = lineNo
 		line.CommentSide = side
 		line.CommentLabel = fmt.Sprintf(labelFmt, path, lineNo)
-		line.RowID = fmt.Sprintf("%s-L%d-%s", anchor, lineNo, side)
 		line.OpenComment = open != nil && open.Path == path && open.Line == lineNo && open.Side == side
 	}
 }
