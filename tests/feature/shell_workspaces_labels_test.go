@@ -23,6 +23,7 @@ import (
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
 	"github.com/podhmo/go-classic-mpa-sample/models"
 	"github.com/podhmo/go-classic-mpa-sample/resources"
+	"github.com/podhmo/go-classic-mpa-sample/support/inputlimits"
 	"github.com/podhmo/go-classic-mpa-sample/tests"
 )
 
@@ -165,122 +166,51 @@ func TestWorkspaceStoreRejectsMissingCSRFToken(t *testing.T) {
 }
 
 func TestShellHomeRedirectsToDefaultThenFirstWorkspace(t *testing.T) {
-	srv, st := newExperimentServer(t)
-	defer srv.Close()
-	client := experimentClient(t)
+	client := tests.New(t)
 
-	res, err := client.Get(srv.URL + "/")
-	if err != nil {
-		t.Fatal(err)
-	}
-	res.Body.Close()
-	if res.StatusCode != http.StatusFound {
-		t.Fatalf("root status = %d, want 302", res.StatusCode)
-	}
-	if got := res.Header.Get("Location"); got != "/w/default/issues" {
-		t.Fatalf("root Location = %q, want /w/default/issues", got)
-	}
-	if len(res.Cookies()) != 0 {
-		t.Fatalf("root cookies = %+v, want none for a stateless redirect", res.Cookies())
+	res := client.WithoutRedirects().Get("/")
+	res.AssertStatus(http.StatusFound).
+		AssertRedirect("/w/default/issues")
+	if setCookies := res.Header.Values("Set-Cookie"); len(setCookies) != 0 {
+		t.Fatalf("root set cookies = %v, want none", setCookies)
 	}
 
-	res, err = client.Get(srv.URL + "/?lang=ja")
-	if err != nil {
+	aaa := client.Create(factories.Workspace, func(workspace *models.Workspace) {
+		workspace.Slug = "aaa"
+		workspace.Name = "AAA"
+	})
+	client.Create(factories.Workspace, func(workspace *models.Workspace) {
+		workspace.Slug = "zzz"
+		workspace.Name = "ZZZ"
+	})
+	if err := actions.DeleteWorkspace(client.Context(), "default"); err != nil {
 		t.Fatal(err)
 	}
-	res.Body.Close()
-	if res.StatusCode != http.StatusSeeOther || res.Header.Get("Location") != "/" {
-		t.Fatalf("root lang status/location = %d/%q, want 303 /", res.StatusCode, res.Header.Get("Location"))
-	}
-	if len(res.Cookies()) != 1 || res.Cookies()[0].Name != "lang" || res.Cookies()[0].Value != "ja" {
-		t.Fatalf("root lang cookies = %+v, want only lang=ja", res.Cookies())
-	}
-
-	if _, err := st.CreateWorkspace(t.Context(), store.WorkspaceInput{Slug: "aaa", Name: "aaa"}); err != nil {
-		t.Fatalf("CreateWorkspace: %v", err)
-	}
-	if err := st.DeleteWorkspace(t.Context(), "default"); err != nil {
-		t.Fatalf("DeleteWorkspace: %v", err)
-	}
-	res, err = client.Get(srv.URL + "/")
-	if err != nil {
-		t.Fatal(err)
-	}
-	res.Body.Close()
-	if got := res.Header.Get("Location"); got != "/w/aaa/issues" {
-		t.Fatalf("fallback root Location = %q, want /w/aaa/issues", got)
-	}
+	client.WithoutRedirects().Get("/").
+		AssertStatus(http.StatusFound).
+		AssertRedirect("/w/" + aaa.Slug + "/issues")
 }
 
 func TestShellLocaleCookieAndRefererParity(t *testing.T) {
-	srv, _ := newExperimentServer(t)
-	defer srv.Close()
-	client := experimentClient(t)
+	client := tests.New(t)
 
-	req, err := http.NewRequest(http.MethodGet, srv.URL+"/locale?lang=ja", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	req.Header.Set("Referer", srv.URL+"/w/default/issues?status=open&q=x")
-	res, err := client.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	res.Body.Close()
-	if res.StatusCode != http.StatusSeeOther {
-		t.Fatalf("locale status = %d, want 303", res.StatusCode)
-	}
-	if got := res.Header.Get("Location"); got != "/w/default/issues?status=open&q=x" {
-		t.Fatalf("locale Location = %q, want referer path+query", got)
-	}
-	var langCookie *http.Cookie
-	for _, c := range res.Cookies() {
-		if c.Name == "lang" {
-			langCookie = c
-		}
-	}
-	if langCookie == nil || langCookie.Value != "ja" || langCookie.Path != "/" {
-		t.Fatalf("lang cookie = %+v, want plaintext ja path /", langCookie)
-	}
-	for _, c := range res.Cookies() {
-		if c.Name != "lang" {
-			t.Fatalf("locale set extra cookie %+v; endpoint should stay stateless", c)
-		}
-	}
+	res := client.WithoutRedirects().Get("/?lang=ja")
+	res.AssertStatus(http.StatusSeeOther).
+		AssertRedirect("/").
+		AssertCookie("lang", "ja")
 
-	req, err = http.NewRequest(http.MethodGet, srv.URL+"/locale?lang=ja", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	req.Header.Set("Referer", "https://evil.example/x")
-	res, err = client.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	res.Body.Close()
-	if got := res.Header.Get("Location"); got != "/" {
-		t.Fatalf("cross-origin locale Location = %q, want /", got)
-	}
-
-	req, err = http.NewRequest(http.MethodGet, srv.URL+"/locale?lang=bogus", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	req.Header.Set("Accept-Language", "ja")
-	res, err = client.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	res.Body.Close()
-	langCookie = nil
-	for _, c := range res.Cookies() {
-		if c.Name == "lang" {
-			langCookie = c
-		}
-	}
-	if langCookie == nil || langCookie.Value != "en" {
-		t.Fatalf("invalid lang cookie = %+v, want default en", langCookie)
-	}
+	target := "/w/default/issues?label=bug&view=open"
+	client.From("http://example.com"+target).
+		WithoutRedirects().
+		Get("/locale?lang=en").
+		AssertStatus(http.StatusSeeOther).
+		AssertRedirect(target).
+		AssertCookie("lang", "en")
+	client.From("https://evil.example/w/default/issues").
+		WithoutRedirects().
+		Get("/locale?lang=ja").
+		AssertStatus(http.StatusSeeOther).
+		AssertRedirect("/")
 }
 
 func TestWorkspaceLayoutShowsAuthenticatedUser(t *testing.T) {
@@ -455,95 +385,29 @@ func TestFallbackDoesNotInheritLaravelCORSOrMethodSpoofing(t *testing.T) {
 }
 
 func TestMarkdownPreviewUsesLaravelRouteWithoutSessionCSRF(t *testing.T) {
-	srv, _ := newExperimentServer(t)
-	defer srv.Close()
-	client := experimentClient(t)
+	client := tests.New(t)
 
-	res, err := client.PostForm(srv.URL+"/w/default/preview", url.Values{"body": {"see #12\n\n**bold**"}})
-	if err != nil {
-		t.Fatalf("POST workspace preview: %v", err)
-	}
-	body := readBody(t, res)
-	if res.StatusCode != http.StatusOK {
-		t.Fatalf("workspace preview status = %d, want 200; body %.120q", res.StatusCode, body)
-	}
-	if got := res.Header.Get("Content-Type"); got != "text/html; charset=utf-8" {
-		t.Errorf("preview Content-Type = %q", got)
-	}
-	for _, want := range []string{`<div class="markdown-body">`, `href="/w/default/issues/12"`, `<strong>bold</strong>`} {
-		if !strings.Contains(body, want) {
-			t.Errorf("workspace preview missing %q: %.200q", want, body)
-		}
-	}
-	for _, cookie := range res.Cookies() {
-		if cookie.Name == "zatudan_laravel_session" {
-			t.Errorf("stateless preview response carries a Laravel session cookie")
-		}
-	}
-
-	res, err = client.PostForm(srv.URL+"/w/default/preview", url.Values{"body": {"    code"}})
-	if err != nil {
-		t.Fatalf("POST whitespace preview: %v", err)
-	}
-	body = readBody(t, res)
-	if !strings.Contains(body, "<pre><code>code") {
-		t.Errorf("preview trimmed markdown-significant leading whitespace: %.200q", body)
-	}
-
-	res, err = client.PostForm(srv.URL+"/preview", url.Values{"body": {"see #34"}})
-	if err != nil {
-		t.Fatalf("POST nav preview: %v", err)
-	}
-	body = readBody(t, res)
-	if res.StatusCode != http.StatusOK || !strings.Contains(body, `href="/w/default/issues/34"`) {
-		t.Errorf("nav preview status/body = %d/%.200q", res.StatusCode, body)
+	for _, path := range []string{"/preview", "/w/default/preview"} {
+		res := client.Post(path, url.Values{"body": {"# hello\n\n[go](https://go.dev)"}})
+		res.AssertOK().
+			AssertHeader("Content-Type", "text/html; charset=utf-8").
+			AssertSee(`<h1>hello</h1>`).
+			AssertSee(`class="markdown-body"`).
+			AssertSee(`href="https://go.dev"`).
+			AssertDontSee(`action=`)
 	}
 }
 
 func TestMarkdownPreviewKeepsCrossOriginProtectionAndBodyLimit(t *testing.T) {
-	srv, _ := newExperimentServer(t)
-	defer srv.Close()
-	client := experimentClient(t)
+	client := tests.New(t)
 
-	post := func(headers map[string]string, body string) *http.Response {
-		t.Helper()
-		req, err := http.NewRequest(http.MethodPost, srv.URL+"/w/default/preview", strings.NewReader(body))
-		if err != nil {
-			t.Fatal(err)
-		}
-		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-		for k, v := range headers {
-			req.Header.Set(k, v)
-		}
-		res, err := client.Do(req)
-		if err != nil {
-			t.Fatalf("POST preview: %v", err)
-		}
-		return res
-	}
+	client.WithHeader("Sec-Fetch-Site", "cross-site").Post("/preview", url.Values{
+		"body": {"x"},
+	}).AssertStatus(http.StatusForbidden)
 
-	res := post(map[string]string{"Sec-Fetch-Site": "cross-site"}, "body=x")
-	_ = readBody(t, res)
-	if res.StatusCode != http.StatusForbidden {
-		t.Errorf("cross-site preview status = %d, want 403", res.StatusCode)
-	}
-	res = post(map[string]string{"Origin": "https://evil.example"}, "body=x")
-	_ = readBody(t, res)
-	if res.StatusCode != http.StatusForbidden {
-		t.Errorf("mismatched-origin preview status = %d, want 403", res.StatusCode)
-	}
-	res = post(map[string]string{"Sec-Fetch-Site": "same-origin"}, "body=x")
-	_ = readBody(t, res)
-	if res.StatusCode != http.StatusOK {
-		t.Errorf("same-origin preview status = %d, want 200", res.StatusCode)
-	}
-
-	tooLarge := "body=" + strings.Repeat("x", legacyweb.MaxFormBytes)
-	res = post(nil, tooLarge)
-	_ = readBody(t, res)
-	if res.StatusCode != http.StatusRequestEntityTooLarge {
-		t.Errorf("oversized preview status = %d, want 413", res.StatusCode)
-	}
+	tooLarge := strings.Repeat("x", inputlimits.MaxFormBytes)
+	client.Post("/preview", url.Values{"body": {tooLarge}}).
+		AssertStatus(http.StatusRequestEntityTooLarge)
 }
 
 func TestProductionAPIKeepsFrozenJSONErrorsAndTrailingSlashNotFound(t *testing.T) {

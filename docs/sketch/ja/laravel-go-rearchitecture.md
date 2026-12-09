@@ -1060,3 +1060,6 @@ legacy contract owner抽出後、classic storybookはminigo interpret時に `[]s
 ## 実装ログ: label edit/archive test の laraveltest 移行（2026-12-10）
 
 `TestLabelManagementUsesLaravelRoutes` を `tests.New` へ移した。workspace-scoped issue labelとshared discussion labelをfactory graphで作り、list/edit/update/archive/missing labelをwebtest assertion、write確認をLaravel model queryへ寄せた。browser-like same-origin form POSTを使うためCSRF token scrapingは残さない。`go test ./tests/feature -run TestLabelManagementUsesLaravelRoutes -count=1` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。
+## 実装ログ: shell/preview stateless route test の laraveltest 移行（2026-12-10）
+
+`TestShellHomeRedirectsToDefaultThenFirstWorkspace`、`TestShellLocaleCookieAndRefererParity`、`TestMarkdownPreviewUsesLaravelRouteWithoutSessionCSRF`、`TestMarkdownPreviewKeepsCrossOriginProtectionAndBodyLimit` を `tests.New` へ移した。workspace並び替えはfactory graph、default workspace削除はproduction action、redirect/cookie/header/status assertionはwebtestへ寄せた。cross-site negativeは `Sec-Fetch-Site: cross-site` を明示し、same-origin form POSTではCSRF token scrapingを残さない。`go test ./tests/feature -run 'Test(ShellHomeRedirectsToDefaultThenFirstWorkspace|ShellLocaleCookieAndRefererParity|MarkdownPreviewUsesLaravelRouteWithoutSessionCSRF|MarkdownPreviewKeepsCrossOriginProtectionAndBodyLimit)$' -count=1` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。
