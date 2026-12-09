@@ -42,7 +42,7 @@ var All = []laravel.Seeder{
 // corpus; seeders are the production owner.
 func EnsureMasterData(ctx context.Context) error {
 	return db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
-		workspaces, err := db.Table("workspaces").Count(ctx)
+		workspaces, err := model.Query[models.Workspace]().Count(ctx)
 		if err != nil {
 			return err
 		}
@@ -71,7 +71,7 @@ func EnsureMasterData(ctx context.Context) error {
 			}
 		}
 
-		categories, err := db.Table("discussion_categories").Count(ctx)
+		categories, err := model.Query[models.DiscussionCategory]().Count(ctx)
 		if err != nil {
 			return err
 		}
