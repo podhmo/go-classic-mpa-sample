@@ -6,6 +6,7 @@
 - **既存の cost-aware な判断は固定扱いしない**: Laravel ORM/model、users/sessions/password hash、JSON API、`/static/` の owner についての従来判断は再検討対象。ただし即時撤回ではなく、構造移行後に schema conversion matrix と compatibility contract を作って判断する。
 - **services/actions は薄い wrapper を量産せず noisy multi-step operationだけを actions に置く**: pull merge/repair/statusや pull comment anchorのように git/persistence/validationを跨ぐ処理は `actions/` へ寄せる。single persistence mutationとrenderだけの edit/delete/hide には action層を作らない。strangler期間の store/git/hub construction は API/static/seed/watchも使う infrastructure compositionなので `cmd/zatudan` に残し、persistence移行後に再評価する。
 - **persistence/auth は Laravel model/auth/session を目標に移行し、timestamp を先に Laravel compatible datetime text へ正規化する**: cost を考慮しないリアーキテクチャ方針に基づき、`internal/store` の integer unix timestamp と hand-written SQL を長期維持する前提を撤回する。argon2id → bcrypt は login-time migration、legacy browser session は Laravel session への橋渡し middlewareで移行する。詳細な変換 matrix は `docs/sketch/ja/laravel-go-persistence-auth.md` を正とする。
+- **Laravel session encryption key は `APP_KEY` 優先・未設定時は per-database key file**: zatudan は `.env` 前提のhosted appではなく裸のlocal serverとして起動できる必要がある。`<db>.key` を0600で初回生成し、再起動で login session が消えることを避ける。keyはDBに保存しない。
 - **古典的 SSR とモダンブラウザ機能の利用だけは維持する**: Inertia/React へ寄せることは laravel-go らしさの目標に含めない。no-JS PRG、`X-Partial` fragment、SSE invalidation、View Transitions、Speculation Rules は保持する。
 - **application code は root package 側へ寄せ、infrastructure は必要な間 `internal/` に残せる**: upstream skeleton は root `bootstrap/routes/handlers/models/services/resources` を前提とする。persistence 実装や git infrastructure を `internal` に残すことと、Laravel application code 全体を `internal/laravelapp` に閉じ込めることは分けて考える。
 
@@ -47,9 +48,9 @@
 
 ## Laravel auth/session ownership（2026-12-05、Laravel Go 移植実験）
 
-- **strangler 期間の認証 system of record は legacy `users`/`sessions` に残す**: Laravel `auth.Session` と ORM users へ移すには password hash 形式（argon2 → bcrypt）と session schema の同時移行が必要で、fallback 側と login state が分かれる。Laravel 側は `/login`/`/logout` の browser route と view だけを持ち、credential check・session issuance/revocation は `internal/store` の既存 API を使う。
-- **最初の auth slice は login/logout**: session 表示は workspace slice で済んでおり、register より小さく session 発行・safe next redirect・revocation・CSRF を検証できる。register は残課題。
-- **shared cookie contract は変えない**: `session` は plaintext、HttpOnly、SameSite=Lax、Secure なし、browser-session cookie。Laravel `EncryptCookies` 例外のままにし、legacy/laravel どちらの renderer でも同じ login state を表示する。
+- **strangler 期間の認証 system of record は Laravel `auth.Session` へ移す**: 以前は legacy `users`/`sessions` に残す判断だったが、bcrypt login-time migrationと `authbridge` による既存 session upgradeができたため撤回する。users table自体は共有しつつ、browser login stateは Laravel sessionを authoritativeにする。legacy `sessions` tableは移行期間の読み捨て用にだけ残る。
+- **login/register/logout は Laravel session を直接発行・失効させる**: credential verification/user creationだけは users tableを持つ legacy store経由に残るが、成功後は `model.Find[models.User]` で password hash込みの modelを読み、`auth.Login` する。logoutは `auth.Logout` に加えて残存 legacy cookie/sessionを cleanupする。
+- **browser login cookie contract は Laravel encrypted session idへ変わる**: legacy plaintext `session` cookieは新規発行しない。`zatudan_laravel_session` は encrypted session idで、session payloadは database driver使用時 `laravel_sessions` tableに入る。再起動後も復号できるよう keyは `APP_KEY` または per-database key fileを使う。既存 plaintext cookieを持つ browserは `authbridge` が一度だけ Laravel sessionへ upgradeし、legacy cookieを失効させる。
 
 ## Laravel issues list scope（2026-12-05、Laravel Go 移植実験）
 
@@ -1137,7 +1138,7 @@ store 側は create/delete だけでなく、list row に表示される title/c
 ## Laravel error page parity slice（2026-12-09、Laravel Go 移植実験）
 
 - migrated Laravel route の browser HTML error は `web.Errors.Render` で legacy styled error page へ寄せる。`errors/4xx.html` などの automatic error view は `web.ErrorPage` だけを受け取り、legacy が持つ localized heading/message と login user header を application data として組み立てられないため採用しない。
-- error page data は legacy と同じく workspace nav state を持たず、site header は anonymous/error context 相当にする。ただし legacy `renderError` と同じく有効な legacy session user だけは header に保持する。locale は cookie/Accept-Language から解決し、404/409/422/413/500 の基準 copy を localized catalog から取る。
+- error page data は legacy と同じく workspace nav state を持たず、site header は anonymous/error context 相当にする。ただし legacy `renderError` と同じく authenticated user だけは header に保持し、解決は Laravel `auth.ID` を優先して legacy session lookupへ fallbackする。locale は cookie/Accept-Language から解決し、404/409/422/413/500 の基準 copy を localized catalog から取る。
 - domain-specific error copy は handler で文字列化せず、message key と cause を持つ `localizedError` で error chain に運ぶ。pulls の duplicate/same-ref/version/transition/merge/pin/anchor errors と、shared optimistic-concurrency missing token、representative 400系（status/hide/archive/id/answer）を exact legacy copy へ寄せる。残りの 400/403 は status か public message の generic copy に留める。
 - validation `InputError` は custom error renderer へ回さず framework の redirect-back handling に任せる。form validation を styled 422 page にすると既存 no-JS PRG/flash contract を壊すため、error parity の対象は handler が明示的に abort/fail した page-level error に限る。
 - `ExpectsJSON` は framework default の JSON error に任せる。JSON API は引き続き legacy `/api/v1` ownership であり、この custom renderer は browser HTML surface の parity 用である。CSRF mismatch の `X-CSRF-Error` のような error header は custom render 側で保持する。

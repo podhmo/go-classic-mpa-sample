@@ -10,6 +10,7 @@ import (
 
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
+	"github.com/podhmo/go-classic-mpa-sample/models"
 )
 
 type Base struct {
@@ -24,6 +25,9 @@ type UserStore interface {
 }
 
 func Resolve(r *lweb.Request, st UserStore) (Base, error) {
+	if current := models.CurrentUser(r); current != nil {
+		return Base{User: &store.User{ID: current.ID, Name: current.Name, CreatedAt: current.CreatedAt}}, nil
+	}
 	user, err := legacyweb.ResolveSessionUser(r, st, r.Request)
 	if err != nil {
 		return Base{}, err

@@ -1,11 +1,14 @@
 package apperror
 
 import (
+	"context"
 	"errors"
 	"maps"
 	"net/http"
+	"strconv"
 	"strings"
 
+	laravelauth "go.laravel.com/auth"
 	lweb "go.laravel.com/web"
 
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
@@ -50,7 +53,12 @@ type errorPage struct {
 	Message string
 }
 
-func Render(st layout.UserStore) func(*lweb.Request, error) *lweb.Response {
+type userStore interface {
+	layout.UserStore
+	UserByID(context.Context, int64) (*store.User, error)
+}
+
+func Render(st userStore) func(*lweb.Request, error) *lweb.Response {
 	return func(r *lweb.Request, err error) *lweb.Response {
 		if r.ExpectsJSON() {
 			return nil
@@ -84,8 +92,17 @@ func Render(st layout.UserStore) func(*lweb.Request, error) *lweb.Response {
 		}
 
 		var user *store.User
-		if resolved, resolveErr := legacyweb.ResolveSessionUser(r, st, r.Request); resolveErr == nil {
-			user = resolved
+		if idText := laravelauth.ID(r); idText != "" {
+			if id, parseErr := strconv.ParseInt(idText, 10, 64); parseErr == nil {
+				if resolved, resolveErr := st.UserByID(r, id); resolveErr == nil {
+					user = resolved
+				}
+			}
+		}
+		if user == nil {
+			if resolved, resolveErr := legacyweb.ResolveSessionUser(r, st, r.Request); resolveErr == nil {
+				user = resolved
+			}
 		}
 
 		res := lweb.View("errors.error", errorPage{

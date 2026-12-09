@@ -398,6 +398,18 @@ func TestAuthenticateLegacyPasswordLongerThanBcryptLimitDoesNotMigrate(t *testin
 	}
 }
 
+func TestFreshUsersHaveLaravelRememberToken(t *testing.T) {
+	s := newTestStore(t)
+	var count int
+	if err := s.db.QueryRowContext(context.Background(),
+		"SELECT COUNT(*) FROM pragma_table_info('users') WHERE name = 'remember_token'").Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	if count != 1 {
+		t.Fatalf("users.remember_token columns = %d, want 1", count)
+	}
+}
+
 func TestMigrateV10UsersPasswordColumnsAreNullable(t *testing.T) {
 	ctx := context.Background()
 	db, err := sql.Open("sqlite", ":memory:")

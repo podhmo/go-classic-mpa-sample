@@ -114,3 +114,8 @@
 ## Laravel auth/password
 
 - **bcryptの72バイト制限は文字数ではない**: Laravel validationの `rule.Max(72)` は Unicode character数を数えるため、multi-byte passwordは72文字未満でも72バイトを超えて `hash.Make` が失敗する。password fieldには `hash.Password` 相当の byte-length ruleを使う。既存の長い Argon2id passwordはbcryptへ移せないので、login-time migrationでは変換をskipしてlegacy hashを残す必要がある。
+
+- **`auth.Session` は `StartSession` なし routeで使えない**: web groupへappendすると、stateless redirect/preview/compatibility/fallbackのように `StartSession` を外したrouteでも middleware type一致で個別に `Without` しない限り errorになる。bridge middlewareも auth guard前提なので、両方をexcludeする。generic typeは `auth.Session[models.User]{}` の concrete typeで一致する。
+
+- **`auth.Login` へ渡す model は password column込みで読む**: Laravel sessionは password hashのfingerprintを持つ。store.Userなどから `Password` を持たない modelを手組みしてloginすると、次requestでDBから読んだ hashとfingerprintが一致せずsessionがinvalidateされる。custom verification後でも `model.Find` で実体を読み直す。
+- **CSRF exemption routeでは state-changing bridge middlewareを外す**: middleware group内の bridge は route固有の cross-origin checkより先に走る。tokenless logoutのような CSRF exemption routeで legacy session migrationを許すと、check前に session write/deleteが起きる。logoutでは bridgeを `Without` し、handler側で legacy token cleanupする。

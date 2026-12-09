@@ -8,7 +8,9 @@ import (
 	"strings"
 	"time"
 
+	laravelauth "go.laravel.com/auth"
 	"go.laravel.com/hash"
+	"go.laravel.com/model"
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
 	lweb "go.laravel.com/web"
@@ -16,20 +18,20 @@ import (
 	passwordauth "github.com/podhmo/go-classic-mpa-sample/internal/auth"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
+	"github.com/podhmo/go-classic-mpa-sample/models"
 	"github.com/podhmo/go-classic-mpa-sample/services"
 	"github.com/podhmo/go-classic-mpa-sample/support/i18n"
 	"github.com/podhmo/go-classic-mpa-sample/support/layout"
 	"github.com/podhmo/go-classic-mpa-sample/support/partial"
 )
 
-// Store is the account surface consumed by the auth resource. During
-// the strangler migration the legacy users/sessions tables remain the system
-// of record; Laravel owns only these browser routes.
+// Store is the account surface consumed by the auth resource. The users
+// table is still store-owned while persistence migrates; browser session auth
+// itself is Laravel-owned, with legacy sessions only as a cleanup target.
 type Store interface {
 	layout.UserStore
 	AuthenticateUser(context.Context, string, string) (*store.User, error)
 	CreateUser(context.Context, string, string) (int64, error)
-	CreateSession(context.Context, int64, time.Duration) (string, error)
 	DeleteSession(context.Context, string) error
 }
 
@@ -97,6 +99,14 @@ func page(r *lweb.Request, st Store, next string) (authPage, error) {
 	return authPage{Base: base, Next: legacyweb.SafeNext(next)}, nil
 }
 
+func findLaravelUser(r *lweb.Request, id int64) (*models.User, error) {
+	user, err := model.Find[models.User](r, id)
+	if err != nil {
+		return nil, err
+	}
+	return &user, nil
+}
+
 func RegisterForm(r *lweb.Request) *lweb.Response {
 	st := services.From(r).Store
 	next := legacyweb.SafeNext(r.URL.Query().Get("next"))
@@ -136,14 +146,15 @@ func Register(r *lweb.Request) *lweb.Response {
 		return lweb.Fail(err)
 	}
 
-	token, err := st.CreateSession(r, userID, legacyweb.SessionTTL)
+	user, err := findLaravelUser(r, userID)
 	if err != nil {
 		return lweb.Fail(err)
 	}
+	if err := laravelauth.Login(r, user, false); err != nil {
+		return lweb.Fail(err)
+	}
 
-	return lweb.Redirect(next).
-		WithStatus(http.StatusSeeOther).
-		WithCookie(legacyweb.SessionCookie(token))
+	return lweb.Redirect(next).WithStatus(http.StatusSeeOther)
 }
 
 func LoginForm(r *lweb.Request) *lweb.Response {
@@ -177,22 +188,26 @@ func Login(r *lweb.Request) *lweb.Response {
 		return lweb.Fail(err)
 	}
 
-	token, err := st.CreateSession(r, user.ID, legacyweb.SessionTTL)
+	laravelUser, err := findLaravelUser(r, user.ID)
 	if err != nil {
 		return lweb.Fail(err)
 	}
+	if err := laravelauth.Login(r, laravelUser, false); err != nil {
+		return lweb.Fail(err)
+	}
 
-	return lweb.Redirect(next).
-		WithStatus(http.StatusSeeOther).
-		WithCookie(legacyweb.SessionCookie(token))
+	return lweb.Redirect(next).WithStatus(http.StatusSeeOther)
 }
 
 func Logout(r *lweb.Request) *lweb.Response {
 	st := services.From(r).Store
 	if c, err := r.Cookie("session"); err == nil {
-		if err := st.DeleteSession(r, c.Value); err != nil {
+		if err := st.DeleteSession(r, c.Value); err != nil && !errors.Is(err, store.ErrNotFound) {
 			return lweb.Fail(err)
 		}
+	}
+	if err := laravelauth.Logout(r); err != nil {
+		return lweb.Fail(err)
 	}
 
 	return lweb.Redirect("/issues").

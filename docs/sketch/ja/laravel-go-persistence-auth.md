@@ -94,11 +94,11 @@ integer timestamp と datetime text が混ざると SQLite の type ordering と
 
 目標は Laravel `auth.Session[models.User]`。移行は次。
 
-1. ~~Laravel session driverを `database` にし、table は `laravel_sessions` にする。legacy `sessions` と衝突させない。~~ **done**。現時点で Laravel session が持つのは CSRF/flashだけで、login userはまだ legacy sessionである。
-2. `models.User` に `AuthIdentifier`/`AuthPassword`/`AuthRememberToken` を実装する。`Password`/`RememberToken` は `json:"-"`。
-3. `bootstrap` の web middlewareに `auth.Session[models.User]{Username: "name"}` を追加する。
-4. 移行期間だけ、Laravel sessionに userがいなくて legacy cookieが有効なら legacy storeで userを引き、`auth.Login` へ橋渡しする middlewareを入れる。成功後はlegacy cookie/sessionを失効させる。
-5. logout は `auth.Logout` に移し、legacy tokenless logout contractは移行期間 middlewareだけが担う。
+1. ~~Laravel session driverを `database` にし、table は `laravel_sessions` にする。legacy `sessions` と衝突させない。~~ **done**。
+2. ~~`models.User` に `AuthIdentifier`/`AuthPassword`/`AuthRememberToken` を実装する。`Password`/`RememberToken` は `json:"-"`。~~ **done**。`password` は login-time migration期間中 nullableなので model fieldは `*string`。
+3. ~~`bootstrap` の web middlewareに `auth.Session[models.User]{Username: "name"}` を追加する。~~ **done**。session lifetimeは legacy parityで30日、cookieは browser-session cookie (`ExpireOnClose=true`) にする。
+4. ~~移行期間だけ、Laravel sessionに userがいなくて legacy cookieが有効なら legacy storeで userを引き、`auth.Login` へ橋渡しする middlewareを入れる。成功後はlegacy cookie/sessionを失効させる。~~ **done** (`support/authbridge`)。
+5. ~~logout は `auth.Logout` に移し、legacy tokenless logout contractは移行期間 middlewareだけが担う。~~ **done**。login/register も credential verification/user creation後に直接 `auth.Login` し、legacy session rowを新規発行しない。logoutは tokenless same-origin formを許すため CSRF exemptionを残すが、bridgeは除外して cross-origin check前に legacy session migration writeを起こさないようにする。
 
 ### API token
 
@@ -124,7 +124,7 @@ integer timestamp と datetime text が混ざると SQLite の type ordering と
 
 ## 未解決 question
 
-- Laravel cookie/session encryption keyは現在も bootごとの random keyである。CSRF/flash sessionは restartで不要になるため実害は小さいが、Laravel auth sessionへ移す前に persistent keyの ownership（`APP_KEY` env、key file、DB内secret、初回生成）を決める必要がある。
+- ~~Laravel cookie/session encryption keyは現在も bootごとの random keyである。~~ **解決**。`APP_KEY` を最優先とし、未設定なら SQLite fileと同じ directoryの `<db>.key`（0600）へ初回生成した keyを保存する。keyをDBへ入れないことで、DB dumpだけでは encrypted cookie payloadを復号しにくくする。memory DB/storybook では従来どおり ephemeral key。
 
 - Laravel migration runnerと既存 `PRAGMA user_version` は当面併存する。`migrations` tableは Laravel-owned、legacy schema versionは `PRAGMA user_version` のまま。legacy store側の resourceが全て Laravel model migrationへ移った時点で user_version bridgeを撤去する設計が必要。
 - SQLite file path は `zatudan -db` flag優先。bootstrapへ `DatabaseURL` を明示注入する方針にした。`DATABASE_URL` へ寄せるかは config ownership整理時に再判断する。

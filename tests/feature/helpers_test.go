@@ -90,14 +90,14 @@ func assertCSRFMismatch(t *testing.T, res *http.Response) {
 	}
 }
 
-func registerSessionCookie(t *testing.T, res *http.Response) *http.Cookie {
+func laravelSessionCookie(t *testing.T, res *http.Response) *http.Cookie {
 	t.Helper()
 	for _, cookie := range res.Cookies() {
-		if cookie.Name == "session" {
+		if cookie.Name == "zatudan_laravel_session" {
 			return cookie
 		}
 	}
-	t.Fatalf("response has no legacy session cookie")
+	t.Fatalf("response has no Laravel session cookie")
 	return nil
 }
 

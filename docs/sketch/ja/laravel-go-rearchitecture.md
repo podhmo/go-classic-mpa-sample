@@ -301,3 +301,19 @@ legacy schema v10 として `users` tableを rebuildし、`password_hash`（lega
 新規 user は cost 12の `$2y$` bcryptで `password` に入る。login は `password` があればbcrypt、なければlegacy Argon2idで検証し、成功時にbcryptへ書き換えてlegacy hashを消す。bcryptは72バイトまでしか表現できないため、72バイトを超える既存 password は loginを通すが migrationしない。新規 register validation は従来の256 rune上限を撤回し、Laravelの `hash.Password` と同じく72バイト上限に寄せた。`rule.Max(72)` は Unicode character数を数えるだけで不十分な点に注意が必要である。
 
 このsliceはまだ Laravel `auth.Session` へ login stateを載せていない。browser loginは legacy opaque token cookie/session tableのままで、次は persistent key設計と Laravel auth session への橋渡しである。
+
+## 実装ログ: Laravel auth session への橋渡し（2026-12-09）
+
+`models.User` を追加し、legacy schema v11で `users.remember_token` を nullable columnとして足した。`password` は移行期間 nullableなので Laravel modelでも `*string`にし、`AuthPassword` は nilを empty hashとして扱う。upstreamが要求する `json:"-"` を password/remember tokenへ付けた。
+
+bootstrap の web middleware に `auth.Session[models.User]{Username:"name"}` を追加し、その後ろで `support/authbridge.LegacySession` が legacy opaque token cookieを Laravel sessionへ一度だけ upgradeする。bridge は legacy storeで session userを解決し、同じ idの `models.User` を `auth.Login` へ渡し、legacy session row削除と legacy cookie失効を行う。これにより既存 browserは再loginなしで移行できる。login/register response はまだ legacy cookieを発行するため、最初の redirect先 requestで bridge が効く段階的構成である。
+
+`APP_KEY` 問題も先に解決した。`APP_KEY` envを最優先とし、未設定なら `<db>.key` を0600で作って再起動後も encrypted session cookieを読めるようにした。session lifetimeは legacy parityで30日、cookie自体は browser session (`ExpireOnClose=true`) にした。stateless redirect/preview/compatibility/fallback routeでは `StartSession` がないため `auth.Session` と bridgeを両方 excludeする必要がある。generic middleware typeでも `Without` は concrete type一致なので、`auth.Session[models.User]{}` と `authbridge.LegacySession{}` を両方列挙する。
+
+## 実装ログ: login/register/logout の Laravel session 直接化（2026-12-09）
+
+login/register は legacy `CreateSession` を呼ばず、credential verification/user creation後に同じ users tableを `model.Find[models.User]` で読み直して `auth.Login` する。logout は `auth.Logout` に移し、legacy cookieが残っていれば best-effortで row削除とcookie失効も行う。これで新規login stateは `zatudan_laravel_session` + `laravel_sessions` tableにだけ乗り、legacy opaque `session` は authbridge経由の読み捨て移行対象になった。
+
+ここで重要なのは `auth.Login` に渡す userを store.Userから手組みしないことである。bcrypt済み userに nil passwordを持つ modelを渡すと password fingerprintが空になり、次requestでDBから読んだ modelと不一致になって sessionが即invalidateされる。必ず `model.Find` で `password` columnを含む実体を渡す。
+
+logout routeは tokenless same-origin form互換のため ValidateCSRFToken を外しているが、authbridgeは除外する。bridgeが cross-origin checkより先に legacy session migration writeを行うと、tokenless logoutの威胁模型を歪めるためである。永続keyについては server restart後も同じ `<db>.key` でcookieを復号し、DB内 `laravel_sessions` rowから userが見えることをfeature testで確認した。error rendererも Laravel `auth.ID` から userを引き、通常画面と同じ shell headerを保つ。

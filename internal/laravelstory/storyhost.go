@@ -456,6 +456,10 @@ func (s fixtureStore) SessionUser(context.Context, string, time.Duration) (*stor
 	return nil, store.ErrNotFound
 }
 
+func (s fixtureStore) UserByID(context.Context, int64) (*store.User, error) {
+	return nil, store.ErrNotFound
+}
+
 func (fixtureStore) AuthenticateUser(context.Context, string, string) (*store.User, error) {
 	return nil, store.ErrInvalidCredentials
 }

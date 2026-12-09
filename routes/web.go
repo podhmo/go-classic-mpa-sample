@@ -4,6 +4,7 @@ package routes
 import (
 	"net/http"
 
+	laravelauth "go.laravel.com/auth"
 	"go.laravel.com/config"
 	lmiddleware "go.laravel.com/middleware"
 	"go.laravel.com/routing"
@@ -35,6 +36,8 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/handlers/shell"
 	"github.com/podhmo/go-classic-mpa-sample/handlers/workspaces"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
+	"github.com/podhmo/go-classic-mpa-sample/models"
+	"github.com/podhmo/go-classic-mpa-sample/support/authbridge"
 	"github.com/podhmo/go-classic-mpa-sample/support/crossorigin"
 	"github.com/podhmo/go-classic-mpa-sample/support/i18n"
 )
@@ -43,9 +46,13 @@ import (
 // the legacy fallback are explicit while the strangler migration remains.
 func Web(compat *compatibility.Handlers, legacy http.Handler, pullsOn bool) func(*routing.Router, *config.Config) {
 	return func(route *routing.Router, cfg *config.Config) {
+		withoutAuth := []lweb.Middleware{laravelauth.Session[models.User]{}, authbridge.LegacySession{}}
+		stateless := func(middleware ...lweb.Middleware) []lweb.Middleware {
+			return append(middleware, withoutAuth...)
+		}
 
-		i18n.Localized(route.Get("/", shell.Home)).Without(lmiddleware.StartSession{}, lmiddleware.ValidateCSRFToken{}).Name("home")
-		i18n.Localized(route.Get("/locale", shell.Locale)).Without(lmiddleware.StartSession{}, lmiddleware.ValidateCSRFToken{}).Name("locale")
+		i18n.Localized(route.Get("/", shell.Home)).Without(stateless(lmiddleware.StartSession{}, lmiddleware.ValidateCSRFToken{})...).Name("home")
+		i18n.Localized(route.Get("/locale", shell.Locale)).Without(stateless(lmiddleware.StartSession{}, lmiddleware.ValidateCSRFToken{})...).Name("locale")
 		i18n.Localized(route.Get("/login", auth.LoginForm)).Name("login")
 		i18n.Localized(route.Post("/login", auth.Login)).Name("login.store")
 		i18n.Localized(route.Get("/register", auth.RegisterForm)).Name("register")
@@ -55,9 +62,9 @@ func Web(compat *compatibility.Handlers, legacy http.Handler, pullsOn bool) func
 		// check, not Laravel session CSRF. Otherwise unmigrated pages can
 		// submit a tokenless same-origin form and receive 403 without
 		// deleting the legacy session.
-		i18n.Localized(route.Post("/logout", auth.Logout).Middleware(lweb.MiddlewareFunc(crossorigin.Only)).Without(lmiddleware.StartSession{}, lmiddleware.ValidateCSRFToken{})).Name("logout")
-		i18n.Localized(route.Post("/preview", preview.Store).Middleware(lweb.MiddlewareFunc(crossorigin.Only)).Without(lmiddleware.StartSession{}, lmiddleware.ValidateCSRFToken{}).Limits(lweb.Limits{Body: legacyweb.MaxFormBytes})).Name("preview.store")
-		i18n.Localized(route.Post("/w/{workspace}/preview", preview.Store).Middleware(lweb.MiddlewareFunc(crossorigin.Only)).Without(lmiddleware.StartSession{}, lmiddleware.ValidateCSRFToken{}).Limits(lweb.Limits{Body: legacyweb.MaxFormBytes})).Name("preview.workspace.store")
+		i18n.Localized(route.Post("/logout", auth.Logout).Middleware(lweb.MiddlewareFunc(crossorigin.Only)).Without(lmiddleware.ValidateCSRFToken{}, authbridge.LegacySession{})).Name("logout")
+		i18n.Localized(route.Post("/preview", preview.Store).Middleware(lweb.MiddlewareFunc(crossorigin.Only)).Without(stateless(lmiddleware.StartSession{}, lmiddleware.ValidateCSRFToken{})...).Limits(lweb.Limits{Body: legacyweb.MaxFormBytes})).Name("preview.store")
+		i18n.Localized(route.Post("/w/{workspace}/preview", preview.Store).Middleware(lweb.MiddlewareFunc(crossorigin.Only)).Without(stateless(lmiddleware.StartSession{}, lmiddleware.ValidateCSRFToken{})...).Limits(lweb.Limits{Body: legacyweb.MaxFormBytes})).Name("preview.workspace.store")
 		i18n.Localized(route.Get("/workspaces", workspaces.Index)).Name("workspaces.index")
 		i18n.Localized(route.Get("/workspaces/new", workspaces.Create)).Name("workspaces.create")
 		i18n.Localized(route.Post("/workspaces", workspaces.Store)).Name("workspaces.store")
@@ -151,11 +158,11 @@ func Web(compat *compatibility.Handlers, legacy http.Handler, pullsOn bool) func
 		// does not parse or consume the body before the redirect.
 		for _, method := range []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete} {
 			for _, kind := range []string{"issues", "discussions"} {
-				route.Handle(method+" /"+kind, compat.Collection(kind)).Without(lmiddleware.EncryptCookies{}, lmiddleware.StartSession{}, lmiddleware.ValidateCSRFToken{})
-				route.Handle(method+" /"+kind+"/{rest...}", compat.Sub(kind)).Without(lmiddleware.EncryptCookies{}, lmiddleware.StartSession{}, lmiddleware.ValidateCSRFToken{})
+				route.Handle(method+" /"+kind, compat.Collection(kind)).Without(stateless(lmiddleware.EncryptCookies{}, lmiddleware.StartSession{}, lmiddleware.ValidateCSRFToken{})...)
+				route.Handle(method+" /"+kind+"/{rest...}", compat.Sub(kind)).Without(stateless(lmiddleware.EncryptCookies{}, lmiddleware.StartSession{}, lmiddleware.ValidateCSRFToken{})...)
 			}
 		}
 
-		route.Handle("/{fallback...}", legacy).Without(lmiddleware.EncryptCookies{}, lmiddleware.StartSession{}, lmiddleware.ValidateCSRFToken{})
+		route.Handle("/{fallback...}", legacy).Without(stateless(lmiddleware.EncryptCookies{}, lmiddleware.StartSession{}, lmiddleware.ValidateCSRFToken{})...)
 	}
 }

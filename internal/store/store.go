@@ -52,6 +52,7 @@ CREATE TABLE IF NOT EXISTS users (
 	name TEXT NOT NULL UNIQUE COLLATE NOCASE,
 	password_hash TEXT,                    -- legacy argon2id PHC hash, cleared after login-time migration
 	password TEXT,                         -- Laravel-compatible bcrypt hash
+	remember_token TEXT,                   -- Laravel auth remember-me token
 	created_at DATETIME NOT NULL
 );
 CREATE TABLE IF NOT EXISTS sessions (
@@ -218,6 +219,7 @@ var migrations = []func(ctx context.Context, tx *sql.Tx) error{
 	migrateV8,  // merge reservation token/expiry split
 	migrateV9,  // business timestamps become UTC datetime text
 	migrateV10, // users gain Laravel-compatible nullable bcrypt password
+	migrateV11, // users gain Laravel auth remember_token
 }
 
 // schemaVersion is the user_version a fully migrated database reports.
@@ -615,6 +617,30 @@ UPDATE sqlite_sequence SET seq = MAX(seq, IFNULL((SELECT seq FROM sqlite_sequenc
 DROP TABLE users;
 ALTER TABLE users_new RENAME TO users;
 `)
+	return err
+}
+
+// migrateV11 adds the nullable remember token Laravel auth uses for its
+// remember-me cookie. It is additive, so unlike v10 no table rebuild or FK
+// dance is needed.
+func migrateV11(ctx context.Context, tx *sql.Tx) error {
+	var exists int
+	if err := tx.QueryRowContext(ctx,
+		"SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'users'").Scan(&exists); err != nil {
+		return err
+	}
+	if exists == 0 {
+		return nil
+	}
+	var hasColumn int
+	if err := tx.QueryRowContext(ctx,
+		"SELECT COUNT(*) FROM pragma_table_info('users') WHERE name = 'remember_token'").Scan(&hasColumn); err != nil {
+		return err
+	}
+	if hasColumn > 0 {
+		return nil
+	}
+	_, err := tx.ExecContext(ctx, "ALTER TABLE users ADD COLUMN remember_token TEXT")
 	return err
 }
 
