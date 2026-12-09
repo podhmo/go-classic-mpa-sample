@@ -5,6 +5,9 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
+	"github.com/podhmo/go-classic-mpa-sample/resources"
 )
 
 // PreserveLegacyTrailingSlash routes trailing-slash requests directly to the
@@ -21,9 +24,26 @@ func PreserveLegacyTrailingSlash(app, legacy http.Handler) http.Handler {
 	})
 }
 
+// MountStatic routes exact public asset paths to the resources package before
+// the legacy browser fallback. The fallback itself no longer owns assets.
+func MountStatic(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if resources.IsStaticPath(r.URL.Path) {
+			h := w.Header()
+			legacyweb.ApplySecurityHeaders(h)
+			h.Add("Vary", "Sec-Fetch-Site")
+			h.Add("Vary", "Origin")
+			h.Add("Vary", "Accept-Language")
+			resources.StaticHandler().ServeHTTP(w, r)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
 // MountAPI routes the JSON compatibility surface to its own owner before the
 // legacy browser fallback. Keeping this outside internal/web lets NewFallback
-// shrink to static assets plus the styled browser 404.
+// shrink to the styled browser 404.
 func MountAPI(legacy, apiHandler http.Handler, enabled bool) http.Handler {
 	if !enabled || apiHandler == nil {
 		return legacy

@@ -206,7 +206,7 @@ internal/gitrepo/  git operations for pull requests: repo resolution, log/diff/
 internal/auth/     argon2id password hashes + opaque session tokens
 internal/e2etests/ CLI end-to-end tests (build tag `e2e`)
 internal/web/templates/  layout.html + one file per page ({{define "content"}}) + fragments.html
-internal/web/static/     app.css + one-purpose ES modules
+resources/static/          app.css + one-purpose ES modules
 tools/todo-gc/     TODO.md garbage collector
 tools/demo-history.sh / demo-pr-history.sh — replay demo content via `zatu` / `zatu pr`
 ```

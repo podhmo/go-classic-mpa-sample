@@ -30,6 +30,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -173,6 +174,21 @@ type libraryOptions struct {
 	staticDir    string
 }
 
+func applicationStaticDir(bookDir string) string {
+	if abs, err := filepath.Abs(bookDir); err == nil {
+		candidate := filepath.Join(filepath.Dir(filepath.Dir(abs)), "resources", "static")
+		if info, err := os.Stat(candidate); err == nil && info.IsDir() {
+			return candidate
+		}
+	}
+	for _, candidate := range []string{"../../resources/static", "resources/static"} {
+		if info, err := os.Stat(candidate); err == nil && info.IsDir() {
+			return candidate
+		}
+	}
+	return "../../resources/static"
+}
+
 func newLibrary(specs bookSpecs, tag string, src []string, fallbackName string) (*storybook.Library, error) {
 	entries := make([]storybook.LibraryEntry, 0, len(specs))
 	books := make(map[string]*Book, len(specs))
@@ -183,7 +199,11 @@ func newLibrary(specs bookSpecs, tag string, src []string, fallbackName string) 
 		if books[spec.name] != nil {
 			return nil, fmt.Errorf("duplicate book name %q", spec.name)
 		}
-		b := &Book{Book: &storybook.Book{Dir: spec.dir, Tag: tag, Setup: bindApp}}
+		book := &storybook.Book{Dir: spec.dir, Tag: tag, Setup: bindApp}
+		if spec.name == "classic" {
+			book.Static = applicationStaticDir(spec.dir)
+		}
+		b := &Book{Book: book}
 		b.Src = src
 		entries = append(entries, storybook.LibraryEntry{Name: spec.name, Book: b.Book})
 		books[spec.name] = b

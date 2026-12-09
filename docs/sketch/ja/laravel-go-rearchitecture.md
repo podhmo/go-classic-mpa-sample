@@ -490,3 +490,9 @@ browser handlersのpersistenceがmodel/action/query-builderへ移った結果、
 `web.NewFallback` から `/api/v1` mountを外し、production/testのinfrastructure側で `bootstrap.MountAPI` が `api.New(...)` へ先回しする形へ変えた。JSON APIのownerは従来判断通り `internal/api` のままだが、legacy browser fallbackのmuxがAPI ownerのように見える構造は解消した。これでfallbackはstatic assetsとstyled browser 404だけを持つ。full classic comparison corpus (`web.New`) では従来通り内部mountを残し、trailing-slash compatibilityを含むouter wrapperはAPIを含んだinfrastructure handlerへ委譲する。
 
 feature helperもproductionと同じく `NewFallback + MountAPI` 構成へ揃えた。`/api/v1/workspaces` のmethod errorや malformed JSONを通る既存feature testが外部compositionを覆う。
+
+## 実装ログ: static assets の resources/bootstrap 分離（2026-12-09）
+
+`/static/` のembedded assetとcache/ETag/gzip/versioned import logicを `internal/web` から root `resources` へ移した。URL surface (`/static/<name>?v=<hash>`)、exact path allowlist、immutable cache、Speculation Rules media typeは変えない。productionでは `web.NewFallback` からも外し、`bootstrap.MountStatic` がAPIと同様にlegacy fallbackの前でserveする。full classic comparison corpus (`web.New`) だけは direct mount用に同じresources handlerを内部へ残す。
+
+これでlegacy fallbackのbrowser面はstyled 404だけになった。外部mountでもsecurity headersが欠けないよう `MountStatic` はlegacyと同じdefense-in-depth header/Varyを付ける。storybookは FileServerでdisk assetをlive reloadする必要があるため、classic bookは `resources/static` を指す。single-book Makefile targetも `-static ../../resources/static` を明示する。

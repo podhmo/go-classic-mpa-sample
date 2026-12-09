@@ -17,6 +17,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/internal/events"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
+	"github.com/podhmo/go-classic-mpa-sample/resources"
 )
 
 func TestWorkspaceSliceUsesLaravelRoutesAndLegacyFallback(t *testing.T) {
@@ -598,6 +599,38 @@ func TestFallbackKeepsLegacyJSONErrorsAndTrailingSlashNotFound(t *testing.T) {
 	_ = readBody(t, res)
 	if res.StatusCode != http.StatusNotFound {
 		t.Errorf("trailing slash status = %d, want 404", res.StatusCode)
+	}
+}
+
+func TestProductionStaticAssetsUseResourcesHandler(t *testing.T) {
+	srv, _ := newExperimentServer(t)
+	defer srv.Close()
+
+	res, err := srv.Client().Get(srv.URL + resources.StaticURL("app.css"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := readBody(t, res)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("versioned app.css status = %d, want 200", res.StatusCode)
+	}
+	if got := res.Header.Get("Cache-Control"); got != "public, max-age=31536000, immutable" {
+		t.Errorf("Cache-Control = %q, want immutable", got)
+	}
+	if got := res.Header.Get("Content-Security-Policy"); !strings.Contains(got, "default-src 'none'") {
+		t.Errorf("static asset missing CSP: %q", got)
+	}
+	if !strings.Contains(body, "--bg-light") {
+		t.Errorf("app.css body missing expected custom property")
+	}
+
+	res, err = srv.Client().Get(srv.URL + "/static/app.css?v=stale")
+	if err != nil {
+		t.Fatal(err)
+	}
+	readBody(t, res)
+	if res.StatusCode != http.StatusNotFound {
+		t.Fatalf("stale app.css status = %d, want 404", res.StatusCode)
 	}
 }
 

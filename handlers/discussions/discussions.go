@@ -16,6 +16,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/internal/events"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
+	"github.com/podhmo/go-classic-mpa-sample/resources"
 	"github.com/podhmo/go-classic-mpa-sample/services"
 	"github.com/podhmo/go-classic-mpa-sample/support/discussionload"
 	"github.com/podhmo/go-classic-mpa-sample/support/i18n"
@@ -295,7 +296,7 @@ func (h *dependencies) Index(r *lweb.Request) *lweb.Response {
 		return workspace.Error(err)
 	}
 	return lweb.View("discussions.index", page).
-		WithHeader("Speculation-Rules", strconv.Quote(legacyweb.StaticURL("speculation-rules.json")))
+		WithHeader("Speculation-Rules", strconv.Quote(resources.StaticURL("speculation-rules.json")))
 }
 
 func (h *dependencies) ListFragment(r *lweb.Request) *lweb.Response {

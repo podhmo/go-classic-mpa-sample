@@ -2022,7 +2022,7 @@ func (f *fakeStore) UpdatePRCommentVersion(ctx context.Context, prID, commentID 
 	return f.UpdatePRComment(ctx, prID, commentID, body)
 }
 
-func TestLegacyFallbackServesInfrastructureButNotBrowserPages(t *testing.T) {
+func TestLegacyFallbackServesOnlyStyled404(t *testing.T) {
 	srv := httptest.NewServer(NewFallback(newFakeStore()))
 	t.Cleanup(srv.Close)
 
@@ -2048,7 +2048,7 @@ func TestLegacyFallbackServesInfrastructureButNotBrowserPages(t *testing.T) {
 		t.Fatalf("GET static asset: %v", err)
 	}
 	resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("static asset status = %d, want 200", resp.StatusCode)
+	if resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("static asset status = %d, want 404 outside bootstrap.MountStatic", resp.StatusCode)
 	}
 }

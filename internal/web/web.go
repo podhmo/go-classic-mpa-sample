@@ -5,12 +5,8 @@
 package web
 
 import (
-	"bytes"
-	"compress/gzip"
 	"context"
-	"crypto/sha256"
 	"embed"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"html/template"
@@ -19,11 +15,7 @@ import (
 	"mime"
 	"net/http"
 	"net/url"
-	"path"
-	"sort"
 	"strconv"
-	"strings"
-	"sync"
 	"time"
 
 	"go.laravel.com/db"
@@ -32,223 +24,22 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/internal/events"
 	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
+	"github.com/podhmo/go-classic-mpa-sample/resources"
 )
 
 //go:embed templates/*.html
 var templateFS embed.FS
 
-//go:embed static
-var staticFS embed.FS
-
-type staticAsset struct {
-	body        []byte
-	gzipBody    []byte
-	etag        string
-	gzipETag    string
-	contentType string
-}
-
-var staticAssets sync.Map
-
-var staticManifest struct {
-	once    sync.Once
-	version string
-	jsNames []string
-	imports map[string][]string
-}
-
-// loadStaticManifest hashes every embedded asset into one deployment
-// version. Entrypoint URLs use that version in a query string; keeping the
-// file path stable preserves the storybook's live /static/ overlay, while
-// changing any asset still busts the browser cache for the whole module
-// graph.
-func loadStaticManifest() {
-	entries, err := staticFS.ReadDir("static")
-	if err != nil {
-		panic(err)
-	}
-	names := make([]string, 0, len(entries))
-	for _, entry := range entries {
-		if !entry.IsDir() {
-			names = append(names, entry.Name())
-		}
-	}
-	sort.Strings(names)
-	h := sha256.New()
-	jsNames := make([]string, 0, len(names))
-	bodies := make(map[string][]byte, len(names))
-	for _, name := range names {
-		body, err := staticFS.ReadFile("static/" + name)
-		if err != nil {
-			panic(err)
-		}
-		h.Write([]byte(name))
-		h.Write([]byte{0})
-		h.Write(body)
-		h.Write([]byte{0})
-		if path.Ext(name) == ".js" {
-			jsNames = append(jsNames, name)
-			bodies[name] = body
-		}
-	}
-	imports := make(map[string][]string, len(jsNames))
-	for _, name := range jsNames {
-		seen := map[string]bool{}
-		for _, line := range bytes.Split(bodies[name], []byte("\n")) {
-			line = bytes.TrimSpace(line)
-			if !bytes.HasPrefix(line, []byte("import ")) && !bytes.HasPrefix(line, []byte("export ")) {
-				continue
-			}
-			for _, dep := range jsNames {
-				if name == dep || seen[dep] {
-					continue
-				}
-				if bytes.Contains(line, []byte(`"./`+dep+`"`)) || bytes.Contains(line, []byte(`'./`+dep+`'`)) {
-					seen[dep] = true
-					imports[name] = append(imports[name], dep)
-				}
-			}
-		}
-	}
-	sum := h.Sum(nil)
-	staticManifest.version = hex.EncodeToString(sum[:8])
-	staticManifest.jsNames = jsNames
-	staticManifest.imports = imports
-}
-
-// ModulePreloads exposes JS module preloads to the Laravel view layer.
-func ModulePreloads(entry string) []string { return modulePreloads(entry) }
-
-// modulePreloads returns the direct and transitive relative imports of an
-// entry module in deterministic dependency-first order. The static directory
-// is flat, so matching embedded "./name.js" specifiers is enough for the
-// module graph this app serves.
-func modulePreloads(entry string) []string {
-	staticBuildVersion()
-	seen := map[string]bool{}
-	var out []string
-	var visit func(string)
-	visit = func(name string) {
-		for _, dep := range staticManifest.imports[name] {
-			if seen[dep] {
-				continue
-			}
-			seen[dep] = true
-			visit(dep)
-			out = append(out, dep)
-		}
-	}
-	visit(entry)
-	return out
-}
-
 func staticBuildVersion() string {
-	staticManifest.once.Do(loadStaticManifest)
-	return staticManifest.version
+	return resources.StaticBuildVersion()
 }
 
 func staticURL(name string) string {
-	return "/static/" + name + "?v=" + staticBuildVersion()
+	return resources.StaticURL(name)
 }
 
-// StaticURL returns the content-versioned embedded static asset URL for
-// renderers outside the legacy template set.
-func StaticURL(name string) string {
-	return staticURL(name)
-}
-
-func versionedStaticBody(name string, body []byte) []byte {
-	if path.Ext(name) != ".js" {
-		return body
-	}
-	staticBuildVersion()
-	out := append([]byte(nil), body...)
-	for _, dep := range staticManifest.jsNames {
-		for _, quote := range []string{`"`, `'`} {
-			plain := quote + "./" + dep + quote
-			versioned := quote + "./" + dep + "?v=" + staticManifest.version + quote
-			out = bytes.ReplaceAll(out, []byte(plain), []byte(versioned))
-		}
-	}
-	return out
-}
-
-// loadStaticAsset reads and pre-compresses an embedded static file once.
-// The embedded files change only across deploys, so their hashes are stable
-// strong ETags for the process lifetime. Versioned module entrypoints get
-// version-pinned imports; unversioned fallback URLs keep the raw source so
-// an old cached fallback graph cannot start requesting rejected stale
-// versions after a deploy.
-func loadStaticAsset(name string, versioned bool) (*staticAsset, error) {
-	cacheKey := name
-	if versioned {
-		cacheKey += "\x00versioned"
-	}
-	if cached, ok := staticAssets.Load(cacheKey); ok {
-		return cached.(*staticAsset), nil
-	}
-	body, err := staticFS.ReadFile("static/" + name)
-	if err != nil {
-		return nil, err
-	}
-	if versioned {
-		body = versionedStaticBody(name, body)
-	}
-	sum := sha256.Sum256(body)
-	var compressed bytes.Buffer
-	zw := gzip.NewWriter(&compressed)
-	if _, err := zw.Write(body); err != nil {
-		return nil, err
-	}
-	if err := zw.Close(); err != nil {
-		return nil, err
-	}
-	gzipSum := sha256.Sum256(compressed.Bytes())
-	asset := &staticAsset{
-		body:        body,
-		gzipBody:    compressed.Bytes(),
-		etag:        `"` + hex.EncodeToString(sum[:16]) + `"`,
-		gzipETag:    `"` + hex.EncodeToString(gzipSum[:16]) + `"`,
-		contentType: mime.TypeByExtension(path.Ext(name)),
-	}
-	staticAssets.Store(cacheKey, asset)
-	return asset, nil
-}
-
-func acceptsGzip(header string) bool {
-	for part := range strings.SplitSeq(header, ",") {
-		name, params, _ := strings.Cut(part, ";")
-		if !strings.EqualFold(strings.TrimSpace(name), "gzip") {
-			continue
-		}
-		q := 1.0
-		for param := range strings.SplitSeq(params, ";") {
-			k, v, ok := strings.Cut(strings.TrimSpace(param), "=")
-			if ok && strings.EqualFold(k, "q") {
-				parsed, err := strconv.ParseFloat(v, 64)
-				if err != nil {
-					q = 0
-				} else {
-					q = parsed
-				}
-			}
-		}
-		if q > 0 {
-			return true
-		}
-	}
-	return false
-}
-
-func ifNoneMatch(header, etag string) bool {
-	for part := range strings.SplitSeq(header, ",") {
-		candidate := strings.TrimSpace(part)
-		candidate = strings.TrimPrefix(candidate, "W/")
-		if candidate == "*" || candidate == etag {
-			return true
-		}
-	}
-	return false
+func modulePreloads(entry string) []string {
+	return resources.ModulePreloads(entry)
 }
 
 // Store is the persistence contract the web layer depends on. It matches the
@@ -454,9 +245,9 @@ func New(st Store, opts ...Option) http.Handler {
 }
 
 // NewFallback returns the production legacy fallback behind the Laravel front
-// controller. Browser HTML routes are intentionally absent there: the fallback
-// owns static assets and the styled 404. bootstrap.MountAPI composes the JSON
-// compatibility surface in front of it.
+// controller. Browser HTML routes and static assets are intentionally absent
+// there: the fallback owns the styled 404. bootstrap composes public assets
+// and the JSON compatibility surface in front of it.
 func NewFallback(st Store, opts ...Option) http.Handler {
 	return newRoot(st, true, opts...)
 }
@@ -577,124 +368,6 @@ func newRoot(st Store, fallbackOnly bool, opts ...Option) http.Handler {
 			mux.Handle(method+" /api/v1/", apiHandler)
 		}
 	}
-	// Static files: explicit per-file routes — a bare "GET /static/" file
-	// server would expose a directory listing and unstyled plaintext 404s.
-	// Rendered pages reference them with ?v=<content hash> and those URLs
-	// are immutable. Unversioned URLs remain as compatibility fallbacks
-	// with the older one-hour cache lifetime.
-	staticMux := http.NewServeMux()
-	staticPaths := map[string]bool{}
-	serveStatic := func(name, contentType string) http.HandlerFunc {
-		return func(w http.ResponseWriter, r *http.Request) {
-			version := r.URL.Query().Get("v")
-			if version != "" && version != staticBuildVersion() {
-				http.NotFound(w, r)
-				return
-			}
-			versioned := version == staticBuildVersion()
-			asset, err := loadStaticAsset(name, versioned)
-			if err != nil {
-				http.NotFound(w, r)
-				return
-			}
-			body := asset.body
-			etag := asset.etag
-			useGzip := acceptsGzip(r.Header.Get("Accept-Encoding"))
-			if useGzip {
-				body = asset.gzipBody
-				etag = asset.gzipETag
-			}
-			cacheControl := "public, max-age=3600"
-			if versioned {
-				cacheControl = "public, max-age=31536000, immutable"
-			}
-			h := w.Header()
-			h.Set("Cache-Control", cacheControl)
-			h.Set("ETag", etag)
-			h.Add("Vary", "Accept-Encoding")
-			ct := contentType
-			if ct == "" {
-				ct = asset.contentType
-			}
-			if ct != "" {
-				h.Set("Content-Type", ct)
-			}
-			if ifNoneMatch(r.Header.Get("If-None-Match"), etag) {
-				w.WriteHeader(http.StatusNotModified)
-				return
-			}
-			if useGzip {
-				h.Set("Content-Encoding", "gzip")
-			}
-			http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(body))
-		}
-	}
-	registerStatic := func(route, name string, contentTypes ...string) {
-		contentType := ""
-		if len(contentTypes) > 0 {
-			contentType = contentTypes[0]
-		}
-		staticPaths[route] = true
-		staticMux.HandleFunc("GET "+route, serveStatic(name, contentType))
-	}
-	registerStatic("/static/app.css", "app.css")
-	registerStatic("/static/i18n.js", "i18n.js")
-	// External speculation rules for the issue list (Speculation-Rules
-	// response header). The spec requires this exact media type; .json's
-	// application/json default would make the browser ignore the file.
-	registerStatic("/static/speculation-rules.json", "speculation-rules.json", "application/speculationrules+json")
-	// Search-term highlighting on the list page (CSS Custom Highlight API).
-	registerStatic("/static/search-highlight.js", "search-highlight.js")
-	// Comment permalink copy buttons on the detail page.
-	registerStatic("/static/copy-permalink.js", "copy-permalink.js")
-	// "Copy as markdown" action on the article rows (imported by
-	// page-detail.js).
-	registerStatic("/static/copy-markdown.js", "copy-markdown.js")
-	// Shared clipboard write + tip feedback used by the copy-* modules
-	// (imported, not loaded as a script tag).
-	registerStatic("/static/clipboard.js", "clipboard.js")
-	// Ctrl/Cmd+Enter form submission from textareas.
-	registerStatic("/static/enter-submit.js", "enter-submit.js")
-	// Direction-tagging for cross-document view transitions between
-	// paginated list pages.
-	registerStatic("/static/pagination-transition.js", "pagination-transition.js")
-	registerStatic("/static/nav-menu.js", "nav-menu.js")
-	// aria-invalid ↔ :user-invalid sync + polite error announcements on
-	// pages with forms (detail comment form, issue create/edit form).
-	registerStatic("/static/form-errors.js", "form-errors.js")
-	// Shared polite live region used by the form-error and partial-submit
-	// modules (imported, not loaded as a script tag).
-	registerStatic("/static/announcer.js", "announcer.js")
-	// Comment forms' partial-update submission (fetch → fragment → DOM
-	// swap) on the issue/discussion detail pages.
-	registerStatic("/static/partial-submit.js", "partial-submit.js")
-	// Visual toast notifications shown on partial-post success (imported
-	// by partial-submit.js, not loaded as a script tag).
-	registerStatic("/static/toast.js", "toast.js")
-	// Disable comment submit buttons while the textarea is empty (module;
-	// also imported by partial-submit.js to re-sync after a partial post).
-	registerStatic("/static/comment-submit-disabled.js", "comment-submit-disabled.js")
-	// beforeunload guard against losing unsaved form input.
-	registerStatic("/static/leave-guard.js", "leave-guard.js")
-	registerStatic("/static/markdown-editor.js", "markdown-editor.js")
-	// Shared element-lifecycle registry (attach/detach on DOM mutations) —
-	// a module, fetched only as an import dependency.
-	registerStatic("/static/dom-hooks.js", "dom-hooks.js")
-	// Fragment parsing + scoped-transition helpers shared by
-	// partial-submit.js and live-updates.js (imported, not a script tag).
-	registerStatic("/static/fragments.js", "fragments.js")
-	// EventSource client that refetches fragments on pushed change hints
-	// (imported by page-detail.js).
-	registerStatic("/static/live-updates.js", "live-updates.js")
-	// Workspace-list EventSource client used by the Laravel migration slice.
-	registerStatic("/static/live-workspaces.js", "live-workspaces.js")
-	registerStatic("/static/live-list.js", "live-list.js")
-	registerStatic("/static/live-issues.js", "live-issues.js")
-	registerStatic("/static/live-discussions.js", "live-discussions.js")
-	// Per-page-type module entries: the single <script type="module"> tag
-	// on the detail pages and the create/edit form pages.
-	registerStatic("/static/page-detail.js", "page-detail.js")
-	registerStatic("/static/page-form.js", "page-form.js")
 	// Catch-alls: unknown GET/POST paths render the styled 404 page instead
 	// of the mux's plaintext default. They are method-scoped on purpose — a
 	// method-less "/" pattern would match PUT/DELETE too and swallow the
@@ -712,8 +385,8 @@ func newRoot(st Store, fallbackOnly bool, opts ...Option) http.Handler {
 	// a plain GET).
 	authedMux := withUser(h, mux)
 	root := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if staticPaths[r.URL.Path] {
-			staticMux.ServeHTTP(w, r)
+		if !fallbackOnly && resources.IsStaticPath(r.URL.Path) {
+			resources.StaticHandler().ServeHTTP(w, r)
 			return
 		}
 		authedMux.ServeHTTP(renderPathWriter{ResponseWriter: w, req: r}, r)

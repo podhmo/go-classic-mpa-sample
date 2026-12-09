@@ -23,9 +23,9 @@
 ## Laravel shell/static/API boundary（2026-12-09、Laravel Go 移植実験）
 
 - **home と `/locale` は Laravel へ移す**: どちらも browser shell の small endpoint で、workspace lookup、Referer sanitization、plaintext lang cookie の parity を feature test で固定できる。legacy 側実装は strangler 期間の direct mount/storybook 互換のため一旦残す。
-- **`/static/` は legacy/stdlib ownership に残す**: 現行実装は embedded asset、exact path allowlist、content hash query、immutable cache、ETag/304、gzip variant、`application/speculationrules+json` を組み合わせている。Laravel の public directory serving は物理ファイル前提でこの契約をそのまま担わず、framework route へ移しても薄い wrapper 以上の価値がない。
+- **`/static/` の asset ownership は root `resources` へ移し、serving は framework外のstdlib handlerに残す**: 現行実装は embedded asset、exact path allowlist、content hash query、immutable cache、ETag/304、gzip variant、`application/speculationrules+json` を組み合わせている。Laravel の public directory serving は物理ファイル前提でこの契約をそのまま担わないため framework route化はしないが、legacy browser fallbackの所有物ではなく `resources.StaticHandler` + `bootstrap.MountStatic` に分離する。
 - **JSON API は Laravel へ移さず `internal/api` ownership に残す**: `/api/v1` は token auth、versioned wire contract、JSON error shape、CLI client compatibility を持つ大きな surface で、browser MPA 移行の検証対象ではない。Laravel API routes の JSON error rendering が使えるとしても、移行コストに対して実験上の新情報が少ない。
-- **404 fallback は legacy shell ownership、`/api/v1` composition は bootstrap infrastructure ownershipに分ける**: `web.NewFallback` は static assetsとstyled 404だけを持ち、`bootstrap.MountAPI` が `/api/v1` を `internal/api` へ先回ししてからlegacy fallbackへ渡す。`route.Handle("/{fallback...}", infrastructure)` は stdlib mux の trailing slash/styled 404/static contractを保つ adapterで、migrated Laravel route自体の error page parityは別途扱う。
+- **404 fallback は legacy shell ownership、`/api/v1` composition は bootstrap infrastructure ownershipに分ける**: `web.NewFallback` は styled 404だけを持ち、`bootstrap.MountStatic` / `bootstrap.MountAPI` が `/static` と `/api/v1` をそれぞれのownerへ先回ししてからlegacy fallbackへ渡す。`route.Handle("/{fallback...}", infrastructure)` は stdlib mux の trailing slash/styled 404/static contractを保つ adapterで、migrated Laravel route自体の error page parityは別途扱う。
 
 ## Laravel pulls legacy browser cleanup boundary（2026-12-09、Laravel Go 移植実験）
 
@@ -116,7 +116,7 @@
 - **ラベル取得**: issue一覧に対し `IN (?,?,...)` のグループ化クエリ1本で付与（N+1 回避）。
 - **web.Store**: `internal/web` が9メソッドのインターフェースを定義し `*store.Store` が構造的に充足。テストは map ベース fake。
 - **環境変数**: `ISSUES_ADDR` / `ISSUES_DB`（フラグ `-addr`/`-db` が優先）。
-- **静的ファイル**: `internal/web/static/` を `embed.FS` + `http.FileServerFS` で `/static/` 配信。
+- **静的ファイル**: `resources/static/` を `embed.FS` + exact-path stdlib handlerで `/static/` 配信。
 - **サーバータイムアウト**: ReadHeader 10s / Read 15s / Write 15s / Idle 60s。
 - **remote client timeout**: `client.HTTPClient` は 30s の `http.Client.Timeout` を持つ。これは response body 読み取りまで含む全体 deadline で、応答を開始した長大な diff/markdown も 30s で打ち切る。CLI が無応答サーバーへ固まらないことを優先し、長時間転送が必要なら用途別 client を分ける。
 - **merge 後の pin 更新失敗**: git 側 merge は既に確定しているため API/CLI/web は merge 自体を成功として扱い、pin 更新失敗だけを観測可能にする。web/API はサーバーログ、CLI は stderr warning に出し、close 時の pin 更新失敗は archived SHA が壊れるため従来通りエラーにする。

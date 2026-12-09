@@ -1,6 +1,6 @@
 ---
 name: iterate-ui
-description: Use when changing go-classic-mpa-sample UI (`internal/web/templates/`, `internal/web/static/`, `story_pages.go`, or web handlers/pages) to iterate in the homemade storybook without the app DB/server. Switch to `verify-ui` for real-app behavior.
+description: Use when changing go-classic-mpa-sample UI (`internal/web/templates/`, `resources/static/`, `story_pages.go`, or web handlers/pages) to iterate in the homemade storybook without the app DB/server. Switch to `verify-ui` for real-app behavior.
 ---
 
 # Iterate on the UI without the backend

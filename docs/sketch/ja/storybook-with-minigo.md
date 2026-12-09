@@ -14,7 +14,7 @@ make storybook-library  # classic + Laravel experiment を1つの index で見�
 
 - `GET /` … 左ナビ（story 一覧）＋ iframe で各 story を表示。`?w=320|360|768` で iframe 幅を固定できるビューポート切替付き（モバイル確認用）
 - `GET /story/{name}` … story 個別描画（毎回 minigo インタプリタが走る）
-- `GET /static/` … `internal/web/static` をそのまま配信（本物の CSS/favicon）
+- `GET /static/` … `resources/static` をそのまま配信（本物の CSS/favicon）
 - CLI 単発描画: `go run . <pkgdir> <StoryName>`、一覧: `-list`、静的エクスポート: `-o <dir>`
 
 試した結果、**全 12 story（5 ページ × 複数状態 + ハンドラ同型 2 本）が描画でき、テンプレート/CSS/Go コードの編集はブラウザリロードだけで反映される**（毎リクエスト `Engine.NewSession()` で package cache が空の session を fork し、ソースを再インタプリトするため）。1 リクエストあたり warm で 70〜110ms。
@@ -113,7 +113,7 @@ storybook に追いつくための要点である「書き換えたら再起動�
 
 ### JS が入ってきた場合（再検証済み）
 
-- **静的 JS ファイル**: `internal/web/static` 配下に置けば `/static/` FileServer がそのまま配信する（実測: `hot.js` → `200 text/javascript`）。CSS と同様にリロードで反映。
+- **静的 JS ファイル**: `resources/static` 配下に置けば `/static/` FileServer がそのまま配信する（実測: `hot.js` → `200 text/javascript`）。CSS と同様にリロードで反映。
 - **テンプレート内の inline `<script>`**: テンプレートはただのテキストとして出力されるので print story の body にそのまま出る（実測）。ブラウザでは普通に実行される — index ページ自体は CSP を付けない。
 - **`StoryHttp` 経路では実 CSP が replay される**: アプリのハンドラが付ける `script-src`（現行 `'self'`、外部ファイルのみ許可）を含むヘッダがそのまま返るので、本番で塞がれる inline script はプレビューでも塞がれる。「プレビューと本番で JS の可否がずれる」問題はハンドラ同型 story で既に解消済み。
 - **storybook 側の JS**: index ページは JS 無しのナビ＋iframe + variants grid で足りている。本物の storybook のような「props を UI でいじる」機能を足すならここに JS を書くことになる（future work）。

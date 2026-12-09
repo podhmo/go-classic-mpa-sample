@@ -90,7 +90,7 @@ func newPullExperimentServerForRepo(t *testing.T, repo *gitrepo.Repo, pullRepo s
 	}
 
 	legacy := legacyweb.NewFallback(st)
-	infrastructure := bootstrap.MountAPI(legacy, api.New(st, "test-token", repo, database.DB), true)
+	infrastructure := bootstrap.MountStatic(bootstrap.MountAPI(legacy, api.New(st, "test-token", repo, database.DB), true))
 	hub := events.NewHub()
 	app, err := bootstrap.NewWithDatabase(infrastructure, pullRepo, hub, database)
 	if err != nil {

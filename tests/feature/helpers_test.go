@@ -46,7 +46,7 @@ func newExperimentServerWithDatabase(t *testing.T, dbPath string) (*httptest.Ser
 	}
 
 	legacy := legacyweb.NewFallback(st)
-	infrastructure := bootstrap.MountAPI(legacy, api.New(st, "test-token", nil, database.DB), true)
+	infrastructure := bootstrap.MountStatic(bootstrap.MountAPI(legacy, api.New(st, "test-token", nil, database.DB), true))
 	app, err := bootstrap.NewWithDatabase(infrastructure, nil, events.NewHub(), database)
 	if err != nil {
 		t.Fatalf("New: %v", err)

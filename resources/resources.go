@@ -1,4 +1,4 @@
-// Package resources embeds the Laravel Go views used by the migration experiment.
+// Package resources embeds the Laravel Go views and public static assets.
 package resources
 
 import (

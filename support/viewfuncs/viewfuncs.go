@@ -9,6 +9,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/handlers/pulls"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
+	"github.com/podhmo/go-classic-mpa-sample/resources"
 	"github.com/podhmo/go-classic-mpa-sample/support/i18n"
 	"github.com/podhmo/go-classic-mpa-sample/support/viewdata"
 )
@@ -19,8 +20,8 @@ func New(ctx context.Context, pullsOn bool) template.FuncMap {
 		"lang":           lang,
 		"currentPath":    func() string { return i18n.StateFrom(ctx).CurrentPath },
 		"jsDict":         func() template.HTMLAttr { return legacyweb.JSDictFor(lang()) },
-		"staticURL":      legacyweb.StaticURL,
-		"modulePreloads": legacyweb.ModulePreloads,
+		"staticURL":      resources.StaticURL,
+		"modulePreloads": resources.ModulePreloads,
 		"labelKind":      func(kind string) string { return legacyweb.LabelKindText(lang(), kind) },
 		"labelScope":     func(wsID int64) string { return legacyweb.LabelScopeText(lang(), wsID) },
 		"pullsOn":        func() bool { return pullsOn },
