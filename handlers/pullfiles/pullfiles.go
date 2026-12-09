@@ -18,6 +18,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/support/pullerror"
 	"github.com/podhmo/go-classic-mpa-sample/support/pullgit"
 	"github.com/podhmo/go-classic-mpa-sample/support/pullload"
+	"github.com/podhmo/go-classic-mpa-sample/support/routepath"
 	"github.com/podhmo/go-classic-mpa-sample/support/uimessages"
 )
 
@@ -134,7 +135,7 @@ func Index(r *lweb.Request) *lweb.Response {
 			fv.Binary = true
 		} else {
 			fv.Lines = parseUnifiedDiff(diff)
-			annotateDiffLines(fv.Lines, pr.ID, ch, path, fv.Anchor, open, lang)
+			annotateDiffLines(fv.Lines, routepath.MustPath(r, "pulls.files", "id", pr.ID), ch, path, fv.Anchor, open, lang)
 		}
 		page.Files = append(page.Files, fv)
 	}
@@ -262,7 +263,7 @@ func parseOpenLineComment(q url.Values) *openLineComment {
 	return &openLineComment{Path: path, Line: line, Side: side}
 }
 
-func annotateDiffLines(lines []diffLine, prID int64, ch gitrepo.FileChange, commentPath, anchor string, open *openLineComment, lang string) {
+func annotateDiffLines(lines []diffLine, filesURL string, ch gitrepo.FileChange, commentPath, anchor string, open *openLineComment, lang string) {
 	for i := range lines {
 		line := &lines[i]
 		path := commentPath
@@ -289,7 +290,7 @@ func annotateDiffLines(lines []diffLine, prID int64, ch gitrepo.FileChange, comm
 		q.Set("line", strconv.Itoa(lineNo))
 		q.Set("side", side)
 		line.RowID = fmt.Sprintf("%s-L%d-%s", anchor, lineNo, side)
-		line.CommentURL = fmt.Sprintf("/pulls/%d/files?%s#%s", prID, q.Encode(), line.RowID)
+		line.CommentURL = fmt.Sprintf("%s?%s#%s", filesURL, q.Encode(), line.RowID)
 		line.CommentPath = path
 		line.CommentLine = lineNo
 		line.CommentSide = side

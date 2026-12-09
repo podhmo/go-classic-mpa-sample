@@ -1844,3 +1844,7 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 ## discussion filter query URLもnamed routeのextra paramsから生成する（2026-12-10）
 
 - discussion pager/filter/fragment baseも `urls.Params` のquery化を使う。empty filterを省略し、`url.Values.Encode` と同じkey順にする既存contractは変えない。
+
+## diff line open URLのbaseもnamed routeから生成する（2026-12-10）
+
+- pull filesのline comment open URLはpath/line/side queryとrow fragmentを持つ。query/fragmentはline annotationが組み立てるが、canonicalなfiles path baseは `pulls.files` routeから取る。
