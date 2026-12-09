@@ -203,6 +203,14 @@ func StoryLaravelPullFiles() {
 	fmt.Print(laravelstory.RenderPage("/pulls/601/files?path=internal/live/client.js&line=11&side=right", "default"))
 }
 
+// StoryLaravelPullMerge renders the merge confirmation page with the clean
+// merge preview and the method radio choices.
+//
+//storybook:group renderLaravelPullMerge
+func StoryLaravelPullMerge() {
+	fmt.Print(laravelstory.RenderPage("/pulls/601/merge", "default"))
+}
+
 // StoryLaravelWorkspaceList renders the migrated workspace index with
 // several rows, counts, and the live-update fragment/script wiring.
 //

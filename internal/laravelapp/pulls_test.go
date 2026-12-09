@@ -2,6 +2,7 @@ package laravelapp
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -70,6 +71,11 @@ func newPullExperimentServer(t *testing.T) (*httptest.Server, *store.Store, *git
 func newPullExperimentServerWithHub(t *testing.T) (*httptest.Server, *store.Store, *gitrepo.Repo, *events.Hub) {
 	t.Helper()
 	repo := initPullTestRepo(t)
+	return newPullExperimentServerForRepo(t, repo, repo)
+}
+
+func newPullExperimentServerForRepo(t *testing.T, repo *gitrepo.Repo, pullRepo PullRepo) (*httptest.Server, *store.Store, *gitrepo.Repo, *events.Hub) {
+	t.Helper()
 	st, err := store.Open(filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatalf("store.Open: %v", err)
@@ -81,7 +87,7 @@ func newPullExperimentServerWithHub(t *testing.T) (*httptest.Server, *store.Stor
 
 	legacy := legacyweb.New(st, legacyweb.WithAPIToken("test-token"), legacyweb.WithRepo(repo))
 	hub := events.NewHub()
-	app, err := New(st, legacy, repo, hub)
+	app, err := New(st, legacy, pullRepo, hub)
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -90,7 +96,9 @@ func newPullExperimentServerWithHub(t *testing.T) (*httptest.Server, *store.Stor
 			t.Errorf("app.Close: %v", err)
 		}
 	})
-	return httptest.NewServer(FrontController(app, legacy)), st, repo, hub
+	srv := httptest.NewServer(FrontController(app, legacy))
+	t.Cleanup(srv.Close)
+	return srv, st, repo, hub
 }
 
 func pullPost(t *testing.T, client *http.Client, target string, values url.Values) *http.Response {
@@ -1038,4 +1046,374 @@ func TestPullFilesRenameAndLeftAnchorUseOldPath(t *testing.T) {
 	if len(comments) != 1 || comments[0].Path != "c.txt" || comments[0].Side != "left" || !strings.Contains(comments[0].DiffSnippet, "one") {
 		t.Fatalf("rename left comments = %+v", comments)
 	}
+}
+
+func runPullGit(t *testing.T, repo *gitrepo.Repo, args ...string) {
+	t.Helper()
+	cmd := exec.Command("git", args...)
+	cmd.Dir = repo.Dir
+	cmd.Env = append(os.Environ(),
+		"GIT_AUTHOR_NAME=test", "GIT_AUTHOR_EMAIL=test@example.com",
+		"GIT_COMMITTER_NAME=test", "GIT_COMMITTER_EMAIL=test@example.com")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("git %s: %v\n%s", strings.Join(args, " "), err, out)
+	}
+}
+
+func pullCSRFToken(t *testing.T, client *http.Client, url string) string {
+	t.Helper()
+	res, err := client.Get(url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return csrfToken(t, readBody(t, res))
+}
+
+func TestPullStatusCloseReopenAndCSRF(t *testing.T) {
+	srv, st, repo := newPullExperimentServer(t)
+	pr := seedOpenPull(t, st, repo)
+	client := experimentClient(t)
+	token := pullCSRFToken(t, client, srv.URL+fmt.Sprintf("/pulls/%d", pr.ID))
+
+	res := pullPost(t, client, srv.URL+fmt.Sprintf("/pulls/%d/status", pr.ID), url.Values{"status": {"closed"}})
+	assertCSRFMismatch(t, res)
+	res.Body.Close()
+
+	res = pullPost(t, client, srv.URL+fmt.Sprintf("/pulls/%d/status", pr.ID), pullFormValues(token, map[string]string{"status": "closed"}))
+	res.Body.Close()
+	if res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("close status = %d, want 303", res.StatusCode)
+	}
+	closed, err := st.GetPullRequest(t.Context(), pr.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	headSHA, err := repo.RevParse(t.Context(), pr.HeadRef)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if closed.Status != store.PRStatusClosed || closed.HeadSHA != headSHA || closed.MergeBaseSHA == "" {
+		t.Fatalf("closed pull = %+v, head %q", closed, headSHA)
+	}
+	pinSHA, err := repo.RevParse(t.Context(), gitrepo.PinRef(pr.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pinSHA != headSHA {
+		t.Fatalf("close pin = %q, want head %q", pinSHA, headSHA)
+	}
+	res, err = client.Get(srv.URL + fmt.Sprintf("/pulls/%d/fragments/article", pr.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := readBody(t, res)
+	if res.StatusCode != http.StatusOK || !strings.Contains(body, "Closed") || strings.Contains(body, "<!DOCTYPE html>") {
+		t.Fatalf("closed article fragment status/body = %d/%.300q", res.StatusCode, body)
+	}
+
+	res = pullPost(t, client, srv.URL+fmt.Sprintf("/pulls/%d/status", pr.ID), pullFormValues(token, map[string]string{"status": "closed"}))
+	res.Body.Close()
+	if res.StatusCode != http.StatusConflict {
+		t.Fatalf("repeated close status = %d, want 409", res.StatusCode)
+	}
+	res = pullPost(t, client, srv.URL+fmt.Sprintf("/pulls/%d/status", pr.ID), pullFormValues(token, map[string]string{"status": "open"}))
+	res.Body.Close()
+	if res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("reopen status = %d, want 303", res.StatusCode)
+	}
+	reopened, err := st.GetPullRequest(t.Context(), pr.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reopened.Open() {
+		t.Fatalf("reopened pull status = %q", reopened.Status)
+	}
+	res = pullPost(t, client, srv.URL+fmt.Sprintf("/pulls/%d/status", pr.ID), pullFormValues(token, map[string]string{"status": "wat"}))
+	res.Body.Close()
+	if res.StatusCode != http.StatusBadRequest {
+		t.Fatalf("unknown status = %d, want 400", res.StatusCode)
+	}
+}
+
+func TestPullRepairPinRestoresMissingAndStalePin(t *testing.T) {
+	srv, st, repo := newPullExperimentServer(t)
+	pr := seedOpenPull(t, st, repo)
+	client := experimentClient(t)
+	token := pullCSRFToken(t, client, srv.URL+fmt.Sprintf("/pulls/%d", pr.ID))
+
+	runPullGit(t, repo, "update-ref", "-d", gitrepo.PinRef(pr.ID))
+	res := pullPost(t, client, srv.URL+fmt.Sprintf("/pulls/%d/repair-pin", pr.ID), pullFormValues(token, nil))
+	res.Body.Close()
+	if res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("repair missing pin status = %d, want 303", res.StatusCode)
+	}
+	headSHA, err := repo.RevParse(t.Context(), pr.HeadRef)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pinSHA, err := repo.RevParse(t.Context(), gitrepo.PinRef(pr.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pinSHA != headSHA {
+		t.Fatalf("repaired open pin = %q, want head %q", pinSHA, headSHA)
+	}
+
+	res = pullPost(t, client, srv.URL+fmt.Sprintf("/pulls/%d/status", pr.ID), pullFormValues(token, map[string]string{"status": "closed"}))
+	res.Body.Close()
+	if res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("close before stale repair status = %d, want 303", res.StatusCode)
+	}
+	baseSHA, err := repo.RevParse(t.Context(), pr.BaseRef)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runPullGit(t, repo, "update-ref", gitrepo.PinRef(pr.ID), baseSHA)
+	res = pullPost(t, client, srv.URL+fmt.Sprintf("/pulls/%d/repair-pin", pr.ID), pullFormValues(token, nil))
+	res.Body.Close()
+	if res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("repair stale pin status = %d, want 303", res.StatusCode)
+	}
+	pinSHA, err = repo.RevParse(t.Context(), gitrepo.PinRef(pr.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pinSHA != headSHA {
+		t.Fatalf("repaired closed pin = %q, want head %q", pinSHA, headSHA)
+	}
+}
+
+func TestPullMergeFormAndSuccessfulSquashMerge(t *testing.T) {
+	srv, st, repo := newPullExperimentServer(t)
+	pr := seedOpenPull(t, st, repo)
+	client := experimentClient(t)
+	res, err := client.Get(srv.URL + fmt.Sprintf("/pulls/%d/merge", pr.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := readBody(t, res)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("merge form status/body = %d/%.300q", res.StatusCode, body)
+	}
+	for _, want := range []string{"This branch can be merged cleanly", `name="_token"`, `value="merge"`, `value="squash"`, `value="rebase"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("merge form missing %q", want)
+		}
+	}
+	token := csrfToken(t, body)
+
+	res = pullPost(t, client, srv.URL+fmt.Sprintf("/pulls/%d/merge", pr.ID), pullFormValues(token, map[string]string{"method": "squash"}))
+	res.Body.Close()
+	if res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("merge status = %d, want 303", res.StatusCode)
+	}
+	merged, err := st.GetPullRequest(t.Context(), pr.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if merged.Status != store.PRStatusMerged || merged.MergeSHA == "" || merged.MergeMethod != "squash" || merged.HeadSHA == "" || merged.MergeBaseSHA == "" {
+		t.Fatalf("merged pull = %+v", merged)
+	}
+	pinSHA, err := repo.RevParse(t.Context(), gitrepo.PinRef(pr.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pinSHA != merged.HeadSHA {
+		t.Fatalf("merge pin = %q, want head %q", pinSHA, merged.HeadSHA)
+	}
+	mainSHA, err := repo.RevParse(t.Context(), pr.BaseRef)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if mainSHA != merged.MergeSHA {
+		t.Fatalf("base SHA = %q, want merge SHA %q", mainSHA, merged.MergeSHA)
+	}
+}
+
+func TestPullMergeConflictAndDirtyWorktreeReRender(t *testing.T) {
+	t.Run("conflict", func(t *testing.T) {
+		srv, st, repo := newPullExperimentServer(t)
+		pr := seedOpenPull(t, st, repo)
+		if err := os.WriteFile(filepath.Join(repo.Dir, "a.txt"), []byte("main changed\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		runPullGit(t, repo, "add", "a.txt")
+		runPullGit(t, repo, "commit", "-qm", "main conflicting change")
+		client := experimentClient(t)
+		token := pullCSRFToken(t, client, srv.URL+fmt.Sprintf("/pulls/%d", pr.ID))
+
+		res := pullPost(t, client, srv.URL+fmt.Sprintf("/pulls/%d/merge", pr.ID), pullFormValues(token, map[string]string{"method": "merge"}))
+		body := readBody(t, res)
+		if res.StatusCode != http.StatusConflict {
+			t.Fatalf("conflict merge status/body = %d/%.300q", res.StatusCode, body)
+		}
+		if !strings.Contains(body, "The branches conflict") || !strings.Contains(body, "a.txt") {
+			t.Errorf("conflict re-render missing error: %.500q", body)
+		}
+		got, err := st.GetPullRequest(t.Context(), pr.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !got.Open() {
+			t.Fatalf("conflict merge changed status to %q", got.Status)
+		}
+		releaseToken, err := st.ReserveMerge(t.Context(), pr.ID)
+		if err != nil {
+			t.Fatalf("conflict merge did not release reservation: %v", err)
+		}
+		if err := st.ReleaseMerge(t.Context(), pr.ID, releaseToken); err != nil {
+			t.Fatal(err)
+		}
+	})
+
+	t.Run("dirty worktree", func(t *testing.T) {
+		srv, st, repo := newPullExperimentServer(t)
+		pr := seedOpenPull(t, st, repo)
+		client := experimentClient(t)
+		token := pullCSRFToken(t, client, srv.URL+fmt.Sprintf("/pulls/%d/merge", pr.ID))
+		if err := os.WriteFile(filepath.Join(repo.Dir, "a.txt"), []byte("dirty\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+
+		res := pullPost(t, client, srv.URL+fmt.Sprintf("/pulls/%d/merge", pr.ID), pullFormValues(token, map[string]string{"method": "merge"}))
+		body := readBody(t, res)
+		if res.StatusCode != http.StatusConflict {
+			t.Fatalf("dirty merge status/body = %d/%.300q", res.StatusCode, body)
+		}
+		if !strings.Contains(body, "worktree") {
+			t.Errorf("dirty re-render missing error: %.500q", body)
+		}
+		got, err := st.GetPullRequest(t.Context(), pr.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !got.Open() {
+			t.Fatalf("dirty merge changed status to %q", got.Status)
+		}
+		releaseToken, err := st.ReserveMerge(t.Context(), pr.ID)
+		if err != nil {
+			t.Fatalf("dirty merge did not release reservation: %v", err)
+		}
+		if err := st.ReleaseMerge(t.Context(), pr.ID, releaseToken); err != nil {
+			t.Fatal(err)
+		}
+	})
+}
+
+func TestPullMergeValidationAndReservationConflict(t *testing.T) {
+	srv, st, repo := newPullExperimentServer(t)
+	pr := seedOpenPull(t, st, repo)
+	client := experimentClient(t)
+	token := pullCSRFToken(t, client, srv.URL+fmt.Sprintf("/pulls/%d/merge", pr.ID))
+
+	res := pullPost(t, client, srv.URL+fmt.Sprintf("/pulls/%d/merge", pr.ID), pullFormValues(token, map[string]string{"method": "octopus"}))
+	res.Body.Close()
+	if res.StatusCode != http.StatusBadRequest {
+		t.Fatalf("unknown merge method status = %d, want 400", res.StatusCode)
+	}
+
+	mergeToken, err := st.ReserveMerge(t.Context(), pr.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res = pullPost(t, client, srv.URL+fmt.Sprintf("/pulls/%d/merge", pr.ID), pullFormValues(token, map[string]string{"method": "merge"}))
+	res.Body.Close()
+	if res.StatusCode != http.StatusConflict {
+		t.Fatalf("reserved merge status = %d, want 409", res.StatusCode)
+	}
+	res = pullPost(t, client, srv.URL+fmt.Sprintf("/pulls/%d/status", pr.ID), pullFormValues(token, map[string]string{"status": "closed"}))
+	res.Body.Close()
+	if res.StatusCode != http.StatusConflict {
+		t.Fatalf("close during reservation status = %d, want 409", res.StatusCode)
+	}
+	if err := st.ReleaseMerge(t.Context(), pr.ID, mergeToken); err != nil {
+		t.Fatal(err)
+	}
+
+	res = pullPost(t, client, srv.URL+fmt.Sprintf("/pulls/%d/status", pr.ID), pullFormValues(token, map[string]string{"status": "closed"}))
+	res.Body.Close()
+	if res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("close after release status = %d, want 303", res.StatusCode)
+	}
+	res, err = client.Get(srv.URL + fmt.Sprintf("/pulls/%d/merge", pr.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusConflict {
+		t.Fatalf("closed merge form status = %d, want 409", res.StatusCode)
+	}
+}
+
+type stubPullMergeRepo struct {
+	*gitrepo.Repo
+	merge func(context.Context, string, string, gitrepo.MergeMethod, string) (*gitrepo.MergeResult, error)
+}
+
+func (r *stubPullMergeRepo) Merge(ctx context.Context, base, head string, method gitrepo.MergeMethod, msg string) (*gitrepo.MergeResult, error) {
+	return r.merge(ctx, base, head, method, msg)
+}
+
+func TestPullMergeTimeoutContextAndConcurrentUpdateReRender(t *testing.T) {
+	t.Run("merge receives bounded context and failed merge releases reservation", func(t *testing.T) {
+		repo := initPullTestRepo(t)
+		mergeErr := errors.New("stop before git mutation")
+		var remaining time.Duration
+		stub := &stubPullMergeRepo{Repo: repo, merge: func(ctx context.Context, _, _ string, _ gitrepo.MergeMethod, _ string) (*gitrepo.MergeResult, error) {
+			deadline, ok := ctx.Deadline()
+			if !ok {
+				t.Error("merge context has no deadline")
+			} else {
+				remaining = time.Until(deadline)
+			}
+			return nil, mergeErr
+		}}
+		srv, st, _, _ := newPullExperimentServerForRepo(t, repo, stub)
+		pr := seedOpenPull(t, st, repo)
+		client := experimentClient(t)
+		token := pullCSRFToken(t, client, srv.URL+fmt.Sprintf("/pulls/%d", pr.ID))
+
+		res := pullPost(t, client, srv.URL+fmt.Sprintf("/pulls/%d/merge", pr.ID), pullFormValues(token, map[string]string{"method": "merge"}))
+		res.Body.Close()
+		if res.StatusCode != http.StatusInternalServerError {
+			t.Fatalf("stub failure status = %d, want 500", res.StatusCode)
+		}
+		if remaining <= 100*time.Second || remaining > store.MergeGitTimeout {
+			t.Fatalf("merge context remaining = %v, want close to %v", remaining, store.MergeGitTimeout)
+		}
+		releaseToken, err := st.ReserveMerge(t.Context(), pr.ID)
+		if err != nil {
+			t.Fatalf("failed merge did not release reservation: %v", err)
+		}
+		if err := st.ReleaseMerge(t.Context(), pr.ID, releaseToken); err != nil {
+			t.Fatal(err)
+		}
+	})
+
+	t.Run("concurrent update re-renders confirmation", func(t *testing.T) {
+		repo := initPullTestRepo(t)
+		stub := &stubPullMergeRepo{Repo: repo, merge: func(context.Context, string, string, gitrepo.MergeMethod, string) (*gitrepo.MergeResult, error) {
+			return nil, gitrepo.ErrConcurrentUpdate
+		}}
+		srv, st, _, _ := newPullExperimentServerForRepo(t, repo, stub)
+		pr := seedOpenPull(t, st, repo)
+		client := experimentClient(t)
+		token := pullCSRFToken(t, client, srv.URL+fmt.Sprintf("/pulls/%d", pr.ID))
+
+		res := pullPost(t, client, srv.URL+fmt.Sprintf("/pulls/%d/merge", pr.ID), pullFormValues(token, map[string]string{"method": "merge"}))
+		body := readBody(t, res)
+		if res.StatusCode != http.StatusConflict {
+			t.Fatalf("concurrent merge status/body = %d/%.300q", res.StatusCode, body)
+		}
+		if !strings.Contains(body, "base branch moved") {
+			t.Errorf("concurrent re-render missing base-moved error: %.500q", body)
+		}
+		releaseToken, err := st.ReserveMerge(t.Context(), pr.ID)
+		if err != nil {
+			t.Fatalf("concurrent merge did not release reservation: %v", err)
+		}
+		if err := st.ReleaseMerge(t.Context(), pr.ID, releaseToken); err != nil {
+			t.Fatal(err)
+		}
+	})
 }

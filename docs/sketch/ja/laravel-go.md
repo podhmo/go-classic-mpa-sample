@@ -458,3 +458,20 @@ storybook 側では unified library fallback が `/pulls` top-level live endpoin
 server-side feature test では、files page の diff rows/open form/CSRF token、plain comment の CSRF 403+header・partial 422・partial append・no-JS 303、left/right anchored comment の validation・redirect・`AnchorSHA`/`DiffSnippet` snapshot、rename file の header と old path/left line anchor を固定した。rename test では 100% rename だと差分行がなく anchor を検証できないため、類似度を保ったまま1行だけ変更する fixture を作った。storybook fixture には fixed merge-base、changed file、diff、snippet を追加し、`StoryLaravelPullFiles` で open line-comment form を render できるようにした。`make test-storybook` を含む full validation は通過。
 
 minigo/x/storybook 側の新しい不足や迂回は出なかった。fixture は compiled host boundary のまま `PullRepo` fake を満たすだけで足りた。
+
+## 27. pulls git mutation slice（2026-12-09）
+
+`POST /pulls/{id}/status`、`POST /pulls/{id}/repair-pin`、`GET/POST /pulls/{id}/merge` を Laravel route/view へ移した。これで browser pulls の読み書き route は一通り Laravel ownership になり、legacy pulls に残る browser handler は cleanup 対象になった。
+
+実装メモ:
+
+- close は legacy と同じ write ordering を保つ。open であることを先に確認し、live head を resolve、head があるときだけ pin を update、その後に merge-base を解決して store へ `head_sha`/`merge_base_sha` を記録する。pin update に失敗した close は DB だけ archive しないようエラーにする。reopen は store transition に任せ、merged からの reopen や open からの close retry は 409。
+- repair-pin は detail の warning で使う `PinRepairState` と同じ expected SHA rule を使い、healthy なら git write せず detail へ戻る。open PR は live head、closed/merged PR は recorded head SHA を target にし、観測した current pin（missing なら空）に対する compare-and-swapで修復する。concurrent update は 409。
+- merge confirmation は legacy template を Laravel view へ移し、clean/conflict/unknown の表示、method radio、CSRF hidden field を持つ。conflict 中は legacy と同じく form を出さず back linkだけ表示する。したがって conflict 状態の response 自体からは CSRF token を取れないが、これは retry不可状態を表示しているだけで、解消後の GET では form が戻る。
+- merge POST は DB reservation 取得後に git merge を実行し、reservation は defer で解放する。git merge の context には `store.MergeGitTimeout`（2分）を付け、5分の DB lease より先に git operation が終わる構成を保つ。成功時は pin を更新し、merge SHA/method/head/merge-baseを reservation token 付きで store へ記録する。pin 更新失敗は git merge 確定後なので log-only。
+- merge conflict、dirty worktree、base moved（concurrent update）は 409 で confirmation を再表示する。テストでは conflict/dirty 後に `ReserveMerge` が再度取れることを確認し、timeout は2分待つのではなく stub repo が受け取る context deadline を検査した。concurrent update は stub repo で `gitrepo.ErrConcurrentUpdate` を返し、base moved error を含む 409 re-render と reservation releaseを確認した。
+- status/repair/merge form は `data-partial` を付けず classic POST → 303 PRG のまま。live update は従来どおり store mutation event → SSE invalidation → fragment refetch が担う。
+
+server-side feature test では、status CSRF 403+header、close 時の pin/head/merge-base archive、repeated close 409、reopen、unknown status 400、missing pin と stale closed pin の repair、merge form の clean preview/CSRF/method radio、squash merge後の DB row/pin/base SHA、conflict/dirty re-renderと reservation release、unknown method 400、merge/close の reservation conflict、closed PR merge 409、merge context deadline、concurrent update re-renderを固定した。storybook には `StoryLaravelPullMerge` を追加し、fake repo/store interfaceを mutation 対応へ広げた。`make test-storybook` を含む full validation は通過。
+
+minigo/x/storybook 側の新しい不足や迂回は出なかった。`make test-storybook` は upstream minigo を fast-forward したが、storybook の挙動差や新しい回避策は観測しなかった。

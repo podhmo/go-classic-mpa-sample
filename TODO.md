@@ -42,7 +42,7 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
     - [x] **pulls metadata shell slice**: `/pulls` list、`/pulls/new` + create、`/pulls/{id}/edit` + update を移し、repo injection、ref normalization、create pin、CSRF、validation、pagination/filter、version conflict を検証する。
     - [x] **pulls detail live/moderation slice**: detail、article/comments fragments、detail SSE、comment edit/delete/hide/unhide を移す。comment create POST は files page 側 form も同じ endpoint を使うため次 slice に残す。
     - [x] **pulls files/comment creation slice**: files changed page と `/pulls/{id}/comments` POST を一緒に移し、diff rendering、rename/left-side anchor、snippet snapshot、partial append、CSRF を検証する。
-    - [ ] **pulls git mutation slice**: status close/reopen、repair-pin、merge confirmation/POST を移し、pin、merge reservation、conflict/dirty/concurrent update、timeout、PRG/fragment contract を検証する。
+    - [x] **pulls git mutation slice**: status close/reopen、repair-pin、merge confirmation/POST を移し、pin、merge reservation、conflict/dirty/concurrent update、timeout、PRG/fragment contract を検証する。
     - [ ] **pulls legacy browser cleanup**: legacy HTML pulls handlers/routes/templates/renderers の dead code を外し、API/CLI ownership を変えずに browser route の最終 parity を確認する。
   - [ ] **残存 shell/static/API 境界の判断**: home、locale endpoint、static assets、JSON API、404 fallback を Laravel へ移す対象とするか、legacy ownership のまま残すかを docs に決める。
   - [ ] **Laravel ORM/model 移行判断**: 既存 `internal/store` の system of record を維持するか、Unix timestamp schema conversion を含めて Laravel ORM へ移すかを実験結果から判断する。

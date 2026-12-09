@@ -224,6 +224,26 @@ func (s fixtureStore) CreatePRComment(context.Context, int64, store.PRCommentInp
 	panic("storybook: CreatePRComment not implemented")
 }
 
+func (s fixtureStore) ClosePullRequest(context.Context, int64, string, string) error {
+	panic("storybook: ClosePullRequest not implemented")
+}
+
+func (s fixtureStore) ReopenPullRequest(context.Context, int64) error {
+	panic("storybook: ReopenPullRequest not implemented")
+}
+
+func (s fixtureStore) ReserveMerge(context.Context, int64) (int64, error) {
+	panic("storybook: ReserveMerge not implemented")
+}
+
+func (s fixtureStore) ReleaseMerge(context.Context, int64, int64) error {
+	panic("storybook: ReleaseMerge not implemented")
+}
+
+func (s fixtureStore) MarkMergedWithReservation(context.Context, int64, store.PRMergeInfo, int64) error {
+	panic("storybook: MarkMergedWithReservation not implemented")
+}
+
 func (s fixtureStore) ListPRComments(_ context.Context, prID int64) ([]*store.PRComment, error) {
 	out := make([]*store.PRComment, 0, len(fixturePRComments))
 	for _, comment := range fixturePRComments {
@@ -539,6 +559,22 @@ func (fixturePullRepo) Log(context.Context, string, string) ([]gitrepo.Commit, e
 
 func (fixturePullRepo) CheckMergeResolved(context.Context, string, string) (*gitrepo.MergeCheck, error) {
 	return &gitrepo.MergeCheck{Status: gitrepo.MergeClean}, nil
+}
+
+func (fixturePullRepo) CheckMerge(context.Context, string, string) (*gitrepo.MergeCheck, error) {
+	return &gitrepo.MergeCheck{Status: gitrepo.MergeClean}, nil
+}
+
+func (fixturePullRepo) Merge(context.Context, string, string, gitrepo.MergeMethod, string) (*gitrepo.MergeResult, error) {
+	panic("storybook: Merge not implemented")
+}
+
+func (fixturePullRepo) UpdatePin(context.Context, int64, string) error {
+	panic("storybook: UpdatePin not implemented")
+}
+
+func (fixturePullRepo) RepairPin(context.Context, int64, string, string) error {
+	panic("storybook: RepairPin not implemented")
 }
 
 func (fixturePullRepo) MergeBase(context.Context, string, string) (string, error) {

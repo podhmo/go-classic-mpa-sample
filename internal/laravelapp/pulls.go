@@ -26,6 +26,11 @@ type pullStore interface {
 	GetPullRequest(context.Context, int64) (*store.PullRequest, error)
 	CreatePullRequest(context.Context, store.PRInput, int64, func(int64) error) (int64, error)
 	UpdatePullRequest(context.Context, int64, store.PRInput) error
+	ClosePullRequest(context.Context, int64, string, string) error
+	ReopenPullRequest(context.Context, int64) error
+	ReserveMerge(context.Context, int64) (int64, error)
+	ReleaseMerge(context.Context, int64, int64) error
+	MarkMergedWithReservation(context.Context, int64, store.PRMergeInfo, int64) error
 	ListPRComments(context.Context, int64) ([]*store.PRComment, error)
 	CreatePRComment(context.Context, int64, store.PRCommentInput, int64) (int64, error)
 	UpdatePRCommentVersion(context.Context, int64, int64, string, int64) error
@@ -42,6 +47,10 @@ type PullRepo interface {
 	Log(context.Context, string, string) ([]gitrepo.Commit, error)
 	CheckMergeResolved(context.Context, string, string) (*gitrepo.MergeCheck, error)
 	MergeBase(context.Context, string, string) (string, error)
+	CheckMerge(context.Context, string, string) (*gitrepo.MergeCheck, error)
+	Merge(context.Context, string, string, gitrepo.MergeMethod, string) (*gitrepo.MergeResult, error)
+	UpdatePin(context.Context, int64, string) error
+	RepairPin(context.Context, int64, string, string) error
 	ChangedFiles(context.Context, string, string) ([]gitrepo.FileChange, error)
 	Diff(context.Context, string, string, ...string) (string, bool, error)
 	Snippet(context.Context, string, string, int, int) (string, int, error)

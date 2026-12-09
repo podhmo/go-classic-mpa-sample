@@ -1,5 +1,13 @@
 # 決定事項（Decisions）
 
+## Laravel pulls git mutation boundary（2026-12-09、Laravel Go 移植実験）
+
+- **status/repair-pin/merge は partial form 化せず classic POST + 303 PRG のままにする**: legacy detail のこれらの form は full-page navigation 前提で、SSE invalidation が後続の fragment refetch を担う。Laravel route でも response shape を変えない。
+- **merge の write ordering は legacy と同じく DB reservation → git merge → pin → DB merged**: pin 更新失敗時は git merge が既に確定しているため 500 にせず log-only とする。reservation release は defer で行い、成功時の `MarkMergedWithReservation` が同じ write で予約をクリアする。
+- **conflict/dirty worktree/base moved は 409 で merge confirmation を再表示する**: これらは retryable な状態競合なので generic error page にせず、最新の merge check を載せる。unknown method・closed PR・store transition error は現状 framework generic error pageのままで、pulls cleanup sliceで error parity を判断する。
+- **repair-pin は observed pin に対する compare-and-swapに限定する**: open PR は live head、closed/merged PR は recorded head SHA を target にする。healthy pin への POST は git write をせず detail へ戻す。
+
+
 ## Laravel pulls files/comment creation boundary（2026-12-09、Laravel Go 移植実験）
 
 - **files page と comment create POST は同じ slice で Laravel へ移す**: line-comment form は files page にしかなく、plain/anchored comment が同じ `/pulls/{id}/comments` endpoint を共有するため。これで detail slice に残っていた legacy create fragment の CSRF token 不整合を解消する。
