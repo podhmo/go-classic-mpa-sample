@@ -1522,3 +1522,8 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 - real network/comparisonのために残るcustom harnessでも、browser production behaviorのfixtureはfrozen classic storeで作らない。workspace/issue/discussion/thread/reply/userはproduction actions、category lookupはproduction model queryを使う。これによりschema side effectやlegacy write semanticsをproduction testへ持ち込まない。
 - legacy storeが残るのは、comparison fallbackをconstructするためのclassic implementation、およびlegacy session cookie rejectionを検証するためのexplicit compatibility pathだけである。storeをfixture convenienceとして返すshared helperは持たない。
 - pullのrepo-dependent custom harnessは別境界として扱う。この判断はnon-pull custom harnessに限定する。
+
+## CLI local database preparationはmaster seedまで行う（2026-12-10）
+
+- `zatu` local modeはserverと同じproduction persistenceを直接開く。fresh DBでschemaだけ適用するとissue master labelはlegacy baseline由来で見えるのにdiscussion categoryがなく、resourceごとに使える状態が崩れる。したがってCLI preparationはLaravel migrations後に `seeders.EnsureMasterData` まで行う。
+- これはdemo dataの自動投入ではない。master dataはproduction reference dataでありidempotentにのみ挿入する。upstream Laravelの `migrate` / `db:seed` 分離とはずれるが、zatudanのstore.Open-styleな自動準備contractに合わせる。

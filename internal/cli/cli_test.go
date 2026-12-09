@@ -122,6 +122,13 @@ func TestDefaultLocalBackendPreparesLaravelSchemaWithoutLegacyStore(t *testing.T
 	if len(labels) == 0 {
 		t.Fatal("master issue labels missing")
 	}
+	categories, err := backend.ListDiscussionCategories(context.Background())
+	if err != nil {
+		t.Fatalf("ListDiscussionCategories: %v", err)
+	}
+	if len(categories) == 0 {
+		t.Fatal("master discussion categories missing")
+	}
 	if err := closer.Close(); err != nil {
 		t.Fatalf("close backend: %v", err)
 	}

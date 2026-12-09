@@ -1138,3 +1138,6 @@ root `tests` に`go list -deps`ベースのarchitecture testを追加し、produ
 ## 実装ログ: custom harness fixture の production action 化（non-pull）（2026-12-10）
 
 `newExperimentServer` がfrozen classic storeをfixture convenienceとして返す形をやめ、`bootstrap.Database`を返す形へ変えた。auth/compat/validation redirect/issue detail SSE/discussion detail SSEのfixture投入はproduction actions/modelsへ移した。legacy storeはcomparison fallback constructionとlegacy session cookie rejectionのexplicit compatibility pathにだけ残る。`go test ./tests/feature -count=1` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。
+## 実装ログ: CLI local database preparation の master seed 化（2026-12-10）
+
+`zatu` local modeのdatabase preparationをLaravel migrationsだけでなくproduction master seederまで進めた。fresh DBでもmaster labelsとdiscussion categoriesが両方使える。discussion CLI tests側の個別category seed helperは不要になったため削除し、default local backend testにcategory assertionを追加した。`go test ./internal/cli -count=1` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。

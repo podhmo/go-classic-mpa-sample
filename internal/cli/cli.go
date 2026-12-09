@@ -40,6 +40,7 @@ import (
 
 	"github.com/podhmo/go-classic-mpa-sample/actions"
 	"github.com/podhmo/go-classic-mpa-sample/database/migrations"
+	"github.com/podhmo/go-classic-mpa-sample/database/seeders"
 	"github.com/podhmo/go-classic-mpa-sample/gitrepo"
 	"github.com/podhmo/go-classic-mpa-sample/internal/client"
 	"github.com/podhmo/go-classic-mpa-sample/internal/legacycontract"
@@ -650,14 +651,16 @@ func isHelpArg(s string) bool {
 	return s == "help" || s == "--help" || s == "-h"
 }
 
-// prepareLocalDatabase applies the same Laravel-owned schema chain as the
-// server to a database opened directly by the CLI. The legacy store used to
+// prepareLocalDatabase applies the same Laravel-owned schema and master-data
+// preparation as the server to a database opened directly by the CLI. The legacy store used to
 // be opened only for this migration side effect (and for an embedded fallback
 // that every method now overrides); legacy sessions are no longer repaired or
 // swept here because production browser auth uses laravel_sessions.
 func prepareLocalDatabase(ctx context.Context, database *laraveldb.DB) error {
-	_, err := (laraveldb.Migrator{DB: database, Migrations: migrations.All}).Migrate(ctx)
-	return err
+	if _, err := (laraveldb.Migrator{DB: database, Migrations: migrations.All}).Migrate(ctx); err != nil {
+		return err
+	}
+	return seeders.EnsureMasterData(database.Context(ctx))
 }
 
 func (o Options) withDefaults() Options {
