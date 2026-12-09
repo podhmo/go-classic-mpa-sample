@@ -1330,3 +1330,6 @@ pull status/repair/merge redirectを `routepath` へ移した。backend/internal
 ## 実装ログ: pull comment mutation redirect の named route 化（2026-12-10）
 
 pull comment create/delete/hide redirectを `routepath` へ移した。backend/internal変更で出力pathは不変のため `make test-storybook` は省略した。
+## 実装ログ: discussion mutation URL の named route 化（2026-12-10）
+
+discussion create/store/edit/update/destroyのserver-side URLを `routepath` へ移した。backend/internal変更で出力pathは不変のため `make test-storybook` は省略した。

@@ -1795,3 +1795,7 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 ## pull comment mutation redirectもnamed routeから生成する（2026-12-10）
 
 - pull comment create/delete/hideのPRG redirectは `routepath` 経由にする。edit/delete form actionは`.Action` model compositionを含むため、issue側と同じく別sliceで扱う。
+
+## discussion mutationのserver-side URLもnamed routeから生成する（2026-12-10）
+
+- discussion create form action、store redirect、edit form action/cancel、destroy redirectはissueと同じく `routepath` 経由にする。filter/pager/fragment URLはquery文字列を含むためこのsliceでは手書きpathに残す。

@@ -24,6 +24,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/support/layout"
 	"github.com/podhmo/go-classic-mpa-sample/support/pager"
 	"github.com/podhmo/go-classic-mpa-sample/support/partial"
+	"github.com/podhmo/go-classic-mpa-sample/support/routepath"
 	"github.com/podhmo/go-classic-mpa-sample/support/uimessages"
 	"github.com/podhmo/go-classic-mpa-sample/support/workspace"
 )
@@ -260,6 +261,14 @@ func Events(r *lweb.Request) *lweb.Response {
 	})
 }
 
+func discussionCollectionPath(r *lweb.Request) (string, error) {
+	return routepath.Path(r, "discussions.store", "workspace", r.PathValue("workspace"))
+}
+
+func discussionDetailPath(r *lweb.Request, workspaceSlug string, discussionID int64) (string, error) {
+	return routepath.Path(r, "discussions.show", "workspace", workspaceSlug, "id", discussionID)
+}
+
 func formPage(r *lweb.Request, input actions.DiscussionInput, heading, action, submitLabel, detailURL string) (discussionFormPage, error) {
 	base, err := workspacePage(r)
 	if err != nil {
@@ -287,7 +296,11 @@ func formPage(r *lweb.Request, input actions.DiscussionInput, heading, action, s
 
 func Create(r *lweb.Request) *lweb.Response {
 	lang := i18n.StateFrom(r.Context()).Lang
-	page, err := formPage(r, actions.DiscussionInput{}, uimessages.MessageText(lang, "NewDiscussion"), "/w/"+r.PathValue("workspace")+"/discussions", uimessages.MessageText(lang, "CreateDiscussion"), "")
+	action, err := discussionCollectionPath(r)
+	if err != nil {
+		return lweb.Fail(err)
+	}
+	page, err := formPage(r, actions.DiscussionInput{}, uimessages.MessageText(lang, "NewDiscussion"), action, uimessages.MessageText(lang, "CreateDiscussion"), "")
 	if err != nil {
 		return workspace.Error(err)
 	}
@@ -296,7 +309,11 @@ func Create(r *lweb.Request) *lweb.Response {
 
 func createFormFragment(r *lweb.Request, input actions.DiscussionInput) *lweb.Response {
 	lang := i18n.StateFrom(r.Context()).Lang
-	page, err := formPage(r, input, uimessages.MessageText(lang, "NewDiscussion"), "/w/"+r.PathValue("workspace")+"/discussions", uimessages.MessageText(lang, "CreateDiscussion"), "")
+	action, err := discussionCollectionPath(r)
+	if err != nil {
+		return lweb.Fail(err)
+	}
+	page, err := formPage(r, input, uimessages.MessageText(lang, "NewDiscussion"), action, uimessages.MessageText(lang, "CreateDiscussion"), "")
 	if err != nil {
 		return lweb.Fail(err)
 	}
@@ -339,7 +356,10 @@ func Store(r *lweb.Request) *lweb.Response {
 		return lweb.Fail(err)
 	}
 
-	detailURL := fmt.Sprintf("/w/%s/discussions/%d", base.Workspace.Slug, discussion.ID)
+	detailURL, err := discussionDetailPath(r, base.Workspace.Slug, discussion.ID)
+	if err != nil {
+		return lweb.Fail(err)
+	}
 	var res *lweb.Response
 	if partial.Wants(r) {
 		res = lweb.View("discussions.form", discussionFormPage{
@@ -381,10 +401,17 @@ func editPage(r *lweb.Request) (discussionFormPage, *models.Discussion, error) {
 		input.LabelIDs = append(input.LabelIDs, label.ID)
 	}
 	lang := i18n.StateFrom(r.Context()).Lang
-	detailURL := fmt.Sprintf("/w/%s/discussions/%d", base.Workspace.Slug, discussion.ID)
+	detailURL, err := discussionDetailPath(r, base.Workspace.Slug, discussion.ID)
+	if err != nil {
+		return discussionFormPage{}, nil, err
+	}
+	editURL, err := routepath.Path(r, "discussions.update", "workspace", base.Workspace.Slug, "id", discussion.ID)
+	if err != nil {
+		return discussionFormPage{}, nil, err
+	}
 	page, err := formPage(r, input,
 		fmt.Sprintf(uimessages.MessageText(lang, "EditDiscussion"), discussion.ID),
-		detailURL+"/edit",
+		editURL,
 		uimessages.MessageText(lang, "BtnSaveChanges"),
 		detailURL,
 	)
@@ -494,5 +521,9 @@ func Destroy(r *lweb.Request) *lweb.Response {
 	if err := actions.DeleteDiscussion(r, page.Discussion.ID); err != nil {
 		return workspace.Error(err)
 	}
-	return lweb.Redirect("/w/" + page.Workspace.Slug + "/discussions").WithStatus(http.StatusSeeOther)
+	collectionURL, err := routepath.Path(r, "discussions.index", "workspace", page.Workspace.Slug)
+	if err != nil {
+		return lweb.Fail(err)
+	}
+	return lweb.Redirect(collectionURL).WithStatus(http.StatusSeeOther)
 }
