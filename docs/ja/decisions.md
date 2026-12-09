@@ -1,5 +1,12 @@
 # 決定事項（Decisions）
 
+## Laravel shell/static/API boundary（2026-12-09、Laravel Go 移植実験）
+
+- **home と `/locale` は Laravel へ移す**: どちらも browser shell の small endpoint で、workspace lookup、Referer sanitization、plaintext lang cookie の parity を feature test で固定できる。legacy 側実装は strangler 期間の direct mount/storybook 互換のため一旦残す。
+- **`/static/` は legacy/stdlib ownership に残す**: 現行実装は embedded asset、exact path allowlist、content hash query、immutable cache、ETag/304、gzip variant、`application/speculationrules+json` を組み合わせている。Laravel の public directory serving は物理ファイル前提でこの契約をそのまま担わず、framework route へ移しても薄い wrapper 以上の価値がない。
+- **JSON API は Laravel へ移さず `internal/api` ownership に残す**: `/api/v1` は token auth、versioned wire contract、JSON error shape、CLI client compatibility を持つ大きな surface で、browser MPA 移行の検証対象ではない。Laravel API routes の JSON error rendering が使えるとしても、移行コストに対して実験上の新情報が少ない。
+- **404 fallback は static/API が legacy に残る間は legacy shell ownershipに残す**: `route.Handle("/{fallback...}", legacy)` は temporary scaffold ではなく、stdlib mux の trailing slash/405/styled 404/static/API contract を保つ adapter と位置付ける。migrated Laravel route 自体が返す framework generic error page は別途 error page parity slice で扱う。
+
 ## Laravel pulls legacy browser cleanup boundary（2026-12-09、Laravel Go 移植実験）
 
 - **browser `/pulls` routes は Laravel 専有にし、legacy の pulls HTML handlers/routes/templates/renderers/stories は削除する**: production は必ず `laravelapp.FrontController` 経由なので、legacy fallback 側へ同じ path を残す必要はない。legacy handler を直接立てた test/storybook mount では `/pulls` が 404 になることを明示的に固定する。

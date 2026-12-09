@@ -491,3 +491,16 @@ legacy `internal/web` の pulls browser handlers/routes/templates/renderers/stor
 検証では、legacy direct `/pulls` 404、repo-less Laravel `/pulls` 系 404/nav 非表示、移した diff splitter、既存 Laravel pulls feature tests、API/CLI tests、storybook tests を通した。full `go test ./...` と `make test-storybook` は通過。さらに `tools/demo-pr-history.sh` の fixture DB/repo を使って実サーバーを起動し、`/pulls?status=all` に merged/closed の2件、detail/files/article/comments fragments が 200 で出ることを curl で確認した。`ZATUDAN_REPO=off` の実サーバーでは `/pulls`・new/detail/files/merge が 404 で issues nav の pulls link も 0 件だった。gofmt 確認は削除 file を stage する前の `git ls-files` が deleted path を返すため一度 `lstat` で失敗した。この gotcha は pitfalls.md へ記録した。
 
 minigo/x/storybook 側の新しい不足や迂回は出なかった。legacy storybook から旧 pull page stories を消しても unified library の Laravel pull storiesが残り、`make test-storybook` が通ることを確認した。
+
+## 29. 残存 shell/static/API 境界の判断（2026-12-09）
+
+pulls cleanup 後に残る legacy ownership を inventory した。browser resource page はほぼ Laravel route へ移った一方、home、`/locale`、`/static/`、JSON API、styled 404 fallback が残っている。
+
+判断:
+
+- home と `/locale` は Laravel へ移す。root redirect は default workspace → first workspace → `/workspaces` の小さい分岐、`/locale` は valid lang + same-origin Referer へ戻るだけなので、framework 移行のコストより front controller 側へ揃える利益が大きい。legacy direct mount/storybook 用の実装はすぐには消さない。
+- `/static/` は legacy/stdlib ownership に残す。Laravel v0.3.0 の docs では fallback 前に public directory の physical file を serve するが、zatudan の asset は embed.FS 上の exact path で、content hash query、immutable cache、ETag/304、gzip variant、speculationrules の特殊 media typeを持つ。これを Laravel handler へ移しても abstraction の利より custom response 再実装が増える。
+- JSON API は Laravel へ移さない。`internal/api` は token auth、versioned `/api/v1` wire、JSON error shape、CLI compatibility を持ち、browser MPA migration の成果とは独立している。Laravel API routes は `/api/v1` prefix と JSON error をサポートするが、全 endpoint を写しても CLI contract を変えない限り学びが薄い。
+- 404 fallback は static/API を legacy に残す間は legacy shell ownershipに残す。`route.Handle("/{fallback...}", legacy)` は一時的な scaffold というより、stdlib mux の method/trailing slash/static/API/styled 404 semantics を保つ adapter。なお、migrated Laravel route 自身が `Abort` した場合の error page は framework generic のままで legacy styled page と異なる。これは fallback ownership とは別問題なので、error page parity slice として TODO へ分けた。
+
+この判断自体は docs-only で、minigo/x/storybook 側の新しい不足や迂回は出ていない。framework docs 側でも、public file serving・API prefix/JSON errors・fallback が GET/HEAD only・custom error renderingという今回必要な仕様は確認できた。次は home/locale slice を実装する。
