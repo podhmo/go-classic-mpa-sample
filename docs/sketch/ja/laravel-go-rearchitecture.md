@@ -214,3 +214,10 @@ classic lane は `internal/web` の implementation と story が同居したま�
 `handlers/workspaces`、`handlers/auth`、`handlers/labels` から transitional な `Handlers` struct、constructor、package-level wrapper を除いた。route action は `services.From(r)` から narrow persistence interface を満たす store を直接取得し、package-level function として完結する。SSE を持つ workspaces も request ごとの struct を介さず `services.From(r).Hub` を使う。
 
 これで shell/preview を含む小さい resource は upstream 推奨の package-level action に揃った。`issues`、`discussions`、`pulls` はまだ同じ transitional shape が残るが、小さい resource で compile error が限定的であることを確認できたため、同じ方針で段階的に削る。
+
+
+## 実装ログ: issue status の sub-resource 化（2026-12-09）
+
+`/w/{workspace}/issues/{id}/status` を `handlers/issuestatus.Store` へ移した。canonical workspace redirect を含む issue route model の解決は `support/issueload` に寄せ、`handlers/issues` の detail page と sub-resource で共有する。status update 自体は単一 store call のため action 抽出せず、HTTP validation と `X-Partial` response だけを handler に残す。
+
+`issue_article` fragment は comments/session user を参照しないため、partial response では detail page 全体ではなく issue/workspace だけの view data を渡す。共有 loader は HTML rendering model ではなく route model の owner であり、view model の肥大化を避ける意図がある。

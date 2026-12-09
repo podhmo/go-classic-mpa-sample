@@ -24,6 +24,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/support/comments"
 	"github.com/podhmo/go-classic-mpa-sample/support/draft"
 	"github.com/podhmo/go-classic-mpa-sample/support/i18n"
+	"github.com/podhmo/go-classic-mpa-sample/support/issueload"
 	"github.com/podhmo/go-classic-mpa-sample/support/layout"
 	"github.com/podhmo/go-classic-mpa-sample/support/pager"
 	"github.com/podhmo/go-classic-mpa-sample/support/partial"
@@ -44,7 +45,6 @@ type Persistence interface {
 	CreateIssue(context.Context, int64, store.IssueInput, int64) (int64, error)
 	UpdateIssue(context.Context, int64, store.IssueInput) error
 	DeleteIssue(context.Context, int64) error
-	SetIssueStatus(context.Context, int64, string) error
 	ListComments(context.Context, int64) ([]*store.Comment, error)
 	GetComment(context.Context, int64, int64) (*store.Comment, error)
 	CreateComment(context.Context, int64, string, int64) (int64, error)
@@ -105,10 +105,6 @@ func ArticleFragment(r *lweb.Request) *lweb.Response {
 
 func CommentsFragment(r *lweb.Request) *lweb.Response {
 	return handlersFrom(r).CommentsFragment(r)
-}
-
-func UpdateStatus(r *lweb.Request) *lweb.Response {
-	return handlersFrom(r).UpdateStatus(r)
 }
 
 func StoreComment(r *lweb.Request) *lweb.Response {
@@ -413,33 +409,15 @@ func (h *Handlers) Events(r *lweb.Request) *lweb.Response {
 }
 
 func (h *Handlers) detailPage(r *lweb.Request) (issueDetailPage, error) {
-	base, err := h.workspacePage(r)
+	detail, err := issueload.Load(r, h.store)
 	if err != nil {
 		return issueDetailPage{}, err
 	}
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil || id <= 0 {
-		return issueDetailPage{}, store.ErrNotFound
-	}
-	issue, err := h.store.GetIssue(r, id)
+	comments, err := h.store.ListComments(r, detail.Issue.ID)
 	if err != nil {
 		return issueDetailPage{}, err
 	}
-	if issue.WorkspaceID != base.Workspace.ID {
-		if r.Method != http.MethodGet && r.Method != http.MethodHead {
-			return issueDetailPage{}, store.ErrNotFound
-		}
-		real, err := h.store.WorkspaceByID(r, issue.WorkspaceID)
-		if err != nil {
-			return issueDetailPage{}, err
-		}
-		return issueDetailPage{}, &workspace.CanonicalRedirect{Target: workspace.RebasePath(r, "/w/"+real.Slug)}
-	}
-	comments, err := h.store.ListComments(r, issue.ID)
-	if err != nil {
-		return issueDetailPage{}, err
-	}
-	return issueDetailPage{Base: base, Issue: issue, Comments: comments}, nil
+	return issueDetailPage{Base: detail.Base, Issue: detail.Issue, Comments: comments}, nil
 }
 
 func (h *Handlers) Show(r *lweb.Request) *lweb.Response {
@@ -493,35 +471,6 @@ func (h *Handlers) DetailEvents(r *lweb.Request) *lweb.Response {
 			}
 		},
 	}.Response()
-}
-
-func (h *Handlers) UpdateStatus(r *lweb.Request) *lweb.Response {
-	page, err := h.detailPage(r)
-	if err != nil {
-		return workspace.Error(err)
-	}
-	var form struct {
-		Status string `json:"status"`
-	}
-	if err := r.BindInto(&form); err != nil {
-		return lweb.Fail(err)
-	}
-	if form.Status != store.StatusOpen && form.Status != store.StatusClosed {
-		return apperror.Failure(http.StatusBadRequest, "ErrBadRequestH", "ErrStatusValue", nil)
-	}
-	if err := h.store.SetIssueStatus(r, page.Issue.ID, form.Status); err != nil {
-		return workspace.Error(err)
-	}
-	if !partial.Wants(r) {
-		return lweb.Redirect(fmt.Sprintf("/w/%s/issues/%d", page.Workspace.Slug, page.Issue.ID)).WithStatus(http.StatusSeeOther)
-	}
-
-	issue, err := h.store.GetIssueInWorkspace(r, page.Workspace.ID, page.Issue.ID)
-	if err != nil {
-		return workspace.Error(err)
-	}
-	page.Issue = issue
-	return lweb.View("issues.show", page).Fragment("issue_article")
 }
 
 func (h *Handlers) ArticleFragment(r *lweb.Request) *lweb.Response {

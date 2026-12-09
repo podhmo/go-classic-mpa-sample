@@ -13,6 +13,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/handlers/compatibility"
 	"github.com/podhmo/go-classic-mpa-sample/handlers/discussions"
 	"github.com/podhmo/go-classic-mpa-sample/handlers/issues"
+	"github.com/podhmo/go-classic-mpa-sample/handlers/issuestatus"
 	"github.com/podhmo/go-classic-mpa-sample/handlers/labelarchives"
 	"github.com/podhmo/go-classic-mpa-sample/handlers/labels"
 	"github.com/podhmo/go-classic-mpa-sample/handlers/preview"
@@ -63,7 +64,7 @@ func Web(compat *compatibility.Handlers, legacy http.Handler, pullsOn bool) func
 		i18n.Localized(route.Get("/w/{workspace}/issues/{id}/events", issues.DetailEvents)).Name("issues.events.detail")
 		i18n.Localized(route.Get("/w/{workspace}/issues/{id}/fragments/article", issues.ArticleFragment)).Name("issues.fragments.article")
 		i18n.Localized(route.Get("/w/{workspace}/issues/{id}/fragments/comments", issues.CommentsFragment)).Name("issues.fragments.comments")
-		i18n.Localized(route.Post("/w/{workspace}/issues/{id}/status", issues.UpdateStatus)).Name("issues.status.update")
+		i18n.Localized(route.Post("/w/{workspace}/issues/{id}/status", issuestatus.Store)).Name("issues.status.update")
 		i18n.Localized(route.Post("/w/{workspace}/issues/{id}/comments", issues.StoreComment)).Name("issues.comments.store")
 		i18n.Localized(route.Get("/w/{workspace}/issues/{id}/comments/{cid}/edit", issues.EditComment)).Name("issues.comments.edit")
 		i18n.Localized(route.Post("/w/{workspace}/issues/{id}/comments/{cid}/edit", issues.UpdateComment)).Name("issues.comments.update")
