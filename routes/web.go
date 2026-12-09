@@ -46,7 +46,7 @@ import (
 
 // Web registers the production web route table.
 func Web(route *routing.Router, cfg *config.Config) {
-	WebWithFallback(fallback.WithStatic(fallback.NotFound()))(route, cfg)
+	WebWithFallback(fallback.NotFound())(route, cfg)
 }
 
 // WebWithFallback returns web route registration for comparison tests that

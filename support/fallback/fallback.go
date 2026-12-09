@@ -18,24 +18,6 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/support/uimessages"
 )
 
-// WithStatic serves exact embedded public asset paths before the browser
-// fallback. It keeps the resources package's stdlib asset contract out of the
-// Laravel route table while still letting the app fallback compose it.
-func WithStatic(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if resources.IsStaticPath(r.URL.Path) {
-			h := w.Header()
-			securityheaders.Apply(h)
-			h.Add("Vary", "Sec-Fetch-Site")
-			h.Add("Vary", "Origin")
-			h.Add("Vary", "Accept-Language")
-			resources.StaticHandler().ServeHTTP(w, r)
-			return
-		}
-		next.ServeHTTP(w, r)
-	})
-}
-
 type page struct {
 	layout.Base
 	Code    int

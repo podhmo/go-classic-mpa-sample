@@ -1168,3 +1168,6 @@ issue/discussion/workspace list SSEとissue/discussion detail SSEのcustom harne
 ## 実装ログ: static asset routing の Laravel route 化（2026-12-10）
 
 exact `/static/*` assetを `bootstrap.MountStatic` のouter mountから `routes.Web` のexact standard-handler routeへ移した。`resources.StaticPaths` が登録済みasset pathを供給し、unknown `/static/not-present.js` はstyled fallback 404、stale versionはresources handlerの404を保つ。production serverとpull custom harnessから `MountStatic` compositionを外し、bootstrapの関数自体も削除した。`resources` をproduction/internal dependency architecture testへ追加した。`go test ./tests/feature -run TestProductionStaticAssetsUseResourcesHandler -count=1` と `go test ./bootstrap ./routes ./resources ./internal/web -count=1` を通した。static routing ownershipを変えたため `make test-storybook` も最終確認で実行する。
+## 実装ログ: static fallback wrapper の除去（2026-12-10）
+
+前sliceでexact static route化した後も `routes.Web` が `fallback.WithStatic` を通していたため、fallback側の重複wrapperを除去した。これでexact assetはLaravel route tableだけがserveし、fallbackはunknown pathのstyled 404専用になる。`internal/web` frozen fallbackがassetをserveしないcontractは変えない。
