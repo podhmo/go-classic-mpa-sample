@@ -5,7 +5,6 @@ import (
 
 	"github.com/podhmo/go-classic-mpa-sample/internal/export"
 	"github.com/podhmo/go-classic-mpa-sample/internal/legacycontract"
-	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	"github.com/podhmo/go-classic-mpa-sample/models"
 )
 
@@ -23,7 +22,7 @@ func DiscussionMarkdown(discussion *legacycontract.Discussion, threads []*legacy
 
 // PullRequestMarkdown renders the frozen store-shaped pull export contract
 // through the production model renderer.
-func PullRequestMarkdown(pr *store.PullRequest, commits []export.PRCommit, comments []*store.PRComment) string {
+func PullRequestMarkdown(pr *legacycontract.PullRequest, commits []export.PRCommit, comments []*legacycontract.PRComment) string {
 	return export.PullRequestMarkdown(export.PRMarkdownData{PR: pullModel(pr), Commits: commits, Comments: pullCommentModels(comments)})
 }
 
@@ -186,7 +185,7 @@ func threadModels(threads []*legacycontract.DiscussionThread) []models.Discussio
 	return out
 }
 
-func pullModel(pr *store.PullRequest) *models.PullRequest {
+func pullModel(pr *legacycontract.PullRequest) *models.PullRequest {
 	if pr == nil {
 		return nil
 	}
@@ -216,7 +215,7 @@ func pullModel(pr *store.PullRequest) *models.PullRequest {
 	}
 }
 
-func pullCommentModel(comment *store.PRComment) *models.PullComment {
+func pullCommentModel(comment *legacycontract.PRComment) *models.PullComment {
 	if comment == nil {
 		return nil
 	}
@@ -249,7 +248,7 @@ func pullCommentModel(comment *store.PRComment) *models.PullComment {
 	return out
 }
 
-func pullCommentModels(comments []*store.PRComment) []*models.PullComment {
+func pullCommentModels(comments []*legacycontract.PRComment) []*models.PullComment {
 	out := make([]*models.PullComment, 0, len(comments))
 	for _, comment := range comments {
 		out = append(out, pullCommentModel(comment))

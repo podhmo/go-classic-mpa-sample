@@ -3,7 +3,6 @@ package legacyconv
 import (
 	"github.com/podhmo/go-classic-mpa-sample/actions"
 	"github.com/podhmo/go-classic-mpa-sample/internal/legacycontract"
-	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	"github.com/podhmo/go-classic-mpa-sample/support/discussionload"
 	"github.com/podhmo/go-classic-mpa-sample/support/issueload"
 	"github.com/podhmo/go-classic-mpa-sample/support/pullload"
@@ -56,7 +55,7 @@ func DiscussionInput(input legacycontract.DiscussionInput) actions.DiscussionInp
 
 // PullFilter converts the frozen legacy pull list filter at API/CLI
 // boundaries to the production query input.
-func PullFilter(f store.PRListFilter) pullload.ListFilter {
+func PullFilter(f legacycontract.PRListFilter) pullload.ListFilter {
 	return pullload.ListFilter{
 		Status: f.Status, Query: f.Query, Sort: f.Sort,
 		Page: f.Page, PerPage: f.PerPage,
@@ -65,7 +64,7 @@ func PullFilter(f store.PRListFilter) pullload.ListFilter {
 
 // PullInput converts the frozen legacy pull write input to the production
 // action input.
-func PullInput(input store.PRInput) actions.PullInput {
+func PullInput(input legacycontract.PRInput) actions.PullInput {
 	return actions.PullInput{
 		BaseRef: input.BaseRef, HeadRef: input.HeadRef,
 		BaseSHA: input.BaseSHA, HeadSHA: input.HeadSHA,
@@ -76,7 +75,7 @@ func PullInput(input store.PRInput) actions.PullInput {
 
 // PullCommentInput converts the frozen legacy pull comment input to the
 // production action input.
-func PullCommentInput(input store.PRCommentInput) actions.PullCommentInput {
+func PullCommentInput(input legacycontract.PRCommentInput) actions.PullCommentInput {
 	return actions.PullCommentInput{
 		Body: input.Body, Path: input.Path, Line: input.Line, Side: input.Side,
 		AnchorSHA: input.AnchorSHA, DiffSnippet: input.DiffSnippet,
@@ -85,7 +84,7 @@ func PullCommentInput(input store.PRCommentInput) actions.PullCommentInput {
 
 // PullMergeInfo converts the frozen legacy merge metadata to the production
 // action input.
-func PullMergeInfo(info store.PRMergeInfo) actions.PullMergeInfo {
+func PullMergeInfo(info legacycontract.PRMergeInfo) actions.PullMergeInfo {
 	return actions.PullMergeInfo{
 		MergeSHA: info.MergeSHA, MergeMethod: info.MergeMethod,
 		HeadSHA: info.HeadSHA, MergeBaseSHA: info.MergeBaseSHA,

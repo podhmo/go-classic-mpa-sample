@@ -29,7 +29,6 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
 	"github.com/podhmo/go-classic-mpa-sample/internal/legacycontract"
 	"github.com/podhmo/go-classic-mpa-sample/internal/legacyconv"
-	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	"github.com/podhmo/go-classic-mpa-sample/models"
 	"github.com/podhmo/go-classic-mpa-sample/support/discussionload"
 	"github.com/podhmo/go-classic-mpa-sample/support/issueload"
@@ -90,20 +89,20 @@ type Store interface {
 
 	// Pull requests — workspace-independent (docs/sketch/ja/
 	// pull-requests.md §6). These mount only with a *gitrepo.Repo.
-	ListPullRequests(ctx context.Context, f store.PRListFilter) ([]*store.PullRequest, int, error)
-	GetPullRequest(ctx context.Context, id int64) (*store.PullRequest, error)
-	CreatePullRequest(ctx context.Context, in store.PRInput, authorID int64, pin func(prID int64) error) (int64, error)
-	UpdatePullRequest(ctx context.Context, id int64, in store.PRInput) error
+	ListPullRequests(ctx context.Context, f legacycontract.PRListFilter) ([]*legacycontract.PullRequest, int, error)
+	GetPullRequest(ctx context.Context, id int64) (*legacycontract.PullRequest, error)
+	CreatePullRequest(ctx context.Context, in legacycontract.PRInput, authorID int64, pin func(prID int64) error) (int64, error)
+	UpdatePullRequest(ctx context.Context, id int64, in legacycontract.PRInput) error
 	DeletePullRequest(ctx context.Context, id int64) error
 	ClosePullRequest(ctx context.Context, id int64, headSHA, mergeBaseSHA string) error
 	ReopenPullRequest(ctx context.Context, id int64) error
-	MarkMerged(ctx context.Context, id int64, mi store.PRMergeInfo) error
+	MarkMerged(ctx context.Context, id int64, mi legacycontract.PRMergeInfo) error
 	ReserveMerge(ctx context.Context, id int64) (int64, error)
 	ReleaseMerge(ctx context.Context, id int64, token int64) error
-	MarkMergedWithReservation(ctx context.Context, id int64, mi store.PRMergeInfo, token int64) error
-	ListPRComments(ctx context.Context, prID int64) ([]*store.PRComment, error)
-	GetPRComment(ctx context.Context, prID, commentID int64) (*store.PRComment, error)
-	CreatePRComment(ctx context.Context, prID int64, in store.PRCommentInput, authorID int64) (int64, error)
+	MarkMergedWithReservation(ctx context.Context, id int64, mi legacycontract.PRMergeInfo, token int64) error
+	ListPRComments(ctx context.Context, prID int64) ([]*legacycontract.PRComment, error)
+	GetPRComment(ctx context.Context, prID, commentID int64) (*legacycontract.PRComment, error)
+	CreatePRComment(ctx context.Context, prID int64, in legacycontract.PRCommentInput, authorID int64) (int64, error)
 	UpdatePRComment(ctx context.Context, prID, commentID int64, body string) error
 	UpdatePRCommentVersion(ctx context.Context, prID, commentID int64, body string, expectedVersion int64) error
 	DeletePRComment(ctx context.Context, prID, commentID int64) error
@@ -661,7 +660,7 @@ func (h *handler) setDiscussionReplyHiddenWrite(r *http.Request, discussionID, t
 	return actions.SetDiscussionReplyHidden(h.database.Context(r.Context()), discussionID, threadID, commentID, reason)
 }
 
-func (h *handler) listPullsRead(r *http.Request, f store.PRListFilter) ([]*store.PullRequest, int, error) {
+func (h *handler) listPullsRead(r *http.Request, f legacycontract.PRListFilter) ([]*legacycontract.PullRequest, int, error) {
 	if h.database == nil {
 		return h.store.ListPullRequests(r.Context(), f)
 	}
@@ -669,7 +668,7 @@ func (h *handler) listPullsRead(r *http.Request, f store.PRListFilter) ([]*store
 	return legacyconv.Pulls(pulls), total, err
 }
 
-func (h *handler) pullRead(r *http.Request, id int64) (*store.PullRequest, error) {
+func (h *handler) pullRead(r *http.Request, id int64) (*legacycontract.PullRequest, error) {
 	if h.database == nil {
 		return h.store.GetPullRequest(r.Context(), id)
 	}
@@ -677,7 +676,7 @@ func (h *handler) pullRead(r *http.Request, id int64) (*store.PullRequest, error
 	return legacyconv.Pull(pull), err
 }
 
-func (h *handler) pullCommentsRead(r *http.Request, prID int64) ([]*store.PRComment, error) {
+func (h *handler) pullCommentsRead(r *http.Request, prID int64) ([]*legacycontract.PRComment, error) {
 	if h.database == nil {
 		return h.store.ListPRComments(r.Context(), prID)
 	}
@@ -685,7 +684,7 @@ func (h *handler) pullCommentsRead(r *http.Request, prID int64) ([]*store.PRComm
 	return legacyconv.PullComments(comments), err
 }
 
-func (h *handler) pullCommentRead(r *http.Request, prID, commentID int64) (*store.PRComment, error) {
+func (h *handler) pullCommentRead(r *http.Request, prID, commentID int64) (*legacycontract.PRComment, error) {
 	if h.database == nil {
 		return h.store.GetPRComment(r.Context(), prID, commentID)
 	}
@@ -693,14 +692,14 @@ func (h *handler) pullCommentRead(r *http.Request, prID, commentID int64) (*stor
 	return legacyconv.PullComment(comment), err
 }
 
-func (h *handler) createPullWrite(r *http.Request, input store.PRInput, authorID int64, pin func(int64) error) (int64, error) {
+func (h *handler) createPullWrite(r *http.Request, input legacycontract.PRInput, authorID int64, pin func(int64) error) (int64, error) {
 	if h.database == nil {
 		return h.store.CreatePullRequest(r.Context(), input, authorID, pin)
 	}
 	return actions.CreatePull(h.database.Context(r.Context()), legacyconv.PullInput(input), authorID, pin)
 }
 
-func (h *handler) updatePullWrite(r *http.Request, id int64, input store.PRInput) error {
+func (h *handler) updatePullWrite(r *http.Request, id int64, input legacycontract.PRInput) error {
 	if h.database == nil {
 		return h.store.UpdatePullRequest(r.Context(), id, input)
 	}
@@ -714,7 +713,7 @@ func (h *handler) deletePullWrite(r *http.Request, id int64) error {
 	return actions.DeletePull(h.database.Context(r.Context()), id)
 }
 
-func (h *handler) closePullWrite(r *http.Request, pr *store.PullRequest) error {
+func (h *handler) closePullWrite(r *http.Request, pr *legacycontract.PullRequest) error {
 	if h.database == nil {
 		ctx := r.Context()
 		headSHA, err := h.repo.RevParse(ctx, pr.HeadRef)
@@ -744,7 +743,7 @@ func (h *handler) reopenPullWrite(r *http.Request, id int64) error {
 	return actions.ReopenPull(h.database.Context(r.Context()), id)
 }
 
-func (h *handler) createPRCommentWrite(r *http.Request, prID int64, input store.PRCommentInput, authorID int64) (int64, error) {
+func (h *handler) createPRCommentWrite(r *http.Request, prID int64, input legacycontract.PRCommentInput, authorID int64) (int64, error) {
 	if h.database == nil {
 		return h.store.CreatePRComment(r.Context(), prID, input, authorID)
 	}
@@ -790,7 +789,7 @@ func (h *handler) releasePullMergeWrite(ctx context.Context, id int64, token int
 	return actions.ReleasePullMerge(h.database.Context(ctx), id, token)
 }
 
-func (h *handler) markPullMergedWrite(ctx context.Context, id int64, info store.PRMergeInfo, token int64) error {
+func (h *handler) markPullMergedWrite(ctx context.Context, id int64, info legacycontract.PRMergeInfo, token int64) error {
 	if h.database == nil {
 		return h.store.MarkMergedWithReservation(ctx, id, info, token)
 	}
@@ -1049,8 +1048,8 @@ func (h *handler) storeError(w http.ResponseWriter, err error) {
 	}
 }
 
-// fields converts store.FieldErrors into the wire map (nil-safe).
-func fields(fe store.FieldErrors) map[string]string {
+// fields converts legacycontract.FieldErrors into the wire map (nil-safe).
+func fields(fe legacycontract.FieldErrors) map[string]string {
 	if len(fe) == 0 {
 		return nil
 	}

@@ -1,17 +1,17 @@
 package legacyconv
 
 import (
-	"github.com/podhmo/go-classic-mpa-sample/internal/store"
+	"github.com/podhmo/go-classic-mpa-sample/internal/legacycontract"
 	"github.com/podhmo/go-classic-mpa-sample/models"
 )
 
 // Pull converts a production pull model to the frozen legacy DTO used by the
 // API/CLI/classic compatibility boundary.
-func Pull(pull *models.PullRequest) *store.PullRequest {
+func Pull(pull *models.PullRequest) *legacycontract.PullRequest {
 	if pull == nil {
 		return nil
 	}
-	return &store.PullRequest{
+	return &legacycontract.PullRequest{
 		ID:           pull.ID,
 		BaseRef:      pull.BaseRef,
 		HeadRef:      pull.HeadRef,
@@ -31,8 +31,8 @@ func Pull(pull *models.PullRequest) *store.PullRequest {
 	}
 }
 
-func Pulls(pulls []*models.PullRequest) []*store.PullRequest {
-	out := make([]*store.PullRequest, 0, len(pulls))
+func Pulls(pulls []*models.PullRequest) []*legacycontract.PullRequest {
+	out := make([]*legacycontract.PullRequest, 0, len(pulls))
 	for _, pull := range pulls {
 		out = append(out, Pull(pull))
 	}
@@ -41,11 +41,11 @@ func Pulls(pulls []*models.PullRequest) []*store.PullRequest {
 
 // PullComment converts a production pull comment model to the frozen legacy
 // DTO. Nullable anchor/path/line fields collapse to the legacy zero anchor.
-func PullComment(comment *models.PullComment) *store.PRComment {
+func PullComment(comment *models.PullComment) *legacycontract.PRComment {
 	if comment == nil {
 		return nil
 	}
-	return &store.PRComment{
+	return &legacycontract.PRComment{
 		ID:          comment.ID,
 		PRID:        comment.PRID,
 		Path:        comment.PathValue(),
@@ -61,8 +61,8 @@ func PullComment(comment *models.PullComment) *store.PRComment {
 	}
 }
 
-func PullComments(comments []*models.PullComment) []*store.PRComment {
-	out := make([]*store.PRComment, 0, len(comments))
+func PullComments(comments []*models.PullComment) []*legacycontract.PRComment {
+	out := make([]*legacycontract.PRComment, 0, len(comments))
 	for _, comment := range comments {
 		out = append(out, PullComment(comment))
 	}

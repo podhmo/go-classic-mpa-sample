@@ -58,22 +58,7 @@ func ValidateCommentBody(body string) FieldError {
 	return legacycontract.ValidateCommentBody(body)
 }
 
-// ValidatePullRequestInput validates a PRInput value: title rules are the
-// issue/discussion ones, and both refs are required (already normalized
-// by the caller — sameness is a store error, not a field error).
+// ValidatePullRequestInput delegates to the frozen compatibility contract owner.
 func ValidatePullRequestInput(in PRInput) FieldErrors {
-	errs := ValidateIssueInput(IssueInput{Title: in.Title, Body: in.Body})
-	if in.BaseRef == "" {
-		if errs == nil {
-			errs = FieldErrors{}
-		}
-		errs["base"] = required("Base ref is required.")
-	}
-	if in.HeadRef == "" {
-		if errs == nil {
-			errs = FieldErrors{}
-		}
-		errs["head"] = required("Head ref is required.")
-	}
-	return errs
+	return legacycontract.ValidatePullRequestInput(in)
 }

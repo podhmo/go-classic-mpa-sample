@@ -92,16 +92,16 @@ type Backend interface {
 	// pull-requests.md §7). `zatu pr` drives these; local mode does the
 	// git work itself and calls the store-level verbs, remote mode maps
 	// them onto /api/v1/pulls*.
-	ListPullRequests(ctx context.Context, f store.PRListFilter) ([]*store.PullRequest, int, error)
-	GetPullRequest(ctx context.Context, id int64) (*store.PullRequest, error)
-	CreatePullRequest(ctx context.Context, in store.PRInput, authorID int64, pin func(int64) error) (int64, error)
-	UpdatePullRequest(ctx context.Context, id int64, in store.PRInput) error
+	ListPullRequests(ctx context.Context, f legacycontract.PRListFilter) ([]*legacycontract.PullRequest, int, error)
+	GetPullRequest(ctx context.Context, id int64) (*legacycontract.PullRequest, error)
+	CreatePullRequest(ctx context.Context, in legacycontract.PRInput, authorID int64, pin func(int64) error) (int64, error)
+	UpdatePullRequest(ctx context.Context, id int64, in legacycontract.PRInput) error
 	DeletePullRequest(ctx context.Context, id int64) error
 	ClosePullRequest(ctx context.Context, id int64, headSHA, mergeBaseSHA string) error
 	ReopenPullRequest(ctx context.Context, id int64) error
-	MarkMerged(ctx context.Context, id int64, mi store.PRMergeInfo) error
-	ListPRComments(ctx context.Context, prID int64) ([]*store.PRComment, error)
-	CreatePRComment(ctx context.Context, prID int64, in store.PRCommentInput, authorID int64) (int64, error)
+	MarkMerged(ctx context.Context, id int64, mi legacycontract.PRMergeInfo) error
+	ListPRComments(ctx context.Context, prID int64) ([]*legacycontract.PRComment, error)
+	CreatePRComment(ctx context.Context, prID int64, in legacycontract.PRCommentInput, authorID int64) (int64, error)
 	UpdatePRComment(ctx context.Context, prID, commentID int64, body string) error
 	DeletePRComment(ctx context.Context, prID, commentID int64) error
 	SetPRCommentHidden(ctx context.Context, prID, commentID int64, reason string) error
@@ -359,17 +359,17 @@ func (b localBackend) SetDiscussionCommentHidden(ctx context.Context, discussion
 	return actions.SetDiscussionReplyHidden(b.conn.Context(ctx), discussionID, threadID, commentID, reason)
 }
 
-func (b localBackend) ListPullRequests(ctx context.Context, f store.PRListFilter) ([]*store.PullRequest, int, error) {
+func (b localBackend) ListPullRequests(ctx context.Context, f legacycontract.PRListFilter) ([]*legacycontract.PullRequest, int, error) {
 	pulls, total, err := pullload.ListPullRequests(b.conn.Context(ctx), legacyconv.PullFilter(f))
 	return legacyconv.Pulls(pulls), total, err
 }
 
-func (b localBackend) GetPullRequest(ctx context.Context, id int64) (*store.PullRequest, error) {
+func (b localBackend) GetPullRequest(ctx context.Context, id int64) (*legacycontract.PullRequest, error) {
 	pull, err := pullload.PullByID(b.conn.Context(ctx), id)
 	return legacyconv.Pull(pull), err
 }
 
-func (b localBackend) ListPRComments(ctx context.Context, prID int64) ([]*store.PRComment, error) {
+func (b localBackend) ListPRComments(ctx context.Context, prID int64) ([]*legacycontract.PRComment, error) {
 	if _, err := b.GetPullRequest(ctx, prID); err != nil {
 		return nil, err
 	}
@@ -377,11 +377,11 @@ func (b localBackend) ListPRComments(ctx context.Context, prID int64) ([]*store.
 	return legacyconv.PullComments(comments), err
 }
 
-func (b localBackend) CreatePullRequest(ctx context.Context, in store.PRInput, authorID int64, pin func(int64) error) (int64, error) {
+func (b localBackend) CreatePullRequest(ctx context.Context, in legacycontract.PRInput, authorID int64, pin func(int64) error) (int64, error) {
 	return actions.CreatePull(b.conn.Context(ctx), legacyconv.PullInput(in), authorID, pin)
 }
 
-func (b localBackend) UpdatePullRequest(ctx context.Context, id int64, in store.PRInput) error {
+func (b localBackend) UpdatePullRequest(ctx context.Context, id int64, in legacycontract.PRInput) error {
 	if _, err := b.GetPullRequest(ctx, id); err != nil {
 		return err
 	}
@@ -409,7 +409,7 @@ func (b localBackend) ReopenPullRequest(ctx context.Context, id int64) error {
 	return actions.ReopenPull(b.conn.Context(ctx), id)
 }
 
-func (b localBackend) MarkMerged(ctx context.Context, id int64, mi store.PRMergeInfo) error {
+func (b localBackend) MarkMerged(ctx context.Context, id int64, mi legacycontract.PRMergeInfo) error {
 	if _, err := b.GetPullRequest(ctx, id); err != nil {
 		return err
 	}
@@ -427,11 +427,11 @@ func (b localBackend) ReleaseMerge(ctx context.Context, id int64, token int64) e
 	return actions.ReleasePullMerge(b.conn.Context(ctx), id, token)
 }
 
-func (b localBackend) MarkMergedWithReservation(ctx context.Context, id int64, mi store.PRMergeInfo, token int64) error {
+func (b localBackend) MarkMergedWithReservation(ctx context.Context, id int64, mi legacycontract.PRMergeInfo, token int64) error {
 	return actions.MarkPullMergedWithReservation(b.conn.Context(ctx), id, legacyconv.PullMergeInfo(mi), token)
 }
 
-func (b localBackend) CreatePRComment(ctx context.Context, prID int64, in store.PRCommentInput, authorID int64) (int64, error) {
+func (b localBackend) CreatePRComment(ctx context.Context, prID int64, in legacycontract.PRCommentInput, authorID int64) (int64, error) {
 	if _, err := b.GetPullRequest(ctx, prID); err != nil {
 		return 0, err
 	}
