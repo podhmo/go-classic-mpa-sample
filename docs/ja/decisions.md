@@ -1277,3 +1277,8 @@ store 側は create/delete だけでなく、list row に表示される title/c
 
 - browser form/action/template helperが共有するlength limitsは `support/inputlimits`、hide reasonsは `support/moderation` が持つ。`store.Max*Runes`/`store.HideReasons` はfrozen classic/API/CLI compatibility側の同一値として残す。
 - production browserはLaravel Go validation rulesにproduction constantsを渡し、moderation actionsは `support/moderation.ValidHideReason` と `actions.ErrInvalidHideReason` を使う。legacy `store.Validate*` implementationはclassic/API/CLIのwire validation ownerとして残し、このsliceでは複製しない。
+
+## production handler/support の direct legacy store import は compatibility bridge に限定する（2026-12-09）
+
+- label kind constantsは `models.LabelKindIssue/Discussion` を正とし、label management handlerはlegacy `store.KindLabel*` を参照しない。
+- template `authorName` はproduction modelとlegacy DTOの両方を受けうるboundary helperなので、conversionは `internal/legacyconv.UserLike` に集約する。これによりproduction handler/support packageが直接 `internal/store` をimportするのはintentionalな `handlers/compatibility` bridgeだけになる。

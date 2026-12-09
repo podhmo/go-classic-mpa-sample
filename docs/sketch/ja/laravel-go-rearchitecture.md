@@ -646,3 +646,9 @@ pull commentの入力型とmerge完了メタデータもlegacy `store` から切
 browser handlers、moderation actions、template funcsが参照していたlength limitsとhide reasonsを `support/inputlimits`/`support/moderation` へ移した。これによりproduction handler/action層から `internal/store` のvalidation constantsへの依存がほぼ消え、残る production package内のlegacy importはcompatibility bridge、label input/metadata、author DTO conversion boundaryに限定される。
 
 `store.ValidateIssueInput` などのlegacy validation implementation自体はclassic/API/CLIのcontract ownerとして残した。production browserはLaravel Go validation rulesへconstantsを渡す構成なので、legacy validatorをproductionへ複写はしない。
+
+## 実装ログ: production handler/support 内の残存 store import cleanup（2026-12-09）
+
+label managementは `models.LabelKind*` を使うように揃え、template `authorName` helperは `internal/legacyconv.UserLike` 経由でmodel/legacy DTO両対応のconversionを行うようにした。`zatu` local backend側のuser conversionも同じhelperへ寄せた。
+
+この時点でproduction `handlers/`/`support/` が直接 `internal/store` をimportするのはclassic routeを埋め込む `handlers/compatibility` のみである。残るlegacy中心はAPI/CLI wire contract、classic comparison implementation本体、およびstore validator/error vocabularyのcompatibility側である。

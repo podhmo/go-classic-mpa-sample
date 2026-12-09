@@ -7,7 +7,7 @@ import (
 
 	"github.com/podhmo/go-classic-mpa-sample/handlers/issues"
 	"github.com/podhmo/go-classic-mpa-sample/handlers/pulls"
-	"github.com/podhmo/go-classic-mpa-sample/internal/store"
+	"github.com/podhmo/go-classic-mpa-sample/internal/legacyconv"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
 	"github.com/podhmo/go-classic-mpa-sample/models"
 	"github.com/podhmo/go-classic-mpa-sample/resources"
@@ -47,17 +47,7 @@ func New(ctx context.Context, pullsOn bool) template.FuncMap {
 			return legacyweb.RenderMarkdownForWorkspaceSlug(ws.Slug, body)
 		},
 		"authorName": func(u any) string {
-			switch user := u.(type) {
-			case *models.User:
-				if user == nil {
-					return legacyweb.AuthorNameFor(lang(), nil)
-				}
-				return legacyweb.AuthorNameFor(lang(), &store.User{ID: user.ID, Name: user.Name, CreatedAt: user.CreatedAt})
-			case *store.User:
-				return legacyweb.AuthorNameFor(lang(), user)
-			default:
-				return legacyweb.AuthorNameFor(lang(), nil)
-			}
+			return legacyweb.AuthorNameFor(lang(), legacyconv.UserLike(u))
 		},
 		"hideReasons": func() []string { return moderation.HideReasons },
 		"hideReasonLabel": func(code any) string {

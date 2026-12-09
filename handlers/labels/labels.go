@@ -14,7 +14,6 @@ import (
 	lweb "go.laravel.com/web"
 
 	"github.com/podhmo/go-classic-mpa-sample/actions"
-	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
 	"github.com/podhmo/go-classic-mpa-sample/support/i18n"
 	"github.com/podhmo/go-classic-mpa-sample/support/inputlimits"
@@ -64,7 +63,7 @@ func (f *labelInput) Rules() validation.Rules {
 			rule.Regex(`^#[0-9a-fA-F]{6}$`).Message(legacyweb.MessageText(f.lang, "ErrColorHex")),
 		),
 		rule.Field(&f.Kind,
-			rule.In(store.KindLabelIssue, store.KindLabelDiscussion).Message(legacyweb.MessageText(f.lang, "ErrLabelKind")),
+			rule.In(models.LabelKindIssue, models.LabelKindDiscussion).Message(legacyweb.MessageText(f.lang, "ErrLabelKind")),
 		),
 	)
 }
@@ -84,17 +83,17 @@ func listPage(r *lweb.Request) (labelsPage, error) {
 		return labelsPage{}, err
 	}
 	wsID := page.Workspace.ID
-	if page.IssueLabels, err = labelload.Visible(r, wsID, store.KindLabelIssue, false); err != nil {
+	if page.IssueLabels, err = labelload.Visible(r, wsID, models.LabelKindIssue, false); err != nil {
 		return labelsPage{}, err
 	}
-	if page.DiscussionLabels, err = labelload.Visible(r, wsID, store.KindLabelDiscussion, false); err != nil {
+	if page.DiscussionLabels, err = labelload.Visible(r, wsID, models.LabelKindDiscussion, false); err != nil {
 		return labelsPage{}, err
 	}
-	archivedIssues, err := labelload.Visible(r, wsID, store.KindLabelIssue, true)
+	archivedIssues, err := labelload.Visible(r, wsID, models.LabelKindIssue, true)
 	if err != nil {
 		return labelsPage{}, err
 	}
-	archivedDiscussions, err := labelload.Visible(r, wsID, store.KindLabelDiscussion, true)
+	archivedDiscussions, err := labelload.Visible(r, wsID, models.LabelKindDiscussion, true)
 	if err != nil {
 		return labelsPage{}, err
 	}

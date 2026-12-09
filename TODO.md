@@ -12,6 +12,7 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
 
 ## To Be Implemented
 
+- [x] **production handler/support 内の残存 store import の boundary cleanup**: label kind constantsは `models.LabelKind*`、author legacy conversionは `internal/legacyconv` を使い、production handler/supportからdirectな `internal/store` 依存をcompatibility bridgeへ限定する。
 - [x] **validation limits/moderation reasons の production ownership化**: browser/action側が参照するlength limitsとhide reasonsをlegacy `store` からproduction support packageへ移し、classic/API/CLIだけlegacy validation implementationを保持する。
 - [x] **pull comment input/merge metadata の production ownership化**: `store.PRCommentInput`/`store.PRMergeInfo`/`MergeGitTimeout` をproduction ownerへ移し、API/CLI boundaryだけlegacy DTOへ変換する。
 - [x] **pull input/filter/status constants の production ownership化**: `store.PRInput`/`store.PRListFilter` をproduction ownerへ移し、API/CLI boundaryだけlegacy DTOへ変換する。pull status constantsは `models.PullStatus*` 側を正にする。

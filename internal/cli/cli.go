@@ -507,7 +507,7 @@ func (s localTokenStore) UserByName(ctx context.Context, name string) (*store.Us
 	if err != nil {
 		return nil, err
 	}
-	return cliLegacyUser(user), nil
+	return legacyconv.User(user), nil
 }
 
 func cliLegacyUser(user *models.User) *store.User {
@@ -528,7 +528,7 @@ func (s localTokenStore) ListAPITokens(ctx context.Context) ([]*store.APIToken, 
 	}
 	out := make([]*store.APIToken, 0, len(tokens))
 	for _, token := range tokens {
-		out = append(out, &store.APIToken{ID: token.ID, CreatedAt: token.CreatedAt, User: cliLegacyUser(token.User)})
+		out = append(out, &store.APIToken{ID: token.ID, CreatedAt: token.CreatedAt, User: legacyconv.User(token.User)})
 	}
 	return out, nil
 }

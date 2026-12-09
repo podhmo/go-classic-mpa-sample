@@ -14,6 +14,19 @@ func User(user *models.User) *store.User {
 	return &store.User{ID: user.ID, Name: user.Name, CreatedAt: user.CreatedAt}
 }
 
+// UserLike converts either production or already-legacy user projections at
+// template/API compatibility boundaries.
+func UserLike(user any) *store.User {
+	switch value := user.(type) {
+	case *models.User:
+		return User(value)
+	case *store.User:
+		return value
+	default:
+		return nil
+	}
+}
+
 func Label(label models.Label) store.Label {
 	var workspaceID int64
 	if label.WorkspaceID != nil {
