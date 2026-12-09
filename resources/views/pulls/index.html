@@ -5,7 +5,7 @@
 {{define "content"}}
 <div class="page-head">
   <h1>{{LayoutNavPulls}}</h1>
-  <a class="btn btn-primary" href="/pulls/new">{{NewPull}}</a>
+  <a class="btn btn-primary" href="{{routePath "pulls.create"}}">{{NewPull}}</a>
 </div>
 
 <nav class="tabs" aria-label="{{TabsStatusAria}}">
@@ -15,7 +15,7 @@
   <a class="tab {{if eq .Filter.Status "all"}}tab-active{{end}}" href="{{pullStatusURL .Filter "all"}}"{{if eq .Filter.Status "all"}} aria-current="page"{{end}}>{{TabAll}}</a>
 </nav>
 
-<form method="get" action="/pulls" class="filter-bar" role="search" aria-label="{{PullsFilterAria}}">
+<form method="get" action="{{routePath "pulls.index"}}" class="filter-bar" role="search" aria-label="{{PullsFilterAria}}">
   <input type="hidden" name="status" value="{{.Filter.Status}}">
   <div class="filter-field">
     <label for="filter-q">{{FilterSearch}}</label>
@@ -30,7 +30,7 @@
   </div>
   <div class="filter-actions">
     <button type="submit" class="btn">{{FilterApply}}</button>
-    {{if .HasActiveFilter}}<a class="btn btn-quiet" href="/pulls">{{FilterClear}}</a>{{end}}
+    {{if .HasActiveFilter}}<a class="btn btn-quiet" href="{{routePath "pulls.index"}}">{{FilterClear}}</a>{{end}}
   </div>
 </form>
 
@@ -40,7 +40,7 @@
   {{range .Pulls}}
   <li class="issue-row">
     <div class="issue-row-main">
-      <a class="issue-title" href="/pulls/{{.ID}}">{{.Title}}</a>
+      <a class="issue-title" href="{{routePath "pulls.show" "id" .ID}}">{{.Title}}</a>
       <span class="issue-num">#{{.ID}}</span>
     </div>
     <div class="issue-row-meta">
@@ -58,10 +58,10 @@
 <div class="empty-state">
   {{if .HasActiveFilter}}
   <p class="empty-lead">{{PullsEmptyFiltered}}</p>
-  <p>{{EmptyTryPre}} <a href="/pulls">{{EmptyClearLink}}</a>{{EmptyTryTail}}</p>
+  <p>{{EmptyTryPre}} <a href="{{routePath "pulls.index"}}">{{EmptyClearLink}}</a>{{EmptyTryTail}}</p>
   {{else}}
   <p class="empty-lead">{{PullsEmptyNone}}</p>
-  <p><a class="btn btn-primary" href="/pulls/new">{{PullsEmptyCreate}}</a></p>
+  <p><a class="btn btn-primary" href="{{routePath "pulls.create"}}">{{PullsEmptyCreate}}</a></p>
   {{end}}
 </div>
 {{end}}

@@ -11,15 +11,15 @@
 {{define "content"}}
 <nav class="breadcrumb" aria-label="{{BreadcrumbAria}}">
   <ol>
-    <li><a href="/pulls">{{LayoutNavPulls}}</a></li>
-    <li><a href="/pulls/{{.PR.ID}}">#{{.PR.ID}}</a></li>
+    <li><a href="{{routePath "pulls.index"}}">{{LayoutNavPulls}}</a></li>
+    <li><a href="{{routePath "pulls.show" "id" .PR.ID}}">#{{.PR.ID}}</a></li>
     <li><a href="#" aria-current="page">{{PullTabFiles}}</a></li>
   </ol>
 </nav>
 
 <nav class="tabs" aria-label="{{PullViewsAria}}">
-  <a class="tab" href="/pulls/{{.PR.ID}}">{{PullTabConversation}}</a>
-  <a class="tab tab-active" href="/pulls/{{.PR.ID}}/files" aria-current="page">{{PullTabFiles}}</a>
+  <a class="tab" href="{{routePath "pulls.show" "id" .PR.ID}}">{{PullTabConversation}}</a>
+  <a class="tab tab-active" href="{{routePath "pulls.files" "id" .PR.ID}}" aria-current="page">{{PullTabFiles}}</a>
 </nav>
 
 <div class="page-head">
@@ -59,7 +59,7 @@
       <tr class="line-comment-row">
         <td class="line-no"></td>
         <td>
-          <form method="post" action="/pulls/{{$.PR.ID}}/comments" class="line-comment-form comment-form">
+          <form method="post" action="{{routePath "pulls.comments.store" "id" $.PR.ID}}" class="line-comment-form comment-form">
             {{csrfField}}
             <input type="hidden" name="path" value="{{.CommentPath}}">
             <input type="hidden" name="line" value="{{.CommentLine}}">
@@ -68,7 +68,7 @@
             <label class="visually-hidden" for="line-comment-body">{{.CommentLabel}}</label>
             <textarea id="line-comment-body" name="body" rows="3" required placeholder="{{.CommentLabel}}"></textarea>
             <div class="form-actions">
-              <a class="btn btn-quiet" href="/pulls/{{$.PR.ID}}/files#{{$f.Anchor}}">{{BtnCancel}}</a>
+              <a class="btn btn-quiet" href="{{routePath "pulls.files" "id" $.PR.ID}}#{{$f.Anchor}}">{{BtnCancel}}</a>
               <button type="submit" class="btn btn-primary">{{BtnComment}}</button>
             </div>
           </form>
@@ -88,7 +88,7 @@
       <header class="comment-meta">
         <span class="comment-author">{{authorName .Author}}</span>
         <span class="review-anchor"><code>{{OnAnchor (printf "%s:L%d" .PathValue .LineValue)}}</code>{{if eq .Side "left"}} {{SideLeft}}{{end}}</span>
-        <a class="comment-permalink" href="/pulls/{{.PRID}}#comment-{{.ID}}"><time datetime="{{.CreatedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{fmtTime .CreatedAt}}</time></a>
+        <a class="comment-permalink" href="{{routePath "pulls.show" "id" .PRID}}#comment-{{.ID}}"><time datetime="{{.CreatedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{fmtTime .CreatedAt}}</time></a>
         {{if .Edited}}· <span class="comment-edited">{{Edited}}</span>{{end}}
       </header>
       {{if .Hidden}}

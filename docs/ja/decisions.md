@@ -1775,3 +1775,7 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 ## label viewもnamed routeから生成する（2026-12-10）
 
 - label collection/store/edit/archive pathは `routePath` へ寄せる。label edit formの`.Action`はhandler側のmodel dataなので、このsliceではtemplate literalのみを対象にする。
+
+## pull viewもnamed routeから生成する（2026-12-10）
+
+- pull collection/show/create/files/events/edit/merge/status/repair/comment pathは `routePath` へ寄せる。shared comment action base、`data-live-fragments` prefix、login `next` query、filter/pager query URLはcross-resourceまたはquery ordering contractなのでこのsliceでは残す。

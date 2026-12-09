@@ -5,8 +5,8 @@
 {{define "content"}}
 <nav class="breadcrumb" aria-label="{{BreadcrumbAria}}">
   <ol>
-    <li><a href="/pulls">{{LayoutNavPulls}}</a></li>
-    <li><a href="/pulls/{{.PR.ID}}">#{{.PR.ID}}</a></li>
+    <li><a href="{{routePath "pulls.index"}}">{{LayoutNavPulls}}</a></li>
+    <li><a href="{{routePath "pulls.show" "id" .PR.ID}}">#{{.PR.ID}}</a></li>
     <li><a href="#" aria-current="page">{{BtnMerge}}</a></li>
   </ol>
 </nav>
@@ -28,7 +28,7 @@
     {{range $i, $f := .Check.Files}}{{if $i}}, {{end}}<code>{{$f}}</code>{{end}}</p>
   <p class="muted">{{MergeBlocked}}</p>
   <div class="form-actions">
-    <a class="btn btn-quiet" href="/pulls/{{.PR.ID}}">{{BackToPull}}</a>
+    <a class="btn btn-quiet" href="{{routePath "pulls.show" "id" .PR.ID}}">{{BackToPull}}</a>
   </div>
   {{else}}
   {{if .Check}}
@@ -41,7 +41,7 @@
   <p class="merge-state">{{MergeUncheckedNone}}</p>
   {{end}}
 
-  <form method="post" action="/pulls/{{.PR.ID}}/merge">
+  <form method="post" action="{{routePath "pulls.merge.store" "id" .PR.ID}}">
     {{csrfField}}
     <fieldset class="field">
       <legend>{{MergeMethodLegend}}</legend>
@@ -59,7 +59,7 @@
       </label>
     </fieldset>
     <div class="form-actions">
-      <a class="btn btn-quiet" href="/pulls/{{.PR.ID}}">{{BtnCancel}}</a>
+      <a class="btn btn-quiet" href="{{routePath "pulls.show" "id" .PR.ID}}">{{BtnCancel}}</a>
       <button type="submit" class="btn btn-primary">{{BtnMergePull}}</button>
     </div>
   </form>

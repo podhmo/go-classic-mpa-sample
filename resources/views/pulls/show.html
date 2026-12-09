@@ -11,19 +11,19 @@
 {{define "content"}}
 <nav class="breadcrumb" aria-label="{{BreadcrumbAria}}">
   <ol>
-    <li><a href="/pulls">{{LayoutNavPulls}}</a></li>
+    <li><a href="{{routePath "pulls.index"}}">{{LayoutNavPulls}}</a></li>
     <li><a href="#" aria-current="page">#{{.PR.ID}}</a></li>
   </ol>
 </nav>
 
 <nav class="tabs" aria-label="{{PullViewsAria}}">
-  <a class="tab tab-active" href="/pulls/{{.PR.ID}}" aria-current="page">{{PullTabConversation}}</a>
-  <a class="tab" href="/pulls/{{.PR.ID}}/files">{{PullTabFiles}}</a>
+  <a class="tab tab-active" href="{{routePath "pulls.show" "id" .PR.ID}}" aria-current="page">{{PullTabConversation}}</a>
+  <a class="tab" href="{{routePath "pulls.files" "id" .PR.ID}}">{{PullTabFiles}}</a>
 </nav>
 
 {{template "pr_article" .}}
 
-<section id="comments" class="comments" data-live-kind="pr" data-live-events="/pulls/{{.PR.ID}}/events" data-live-fragments="/pulls/{{.PR.ID}}/fragments" data-live-list="/pulls">
+<section id="comments" class="comments" data-live-kind="pr" data-live-events="{{routePath "pulls.events.detail" "id" .PR.ID}}" data-live-fragments="/pulls/{{.PR.ID}}/fragments" data-live-list="{{routePath "pulls.index"}}">
   <h2>{{CommentsHeading}}<span class="comment-count"{{if not .Comments}} hidden{{end}}> (<span data-comment-count>{{len .Comments}}</span>)</span></h2>
 
   <ol class="comment-list" role="list"{{if not .Comments}} hidden{{end}}>
@@ -66,23 +66,23 @@
   {{end}}
 
   <div class="issue-actions">
-    <a class="btn" href="/pulls/{{.PR.ID}}/edit">{{BtnEdit}}</a>
+    <a class="btn" href="{{routePath "pulls.edit" "id" .PR.ID}}">{{BtnEdit}}</a>
     {{if .PR.Open}}
-    <a class="btn" href="/pulls/{{.PR.ID}}/merge">{{BtnMerge}}</a>
-    <form method="post" action="/pulls/{{.PR.ID}}/status" class="inline-form">
+    <a class="btn" href="{{routePath "pulls.merge" "id" .PR.ID}}">{{BtnMerge}}</a>
+    <form method="post" action="{{routePath "pulls.status" "id" .PR.ID}}" class="inline-form">
       {{csrfField}}
       <input type="hidden" name="status" value="closed">
       <button type="submit" class="btn">{{PullClose}}</button>
     </form>
     {{else if eq .PR.Status "closed"}}
-    <form method="post" action="/pulls/{{.PR.ID}}/status" class="inline-form">
+    <form method="post" action="{{routePath "pulls.status" "id" .PR.ID}}" class="inline-form">
       {{csrfField}}
       <input type="hidden" name="status" value="open">
       <button type="submit" class="btn">{{PullReopen}}</button>
     </form>
     {{end}}
     {{if .PinRepairable}}
-    <form method="post" action="/pulls/{{.PR.ID}}/repair-pin" class="inline-form">
+    <form method="post" action="{{routePath "pulls.repair-pin" "id" .PR.ID}}" class="inline-form">
       {{csrfField}}
       <button type="submit" class="btn">{{BtnRepairPin}}</button>
     </form>
@@ -127,7 +127,7 @@
     <a class="comment-permalink" href="#comment-{{.C.ID}}"><time datetime="{{.C.CreatedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{fmtTime .C.CreatedAt}}</time> <span class="visually-hidden">{{PermalinkPost (noun "comment") .C.ID}}</span></a>
     {{if .C.Edited}}· <span class="comment-edited">{{Edited}}</span>{{end}}
     <span class="copy-wrap">
-      <button type="button" class="copy-btn" command="--copy-permalink" commandfor="comment-{{.C.ID}}" data-url="/pulls/{{.C.PRID}}#comment-{{.C.ID}}" aria-label="{{AriaCopyLink (noun "comment") .C.ID}}">{{CopyLink}}</button>
+      <button type="button" class="copy-btn" command="--copy-permalink" commandfor="comment-{{.C.ID}}" data-url="{{routePath "pulls.show" "id" .C.PRID}}#comment-{{.C.ID}}" aria-label="{{AriaCopyLink (noun "comment") .C.ID}}">{{CopyLink}}</button>
       <span class="copy-tip" role="status"></span>
     </span>
   </header>
@@ -150,7 +150,7 @@
 {{end}}
 
 {{define "pr_comment_form"}}
-<form method="post" action="/pulls/{{.PR.ID}}/comments" class="comment-form card" novalidate data-partial data-partial-target="#comments > .comment-list">
+<form method="post" action="{{routePath "pulls.comments.store" "id" .PR.ID}}" class="comment-form card" novalidate data-partial data-partial-target="#comments > .comment-list">
   {{csrfField}}
   <div class="field">
     <label for="comment-body">{{CommentFormLabel}}</label>
