@@ -137,6 +137,7 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
   - [x] **label create validation/duplicate の laraveltest 移行**: master workspaceとmodel queryへ寄せ、archived shared label復元やpartial responseは別境界として残す。
   - [x] **label partial POST の laraveltest 移行**: `WithHeader("X-Partial", "1")` で422 form fragmentとsuccess replacement contentを検証し、custom `postPartialForm` helper依存を減らす。
   - [x] **label restore/version conflict の laraveltest 移行**: factory labelとproduction action/model queryでarchived restore・stale version conflictを検証し、legacy store setupを外す。
-  - [ ] **zatu local backend の legacy store embedding 除去**: localBackendが全Backend methodをproduction load/actionでimplement済みかを確認し、embedded fallbackとschema ownership残差を小さく外す。
+  - [x] **zatu local backend の legacy store embedding 除去**: localBackendが全Backend methodをproduction load/actionでimplement済みかを確認し、embedded fallbackとschema ownership残差を小さく外す。
+  - [ ] **zatu local CLI testsのproduction backend化**: localOptionsがclassic store seamへ寄っている既存testを default localBackend へ段階移行し、frozen output/error contractの差分を分類する。
 
 Guides referenced below are in the `modern-web-guidance` catalog (`.agents/skills/modern-web-guidance/`): run `npx -y modern-web-guidance@latest retrieve "<id>"` before implementing. Prefer declarative HTML/CSS; JavaScript is allowed only when its behavior can be verified via the storybook (`docs/ja/decisions.md` "JavaScript 方針") — entries marked **JS** need a `/static/` external file (CSP `script-src 'self'`; inline `<script>` stays blocked). When the first JS file lands, update the "No JavaScript." claim in `layout.html`'s footer.

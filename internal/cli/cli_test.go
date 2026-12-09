@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"io"
 	"path/filepath"
 	"strconv"
@@ -71,6 +72,51 @@ func seedIssue(t *testing.T, dbPath string, title string) int64 {
 		t.Fatal(err)
 	}
 	return id
+}
+
+func TestDefaultLocalBackendPreparesLaravelSchemaWithoutLegacyStore(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "zatudan.db")
+	backend, closer, err := (Options{}).withDefaults().OpenLocal(context.Background(), dbPath, "")
+	if err != nil {
+		t.Fatalf("OpenLocal: %v", err)
+	}
+	workspaces, err := backend.ListWorkspaces(context.Background())
+	if err != nil {
+		t.Fatalf("ListWorkspaces: %v", err)
+	}
+	if len(workspaces) != 1 || workspaces[0].Slug != "default" {
+		t.Fatalf("workspaces = %#v, want only default", workspaces)
+	}
+	labels, err := backend.ListLabels(context.Background(), "issue")
+	if err != nil {
+		t.Fatalf("ListLabels: %v", err)
+	}
+	if len(labels) == 0 {
+		t.Fatal("master issue labels missing")
+	}
+	if err := closer.Close(); err != nil {
+		t.Fatalf("close backend: %v", err)
+	}
+
+	raw, err := sql.Open("sqlite", "file:"+dbPath)
+	if err != nil {
+		t.Fatalf("sql.Open: %v", err)
+	}
+	defer raw.Close()
+	var migrated int
+	if err := raw.QueryRow("SELECT COUNT(*) FROM migrations WHERE migration = '2026_12_09_000100_drop_legacy_sessions_table'").Scan(&migrated); err != nil {
+		t.Fatalf("count production migration: %v", err)
+	}
+	if migrated != 1 {
+		t.Fatalf("drop legacy sessions migration count = %d, want 1", migrated)
+	}
+	var legacySessions int
+	if err := raw.QueryRow("SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'sessions'").Scan(&legacySessions); err != nil {
+		t.Fatalf("count legacy sessions table: %v", err)
+	}
+	if legacySessions != 0 {
+		t.Fatal("default local backend recreated the legacy sessions table")
+	}
 }
 
 func TestIssueListAndViewLocal(t *testing.T) {

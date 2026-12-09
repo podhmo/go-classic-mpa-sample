@@ -965,3 +965,9 @@ browserとの差を2つ確認した。`web.Back()` はsession PreviousURLよりR
 
 restoreはarchived labelのactive化・color更新・version incrementを確認し、stale updateは409とconcurrent write保存を確認する。これでlabel management系のrepresentative write contractはproduction model/action/factoryだけで検証できる。`go test ./tests/feature -run 'TestLabel(CreateRestoresArchivedLabelThroughModelAction|UpdateRejectsStaleVersionThroughModelAction)'` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。
 
+## 実装ログ: zatu local backend の legacy store embedding 除去（2026-12-09）
+
+`internal/cli` の `localBackend` は全46個の `Backend` methodをproduction load/actionで実装済みで、embedded `Backend` fallbackへ到達するmethodがなかった。そのためembeddingを削除し、default `OpenLocal` / `OpenTokenStore` から `store.FromDB` を外した。direct DB open時のschema準備は `migrations.All` を `db.Migrator` で適用する。legacy `sessions` tableのrepair/sweepはproduction authと関係ないため行わず、migration chainどおりdropされる。
+
+これにより `go list -deps github.com/podhmo/go-classic-mpa-sample/internal/cli` は `internal/store` を含まない。CLIが外部へ返すDTO/error vocabularyはfrozen `legacycontract` のままだが、local write/read semanticsはserverと同じmodel/actionになる。新しいtestはfresh DBでdefault workspace/master labelが使え、production migrationが記録され、legacy sessions tableが再生されないことを確認する。既存CLI testsの多くはまだclassic store seamを使うため、production backend化は次sliceとする。`go test ./internal/cli -run 'TestDefaultLocalBackendPreparesLaravelSchemaWithoutLegacyStore|TestAuthTokenUsesDefaultLaravelTokenStore'` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。
+

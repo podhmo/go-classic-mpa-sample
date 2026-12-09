@@ -1,7 +1,8 @@
 // Package cli implements the gh-like command surface of the cmd/zatu
 // binary (docs/sketch/ja/cli-and-web-api.md, Phase 1 and 3). The commands
-// only know the Backend interface: locally it is *store.Store over -db,
-// remotely it is *client.Client over /api/v1 (--server/--token).
+// only know the Backend interface: locally it is production model/action
+// persistence over -db, remotely it is *client.Client over /api/v1
+// (--server/--token).
 //
 // Command grammar (gh-style):
 //
@@ -38,11 +39,11 @@ import (
 	"go.laravel.com/db/sqlite"
 
 	"github.com/podhmo/go-classic-mpa-sample/actions"
+	"github.com/podhmo/go-classic-mpa-sample/database/migrations"
 	"github.com/podhmo/go-classic-mpa-sample/internal/client"
 	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
 	"github.com/podhmo/go-classic-mpa-sample/internal/legacycontract"
 	"github.com/podhmo/go-classic-mpa-sample/internal/legacyconv"
-	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	"github.com/podhmo/go-classic-mpa-sample/models"
 	"github.com/podhmo/go-classic-mpa-sample/support/discussionload"
 	"github.com/podhmo/go-classic-mpa-sample/support/issueload"
@@ -51,10 +52,11 @@ import (
 	workspaceLookup "github.com/podhmo/go-classic-mpa-sample/support/workspace"
 )
 
-// Backend is the persistence contract the CLI needs — the same "service
-// contract" web.Store and api.Store already are (the design memo's 同一契約
-// の 2 実装). *store.Store satisfies it directly; *client.Client satisfies
-// it over HTTP. Commands never learn which one they are talking to.
+// Backend is the persistence contract the CLI needs — the same frozen
+// service contract web.Store and api.Store already are (the design memo's
+// 同一契約 の 2 実装). *client.Client satisfies it over HTTP, while the
+// production local backend below implements it through Laravel models,
+// loads, and actions. Commands never learn which one they are talking to.
 type Backend interface {
 	ListIssues(ctx context.Context, f legacycontract.ListFilter) ([]*legacycontract.Issue, int, error)
 	GetIssue(ctx context.Context, id int64) (*legacycontract.Issue, error)
@@ -113,11 +115,11 @@ type Backend interface {
 	DeleteWorkspace(ctx context.Context, slug string) error
 }
 
-// localBackend keeps the legacy resource backend while moving workspace
-// lookups and workspace management onto Laravel models/actions. Both share
-// one SQLite pool opened by the Laravel driver.
+// localBackend implements the CLI's frozen backend contract through
+// production Laravel loads/actions on one SQLite pool opened by the Laravel
+// driver. It intentionally has no legacy store fallback: every Backend
+// method is implemented here so mixed writes share the production semantics.
 type localBackend struct {
-	Backend
 	conn *laraveldb.DB
 	wsID int64
 }
@@ -561,7 +563,7 @@ type TokenStore interface {
 
 // Options carries the invocation environment. The zero value is usable:
 // nil fields fall back to os.Stdout/os.Stderr/os.Stdin, os.Getenv, the real
-// store/client constructors, and the platform's browser opener.
+// local/remote backend constructors, and the platform's browser opener.
 type Options struct {
 	Args   []string // argv after the program name; Args[0] is the resource group
 	Stdout io.Writer
@@ -569,8 +571,7 @@ type Options struct {
 	Stdin  io.Reader
 	Getenv func(string) string
 
-	// Factory seams for tests (and for keeping package cli independent of
-	// *store.Store's concrete type). Defaults hit the real implementations.
+	// Factory seams for tests. Defaults hit the real implementations.
 	// ResolveRepo opens the git repo for local `pr` commands; nil (repo
 	// undetected) is the "not a git repository" exit path, an error only
 	// for an explicit --repo. Unused in remote mode.
@@ -649,6 +650,16 @@ func isHelpArg(s string) bool {
 	return s == "help" || s == "--help" || s == "-h"
 }
 
+// prepareLocalDatabase applies the same Laravel-owned schema chain as the
+// server to a database opened directly by the CLI. The legacy store used to
+// be opened only for this migration side effect (and for an embedded fallback
+// that every method now overrides); legacy sessions are no longer repaired or
+// swept here because production browser auth uses laravel_sessions.
+func prepareLocalDatabase(ctx context.Context, database *laraveldb.DB) error {
+	_, err := (laraveldb.Migrator{DB: database, Migrations: migrations.All}).Migrate(ctx)
+	return err
+}
+
 func (o Options) withDefaults() Options {
 	if o.Stdout == nil {
 		o.Stdout = os.Stdout
@@ -668,8 +679,7 @@ func (o Options) withDefaults() Options {
 			if err != nil {
 				return nil, nil, err
 			}
-			st, err := store.FromDB(database.Pool())
-			if err != nil {
+			if err := prepareLocalDatabase(ctx, database); err != nil {
 				database.Close()
 				return nil, nil, err
 			}
@@ -682,8 +692,7 @@ func (o Options) withDefaults() Options {
 				}
 				wsID = workspace.ID
 			}
-			be := localBackend{Backend: st.InID(wsID), conn: database, wsID: wsID}
-			return be, database, nil
+			return localBackend{conn: database, wsID: wsID}, database, nil
 		}
 	}
 	if o.ResolveRepo == nil {
@@ -706,7 +715,7 @@ func (o Options) withDefaults() Options {
 			if err != nil {
 				return nil, err
 			}
-			if _, err := store.FromDB(database.Pool()); err != nil {
+			if err := prepareLocalDatabase(context.Background(), database); err != nil {
 				database.Close()
 				return nil, err
 			}
