@@ -16,10 +16,10 @@ import (
 // hideReasonField is the shared 422 field map for an out-of-set reason
 // — the allowed values ride along so CLI/API callers can self-correct.
 func hideReasonField() map[string]string {
-	return map[string]string{"reason": "Unknown hide reason. Valid values: " + strings.Join(store.HideReasons, ", ")}
+	return map[string]string{"reason": "Unknown hide reason. Valid values: " + strings.Join(legacycontract.HideReasons, ", ")}
 }
 
-func moderationDTO(m store.Moderation) Moderation {
+func moderationDTO(m legacycontract.Moderation) Moderation {
 	var out Moderation
 	if m.Edited() {
 		s := fmtTime(m.EditedAt)
@@ -115,7 +115,7 @@ func decodeHideBody(w http.ResponseWriter, r *http.Request) (string, bool) {
 	if !decodeBody(w, r, &in) {
 		return "", false
 	}
-	if !store.ValidHideReason(in.Reason) {
+	if !legacycontract.ValidHideReason(in.Reason) {
 		writeError(w, http.StatusUnprocessableEntity, "Validation failed.", hideReasonField())
 		return "", false
 	}

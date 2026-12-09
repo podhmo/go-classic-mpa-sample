@@ -556,15 +556,15 @@ func discussionCommentHide(ctx context.Context, o Options, args []string, hide b
 	reason := ""
 	hint := "N --thread T [--comment C]"
 	if hide {
-		fs.StringVar(&reason, "reason", "", "hide reason: "+strings.Join(store.HideReasons, "|"))
+		fs.StringVar(&reason, "reason", "", "hide reason: "+strings.Join(legacycontract.HideReasons, "|"))
 		hint = "N --thread T [--comment C] --reason R"
 	}
 	id, tid, cid, bf, err := discussionPostTarget(fs, o, hint, args)
 	if err != nil {
 		return err
 	}
-	if hide && !store.ValidHideReason(reason) {
-		return usageError{msg: "--reason is required: " + strings.Join(store.HideReasons, ", ")}
+	if hide && !legacycontract.ValidHideReason(reason) {
+		return usageError{msg: "--reason is required: " + strings.Join(legacycontract.HideReasons, ", ")}
 	}
 	b, closer, err := o.backend(ctx, bf)
 	if err != nil {

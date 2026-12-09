@@ -27,7 +27,7 @@ func PullRequestMarkdown(pr *store.PullRequest, commits []export.PRCommit, comme
 	return export.PullRequestMarkdown(export.PRMarkdownData{PR: pullModel(pr), Commits: commits, Comments: pullCommentModels(comments)})
 }
 
-func userModel(user *store.User) *models.User {
+func userModel(user *legacycontract.User) *models.User {
 	if user == nil {
 		return nil
 	}
@@ -55,7 +55,7 @@ func labelModels(labels []legacycontract.Label) []models.Label {
 	return out
 }
 
-func moderationModel(m store.Moderation) (editedAt, hiddenAt *time.Time, hiddenReason *string) {
+func moderationModel(m legacycontract.Moderation) (editedAt, hiddenAt *time.Time, hiddenReason *string) {
 	if m.Edited() {
 		edited := m.EditedAt
 		editedAt = &edited

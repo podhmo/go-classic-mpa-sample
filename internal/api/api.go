@@ -86,7 +86,7 @@ type Store interface {
 	WorkspaceBySlug(ctx context.Context, slug string) (*legacycontract.Workspace, error)
 	CreateWorkspace(ctx context.Context, in legacycontract.WorkspaceInput) (int64, error)
 	DeleteWorkspace(ctx context.Context, slug string) error
-	APITokenUser(ctx context.Context, token string) (*store.User, error)
+	APITokenUser(ctx context.Context, token string) (*legacycontract.User, error)
 
 	// Pull requests — workspace-independent (docs/sketch/ja/
 	// pull-requests.md §6). These mount only with a *gitrepo.Repo.
@@ -272,7 +272,7 @@ func bearerAuth(envToken string, st Store, database *db.DB, next http.Handler) h
 		} else {
 			var err error
 			if database == nil {
-				var u *store.User
+				var u *legacycontract.User
 				u, err = st.APITokenUser(r.Context(), got)
 				if err == nil {
 					actorID = u.ID
@@ -300,7 +300,7 @@ func bearerAuth(envToken string, st Store, database *db.DB, next http.Handler) h
 // isNotFound accepts both the production sql.ErrNoRows convention and the
 // legacy store sentinel while the classic compatibility implementation remains.
 func isNotFound(err error) bool {
-	return errors.Is(err, sql.ErrNoRows) || errors.Is(err, store.ErrNotFound)
+	return errors.Is(err, sql.ErrNoRows) || errors.Is(err, legacycontract.ErrNotFound)
 }
 
 // isEither accepts a production action error or its frozen legacy-store
@@ -417,7 +417,7 @@ func (h *handler) issueInWorkspaceRead(r *http.Request, wsID, id int64) (*store.
 			return nil, err
 		}
 		if issue.WorkspaceID != wsID {
-			return nil, store.ErrNotFound
+			return nil, legacycontract.ErrNotFound
 		}
 		return issue, nil
 	}
@@ -499,7 +499,7 @@ func (h *handler) discussionInWorkspaceRead(r *http.Request, wsID, id int64) (*s
 			return nil, err
 		}
 		if discussion.WorkspaceID != wsID {
-			return nil, store.ErrNotFound
+			return nil, legacycontract.ErrNotFound
 		}
 		return discussion, nil
 	}
@@ -542,7 +542,7 @@ func (h *handler) discussionThreadRead(r *http.Request, discussionID, threadID i
 				return thread, nil
 			}
 		}
-		return nil, store.ErrNotFound
+		return nil, legacycontract.ErrNotFound
 	}
 	thread, err := discussionload.ThreadInDiscussion(h.database.Context(r.Context()), discussionID, threadID)
 	return legacyconv.DiscussionThread(thread), err
@@ -559,7 +559,7 @@ func (h *handler) discussionReplyRead(r *http.Request, discussionID, threadID, c
 				return comment, nil
 			}
 		}
-		return nil, store.ErrNotFound
+		return nil, legacycontract.ErrNotFound
 	}
 	reply, err := discussionload.ReplyInThread(h.database.Context(r.Context()), discussionID, threadID, commentID)
 	return legacyconv.DiscussionComment(reply), err
@@ -901,7 +901,7 @@ func (h *handler) setCommentHiddenWrite(r *http.Request, issueID, commentID int6
 	return actions.SetCommentHidden(h.database.Context(r.Context()), issueID, commentID, reason)
 }
 
-func userDTO(u *store.User) *User {
+func userDTO(u *legacycontract.User) *User {
 	if u == nil {
 		return nil
 	}
@@ -1030,7 +1030,7 @@ func (h *handler) storeError(w http.ResponseWriter, err error) {
 	switch {
 	case isNotFound(err):
 		writeError(w, http.StatusNotFound, "Not found.", nil)
-	case isEither(err, actions.ErrVersionConflict, store.ErrVersionConflict):
+	case isEither(err, actions.ErrVersionConflict, legacycontract.ErrVersionConflict):
 		writeError(w, http.StatusPreconditionFailed, "Version conflict.", nil)
 	case isEither(err, actions.ErrDuplicateSlug, legacycontract.ErrDuplicateSlug):
 		writeError(w, http.StatusUnprocessableEntity, "Validation failed.", map[string]string{"slug": "This slug is already taken."})
@@ -1042,7 +1042,7 @@ func (h *handler) storeError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusUnprocessableEntity, "Replies can only be added to a thread of this discussion.", map[string]string{"thread_id": "Invalid reply target."})
 	case isEither(err, actions.ErrNotAnswerable, store.ErrNotAnswerable):
 		writeError(w, http.StatusUnprocessableEntity, "This thread cannot be marked as the answer.", nil)
-	case isEither(err, actions.ErrInvalidHideReason, store.ErrInvalidHideReason):
+	case isEither(err, actions.ErrInvalidHideReason, legacycontract.ErrInvalidHideReason):
 		writeError(w, http.StatusUnprocessableEntity, "Validation failed.", hideReasonField())
 	default:
 		writeError(w, http.StatusInternalServerError, "Internal server error.", nil)

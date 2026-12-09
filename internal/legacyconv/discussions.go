@@ -3,12 +3,13 @@ package legacyconv
 import (
 	"time"
 
+	"github.com/podhmo/go-classic-mpa-sample/internal/legacycontract"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	"github.com/podhmo/go-classic-mpa-sample/models"
 )
 
-func moderation(editedAt, hiddenAt *time.Time, hiddenReason *string) store.Moderation {
-	var out store.Moderation
+func moderation(editedAt, hiddenAt *time.Time, hiddenReason *string) legacycontract.Moderation {
+	var out legacycontract.Moderation
 	if editedAt != nil {
 		out.EditedAt = *editedAt
 	}

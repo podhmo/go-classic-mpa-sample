@@ -9,26 +9,16 @@ import (
 	"time"
 
 	"github.com/podhmo/go-classic-mpa-sample/internal/auth"
+	"github.com/podhmo/go-classic-mpa-sample/internal/legacycontract"
 
 	sqliteDriver "modernc.org/sqlite"
 	sqlite3 "modernc.org/sqlite/lib"
 )
 
-// ErrDuplicateName reports a user name that is already taken (names are
-// unique case-insensitively via COLLATE NOCASE).
-var ErrDuplicateName = errors.New("store: user name already taken")
+var ErrDuplicateName = legacycontract.ErrDuplicateName
+var ErrInvalidCredentials = legacycontract.ErrInvalidCredentials
 
-// ErrInvalidCredentials reports a failed login. The same error covers
-// "no such user" and "wrong password" so callers cannot enumerate names.
-var ErrInvalidCredentials = errors.New("store: invalid name or password")
-
-// User is a registered account. Name is both the login name and the
-// display name (splitting them is future work).
-type User struct {
-	ID        int64
-	Name      string
-	CreatedAt time.Time
-}
+type User = legacycontract.User
 
 const maxBcryptPasswordBytes = 72
 
@@ -245,14 +235,7 @@ func (s *Store) DeleteAPIToken(ctx context.Context, token string) error {
 	return err
 }
 
-// APIToken is the stored metadata of a per-user API token. The plaintext
-// is never persisted — ID holds its SHA-256 hash (the primary key), so a
-// listing can only show metadata, never the token itself.
-type APIToken struct {
-	ID        string // SHA-256 hex of the plaintext
-	User      *User
-	CreatedAt time.Time
-}
+type APIToken = legacycontract.APIToken
 
 // ListAPITokens returns all issued API tokens newest first, each with its
 // owning user — the management view behind `issues auth token list`.

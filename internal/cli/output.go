@@ -27,7 +27,7 @@ func fmtTimeShort(t time.Time) string {
 }
 
 // authorName renders a post's author; nil is an anonymous post.
-func authorName(u *store.User) string {
+func authorName(u *legacycontract.User) string {
 	if u == nil {
 		return "anonymous"
 	}
@@ -72,7 +72,7 @@ func commentViews(cs []*store.Comment) []api.Comment {
 
 // moderationView maps a store moderation triple onto the api wire
 // shape so --json output matches /api/v1 verbatim.
-func moderationView(m store.Moderation) api.Moderation {
+func moderationView(m legacycontract.Moderation) api.Moderation {
 	out := api.Moderation{Hidden: m.Hidden, HiddenReason: m.HiddenReason}
 	if m.Edited() {
 		s := m.EditedAt.Format(time.RFC3339)
@@ -83,7 +83,7 @@ func moderationView(m store.Moderation) api.Moderation {
 
 // moderationMarks renders the trailing "[edited]"/"[hidden: reason]"
 // markers on a post's header line in text output.
-func moderationMarks(m store.Moderation) string {
+func moderationMarks(m legacycontract.Moderation) string {
 	var s string
 	if m.Edited() {
 		s += " [edited]"
@@ -179,7 +179,7 @@ func discussionCommentView(c *store.DiscussionComment) api.DiscussionComment {
 	}
 }
 
-func userView(u *store.User) *api.User {
+func userView(u *legacycontract.User) *api.User {
 	if u == nil {
 		return nil
 	}
@@ -189,7 +189,7 @@ func userView(u *store.User) *api.User {
 // apiTokenViews is the --json shape of `auth token list`. The id is the
 // stored hash — the plaintext is never persisted, so there is nothing
 // more sensitive to emit.
-func apiTokenViews(tokens []*store.APIToken) []map[string]any {
+func apiTokenViews(tokens []*legacycontract.APIToken) []map[string]any {
 	out := make([]map[string]any, 0, len(tokens))
 	for _, t := range tokens {
 		out = append(out, map[string]any{

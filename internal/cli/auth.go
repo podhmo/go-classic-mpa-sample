@@ -12,7 +12,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/podhmo/go-classic-mpa-sample/internal/store"
+	"github.com/podhmo/go-classic-mpa-sample/internal/legacycontract"
 )
 
 const authUsage = `usage: zatu auth token [<action>] [flags]   (local mode only)
@@ -75,7 +75,7 @@ func authTokenCreate(ctx context.Context, o Options, args []string) error {
 	defer st.Close()
 
 	u, err := st.UserByName(ctx, *user)
-	if errors.Is(err, store.ErrNotFound) {
+	if errors.Is(err, legacycontract.ErrNotFound) {
 		return fmt.Errorf("no such user: %s", *user)
 	}
 	if err != nil {
@@ -117,7 +117,7 @@ func authTokenList(ctx context.Context, o Options, args []string) error {
 		return err
 	}
 	if *user != "" {
-		var filtered []*store.APIToken
+		var filtered []*legacycontract.APIToken
 		for _, t := range tokens {
 			if t.User != nil && strings.EqualFold(t.User.Name, *user) {
 				filtered = append(filtered, t)
@@ -185,7 +185,7 @@ func authTokenRevoke(ctx context.Context, o Options, args []string) error {
 	if err != nil {
 		return err
 	}
-	var matches []*store.APIToken
+	var matches []*legacycontract.APIToken
 	for _, t := range tokens {
 		if strings.HasPrefix(t.ID, prefix) {
 			matches = append(matches, t)

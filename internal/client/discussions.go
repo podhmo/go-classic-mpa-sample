@@ -66,7 +66,7 @@ func (c *Client) GetDiscussion(ctx context.Context, id int64) (*store.Discussion
 
 // ListDiscussionThreads reads threads off the detail endpoint — like
 // ListComments there is no dedicated GET. A missing discussion surfaces
-// as *Error{Status:404} that satisfies errors.Is(err, store.ErrNotFound).
+// as *Error{Status:404} that satisfies errors.Is(err, legacycontract.ErrNotFound).
 func (c *Client) ListDiscussionThreads(ctx context.Context, discussionID int64) ([]*store.DiscussionThread, error) {
 	var res struct {
 		Threads []api.DiscussionThread `json:"threads"`

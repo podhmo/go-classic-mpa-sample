@@ -21,6 +21,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/internal/client"
 	"github.com/podhmo/go-classic-mpa-sample/internal/export"
 	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
+	"github.com/podhmo/go-classic-mpa-sample/internal/legacycontract"
 	"github.com/podhmo/go-classic-mpa-sample/internal/legacyconv"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 )
@@ -927,7 +928,7 @@ func prCommentDelete(ctx context.Context, o Options, args []string) error {
 func prCommentHide(ctx context.Context, o Options, action string, args []string) error {
 	fs := flag.NewFlagSet("pr comment "+action, flag.ContinueOnError)
 	bf, repoF := o.addPRFlags(fs)
-	reason := fs.String("reason", "", "hide reason: "+strings.Join(store.HideReasons, "|"))
+	reason := fs.String("reason", "", "hide reason: "+strings.Join(legacycontract.HideReasons, "|"))
 	rest, err := o.parseLeaf(fs, "PR_ID COMMENT_ID", args, 2)
 	if err != nil {
 		return err
@@ -940,8 +941,8 @@ func prCommentHide(ctx context.Context, o Options, action string, args []string)
 		return err
 	}
 	if action == "hide" {
-		if !slices.Contains(store.HideReasons, *reason) {
-			return usageError{msg: fmt.Sprintf("--reason must be one of %s", strings.Join(store.HideReasons, ", "))}
+		if !slices.Contains(legacycontract.HideReasons, *reason) {
+			return usageError{msg: fmt.Sprintf("--reason must be one of %s", strings.Join(legacycontract.HideReasons, ", "))}
 		}
 	} else {
 		*reason = ""

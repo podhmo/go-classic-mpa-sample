@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/podhmo/go-classic-mpa-sample/internal/legacycontract"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 )
 
@@ -127,7 +128,7 @@ func (c *Client) wsPath(p string) string {
 }
 
 // Error is a non-2xx API response with the server's error message.
-// A 404 satisfies errors.Is(err, store.ErrNotFound) only when the calling
+// A 404 satisfies errors.Is(err, legacycontract.ErrNotFound) only when the calling
 // method marked the endpoint as one whose 404 means a missing record.
 // Endpoints that may not be mounted at all — /pulls* on a repo-less
 // server — never get that mark, so a missing route is not misclassified.
@@ -140,10 +141,10 @@ type Error struct {
 }
 
 func (e *Error) Is(target error) bool {
-	if target == store.ErrVersionConflict {
+	if target == legacycontract.ErrVersionConflict {
 		return e.Status == http.StatusPreconditionFailed
 	}
-	return target == store.ErrNotFound &&
+	return target == legacycontract.ErrNotFound &&
 		e.Status == http.StatusNotFound && e.notFoundIsMissingRecord
 }
 

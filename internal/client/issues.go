@@ -9,6 +9,7 @@ import (
 	"time"
 
 	api "github.com/podhmo/go-classic-mpa-sample/internal/apiwire"
+	"github.com/podhmo/go-classic-mpa-sample/internal/legacycontract"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 )
 
@@ -73,7 +74,7 @@ func (c *Client) GetIssue(ctx context.Context, id int64) (*store.Issue, error) {
 // ListComments reads comments off the detail endpoint — there is no
 // dedicated comments GET (cli-and-web-api.md: bundled with the issue).
 // A missing issue surfaces as *Error{Status:404} that satisfies
-// errors.Is(err, store.ErrNotFound).
+// errors.Is(err, legacycontract.ErrNotFound).
 func (c *Client) ListComments(ctx context.Context, issueID int64) ([]*store.Comment, error) {
 	var res struct {
 		Comments []api.Comment `json:"comments"`
@@ -191,20 +192,20 @@ func commentFromDTO(c api.Comment, issueID int64) *store.Comment {
 }
 
 // moderationFromDTO maps the shared moderation triple the DTOs carry
-// inline (edited_at / hidden / hidden_reason) onto store.Moderation.
-func moderationFromDTO(hidden bool, reason string, editedAt *string) store.Moderation {
-	m := store.Moderation{Hidden: hidden, HiddenReason: reason}
+// inline (edited_at / hidden / hidden_reason) onto legacycontract.Moderation.
+func moderationFromDTO(hidden bool, reason string, editedAt *string) legacycontract.Moderation {
+	m := legacycontract.Moderation{Hidden: hidden, HiddenReason: reason}
 	if editedAt != nil {
 		m.EditedAt = parseTime(*editedAt)
 	}
 	return m
 }
 
-func userFromDTO(u *api.User) *store.User {
+func userFromDTO(u *api.User) *legacycontract.User {
 	if u == nil {
 		return nil
 	}
-	return &store.User{ID: u.ID, Name: u.Name}
+	return &legacycontract.User{ID: u.ID, Name: u.Name}
 }
 
 func parseTime(s string) time.Time {

@@ -537,15 +537,15 @@ func commentHide(ctx context.Context, o Options, args []string, hide bool) error
 	reason := ""
 	hint := "N C"
 	if hide {
-		fs.StringVar(&reason, "reason", "", "hide reason: "+strings.Join(store.HideReasons, "|"))
+		fs.StringVar(&reason, "reason", "", "hide reason: "+strings.Join(legacycontract.HideReasons, "|"))
 		hint = "N C --reason R"
 	}
 	rest, err := o.parseLeaf(fs, hint, args, 2)
 	if err != nil {
 		return err
 	}
-	if hide && !store.ValidHideReason(reason) {
-		return usageError{msg: "--reason is required: " + strings.Join(store.HideReasons, ", ")}
+	if hide && !legacycontract.ValidHideReason(reason) {
+		return usageError{msg: "--reason is required: " + strings.Join(legacycontract.HideReasons, ", ")}
 	}
 	id, cid, err := commentTarget(rest)
 	if err != nil {

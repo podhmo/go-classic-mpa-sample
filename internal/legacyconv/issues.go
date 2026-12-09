@@ -8,20 +8,20 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/models"
 )
 
-func User(user *models.User) *store.User {
+func User(user *models.User) *legacycontract.User {
 	if user == nil {
 		return nil
 	}
-	return &store.User{ID: user.ID, Name: user.Name, CreatedAt: user.CreatedAt}
+	return &legacycontract.User{ID: user.ID, Name: user.Name, CreatedAt: user.CreatedAt}
 }
 
 // UserLike converts either production or already-legacy user projections at
 // template/API compatibility boundaries.
-func UserLike(user any) *store.User {
+func UserLike(user any) *legacycontract.User {
 	switch value := user.(type) {
 	case *models.User:
 		return User(value)
-	case *store.User:
+	case *legacycontract.User:
 		return value
 	default:
 		return nil

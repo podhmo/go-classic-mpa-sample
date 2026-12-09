@@ -15,14 +15,11 @@ import (
 	_ "modernc.org/sqlite"
 
 	"github.com/podhmo/go-classic-mpa-sample/database/legacyschema"
+	"github.com/podhmo/go-classic-mpa-sample/internal/legacycontract"
 )
 
-// ErrNotFound is returned when a requested row does not exist.
-var ErrNotFound = errors.New("store: not found")
-
-// ErrVersionConflict reports a conditional update whose expected version
-// no longer matches the stored row.
-var ErrVersionConflict = errors.New("store: version conflict")
+var ErrNotFound = legacycontract.ErrNotFound
+var ErrVersionConflict = legacycontract.ErrVersionConflict
 
 // Store wraps the SQLite database handle.
 type Store struct {

@@ -17,6 +17,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/actions"
 	"github.com/podhmo/go-classic-mpa-sample/internal/export"
 	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
+	"github.com/podhmo/go-classic-mpa-sample/internal/legacycontract"
 	"github.com/podhmo/go-classic-mpa-sample/internal/legacyconv"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 )
@@ -78,7 +79,7 @@ func (h *handler) prStoreError(w http.ResponseWriter, err error) {
 	switch {
 	case isNotFound(err):
 		writeError(w, http.StatusNotFound, "Not found.", nil)
-	case isEither(err, actions.ErrVersionConflict, store.ErrVersionConflict):
+	case isEither(err, actions.ErrVersionConflict, legacycontract.ErrVersionConflict):
 		writeError(w, http.StatusPreconditionFailed, "Version conflict.", nil)
 	case isEither(err, actions.ErrMergeInProgress, store.ErrMergeInProgress):
 		writeError(w, http.StatusConflict, "Another merge is already in progress.", nil)

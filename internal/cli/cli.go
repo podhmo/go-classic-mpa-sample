@@ -179,7 +179,7 @@ func (b localBackend) ArchiveLabel(ctx context.Context, id int64, archived bool)
 			return err
 		}
 		if label.WorkspaceID != nil && *label.WorkspaceID != b.wsID {
-			return store.ErrNotFound
+			return legacycontract.ErrNotFound
 		}
 	}
 	return actions.ArchiveLabel(b.conn.Context(ctx), id, archived)
@@ -503,7 +503,7 @@ type localTokenStore struct {
 	conn *laraveldb.DB
 }
 
-func (s localTokenStore) UserByName(ctx context.Context, name string) (*store.User, error) {
+func (s localTokenStore) UserByName(ctx context.Context, name string) (*legacycontract.User, error) {
 	user, err := actions.UserByName(s.conn.Context(ctx), name)
 	if err != nil {
 		return nil, err
@@ -511,25 +511,25 @@ func (s localTokenStore) UserByName(ctx context.Context, name string) (*store.Us
 	return legacyconv.User(user), nil
 }
 
-func cliLegacyUser(user *models.User) *store.User {
+func cliLegacyUser(user *models.User) *legacycontract.User {
 	if user == nil {
 		return nil
 	}
-	return &store.User{ID: user.ID, Name: user.Name, CreatedAt: user.CreatedAt}
+	return &legacycontract.User{ID: user.ID, Name: user.Name, CreatedAt: user.CreatedAt}
 }
 
 func (s localTokenStore) CreateAPIToken(ctx context.Context, userID int64) (string, error) {
 	return actions.CreateAPIToken(s.conn.Context(ctx), userID)
 }
 
-func (s localTokenStore) ListAPITokens(ctx context.Context) ([]*store.APIToken, error) {
+func (s localTokenStore) ListAPITokens(ctx context.Context) ([]*legacycontract.APIToken, error) {
 	tokens, err := actions.ListAPITokens(s.conn.Context(ctx))
 	if err != nil {
 		return nil, err
 	}
-	out := make([]*store.APIToken, 0, len(tokens))
+	out := make([]*legacycontract.APIToken, 0, len(tokens))
 	for _, token := range tokens {
-		out = append(out, &store.APIToken{ID: token.ID, CreatedAt: token.CreatedAt, User: legacyconv.User(token.User)})
+		out = append(out, &legacycontract.APIToken{ID: token.ID, CreatedAt: token.CreatedAt, User: legacyconv.User(token.User)})
 	}
 	return out, nil
 }
@@ -551,9 +551,9 @@ func (s localTokenStore) Close() error {
 // directly instead of going through HTTP, so it needs the concrete
 // store, not just Backend.
 type TokenStore interface {
-	UserByName(ctx context.Context, name string) (*store.User, error)
+	UserByName(ctx context.Context, name string) (*legacycontract.User, error)
 	CreateAPIToken(ctx context.Context, userID int64) (string, error)
-	ListAPITokens(ctx context.Context) ([]*store.APIToken, error)
+	ListAPITokens(ctx context.Context) ([]*legacycontract.APIToken, error)
 	DeleteAPIToken(ctx context.Context, token string) error
 	DeleteAPITokenByID(ctx context.Context, hash string) error
 	Close() error
