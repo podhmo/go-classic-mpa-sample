@@ -475,3 +475,19 @@ minigo/x/storybook 側の新しい不足や迂回は出なかった。fixture �
 server-side feature test では、status CSRF 403+header、close 時の pin/head/merge-base archive、repeated close 409、reopen、unknown status 400、missing pin と stale closed pin の repair、merge form の clean preview/CSRF/method radio、squash merge後の DB row/pin/base SHA、conflict/dirty re-renderと reservation release、unknown method 400、merge/close の reservation conflict、closed PR merge 409、merge context deadline、concurrent update re-renderを固定した。storybook には `StoryLaravelPullMerge` を追加し、fake repo/store interfaceを mutation 対応へ広げた。`make test-storybook` を含む full validation は通過。
 
 minigo/x/storybook 側の新しい不足や迂回は出なかった。`make test-storybook` は upstream minigo を fast-forward したが、storybook の挙動差や新しい回避策は観測しなかった。
+
+## 28. pulls legacy browser cleanup slice（2026-12-09）
+
+legacy `internal/web` の pulls browser handlers/routes/templates/renderers/stories を削除し、browser `/pulls` ownership を Laravel 側だけにした。API/CLI 側の `internal/api` / `internal/client` / store contract は変えていない。
+
+実装メモ:
+
+- 削除対象は `internal/web/pulls.go`、`templates/pull*.html`、`renderPull*`、legacy storybook の pull page stories。message catalog と CSS/JS は削除しなかった。message catalog は Laravel view の `DynamicMessageFuncs` からも参照する共有 catalog で、CSS/JS の `.line-comment-form` や diff table style は migrated Laravel pages が同じ static asset 経由で使うため。
+- `internal/web.Store` の PR methods は browser dead code ではない。legacy handler 内で `api.New(st, ...)` を mount する都合上、静的には同じ Store interface が API methods まで要求する。interface を browser/API に分離するかは残存 shell/static/API 境界の判断へ送る。
+- diff parsing/annotation は package 抽出せず、`internal/laravelapp/pull_files.go` の実装だけを残した。API diff endpoint は raw unified diff を返し HTML 行分解を使わないため、共有化する consumer がいない。`splitUnifiedDiffs` の changed-file order regression test は Laravel package 側へ移した。
+- `navWorkspace` は pulls pages からは消えたが、unscoped markdown preview が workspace linkify に使うため `internal/web/workspaces.go` へ移した。ついでに comment と違って slug 昇順の先頭を返していた bug #44 を直し、default workspace 優先・なければ先頭 fallback に揃えた。
+- repo なしの最終 contract を test 化した。Laravel front controller では `/pulls`、`/pulls/new`、`/pulls/{id}`、files、merge が 404 で issues page の nav に pulls link が出ない。repo ありでも legacy handler だけを直接立てた場合の `/pulls` は 404 になる。production は必ず FrontController なのでこれは意図した inversion で、legacy direct mount は fallback/storybook 用と割り切る。
+
+検証では、legacy direct `/pulls` 404、repo-less Laravel `/pulls` 系 404/nav 非表示、移した diff splitter、既存 Laravel pulls feature tests、API/CLI tests、storybook tests を通した。full `go test ./...` と `make test-storybook` は通過。さらに `tools/demo-pr-history.sh` の fixture DB/repo を使って実サーバーを起動し、`/pulls?status=all` に merged/closed の2件、detail/files/article/comments fragments が 200 で出ることを curl で確認した。`ZATUDAN_REPO=off` の実サーバーでは `/pulls`・new/detail/files/merge が 404 で issues nav の pulls link も 0 件だった。gofmt 確認は削除 file を stage する前の `git ls-files` が deleted path を返すため一度 `lstat` で失敗した。この gotcha は pitfalls.md へ記録した。
+
+minigo/x/storybook 側の新しい不足や迂回は出なかった。legacy storybook から旧 pull page stories を消しても unified library の Laravel pull storiesが残り、`make test-storybook` が通ることを確認した。

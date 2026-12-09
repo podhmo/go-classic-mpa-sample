@@ -1417,3 +1417,49 @@ func TestPullMergeTimeoutContextAndConcurrentUpdateReRender(t *testing.T) {
 		}
 	})
 }
+
+func TestPullRoutesAndNavAbsentWithoutRepo(t *testing.T) {
+	srv, _ := newExperimentServer(t)
+	client := experimentClient(t)
+
+	for _, path := range []string{"/pulls", "/pulls/new", "/pulls/1", "/pulls/1/files", "/pulls/1/merge"} {
+		res, err := client.Get(srv.URL + path)
+		if err != nil {
+			t.Fatalf("GET %s: %v", path, err)
+		}
+		res.Body.Close()
+		if res.StatusCode != http.StatusNotFound {
+			t.Errorf("GET %s status = %d, want 404 without a repo", path, res.StatusCode)
+		}
+	}
+
+	res, err := client.Get(srv.URL + "/w/default/issues")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := readBody(t, res)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("issues status = %d, want 200", res.StatusCode)
+	}
+	if strings.Contains(body, `href="/pulls"`) {
+		t.Error("repo-less app should not render the pulls nav link")
+	}
+}
+
+func TestSplitUnifiedDiffsUsesChangedFileOrder(t *testing.T) {
+	changes := []gitrepo.FileChange{
+		{Status: "M", OldPath: "dir/a file.txt", NewPath: "dir/a file.txt"},
+		{Status: "A", OldPath: "b.txt", NewPath: "b.txt"},
+	}
+	patch := "diff --git a/dir/a file.txt b/dir/a file.txt\n" +
+		"--- a/dir/a file.txt\n+++ b/dir/a file.txt\n@@ -1 +1 @@\n-one\n+two\n" +
+		"diff --git a/b.txt b/b.txt\n" +
+		"--- /dev/null\n+++ b/b.txt\n@@ -0,0 +1 @@\n+x\n"
+	got := splitUnifiedDiffs(patch, changes)
+	if !strings.Contains(got["dir/a file.txt"], "+two") || strings.Contains(got["dir/a file.txt"], "+x") {
+		t.Fatalf("first file split wrong: %q", got["dir/a file.txt"])
+	}
+	if !strings.Contains(got["b.txt"], "+x") || strings.Contains(got["b.txt"], "+two") {
+		t.Fatalf("second file split wrong: %q", got["b.txt"])
+	}
+}

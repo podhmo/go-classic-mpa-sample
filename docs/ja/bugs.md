@@ -9,15 +9,15 @@
 | # | 重要度 | 状態 | 概要 | 詳細 |
 |---|--------|------|------|------|
 | 25 | nit | 未修正 | 部分更新の append パスで "Last updated" メタ行が stale | PR #49 の Devin Review 指摘から発覚した同種問題: コメント/返信の部分投稿（`createComment`/`createDiscussionComment` の `X-Partial` 応答）は store の `updated_at` を進めるが、fragment は新 `<li>` のみを返すためヘッダの "Last updated" がリロードまで古いまま。answer swap 側は `discussion_meta` ノード同梱で解決済み（PR #49）。append モードは全ノードを挿入先へ追加する設計なので、自己ターゲットする swap ノードを混ぜるにはプロトコル拡張（例: `data-swap` 印付きノードは `replaceWith`）が要る → TODO.md にタスク記録済 |
-| 44 | nit | 部分緩和 | legacy pulls の nav workspace は「default」というコメントながら slug 昇順の先頭を使う | `internal/web/pulls.go` の `navWorkspace` は `ListWorkspaces` の先頭を返すため、`aaa` のような default より先の slug があると header の Issues/Discussions link が default 以外へ向く。Laravel metadata shell（list/create/edit）では default workspace 優先・なければ先頭に揃えたが、未移行の detail/files/merge 系は legacy のまま。pulls browser cleanup までに最終挙動を統一する |
 | 45 | nit | 未修正 | detail meta が `· · Last updated` と二重の中点を表示する | `MetaLastUpdated` 自体が先頭に `·` を持つ一方、issue/discussion/pull の meta template がさらに hardcode の `·` を前置している。legacy から Laravel migrated template へ parity コピーしたため両系統に残る。表示上の nit で、他の文言調整と一緒にまとめて直すのがよい |
 
 ## 修正済み
 
 | # | 重要度 | 状態 | 概要 | 詳細 |
 |---|--------|------|------|------|
-|| 47 | nit | 修正済 | files page が rename 以外でも `path → path` と二重表示する | `gitrepo.ChangedFiles` は rename でなくても `OldPath`/`NewPath` へ同じ path を入れる一方、template は `OldPath` の有無だけで rename 表示していた。対応: `OldPath != NewPath` のときだけ arrow を出し、legacy/Laravel 両方の files template に適用 |
-|| 46 | nit | 修正済 | files page の行コメントリンク fragment が空で対象行へ飛ばない | `annotateDiffLines` が `RowID` 代入前に `CommentURL` を組み立てていたため `#` 以降が空だった。対応: `RowID` を先に計算し、legacy/Laravel 両方の files page で左/右 anchor を固定 |
+| 44 | nit | 修正済 | workspace-independent helper の nav workspace は「default」というコメントながら slug 昇順の先頭を使う | legacy pulls の `navWorkspace` は `ListWorkspaces` の先頭を返していた。pulls browser cleanup で helper を `internal/web/workspaces.go` へ移し、default workspace を優先しつつ legacy DB 向けに先頭 fallback を残した。残る利用者は unscoped markdown preview。対応: default 優先の回帰テスト追加 |
+| 47 | nit | 修正済 | files page が rename 以外でも `path → path` と二重表示する | `gitrepo.ChangedFiles` は rename でなくても `OldPath`/`NewPath` へ同じ path を入れる一方、template は `OldPath` の有無だけで rename 表示していた。対応: `OldPath != NewPath` のときだけ arrow を出し、legacy/Laravel 両方の files template に適用 |
+| 46 | nit | 修正済 | files page の行コメントリンク fragment が空で対象行へ飛ばない | `annotateDiffLines` が `RowID` 代入前に `CommentURL` を組み立てていたため `#` 以降が空だった。対応: `RowID` を先に計算し、legacy/Laravel 両方の files page で左/右 anchor を固定 |
 | 43 | nit | 修正済 | macOS で `TestResolveAutoDetect` が `/var` symlink 差で fail | `git rev-parse --show-toplevel` は `/var` → `/private/var` を解決した spelling を返す一方、test は `t.TempDir()` の path と直接比較していた。`Repo.Dir` は `git -C` に使うだけで canonical path で問題ないため、test 側の期待値を `filepath.EvalSymlinks` 済みに揃えた |
 | 36 | major | 修正済 | 並行 merge で git 側だけ二重適用されうる | `pull_requests.merging_at` に Unix nano token を CAS し、api/cli/web が git 操作前に merge reservation を取る。merge 成功時の `MarkMergedWithReservation` は status 更新と予約解放を同じ UPDATE で行い、active reservation 中の close/delete も拒否する。lease 5分・git timeout 2分。crash recovery は期限切れ予約の上書きに留め、git 適用有無の照合は未実装（decisions.md「PR merge の DB 予約による直列化」） |
 | 27 | info | 修正済（ErrNotFound） | remote CLI（`*client.Client`）が store sentinel エラーに写像しない | `*client.Error` は endpoint 文脈付きでだけ `errors.Is(err, store.ErrNotFound)` を満たす。workspace 付き client の issues/discussions/labels、および `/workspaces/{slug}` では missing workspace・対象 record・scope 外 record を local `ScopedStore` と同じく ErrNotFound として扱う。一方 `/pulls*` は repo 未検出 server で route 自体が未 mount になりうるため写像しない。JSON error body を持たない非 API の 404 も写像しない。`ErrNotAnswerable` は 422 validation と wire 上区別できないため、API error code を入れない今回の scope では対象外 |

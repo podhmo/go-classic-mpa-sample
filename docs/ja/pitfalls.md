@@ -81,6 +81,7 @@
 - **playwright-cli の出力解釈は verify-ui skill を正にする**: `run-code` が browser を自動起動しない点、strict mode violation、beforeunload modal、意図した validation 422、console の遷移ごとのクリア、`requests --static`、transient UI evidence の採り方は、実アプリ検証で毎回必要な運用知識なので `.agents/skills/verify-ui/SKILL.md` に集約する。ここへ同じ内容を複写しない。
 - **storybook 長時間稼働後の renderer crash は先に空きメモリを疑う**: `cmd/storybook` は visual-diff を繰り返すと RSS の high-water が大きくなり、32GB VM で available memory がほぼ無くなって Playwright 側 page crash に見えることがある。browser 自体を疑う前に storybook を再起動してメモリを戻す。
 - **POSIX sh の function 内変数は既定で global**: 呼び出し側と同じ `fail` のような名前を使うと、function が呼び出し側の集計値を上書きする。`local` は POSIX ではないので、集計用と function 内用で名前を分ける。
+- **ファイル削除を含む未 commit 変更では `git ls-files` が削除済み path も返す**: このリポジトリの gofmt 確認コマンド `git ls-files '*.go' | xargs gofmt -l` は、削除した Go file を stage する前だと `lstat ... no such file or directory` で失敗する。削除を含む cleanup では先に stage するか、存在する file だけへ絞ってから結果を判断する。
 - **`||` や `if` 経由で呼んだ function 内では `set -e` が効かない**: 失敗集計のために `compare_mode || failed=1` とすると、その内部の `false` 相当のコマンドでも shell が止まらず後続へ進む。expected failure は戻り値ではなく変数へ記録し、function は通常コマンドとして呼ぶ。
 
 - **Laravel Go の production mode は `APP_URL` host pinning をする**: そのまま `config.Production` にすると、self-hosted server の実 bind address や `httptest` の random port を untrusted host として 400 にする。legacy app と同じく operator 指定 address を受ける構成では、host pinning を無効化する local/testing mode を選び、debug error page だけは無効にする。

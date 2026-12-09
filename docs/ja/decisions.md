@@ -1,5 +1,12 @@
 # 決定事項（Decisions）
 
+## Laravel pulls legacy browser cleanup boundary（2026-12-09、Laravel Go 移植実験）
+
+- **browser `/pulls` routes は Laravel 専有にし、legacy の pulls HTML handlers/routes/templates/renderers/stories は削除する**: production は必ず `laravelapp.FrontController` 経由なので、legacy fallback 側へ同じ path を残す必要はない。legacy handler を直接立てた test/storybook mount では `/pulls` が 404 になることを明示的に固定する。
+- **API/CLI ownership は変更しない**: JSON API は legacy handler 内で mount された `internal/api`、CLI は `internal/client` 経由のまま。`internal/web.Store` に PR methods が残るのは browser のためではなく、`api.New(st, ...)` へ同じ interface 値を渡している静的型制約のため。分離するかは残存 shell/static/API 境界の判断へ送る。
+- **diff parsing/annotation は package 抽出せず Laravel 側を唯一の実装にする**: API diff endpoint は raw diff を返し HTML 行分解を使わないため、共有化の利用者がいない。legacy 側 copy だけを消し、`splitUnifiedDiffs` の order regression test は Laravel package へ移した。
+- **`navWorkspace` は unscoped markdown preview 用に残し、default workspace 優先へ修正する**: pulls pages からの利用は消えたが `/preview` が使う。comment と実装が食い違っていた bug #44 はこのタイミングで解消する。
+
 ## Laravel pulls git mutation boundary（2026-12-09、Laravel Go 移植実験）
 
 - **status/repair-pin/merge は partial form 化せず classic POST + 303 PRG のままにする**: legacy detail のこれらの form は full-page navigation 前提で、SSE invalidation が後続の fragment refetch を担う。Laravel route でも response shape を変えない。

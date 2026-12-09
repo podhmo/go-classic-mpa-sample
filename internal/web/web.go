@@ -385,15 +385,12 @@ func WithClock(clock func() time.Time) Option {
 }
 
 // WithRepo enables the pull-requests feature (docs/sketch/ja/pull-requests.md):
-// a nil repo mounts no /pulls routes and hides the nav link — the feature
+// browser pages are owned by the Laravel front controller, while this handler
+// still uses the repo for the JSON API and for showing the pulls nav link.
+// A nil repo hides the nav link — the feature
 // simply does not exist without a repository.
 func WithRepo(repo *gitrepo.Repo) Option {
 	return func(c *config) { c.repo = repo }
-}
-
-// shortRef renders a full ref name for display: refs/heads/main → main.
-func shortRef(ref string) string {
-	return strings.TrimPrefix(strings.TrimPrefix(ref, "refs/heads/"), "refs/")
 }
 
 // renderPathWriter carries the request path+query to the shared layout
@@ -544,30 +541,6 @@ func New(st Store, opts ...Option) http.Handler {
 		mux.HandleFunc(m+" /issues/{rest...}", h.legacySub("issues"))
 		mux.HandleFunc(m+" /discussions", h.legacyCollection("discussions"))
 		mux.HandleFunc(m+" /discussions/{rest...}", h.legacySub("discussions"))
-	}
-	if h.repo != nil {
-		// Pull requests — workspace-independent, mounted only with a repo.
-		mux.HandleFunc("GET /pulls", h.listPulls)
-		mux.HandleFunc("GET /pulls/new", h.newPullForm)
-		mux.HandleFunc("POST /pulls", h.createPull)
-		mux.HandleFunc("GET /pulls/{id}", h.pullDetail)
-		mux.HandleFunc("GET /pulls/{id}/edit", h.editPullForm)
-		mux.HandleFunc("POST /pulls/{id}/edit", h.updatePull)
-		mux.HandleFunc("GET /pulls/{id}/files", h.pullFiles)
-		mux.HandleFunc("POST /pulls/{id}/comments", h.createPRComment)
-		mux.HandleFunc("GET /pulls/{id}/comments/{cid}/edit", h.editPRCommentForm)
-		mux.HandleFunc("POST /pulls/{id}/comments/{cid}/edit", h.updatePRComment)
-		mux.HandleFunc("GET /pulls/{id}/comments/{cid}/delete", h.confirmDeletePRComment)
-		mux.HandleFunc("POST /pulls/{id}/comments/{cid}/delete", h.deletePRComment)
-		mux.HandleFunc("POST /pulls/{id}/comments/{cid}/hide", h.hidePRComment)
-		mux.HandleFunc("POST /pulls/{id}/comments/{cid}/unhide", h.unhidePRComment)
-		mux.HandleFunc("POST /pulls/{id}/status", h.updatePullStatus)
-		mux.HandleFunc("POST /pulls/{id}/repair-pin", h.repairPullPin)
-		mux.HandleFunc("GET /pulls/{id}/merge", h.mergePullForm)
-		mux.HandleFunc("POST /pulls/{id}/merge", h.mergePull)
-		mux.HandleFunc("GET /pulls/{id}/events", h.pullEvents)
-		mux.HandleFunc("GET /pulls/{id}/fragments/comments", h.pullCommentsFragment)
-		mux.HandleFunc("GET /pulls/{id}/fragments/article", h.pullArticleFragment)
 	}
 	if cfg.apiEnabled {
 		// Method-scoped subtree patterns: a method-less "/api/v1/" would
@@ -835,7 +808,6 @@ var funcMap = template.FuncMap{
 	"maxTitleLen":    func() int { return store.MaxTitleRunes },
 	"hideReasons":    func() []string { return store.HideReasons },
 	"dict":           dict,
-	"shortRef":       shortRef,
 	"urlquery":       url.QueryEscape,
 }
 
