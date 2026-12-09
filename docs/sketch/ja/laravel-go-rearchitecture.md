@@ -423,7 +423,7 @@ production APIはdatabase bindingがある限りlegacy issue/label readへ落ち
 
 issue create/patch/status/deleteとissue comment create/edit/delete/hide/unhideを、production APIとCLI local modeでも `actions` のtransactionへ寄せた。API patchだけはbrowserのfull updateと意味が違うため、`actions.PatchIssue` として `COALESCE` partial update、workspace scope、version predicate、label link置換、`changes` hintをlegacy contractどおり独立実装した。APIはdatabase bindingがある限りlegacy writeへ落ちないことをspy store testで固定し、CLI local modeもscope確認だけmodel readで行ってから同じactionを呼ぶ。
 
-これでissue/commentはbrowser/API/CLIの主要read/writeが Laravel model/action 境界へ揃った。残るlegacy store依存はAPI token、legacy session、classic comparison corpusである。
+これでissue/commentはbrowser/API/CLIの主要read/writeが Laravel model/action 境界へ揃った。当時残っていたlegacy store依存はdiscussion/pull系、label writeのAPI/CLI側、API token、legacy session、classic comparison corpusだった。
 
 ## 実装ログ: discussion read/write の API/CLI 共有（2026-12-09）
 
@@ -446,3 +446,11 @@ API spy testでは実git repoを使い、database bindingがある限りlegacy p
 production APIのlabel create/update/archiveとCLI local modeのcreate/archiveを既存 `actions/labels.go` へ寄せた。readは既に `support/labelload` 経由だったため、scope rule（shared masterは全workspace、workspace rowは自workspaceのみ）だけをAPI/CLIそれぞれのboundaryで保つ。API spy testでもlegacy label methodsへfall backしないことを固定した。
 
 これでworkspace/issue/discussion/pull/labelの主要read/writeはbrowser/API/CLIでmodel/action境界へ揃った。残るproduction persistenceのlegacy依存はAPI token、legacy session、classic comparison corpusである。
+
+## 実装ログ: API token persistence の action 化（2026-12-09）
+
+per-user API tokenのissue/list/revoke/resolve/startup detectionを `actions/api_tokens.go` へ移した。token idはplaintextではなくSHA-256 hashのstring primary keyなので、int id前提のmodelへ無理に寄せず、Laravel query builder/raw SQLでtoken rowを扱い、owner userだけ `models.User` で解決する。plaintext tokenはこれまでどおり発行時一度だけ返す。
+
+production APIのbearer middlewareはdatabase bindingがある限り `actions.APITokenUser` を使い、standalone classic fallbackだけlegacy storeへ落とす。CLI local modeの `auth token` も `store.Open` ではなくLaravel sqlite connectionを開き、schema初期化だけ shared pool上の `store.FromDB` を通した後はtoken操作をactionへ寄せる。server startupの `HasAPITokens` も同じactionへ移した。API spy testはlegacy `APITokenUser` を失敗させたままuser tokenで200を確認し、CLI testはdefault `OpenTokenStore` が発行したtokenをlegacy store側からも解読できることを確認した。
+
+これでproduction runtimeの主要なresource persistenceとAPI token persistenceは Laravel model/action/query-builder 境界へ揃った。残るlegacy persistenceはlegacy session/tableと、比較用に残しているclassic store/test corpusである。

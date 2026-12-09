@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"io"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -575,5 +576,36 @@ func TestCommentModerationLocal(t *testing.T) {
 	code, out, _ = run(t, o, "issue", "view", itoa(id), "--comments")
 	if strings.Contains(out, "revised") {
 		t.Fatalf("deleted comment still shows:\n%s", out)
+	}
+}
+
+func TestAuthTokenUsesDefaultLaravelTokenStore(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "zatudan.db")
+	st, err := store.Open(dbPath)
+	if err != nil {
+		t.Fatalf("store.Open: %v", err)
+	}
+	if _, err := st.CreateUser(context.Background(), "erin", "irrelevant-hash"); err != nil {
+		t.Fatalf("CreateUser: %v", err)
+	}
+	st.Close()
+
+	code, out, errOut := run(t, Options{}, "auth", "token", "--user", "erin", "-db", dbPath)
+	if code != ExitOK {
+		t.Fatalf("auth token: exit %d\n%s", code, errOut)
+	}
+	token := strings.TrimSpace(out)
+	if token == "" {
+		t.Fatal("auth token returned empty plaintext")
+	}
+
+	st, err = store.Open(dbPath)
+	if err != nil {
+		t.Fatalf("reopen store: %v", err)
+	}
+	defer st.Close()
+	user, err := st.APITokenUser(context.Background(), token)
+	if err != nil || user.Name != "erin" {
+		t.Fatalf("issued token resolves user=%v err=%v", user, err)
 	}
 }

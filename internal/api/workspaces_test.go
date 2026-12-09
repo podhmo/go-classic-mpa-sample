@@ -37,6 +37,10 @@ func (workspaceStoreSpy) DeleteWorkspace(context.Context, string) error {
 	return errLegacyWorkspaceLookup
 }
 
+func (workspaceStoreSpy) APITokenUser(context.Context, string) (*store.User, error) {
+	return nil, errLegacyWorkspaceLookup
+}
+
 func (workspaceStoreSpy) ListIssues(context.Context, int64, store.ListFilter) ([]*store.Issue, int, error) {
 	return nil, 0, errLegacyWorkspaceLookup
 }
@@ -235,11 +239,32 @@ func TestWorkspaceEndpointsUseLaravelModelsWhenDatabaseIsBound(t *testing.T) {
 	if _, err := st.CreateDiscussionComment(t.Context(), discussionID, threadID, "model-read reply", 0); err != nil {
 		t.Fatalf("CreateDiscussionComment: %v", err)
 	}
+	userID, err := st.CreateUser(t.Context(), "token-user", "irrelevant-hash")
+	if err != nil {
+		t.Fatalf("CreateUser: %v", err)
+	}
+	userToken, err := st.CreateAPIToken(t.Context(), userID)
+	if err != nil {
+		t.Fatalf("CreateAPIToken: %v", err)
+	}
 	srv := httptest.NewServer(New(workspaceStoreSpy{st}, testToken, nil, database))
 	t.Cleanup(srv.Close)
 
 	if code, _ := do(t, srv, "GET", "/api/v1/workspaces", ""); code != http.StatusOK {
 		t.Fatalf("list workspaces = %d, want 200", code)
+	}
+	authReq, err := http.NewRequest("GET", srv.URL+"/api/v1/workspaces", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	authReq.Header.Set("Authorization", "Bearer "+userToken)
+	authRes, err := srv.Client().Do(authReq)
+	if err != nil {
+		t.Fatalf("GET workspaces with user token: %v", err)
+	}
+	authRes.Body.Close()
+	if authRes.StatusCode != http.StatusOK {
+		t.Fatalf("user token workspaces = %d, want 200", authRes.StatusCode)
 	}
 	if code, _ := do(t, srv, "GET", "/api/v1/workspaces/default", ""); code != http.StatusOK {
 		t.Fatalf("get workspace = %d, want 200", code)

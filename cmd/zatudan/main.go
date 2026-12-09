@@ -33,6 +33,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/podhmo/go-classic-mpa-sample/actions"
 	"github.com/podhmo/go-classic-mpa-sample/bootstrap"
 	"github.com/podhmo/go-classic-mpa-sample/internal/events"
 	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
@@ -102,7 +103,7 @@ func main() {
 	// or at least one per-user api_tokens row. With neither it stays
 	// fail-closed. A token issued while the server runs does not remount
 	// it — restarting re-evaluates.
-	hasAPITokens, err := st.HasAPITokens(context.Background())
+	hasAPITokens, err := actions.HasAPITokens(database.DB.Context(context.Background()))
 	if err != nil {
 		log.Fatalf("check api tokens: %v", err)
 	}

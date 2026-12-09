@@ -196,7 +196,7 @@ func New(st Store, envToken string, repo *gitrepo.Repo, database *db.DB) http.Ha
 		writeError(w, http.StatusNotFound, "Not found.", nil)
 	})
 
-	return bearerAuth(envToken, st, mux)
+	return bearerAuth(envToken, st, database, mux)
 }
 
 // methodDispatch runs the handler registered for r.Method, or answers 405
@@ -234,7 +234,7 @@ func methodDispatch(methods map[string]http.HandlerFunc) http.HandlerFunc {
 // authenticates as anonymous (actor id 0); anything else is looked up in
 // api_tokens, where the row's user becomes the request's actor. The header
 // check is case-insensitive per RFC 9110 field-name and auth-scheme rules.
-func bearerAuth(envToken string, st Store, next http.Handler) http.Handler {
+func bearerAuth(envToken string, st Store, database *db.DB, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		got, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 		if !ok || got == "" {
@@ -245,7 +245,13 @@ func bearerAuth(envToken string, st Store, next http.Handler) http.Handler {
 		if envToken != "" && subtle.ConstantTimeCompare([]byte(got), []byte(envToken)) == 1 {
 			actorID = 0 // shared token: no user identity, writes stay anonymous
 		} else {
-			u, err := st.APITokenUser(r.Context(), got)
+			var u *store.User
+			var err error
+			if database == nil {
+				u, err = st.APITokenUser(r.Context(), got)
+			} else {
+				u, err = actions.APITokenUser(database.Context(r.Context()), got)
+			}
 			if err != nil {
 				if errors.Is(err, store.ErrNotFound) {
 					writeError(w, http.StatusUnauthorized, "Unauthorized.", nil)

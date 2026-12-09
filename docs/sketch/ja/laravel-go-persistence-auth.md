@@ -103,7 +103,7 @@ integer timestamp と datetime text が混ざると SQLite の type ordering と
 
 ### API token
 
-`api_tokens` は browser sessionとは別なので、auth移行と同じ migrationで壊さない。`/api/v1` は当面 legacy compatibility owner のままにし、user解決だけ `users` tableを参照する。Laravel API routesへ移す段階で token model/request guardを設計する。token本体は現行どおり hashだけを保存する。
+`api_tokens` は browser sessionとは別なので、auth移行と同じ migrationで壊さない。token本体は現行どおり plaintextではなくSHA-256 hashだけを保存する。production APIのper-user token解決、CLI local modeのissue/list/revoke、server startupのtoken存在確認は `actions/api_tokens.go` へ移行済み。hash string primary keyにEloquent風modelを無理に当てはめず、Laravel query builder/raw SQLと `models.User` lookupを組み合わせる。`/api/v1` route owner自体はまだlegacy compatibility packageである。
 
 ## model 化の順序
 

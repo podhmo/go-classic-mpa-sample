@@ -451,6 +451,34 @@ func (b localBackend) DeleteWorkspace(ctx context.Context, slug string) error {
 	return actions.DeleteWorkspace(b.conn.Context(ctx), slug)
 }
 
+type localTokenStore struct {
+	conn *laraveldb.DB
+}
+
+func (s localTokenStore) UserByName(ctx context.Context, name string) (*store.User, error) {
+	return actions.UserByName(s.conn.Context(ctx), name)
+}
+
+func (s localTokenStore) CreateAPIToken(ctx context.Context, userID int64) (string, error) {
+	return actions.CreateAPIToken(s.conn.Context(ctx), userID)
+}
+
+func (s localTokenStore) ListAPITokens(ctx context.Context) ([]*store.APIToken, error) {
+	return actions.ListAPITokens(s.conn.Context(ctx))
+}
+
+func (s localTokenStore) DeleteAPIToken(ctx context.Context, token string) error {
+	return actions.DeleteAPIToken(s.conn.Context(ctx), token)
+}
+
+func (s localTokenStore) DeleteAPITokenByID(ctx context.Context, hash string) error {
+	return actions.DeleteAPITokenByID(s.conn.Context(ctx), hash)
+}
+
+func (s localTokenStore) Close() error {
+	return s.conn.Close()
+}
+
 // TokenStore is the extra contract "auth token" needs. Token management
 // is a local-mode operation: it reads and writes the api_tokens table
 // directly instead of going through HTTP, so it needs the concrete
@@ -607,7 +635,15 @@ func (o Options) withDefaults() Options {
 	}
 	if o.OpenTokenStore == nil {
 		o.OpenTokenStore = func(dbPath string) (TokenStore, error) {
-			return store.Open(dbPath)
+			database, err := laraveldb.Open(laraveldb.Config{URL: "sqlite:" + dbPath}, sqlite.Driver)
+			if err != nil {
+				return nil, err
+			}
+			if _, err := store.FromDB(database.Pool()); err != nil {
+				database.Close()
+				return nil, err
+			}
+			return localTokenStore{conn: database}, nil
 		}
 	}
 	if o.OpenBrowser == nil {
