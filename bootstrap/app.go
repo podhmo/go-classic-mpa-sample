@@ -24,6 +24,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/database/migrations"
 	"github.com/podhmo/go-classic-mpa-sample/handlers/compatibility"
 	"github.com/podhmo/go-classic-mpa-sample/internal/events"
+	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	"github.com/podhmo/go-classic-mpa-sample/models"
 	"github.com/podhmo/go-classic-mpa-sample/resources"
 	"github.com/podhmo/go-classic-mpa-sample/routes"
@@ -43,8 +44,38 @@ type Dependencies struct {
 	Hub         *events.Hub
 	Logger      *slog.Logger
 	DatabaseURL string
+	Database    *db.DB
 	AppKey      string
 	Configure   func(*config.Config, *config.Env)
+}
+
+// Database is the shared SQLite handle used by both the strangler-era store
+// and Laravel's model/session layer. Keeping one pool matters before write
+// paths move onto db.Transaction: separate pools could not share a transaction.
+type Database struct {
+	URL   string
+	DB    *db.DB
+	Store *store.Store
+}
+
+// OpenDatabase opens the application database through Laravel's sqlite driver,
+// then layers the legacy store schema on the same pool. The caller owns Close.
+func OpenDatabase(databaseURL string) (*Database, error) {
+	ldb, err := db.Open(db.Config{URL: databaseURL}, sqlite.Driver)
+	if err != nil {
+		return nil, err
+	}
+	st, err := store.FromDB(ldb.Pool())
+	if err != nil {
+		_ = ldb.Close()
+		return nil, err
+	}
+	return &Database{URL: databaseURL, DB: ldb, Store: st}, nil
+}
+
+// Close closes the shared database pool.
+func (d *Database) Close() error {
+	return d.DB.Close()
 }
 
 func New(st services.Store, legacy http.Handler, repo services.PullRepo, hub *events.Hub) (*laravel.App, error) {
@@ -52,28 +83,28 @@ func New(st services.Store, legacy http.Handler, repo services.PullRepo, hub *ev
 }
 
 func NewWithLogger(st services.Store, legacy http.Handler, repo services.PullRepo, hub *events.Hub, logger *slog.Logger) (*laravel.App, error) {
-	return newWithConfigure(st, legacy, repo, hub, logger, "", "", nil)
+	return newWithConfigure(st, legacy, repo, hub, logger, "", nil, "", nil)
 }
 
-// NewWithDatabase is New with the Laravel database connection pointed at the
-// same SQLite database as the legacy store. The session store uses it during
-// the persistence migration; models move onto it resource by resource.
-func NewWithDatabase(st services.Store, legacy http.Handler, repo services.PullRepo, hub *events.Hub, databaseURL string) (*laravel.App, error) {
-	key, err := persistentAppKey(databaseURL)
+// NewWithDatabase is New with Laravel's database connection set to the same
+// pool already used by the legacy store. The session store uses it during the
+// persistence migration; models move onto it resource by resource.
+func NewWithDatabase(st services.Store, legacy http.Handler, repo services.PullRepo, hub *events.Hub, database *Database) (*laravel.App, error) {
+	key, err := persistentAppKey(database.URL)
 	if err != nil {
 		return nil, err
 	}
-	return newWithConfigure(st, legacy, repo, hub, nil, databaseURL, key, nil)
+	return newWithConfigure(st, legacy, repo, hub, nil, database.URL, database.DB, key, nil)
 }
 
 func NewStorybook(st services.Store, legacy http.Handler, repo services.PullRepo, hub *events.Hub, logger *slog.Logger, basePath string) (*laravel.App, error) {
-	return newWithConfigure(st, legacy, repo, hub, logger, "", "", func(cfg *config.Config, _ *config.Env) {
+	return newWithConfigure(st, legacy, repo, hub, logger, "", nil, "", func(cfg *config.Config, _ *config.Env) {
 		cfg.App.Debug = true
 		cfg.App.BasePath = basePath
 	})
 }
 
-func newWithConfigure(st services.Store, legacy http.Handler, repo services.PullRepo, hub *events.Hub, logger *slog.Logger, databaseURL, appKey string, configure func(*config.Config, *config.Env)) (*laravel.App, error) {
+func newWithConfigure(st services.Store, legacy http.Handler, repo services.PullRepo, hub *events.Hub, logger *slog.Logger, databaseURL string, database *db.DB, appKey string, configure func(*config.Config, *config.Env)) (*laravel.App, error) {
 	app, err := laravel.New(Options(Dependencies{
 		Store:       st,
 		Legacy:      legacy,
@@ -81,6 +112,7 @@ func newWithConfigure(st services.Store, legacy http.Handler, repo services.Pull
 		Hub:         hub,
 		Logger:      logger,
 		DatabaseURL: databaseURL,
+		Database:    database,
 		AppKey:      appKey,
 		Configure:   configure,
 	}))
@@ -197,6 +229,7 @@ func Options(deps Dependencies) laravel.Options {
 	options := laravel.Options{
 		Config:    cfg,
 		Configure: deps.Configure,
+		DB:        deps.Database,
 		Logger:    deps.Logger,
 		Errors: lweb.Errors{
 			Render: apperror.Render(),

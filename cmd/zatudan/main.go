@@ -36,7 +36,6 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/bootstrap"
 	"github.com/podhmo/go-classic-mpa-sample/internal/events"
 	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
-	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	"github.com/podhmo/go-classic-mpa-sample/internal/web"
 	"github.com/podhmo/go-classic-mpa-sample/services"
 )
@@ -75,15 +74,16 @@ func main() {
 		return
 	}
 
-	st, err := store.Open(*dbPath)
+	database, err := bootstrap.OpenDatabase("sqlite:" + *dbPath)
 	if err != nil {
 		log.Fatalf("open database %q: %v", *dbPath, err)
 	}
 	defer func() {
-		if err := st.Close(); err != nil {
+		if err := database.Close(); err != nil {
 			log.Printf("close database: %v", err)
 		}
 	}()
+	st := database.Store
 
 	// Master data (default workspace, discussion categories; labels come
 	// with the schema) is ensured on every start so the app functions on a
@@ -143,7 +143,7 @@ func main() {
 	if repo != nil {
 		pullRepo = repo
 	}
-	laravelApp, err := bootstrap.NewWithDatabase(st, legacyHandler, pullRepo, hub, "sqlite:"+*dbPath)
+	laravelApp, err := bootstrap.NewWithDatabase(st, legacyHandler, pullRepo, hub, database)
 	if err != nil {
 		log.Fatalf("build Laravel Go experiment: %v", err)
 	}
@@ -212,10 +212,11 @@ func initDB(path string, seed bool) {
 
 	// log.Fatalf exits without running deferred calls, so the store is
 	// closed explicitly on every path.
-	st, err := store.Open(path)
+	database, err := bootstrap.OpenDatabase("sqlite:" + path)
 	if err != nil {
 		log.Fatalf("open database %q: %v", path, err)
 	}
+	st := database.Store
 
 	// Master data has no other source: without the workspace and the
 	// categories a schema-only database can never accept an issue or a
@@ -223,34 +224,34 @@ func initDB(path string, seed bool) {
 	// opt-in, matching the server's -seed flag.
 	ctx := context.Background()
 	if err := st.SeedMasterData(ctx); err != nil {
-		st.Close()
+		database.Close()
 		log.Fatalf("ensure master data in %q: %v", path, err)
 	}
 	if seed {
 		if err := st.SeedDemoData(ctx); err != nil {
-			st.Close()
+			database.Close()
 			log.Fatalf("seed demo data in %q: %v", path, err)
 		}
 	}
-	laravelApp, err := bootstrap.NewWithDatabase(st, http.NotFoundHandler(), nil, events.NewHub(), "sqlite:"+path)
+	laravelApp, err := bootstrap.NewWithDatabase(st, http.NotFoundHandler(), nil, events.NewHub(), database)
 	if err != nil {
-		st.Close()
+		database.Close()
 		log.Fatalf("migrate Laravel tables in %q: %v", path, err)
 	}
-	if err := laravelApp.Close(); err != nil {
-		st.Close()
-		log.Fatalf("close Laravel database in %q: %v", path, err)
-	}
 	if err := st.Analyze(ctx); err != nil {
-		st.Close()
+		database.Close()
 		log.Fatalf("analyze database %q: %v", path, err)
 	}
 	tables, indexes, err := st.SchemaObjects(ctx)
 	if err != nil {
-		st.Close()
+		database.Close()
 		log.Fatalf("inspect schema of %q: %v", path, err)
 	}
-	if err := st.Close(); err != nil {
+	if err := laravelApp.Close(); err != nil {
+		database.Close()
+		log.Fatalf("close Laravel database in %q: %v", path, err)
+	}
+	if err := database.Close(); err != nil {
 		log.Fatalf("close database %q: %v", path, err)
 	}
 

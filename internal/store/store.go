@@ -710,6 +710,21 @@ func sqliteMemoryDSN(dsn string) bool {
 	return len(modes) > 0 && modes[len(modes)-1] == "memory"
 }
 
+// FromDB migrates and returns a Store on an already configured SQLite pool.
+// Ownership stays with the caller; Close remains safe because database/sql
+// Close is idempotent, but composition roots that share the pool with Laravel
+// should close the owning database handle rather than the store.
+func FromDB(db *sql.DB) (*Store, error) {
+	if err := migrate(context.Background(), db); err != nil {
+		return nil, err
+	}
+	s := &Store{db: db}
+	if err := s.DeleteExpiredSessions(context.Background()); err != nil {
+		return nil, fmt.Errorf("store: sweep expired sessions: %w", err)
+	}
+	return s, nil
+}
+
 // Open opens (or creates) the SQLite database at path, enables foreign keys,
 // and migrates the schema to the latest version. It does NOT insert demo
 // data; callers invoke SeedDemoData for that. Use ":memory:" (or a
@@ -742,14 +757,10 @@ func Open(path string) (*Store, error) {
 		db.SetMaxOpenConns(1)
 		db.SetMaxIdleConns(1)
 	}
-	if err := migrate(context.Background(), db); err != nil {
+	s, err := FromDB(db)
+	if err != nil {
 		db.Close()
 		return nil, err
-	}
-	s := &Store{db: db}
-	if err := s.DeleteExpiredSessions(context.Background()); err != nil {
-		db.Close()
-		return nil, fmt.Errorf("store: sweep expired sessions: %w", err)
 	}
 	return s, nil
 }

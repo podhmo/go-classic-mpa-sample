@@ -79,7 +79,7 @@ integer timestamp と datetime text が混ざると SQLite の type ordering と
 
 1. `users.password` nullable bcrypt column を追加する。legacy `password_hash` は残す。**implemented (legacy schema v10)**
 2. 新規 register は bcryptで `password` を作る。**implemented**。入力上限は旧来の256 runeではなく bcrypt の72バイト制限に寄せる。
-3. login は移行期間だけ custom flow にする。**custom verification implemented。Laravel `auth.Login` への接続は未実装**
+3. login は移行期間だけ custom flow にする。**implemented。custom verification後に `model.Find` で実体を読み、Laravel `auth.Login` へ接続する**
    - `password` がある場合は `hash.Check` または `auth.Validate` 相当で bcrypt を検証する。
    - ない場合は legacy argon2id verifierで `password_hash` を検証し、成功時だけ平文から bcryptを作って `password` に保存する。
    - 72バイトを超える legacy password は bcryptへ変換できないため、login は通すが migration せず Argon2id hash を残す。password change/reset導入時に解消する。
@@ -118,7 +118,7 @@ integer timestamp と datetime text が混ざると SQLite の type ordering と
 
 ## 実装済みになった question
 
-- Laravel migrationは server startupでは自動実行されないが、zatudanは `store.Open` による自動 migrationを operational contractにしている。移行期間は bootstrap構築直後に `db.Migrator` を app-scoped contextで実行し、`zatudan init` も同じ Laravel migrationを通す。`session.CreateTable` は `SESSION_TABLE` equivalentの `cfg.Session.Table` を scoped configから読むので、app contextなしで migration helperを呼ぶと default `sessions` tableを作ってしまう。
+- Laravel migrationは server startupでは自動実行されないが、zatudanは database open時の自動 migrationを operational contractにしている。移行期間は bootstrap構築直後に `db.Migrator` を app-scoped contextで実行し、`zatudan init` も同じ Laravel migrationを通す。`session.CreateTable` は `SESSION_TABLE` equivalentの `cfg.Session.Table` を scoped configから読むので、app contextなしで migration helperを呼ぶと default `sessions` tableを作ってしまう。
 
 - legacy table declarationが INTEGER のままでも、conversion後の値は数値として解釈できない text なので SQLite は text として保持する。Laravel側は column declarationではなく `time.Time`/text を decode する custom scannerを持つため、encoding正規化だけで model読取りの前提は満たせる。table rebuildによる宣言型変更は後回しでよい。
 
@@ -127,5 +127,6 @@ integer timestamp と datetime text が混ざると SQLite の type ordering と
 - ~~Laravel cookie/session encryption keyは現在も bootごとの random keyである。~~ **解決**。`APP_KEY` を最優先とし、未設定なら SQLite fileと同じ directoryの `<db>.key`（0600）へ初回生成した keyを保存する。keyをDBへ入れないことで、DB dumpだけでは encrypted cookie payloadを復号しにくくする。memory DB/storybook では従来どおり ephemeral key。
 
 - Laravel migration runnerと既存 `PRAGMA user_version` は当面併存する。`migrations` tableは Laravel-owned、legacy schema versionは `PRAGMA user_version` のまま。legacy store側の resourceが全て Laravel model migrationへ移った時点で user_version bridgeを撤去する設計が必要。
+- server/init/feature testの本番構成では `bootstrap.OpenDatabase` が Laravel sqlite driverで1つの poolを開き、legacy storeは `store.FromDB` で同じ poolを使う。同じ fileを開くだけでは `db.Transaction` を共有できないため、model write移行の前提はこの shared poolである。ただし現行 legacy store methodsはまだ自分で `BeginTx` するので、transaction ownershipの移行は resourceごとの後続課題。
 - SQLite file path は `zatudan -db` flag優先。bootstrapへ `DatabaseURL` を明示注入する方針にした。`DATABASE_URL` へ寄せるかは config ownership整理時に再判断する。
 - changes tableは Laravel event/listenerではなく現行 cross-process contractを維持する。model eventへ置き換えるとCLI processからのwriteを捕捉できないので置き換えない。

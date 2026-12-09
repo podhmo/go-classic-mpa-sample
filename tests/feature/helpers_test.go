@@ -24,17 +24,22 @@ func newExperimentServer(t *testing.T) (*httptest.Server, *store.Store) {
 
 func newExperimentServerAt(t *testing.T, dbPath string) (*httptest.Server, *store.Store) {
 	t.Helper()
-	st, err := store.Open(dbPath)
+	database, err := bootstrap.OpenDatabase("sqlite:" + dbPath)
 	if err != nil {
-		t.Fatalf("store.Open: %v", err)
+		t.Fatalf("bootstrap.OpenDatabase: %v", err)
 	}
-	t.Cleanup(func() { st.Close() })
+	t.Cleanup(func() {
+		if err := database.Close(); err != nil {
+			t.Errorf("database.Close: %v", err)
+		}
+	})
+	st := database.Store
 	if err := st.SeedMasterData(t.Context()); err != nil {
 		t.Fatalf("SeedMasterData: %v", err)
 	}
 
 	legacy := legacyweb.New(st, legacyweb.WithAPIToken("test-token"))
-	app, err := bootstrap.NewWithDatabase(st, legacy, nil, events.NewHub(), "sqlite:"+dbPath)
+	app, err := bootstrap.NewWithDatabase(st, legacy, nil, events.NewHub(), database)
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}

@@ -121,3 +121,6 @@
 - **CSRF exemption routeでは state-changing bridge middlewareを外す**: middleware group内の bridge は route固有の cross-origin checkより先に走る。tokenless logoutのような CSRF exemption routeで legacy session migrationを許すと、check前に session write/deleteが起きる。logoutでは bridgeを `Without` し、handler側で legacy token cleanupする。
 
 - **framework `auth.User` は guard未設定で panic する**: error rendererやstateless routeなど、auth middlewareが必ず走ったとは限らない場所では直接呼ばない。zatudanでは `models.CurrentUser` が先に `auth.ID`（guardなしなら空文字）を見てnilを返すapplication helperにしている。
+
+- **同じSQLite fileへ別poolを開くとtransactionを共有できない**: Laravel modelとlegacy storeを同じdatabase fileに向けるだけでは不十分で、`db.Transaction` に joinさせるには同じ `*sql.DB` poolが必要。zatudanでは `bootstrap.OpenDatabase` がLaravel driverのpoolを作り、legacy storeへ `store.FromDB` で共有する。
+- **Laravel `Options.DB` を渡すと `App.Close` がそのDBも閉じる**: initのように close後も raw store operation (`ANALYZE` など) が必要なら、`App.Close` より先に済ませる。database/sqlのCloseはidempotentだが、close後のquery自体は失敗する。

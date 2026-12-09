@@ -323,3 +323,9 @@ logout routeは tokenless same-origin form互換のため ValidateCSRFToken を�
 login state を直接 Laravel session に移した後も、layout/error/pull create は legacy cookieを読み直していた。authbridgeが先に legacy sessionを Laravel sessionへ upgradeするため、通常のmigrated routeではこの fallbackは unreachableに近く、二重の認証経路になっていた。`models.CurrentUser` を guard未設定でも nil を返す application helperにし、layout/error renderer/pull create authorは Laravel authだけを見るようにした。
 
 これにより resource handlerの narrow store interfaceから `SessionUser` を外せる。legacy `sessions` を読む本番側の残りは、移行期間middlewareの `authbridge` と logout時 cleanupだけである。legacy tableはまだ読み捨て移行用に残すが、表示・author attributionのsystem of recordではなくなった。
+
+## 実装ログ: legacy store と Laravel DB の pool 統一（2026-12-09）
+
+これまで `store.Open` が modernc sqlite poolを開き、Laravel側は同じ fileへ別 poolを開いていた。readだけなら動くが、model write + `changes` hintを1 transactionに入れる段階で poolが別々では joinできない。`bootstrap.OpenDatabase` を導入し、Laravel sqlite driverの `*db.DB` を先に開いて、その `Pool()` へ legacy storeを `store.FromDB` で載せる構成に変えた。`laravel.Options.DB` へ同じ handleを渡すため、session/model/store raw SQLは少なくとも同じ poolを共有する。
+
+まだ transaction ownership自体は移っていない。legacy store methodsは `*sql.DB` から自分で `BeginTx` するため、Laravel `db.Transaction` のcallback ctxへ自動的には joinしない。次のresource migrationでは write methodごとに `db.Transaction` へ寄せ、mutationと `changes` insertを同じctxで完了させる必要がある。close ownershipは Laravel `App.Close` も同じ DBを閉じるため二重closeになりうるが、database/sqlの `Close` はidempotentであり、composition rootでは appを先に閉じる順にしている。
