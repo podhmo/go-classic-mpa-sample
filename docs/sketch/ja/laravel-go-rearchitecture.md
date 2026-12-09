@@ -1213,3 +1213,6 @@ plain-SQL `Seed` / `SeedCategories` とclassic seed helpersを `database/demosee
 ## 実装ログ: production demo seed implementation の seeders ownership 化（2026-12-10）
 
 `database/demoseed` のmodel/query-builder demo corpusを `database/seeders/demo_data.go` へ移し、exported `SeedModels`をprivate `seedDemoModels`へ畳んだ。architecture inventoryから空になったpackageを外し、classic frozen copy commentも新しいowner名へ更新した。seeders testsとarchitecture testを通した。backend-only変更のため `make test-storybook` は省略した。
+## 実装ログ: route integer parameter parse の `Request.PathInt` 化（2026-12-10）
+
+issues/discussions/labels/pulls/sub-resource handlersとdiscussion load helperに残っていたmanual `strconv.ParseInt(PathValue)`を `Request.PathInt` へ置き換えた。non-integer issue/label/thread/reply idが404になることをfeature assertionsで固定した。backend-only変更のため `make test-storybook` は省略した。

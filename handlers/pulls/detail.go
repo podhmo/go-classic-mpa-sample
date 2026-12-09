@@ -36,7 +36,7 @@ type pullDetailPage struct {
 }
 
 func requirePull(r *lweb.Request) (*models.PullRequest, error) {
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	id, err := r.PathInt("id")
 	if err != nil || id <= 0 {
 		return nil, sql.ErrNoRows
 	}

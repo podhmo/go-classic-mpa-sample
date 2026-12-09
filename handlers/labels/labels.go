@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"strconv"
 	"strings"
 
 	"github.com/podhmo/go-classic-mpa-sample/models"
@@ -174,7 +173,7 @@ func Store(r *lweb.Request) *lweb.Response {
 }
 
 func labelID(r *lweb.Request) (int64, bool) {
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	id, err := r.PathInt("id")
 	return id, err == nil && id > 0
 }
 

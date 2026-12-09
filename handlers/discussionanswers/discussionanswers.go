@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"strconv"
 
 	lweb "go.laravel.com/web"
 
@@ -23,7 +22,7 @@ func Store(r *lweb.Request) *lweb.Response {
 	if err != nil {
 		return workspace.Error(err)
 	}
-	threadID, err := strconv.ParseInt(r.PathValue("cid"), 10, 64)
+	threadID, err := r.PathInt("cid")
 	if err != nil || threadID <= 0 {
 		return lweb.Abort(http.StatusNotFound)
 	}

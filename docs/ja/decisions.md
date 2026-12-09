@@ -1620,3 +1620,7 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 ## production demo seed implementationはdatabase/seedersに置く（2026-12-10）
 
 - classic plain-SQL copyをinternal storeへ移した後、root `database/demoseed` はproduction seedersからしか使われない薄い分離だった。upstream Laravel layoutに合わせ、demo corpusとmodel/query-builder seedingを `database/seeders` のprivate implementationへ移し、独立packageは残さない。classic frozen copyはこのproduction implementationをimportしない。
+
+## integer route parameterはRequest.PathIntでparseする（2026-12-10）
+
+- resource/sub-resource handlerが `strconv.ParseInt(r.PathValue(...))` を個別に書く必要はない。frameworkの `Request.PathInt` を使い、non-integer path parameterは既存どおり404扱いにする。positive id確認やworkspace scopingはapplication側のcontractとして残る。

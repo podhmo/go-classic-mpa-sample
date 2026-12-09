@@ -520,6 +520,7 @@ func TestLabelManagementUsesLaravelRoutes(t *testing.T) {
 		t.Fatal("shared label was not archived")
 	}
 
+	client.Get("/w/default/labels/abc/edit").AssertNotFound()
 	client.Get("/w/default/labels/999999/edit").AssertNotFound()
 }
 

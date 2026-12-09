@@ -283,6 +283,8 @@ func TestDiscussionModerationUsesNestedLaravelRoutes(t *testing.T) {
 		t.Fatal(err)
 	}
 	detailURL := fmt.Sprintf("/w/default/discussions/%d", discussion.ID)
+	client.Get(detailURL + "/threads/abc/edit").AssertNotFound()
+	client.Get(detailURL + "/threads/" + strconv.FormatInt(thread.ID, 10) + "/comments/abc/edit").AssertNotFound()
 
 	editURL := fmt.Sprintf("%s/threads/%d/edit", detailURL, thread.ID)
 	client.Get(editURL).AssertOK().

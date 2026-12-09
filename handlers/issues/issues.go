@@ -279,7 +279,7 @@ func DetailEvents(r *lweb.Request) *lweb.Response {
 	if err != nil {
 		return workspace.Error(err)
 	}
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	id, err := r.PathInt("id")
 	if err != nil || id <= 0 {
 		return lweb.Abort(http.StatusNotFound)
 	}
@@ -437,7 +437,7 @@ func editPage(r *lweb.Request) (issueFormPage, *models.Issue, error) {
 	if err != nil {
 		return issueFormPage{}, nil, err
 	}
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	id, err := r.PathInt("id")
 	if err != nil || id <= 0 {
 		return issueFormPage{}, nil, sql.ErrNoRows
 	}
@@ -537,7 +537,7 @@ func deletePage(r *lweb.Request) (issueDeletePage, error) {
 	if err != nil {
 		return issueDeletePage{}, err
 	}
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	id, err := r.PathInt("id")
 	if err != nil || id <= 0 {
 		return issueDeletePage{}, sql.ErrNoRows
 	}

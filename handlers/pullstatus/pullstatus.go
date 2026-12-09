@@ -4,7 +4,6 @@ package pullstatus
 import (
 	"fmt"
 	"net/http"
-	"strconv"
 
 	lweb "go.laravel.com/web"
 
@@ -16,7 +15,7 @@ import (
 )
 
 func Store(r *lweb.Request) *lweb.Response {
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	id, err := r.PathInt("id")
 	if err != nil || id <= 0 {
 		return lweb.Abort(http.StatusNotFound)
 	}

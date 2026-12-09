@@ -368,7 +368,7 @@ func editPage(r *lweb.Request) (discussionFormPage, *models.Discussion, error) {
 	if err != nil {
 		return discussionFormPage{}, nil, err
 	}
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	id, err := r.PathInt("id")
 	if err != nil || id <= 0 {
 		return discussionFormPage{}, nil, sql.ErrNoRows
 	}
@@ -476,7 +476,7 @@ func deletePage(r *lweb.Request) (discussionDeletePage, error) {
 	if err != nil {
 		return discussionDeletePage{}, err
 	}
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	id, err := r.PathInt("id")
 	if err != nil || id <= 0 {
 		return discussionDeletePage{}, sql.ErrNoRows
 	}

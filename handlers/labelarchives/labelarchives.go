@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"fmt"
 	"net/http"
-	"strconv"
 
 	"go.laravel.com/db"
 	"go.laravel.com/model"
@@ -22,7 +21,7 @@ func Store(r *lweb.Request) *lweb.Response {
 	if err != nil {
 		return workspace.Error(err)
 	}
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	id, err := r.PathInt("id")
 	if err != nil || id <= 0 {
 		return workspace.Error(sql.ErrNoRows)
 	}

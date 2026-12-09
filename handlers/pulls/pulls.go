@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"log"
 	"net/http"
-	"strconv"
 	"strings"
 
 	"go.laravel.com/validation"
@@ -321,7 +320,7 @@ func Store(r *lweb.Request) *lweb.Response {
 }
 
 func editPage(r *lweb.Request) (pullFormPage, *models.PullRequest, error) {
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	id, err := r.PathInt("id")
 	if err != nil || id <= 0 {
 		return pullFormPage{}, nil, sql.ErrNoRows
 	}

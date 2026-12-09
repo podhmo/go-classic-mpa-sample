@@ -375,6 +375,7 @@ func TestIssueEditUsesLaravelRoutes(t *testing.T) {
 		t.Fatalf("create issue: %v", err)
 	}
 
+	client.Get("/w/default/issues/abc/edit").AssertNotFound()
 	editURL := fmt.Sprintf("/w/default/issues/%d/edit", issue.ID)
 	client.Get(editURL).AssertOK().
 		AssertSee(`action="` + editURL + `"`).

@@ -7,7 +7,6 @@ import (
 	"database/sql"
 	"fmt"
 	"net/http"
-	"strconv"
 
 	"go.laravel.com/db"
 	"go.laravel.com/model"
@@ -265,7 +264,7 @@ func LoadThread(r *lweb.Request) (Detail, error) {
 	if err != nil {
 		return page, err
 	}
-	threadID, err := strconv.ParseInt(r.PathValue("tid"), 10, 64)
+	threadID, err := r.PathInt("tid")
 	if err != nil || threadID <= 0 {
 		return page, sql.ErrNoRows
 	}
@@ -281,7 +280,7 @@ func LoadReply(r *lweb.Request) (Detail, error) {
 	if err != nil {
 		return page, err
 	}
-	commentID, err := strconv.ParseInt(r.PathValue("cid"), 10, 64)
+	commentID, err := r.PathInt("cid")
 	if err != nil || commentID <= 0 {
 		return page, sql.ErrNoRows
 	}
