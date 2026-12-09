@@ -12,7 +12,7 @@
   <h1>{{LayoutNavDiscussions}}</h1>
 </div>
 
-<form method="get" action="/w/{{.Workspace.Slug}}/discussions" class="filter-bar" role="search" aria-label="{{DiscFilterAria}}">
+<form method="get" action="{{routePath "discussions.index" "workspace" .Workspace.Slug}}" class="filter-bar" role="search" aria-label="{{DiscFilterAria}}">
   <div class="filter-field">
     <label for="filter-q">{{FilterSearch}}</label>
     <input type="search" id="filter-q" name="q" value="{{.Filter.Query}}" placeholder="{{FilterSearchPh}}">
@@ -43,11 +43,11 @@
   </div>
   <div class="filter-actions">
     <button type="submit" class="btn">{{FilterApply}}</button>
-    {{if .HasActiveFilter}}<a class="btn btn-quiet" href="/w/{{.Workspace.Slug}}/discussions">{{FilterClear}}</a>{{end}}
+    {{if .HasActiveFilter}}<a class="btn btn-quiet" href="{{routePath "discussions.index" "workspace" .Workspace.Slug}}">{{FilterClear}}</a>{{end}}
   </div>
 </form>
 
-<div data-live-discussions data-live-events="/w/{{.Workspace.Slug}}/discussions/events" data-live-fragment="{{.FragmentURL}}">
+<div data-live-discussions data-live-events="{{routePath "discussions.events" "workspace" .Workspace.Slug}}" data-live-fragment="{{.FragmentURL}}">
   {{template "discussion-list" .}}
 </div>
 {{end}}
@@ -60,7 +60,7 @@
   {{range .Discussions}}
   <li class="issue-row">
     <div class="issue-row-main">
-      <a class="issue-title" href="/w/{{$.Workspace.Slug}}/discussions/{{.ID}}">{{.Title}}</a>
+      <a class="issue-title" href="{{routePath "discussions.show" "workspace" $.Workspace.Slug "id" .ID}}">{{.Title}}</a>
       <span class="issue-num">#{{.ID}}</span>
     </div>
     <div class="issue-row-meta">
@@ -78,10 +78,10 @@
 <div class="empty-state">
   {{if .HasActiveFilter}}
   <p class="empty-lead">{{DiscEmptyFiltered}}</p>
-  <p>{{EmptyTryPre}} <a href="/w/{{.Workspace.Slug}}/discussions">{{EmptyClearLink}}</a>{{EmptyTryTail}}</p>
+  <p>{{EmptyTryPre}} <a href="{{routePath "discussions.index" "workspace" .Workspace.Slug}}">{{EmptyClearLink}}</a>{{EmptyTryTail}}</p>
   {{else}}
   <p class="empty-lead">{{DiscEmptyNone}}</p>
-  <p><a class="btn btn-primary" href="/w/{{.Workspace.Slug}}/discussions/new">{{DiscEmptyCreate}}</a></p>
+  <p><a class="btn btn-primary" href="{{routePath "discussions.create" "workspace" .Workspace.Slug}}">{{DiscEmptyCreate}}</a></p>
   {{end}}
 </div>
 {{end}}

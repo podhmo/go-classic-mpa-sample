@@ -1303,3 +1303,6 @@ issue detailのedit/status/markdown/delete/comment store/detail events pathを `
 ## 実装ログ: server-side routePath ownership の抽出（2026-12-10）
 
 relative named route helperを `support/routepath` へ分離し、issue status redirectへ適用した。backend/internal変更のため `make test-storybook` は省略した。
+## 実装ログ: discussion list/form/delete view の named route 化（2026-12-10）
+
+discussion collection/show/create/events/destroyへのstatic pathを `routePath` へ移した。template surfaceを触ったため `make test-storybook` を実行した。

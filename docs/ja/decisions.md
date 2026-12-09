@@ -1759,3 +1759,7 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 
 - `routePath` はtemplate専用ではなくhandler redirectにも使う横断機能なので、URL正規化を `support/routepath` へ置く。`support/viewfuncs` はtemplateへ公開するadapter、fallbackはin-app/outer境界に応じて同じhelperまたはfrozen copyを使う。
 - absolute redirectへ変えないため `web.RedirectRoute` は使わず、生成後のpath/query/fragmentだけをclassic SSR wireへ使う。
+
+## discussion collection viewもnamed routeから生成する（2026-12-10）
+
+- discussion list/form/delete viewのcollection/show/create/events/destroy pathはissueと同じく `routePath` へ寄せる。category filter queryはquery orderingを含むexisting HTML contractなのでこのsliceでは手書きpathに残す。

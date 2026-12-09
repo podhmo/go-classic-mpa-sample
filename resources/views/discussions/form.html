@@ -65,7 +65,7 @@
   {{end}}
 
   <div class="form-actions">
-    <a class="btn btn-quiet" href="/w/{{.Workspace.Slug}}/discussions">{{BtnCancel}}</a>
+    <a class="btn btn-quiet" href="{{routePath "discussions.index" "workspace" .Workspace.Slug}}">{{BtnCancel}}</a>
     <button type="submit" class="btn btn-primary">{{.SubmitLabel}}</button>
   </div>
 </form>
