@@ -1297,3 +1297,6 @@ layout内のresource/auth/locale linkとlogout actionを `routePath` へ移し�
 ## 実装ログ: issue list/form/delete view の named route 化（2026-12-10）
 
 issue collection/show/create/events/destroyへのstatic pathを `routePath` へ移した。detail/comment actionのnested pathは次slice以降。template surfaceを触ったため `make test-storybook` を実行した。
+## 実装ログ: issue detail view の named route 化（2026-12-10）
+
+issue detailのedit/status/markdown/delete/comment store/detail events pathを `routePath` へ移した。label filter queryとshared comment action baseは残る。template surfaceを触ったため `make test-storybook` を実行した。

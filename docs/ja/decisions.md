@@ -1750,3 +1750,7 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 ## issue collection viewもnamed routeから生成する（2026-12-10）
 
 - issue list/form/delete viewのcollection/show/create/events/destroy pathは `routePath` へ寄せる。filter queryやfragment/live dataのapp-specific pathはまだsupport/handler ownerに残し、routerが所有するstatic resource pathだけを移す。
+
+## issue detail viewもnamed routeから生成する（2026-12-10）
+
+- issue detailのedit/status/markdown/delete/comment store/detail events pathは `routePath` へ寄せる。comment permalinkはnamed routeのpathにtemplate側のfragmentを連結し、label filter queryやshared comment actionのnested baseはquery順/共有shapeのcontractがあるため現時点では手書きpathに残す。
