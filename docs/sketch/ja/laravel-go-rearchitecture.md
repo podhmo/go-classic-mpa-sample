@@ -1090,3 +1090,6 @@ canonical 404のstyled localized error pageとCSRF failureのstyled error page�
 ## 実装ログ: pull comment actions の query-builder 化（2026-12-10）
 
 `actions/pull_comments.go` のpull activity bump、comment delete、hide/unhideをLaravel query builderへ移した。repo-dependentなgit anchor解決やdiff snippet取得はこのsliceの対象外で、DB writeの所有形だけをissue/commentと同じ`Where` + `Update`/`Delete`へ揃えた。`edited_at` conditionalとversion incrementはこれまでどおりatomic expressionの`db.Raw` valueである。`go test ./actions ./tests/feature -run 'TestPull(CommentEditAndDeleteModerationFlow|CommentHidePartialAndUnhideNoJS|CommentCreatePlainPartialNoJSAndCSRF)' -count=1` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。
+## 実装ログ: pull transition/merge reservation actions の query-builder 化（2026-12-10）
+
+`actions/pulls.go` のdelete/close/reopen/reserve/releaseをraw SQLからLaravel query builderへ移した。merge leaseのOR条件だけは `(merge_expires_at IS NULL OR merge_expires_at <= ?)` をatomicなstate predicateとして`WhereRaw`に残し、`closed_at`/`merge_token`のexplicit null clearはquery builderの`nil` valueで表現する。git操作とpin repairはこのsliceの対象外。`go test ./actions ./tests/feature -run 'TestPull(Status|Merge|Delete|Close|Reopen)' -count=1` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。

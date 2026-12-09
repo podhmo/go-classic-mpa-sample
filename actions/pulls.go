@@ -117,13 +117,10 @@ func UpdatePull(ctx context.Context, id int64, in PullInput) error {
 func DeletePull(ctx context.Context, id int64) error {
 	return db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
 		now := time.Now().UTC()
-		result, err := db.Exec(ctx,
-			"DELETE FROM pull_requests WHERE id = ? AND (merge_expires_at IS NULL OR merge_expires_at <= ?)",
-			id, now)
-		if err != nil {
-			return err
-		}
-		affected, err := result.RowsAffected()
+		affected, err := db.Table("pull_requests").
+			Where("id", "=", id).
+			WhereRaw("(merge_expires_at IS NULL OR merge_expires_at <= ?)", now).
+			Delete(ctx)
 		if err != nil {
 			return err
 		}
@@ -167,15 +164,17 @@ func ClosePull(ctx context.Context, repo gitrepo.PullOperations, pr *models.Pull
 func ClosePullRecord(ctx context.Context, id int64, headSHA, mergeBaseSHA string) error {
 	return db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
 		now := time.Now().UTC()
-		result, err := db.Exec(ctx,
-			`UPDATE pull_requests SET status = 'closed', head_sha = ?, merge_base_sha = ?,
-				updated_at = ?, closed_at = ? WHERE id = ? AND status = 'open'
-				AND (merge_expires_at IS NULL OR merge_expires_at <= ?)`,
-			nullableText(headSHA), nullableText(mergeBaseSHA), now, now, id, now)
-		if err != nil {
-			return err
-		}
-		affected, err := result.RowsAffected()
+		affected, err := db.Table("pull_requests").
+			Where("id", "=", id).
+			Where("status", "=", models.PullStatusOpen).
+			WhereRaw("(merge_expires_at IS NULL OR merge_expires_at <= ?)", now).
+			Update(ctx, db.Values{
+				"status":         models.PullStatusClosed,
+				"head_sha":       nullableText(headSHA),
+				"merge_base_sha": nullableText(mergeBaseSHA),
+				"updated_at":     now,
+				"closed_at":      now,
+			})
 		if err != nil {
 			return err
 		}
@@ -203,17 +202,17 @@ func ClosePullRecord(ctx context.Context, id int64, headSHA, mergeBaseSHA string
 // duplicate-open-pair contract.
 func ReopenPull(ctx context.Context, id int64) error {
 	return db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
-		result, err := db.Exec(ctx,
-			`UPDATE pull_requests SET status = 'open', updated_at = ?, closed_at = NULL
-				WHERE id = ? AND status = 'closed'`,
-			time.Now().UTC(), id)
+		affected, err := db.Table("pull_requests").
+			Where("id", "=", id).
+			Where("status", "=", models.PullStatusClosed).
+			Update(ctx, db.Values{
+				"status":     models.PullStatusOpen,
+				"updated_at": time.Now().UTC(),
+				"closed_at":  nil,
+			})
 		if db.IsUniqueViolation(err) {
 			return ErrDuplicatePR
 		}
-		if err != nil {
-			return err
-		}
-		affected, err := result.RowsAffected()
 		if err != nil {
 			return err
 		}
@@ -284,14 +283,11 @@ func reserveMerge(ctx context.Context, id int64) (int64, error) {
 		return 0, err
 	}
 	token := tokenN.Int64() + 1
-	result, err := db.Exec(ctx,
-		`UPDATE pull_requests SET merge_token = ?, merge_expires_at = ?
-			WHERE id = ? AND status = 'open' AND (merge_expires_at IS NULL OR merge_expires_at <= ?)`,
-		token, now.Add(mergeLease), id, now)
-	if err != nil {
-		return 0, err
-	}
-	affected, err := result.RowsAffected()
+	affected, err := db.Table("pull_requests").
+		Where("id", "=", id).
+		Where("status", "=", models.PullStatusOpen).
+		WhereRaw("(merge_expires_at IS NULL OR merge_expires_at <= ?)", now).
+		Update(ctx, db.Values{"merge_token": token, "merge_expires_at": now.Add(mergeLease)})
 	if err != nil {
 		return 0, err
 	}
@@ -312,9 +308,10 @@ func reserveMerge(ctx context.Context, id int64) (int64, error) {
 }
 
 func releaseMerge(ctx context.Context, id int64, token int64) error {
-	_, err := db.Exec(ctx,
-		"UPDATE pull_requests SET merge_token = NULL, merge_expires_at = NULL WHERE id = ? AND merge_token = ?",
-		id, token)
+	_, err := db.Table("pull_requests").
+		Where("id", "=", id).
+		Where("merge_token", "=", token).
+		Update(ctx, db.Values{"merge_token": nil, "merge_expires_at": nil})
 	return err
 }
 
