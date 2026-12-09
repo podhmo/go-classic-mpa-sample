@@ -1864,3 +1864,7 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 ## detail live list URLもnamed routeから生成する（2026-12-10）
 
 - detail pageのclient-side resyncが参照するcollection URLは `routePath` へ寄せる。`data-live-fragments`はJSがresource種別ごとのsuffixをjoinするbase contractでcanonical endpointではないため、このsliceでは手書きbaseに残す。
+
+## workspace destroyもroute model bindingとnamed redirectへ寄せる（2026-12-10）
+
+- workspace削除はslug文字列を再度読むのではなく `workspace.FromRoute` のslug bindingを使い、完了後redirectも `workspaces.index` から生成する。action自体は既存contract通りslugを受け取る。

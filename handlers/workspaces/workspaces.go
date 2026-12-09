@@ -153,13 +153,12 @@ func Delete(r *lweb.Request) *lweb.Response {
 }
 
 func Destroy(r *lweb.Request) *lweb.Response {
-	slug := r.PathValue("workspace")
-	ws, err := workspace.BySlug(r, slug)
+	ws, err := workspace.FromRoute(r)
 	if err != nil {
 		return workspace.Error(err)
 	}
 
-	if err := actions.DeleteWorkspace(r, slug); err != nil {
+	if err := actions.DeleteWorkspace(r, ws.Slug); err != nil {
 		if errors.Is(err, actions.ErrLastWorkspace) {
 			page, pageErr := page(r)
 			if pageErr != nil {
@@ -174,5 +173,9 @@ func Destroy(r *lweb.Request) *lweb.Response {
 		return workspace.Error(err)
 	}
 
-	return lweb.Redirect("/workspaces").WithStatus(http.StatusSeeOther)
+	workspacesURL, err := routepath.Path(r, "workspaces.index")
+	if err != nil {
+		return lweb.Fail(err)
+	}
+	return lweb.Redirect(workspacesURL).WithStatus(http.StatusSeeOther)
 }
