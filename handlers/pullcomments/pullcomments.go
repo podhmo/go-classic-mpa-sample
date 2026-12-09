@@ -124,12 +124,12 @@ type detailPage struct {
 	CommentDraft string
 }
 
-func detail(r *lweb.Request, st pullload.CommentStore) (detailPage, error) {
+func detail(r *lweb.Request, st pullload.Store) (detailPage, error) {
 	loaded, err := pullload.Load(r, st)
 	if err != nil {
 		return detailPage{}, err
 	}
-	comments, err := st.ListPRComments(r, loaded.PR.ID)
+	comments, err := pullload.ListComments(r, loaded.PR.ID)
 	if err != nil {
 		return detailPage{}, err
 	}
@@ -188,7 +188,7 @@ func Store(r *lweb.Request) *lweb.Response {
 		return lweb.Redirect(fmt.Sprintf("%s#comment-%d", detailURL, commentID)).WithStatus(http.StatusSeeOther)
 	}
 
-	comments, err := st.ListPRComments(r, page.PR.ID)
+	comments, err := pullload.ListComments(r, page.PR.ID)
 	if err != nil {
 		return pullerror.Error(err)
 	}
@@ -201,7 +201,7 @@ func Store(r *lweb.Request) *lweb.Response {
 	if page.Comment == nil {
 		return pullerror.Error(store.ErrNotFound)
 	}
-	if pr, err := st.GetPullRequest(r, page.PR.ID); err == nil {
+	if pr, err := pullload.PullByID(r, page.PR.ID); err == nil {
 		page.PR = pr
 	}
 	return lweb.View("pulls.show", page).Fragment("pr_comment_append")

@@ -17,6 +17,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/support/layout"
 	"github.com/podhmo/go-classic-mpa-sample/support/pullerror"
 	"github.com/podhmo/go-classic-mpa-sample/support/pullgit"
+	"github.com/podhmo/go-classic-mpa-sample/support/pullload"
 )
 
 type pullDetailPage struct {
@@ -37,7 +38,7 @@ func (h *dependencies) requirePull(r *lweb.Request) (*store.PullRequest, error) 
 	if err != nil || id <= 0 {
 		return nil, store.ErrNotFound
 	}
-	return h.store.GetPullRequest(r, id)
+	return pullload.PullByID(r, id)
 }
 
 func (h *dependencies) loadPullView(r *lweb.Request, pr *store.PullRequest) (commits []gitrepo.Commit, check *gitrepo.MergeCheck) {
@@ -91,7 +92,7 @@ func (h *dependencies) detailPage(r *lweb.Request) (pullDetailPage, error) {
 	if err != nil {
 		return pullDetailPage{}, err
 	}
-	comments, err := h.store.ListPRComments(r, pr.ID)
+	comments, err := pullload.ListComments(r, pr.ID)
 	if err != nil {
 		return pullDetailPage{}, err
 	}
@@ -165,7 +166,7 @@ func (h *dependencies) CommentsFragment(r *lweb.Request) *lweb.Response {
 	if err != nil {
 		return apperror.Failure(http.StatusBadRequest, "ErrBadRequestH", "ErrInvalidIDs", nil)
 	}
-	comments, err := h.store.ListPRComments(r, pr.ID)
+	comments, err := pullload.ListComments(r, pr.ID)
 	if err != nil {
 		return pullerror.Error(err)
 	}

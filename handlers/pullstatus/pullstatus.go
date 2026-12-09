@@ -12,6 +12,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/services"
 	"github.com/podhmo/go-classic-mpa-sample/support/apperror"
 	"github.com/podhmo/go-classic-mpa-sample/support/pullerror"
+	"github.com/podhmo/go-classic-mpa-sample/support/pullload"
 )
 
 func Store(r *lweb.Request) *lweb.Response {
@@ -20,7 +21,7 @@ func Store(r *lweb.Request) *lweb.Response {
 		return lweb.Abort(http.StatusNotFound)
 	}
 	svc := services.From(r)
-	pr, err := svc.Store.GetPullRequest(r, id)
+	pr, err := pullload.PullByID(r, id)
 	if err != nil {
 		return pullerror.Error(err)
 	}

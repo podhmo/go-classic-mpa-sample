@@ -67,7 +67,7 @@ func Index(r *lweb.Request) *lweb.Response {
 		return pullerror.Error(err)
 	}
 	base, pr := loaded.Base, loaded.PR
-	comments, err := svc.Store.ListPRComments(r, pr.ID)
+	comments, err := pullload.ListComments(r, pr.ID)
 	if err != nil {
 		return pullerror.Error(err)
 	}

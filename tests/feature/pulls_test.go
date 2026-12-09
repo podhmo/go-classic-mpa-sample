@@ -78,18 +78,19 @@ func newPullExperimentServerWithHub(t *testing.T) (*httptest.Server, *store.Stor
 
 func newPullExperimentServerForRepo(t *testing.T, repo *gitrepo.Repo, pullRepo services.PullRepo) (*httptest.Server, *store.Store, *gitrepo.Repo, *events.Hub) {
 	t.Helper()
-	st, err := store.Open(filepath.Join(t.TempDir(), "test.db"))
+	database, err := bootstrap.OpenDatabase("sqlite:" + filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
-		t.Fatalf("store.Open: %v", err)
+		t.Fatalf("OpenDatabase: %v", err)
 	}
-	t.Cleanup(func() { st.Close() })
+	t.Cleanup(func() { database.Close() })
+	st := database.Store
 	if err := st.SeedMasterData(t.Context()); err != nil {
 		t.Fatalf("SeedMasterData: %v", err)
 	}
 
 	legacy := legacyweb.New(st, legacyweb.WithAPIToken("test-token"), legacyweb.WithRepo(repo))
 	hub := events.NewHub()
-	app, err := bootstrap.New(st, legacy, pullRepo, hub)
+	app, err := bootstrap.NewWithDatabase(st, legacy, pullRepo, hub, database)
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}

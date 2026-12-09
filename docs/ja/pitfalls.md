@@ -139,3 +139,5 @@
 
 - Laravel model readへ移したrouteは `bootstrap.New` のdatabase未接続appでは `the application has no database` になる。test専用にlegacy storeだけを差す構築はもう browser route では成立しないので、`bootstrap.OpenDatabase` + `bootstrap.NewWithDatabase` で同じpoolを渡す。（2026-12-09）
 - `belongs_to_many` はjoin table名がLaravel慣例と違う場合 `model:"belongs_to_many,table=issue_labels"` のように明示する。zatudanの複数形join tableは慣例外。（2026-12-09）
+
+- Laravel model の自動snake-caseは連続したinitialismを語境界として保持しない。例えば `PRID` は `prid` になるため、DB列が `pr_id` のときは `db:"pr_id"` を明示する。`UserID` → `user_id` の例だけから判断しない。

@@ -26,13 +26,12 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/support/pager"
 	"github.com/podhmo/go-classic-mpa-sample/support/partial"
 	"github.com/podhmo/go-classic-mpa-sample/support/pullerror"
+	"github.com/podhmo/go-classic-mpa-sample/support/pullload"
 	"github.com/podhmo/go-classic-mpa-sample/support/workspace"
 )
 
 type Persistence interface {
 	ListWorkspaces(context.Context) ([]*store.Workspace, error)
-	ListPullRequests(context.Context, store.PRListFilter) ([]*store.PullRequest, int, error)
-	GetPullRequest(context.Context, int64) (*store.PullRequest, error)
 	CreatePullRequest(context.Context, store.PRInput, int64, func(int64) error) (int64, error)
 	UpdatePullRequest(context.Context, int64, store.PRInput) error
 	ClosePullRequest(context.Context, int64, string, string) error
@@ -40,7 +39,6 @@ type Persistence interface {
 	ReserveMerge(context.Context, int64) (int64, error)
 	ReleaseMerge(context.Context, int64, int64) error
 	MarkMergedWithReservation(context.Context, int64, store.PRMergeInfo, int64) error
-	ListPRComments(context.Context, int64) ([]*store.PRComment, error)
 }
 
 type PullRepo = services.PullRepo
@@ -227,7 +225,7 @@ func (h *dependencies) listPage(r *lweb.Request) (pullListPage, error) {
 	if !ok {
 		return pullListPage{}, store.ErrNotFound
 	}
-	pulls, total, err := h.store.ListPullRequests(r, f)
+	pulls, total, err := pullload.ListPullRequests(r, f)
 	if err != nil {
 		return pullListPage{}, err
 	}
@@ -235,7 +233,7 @@ func (h *dependencies) listPage(r *lweb.Request) (pullListPage, error) {
 	totalPages := (total + perPage - 1) / perPage
 	if total > 0 && f.Page > totalPages {
 		f.Page = totalPages
-		pulls, total, err = h.store.ListPullRequests(r, f)
+		pulls, total, err = pullload.ListPullRequests(r, f)
 		if err != nil {
 			return pullListPage{}, err
 		}
@@ -419,7 +417,7 @@ func (h *dependencies) editPage(r *lweb.Request) (pullFormPage, *store.PullReque
 	if err != nil || id <= 0 {
 		return pullFormPage{}, nil, store.ErrNotFound
 	}
-	pr, err := h.store.GetPullRequest(r, id)
+	pr, err := pullload.PullByID(r, id)
 	if err != nil {
 		return pullFormPage{}, nil, err
 	}

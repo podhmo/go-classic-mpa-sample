@@ -255,3 +255,8 @@ issue list/detailがLaravel model readへ移ったことで、storybook SQL fixt
 ### discussion read model化とthread fixture（2026-12-09）
 
 discussion list/detailもmodel readへ移ったため、storybook SQL fixtureは `discussion_labels`、 `discussion_threads`、 `discussion_comments` まで必要になった。interface fixture側には同じthread/replyデータが残っており、二重管理がさらに増えた。fixtureの正をSQL seedへ寄せるか、Laravel factoryへ移すかをそろそろ決めた方がよい。
+
+
+### pull read model化とPR fixture（2026-12-09）
+
+pull list/detail/files/comment readもmodel readへ移ったため、storybook SQL fixtureは `pull_requests` と `pr_comments` を必要になった。fixture store側にはfilter/pagination込みのpull fixture実装が残り、SQL fixtureとの差異がまた増えた。storybookはread-onlyなので、少なくともfixture dataの正を一元化するfactory/seed仕組みがほしい。

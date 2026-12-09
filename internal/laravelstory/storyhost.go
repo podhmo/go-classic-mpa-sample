@@ -591,6 +591,44 @@ func seedStorybookWorkspaceModels(database *bootstrap.Database, fixtureName stri
 			}
 		}
 	}
+
+	for _, pull := range fixturePulls {
+		createdAt := pull.CreatedAt.UTC().Format("2006-01-02 15:04:05")
+		updatedAt := pull.UpdatedAt.UTC().Format("2006-01-02 15:04:05")
+		if _, err := tx.ExecContext(ctx,
+			"INSERT INTO pull_requests(id, base_ref, head_ref, title, body, status, version, created_at, updated_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)",
+			pull.ID, pull.BaseRef, pull.HeadRef, pull.Title, pull.Body, pull.Status, pull.Version, createdAt, updatedAt); err != nil {
+			return err
+		}
+	}
+	for _, comment := range fixturePRComments {
+		createdAt := comment.CreatedAt.UTC().Format("2006-01-02 15:04:05")
+		var path, anchorSHA, diffSnippet, hiddenAt, hiddenReason any
+		var line any
+		if comment.Path != "" {
+			path = comment.Path
+			line = comment.Line
+		}
+		if comment.AnchorSHA != "" {
+			anchorSHA = comment.AnchorSHA
+		}
+		if comment.DiffSnippet != "" {
+			diffSnippet = comment.DiffSnippet
+		}
+		if comment.Hidden {
+			hiddenAt = createdAt
+			hiddenReason = comment.HiddenReason
+		}
+		side := comment.Side
+		if side == "" {
+			side = "right"
+		}
+		if _, err := tx.ExecContext(ctx,
+			"INSERT INTO pr_comments(id, pr_id, path, line, side, anchor_sha, diff_snippet, body, version, created_at, hidden_at, hidden_reason) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+			comment.ID, comment.PRID, path, line, side, anchorSHA, diffSnippet, comment.Body, comment.Version, createdAt, hiddenAt, hiddenReason); err != nil {
+			return err
+		}
+	}
 	return tx.Commit()
 }
 

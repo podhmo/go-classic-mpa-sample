@@ -59,7 +59,7 @@ func setHidden(r *lweb.Request, hide bool) *lweb.Response {
 	if !partial.Wants(r) {
 		return lweb.Redirect(anchor).WithStatus(http.StatusSeeOther)
 	}
-	comments, err := st.ListPRComments(r, page.PR.ID)
+	comments, err := pullload.ListComments(r, page.PR.ID)
 	if err != nil {
 		return pullerror.Error(err)
 	}

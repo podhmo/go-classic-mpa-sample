@@ -389,3 +389,7 @@ discussion thread/reply edit/delete/hide/unhideを `actions` のtransactionへ�
 ## 実装ログ: discussion read projection（2026-12-09）
 
 browser discussion list/detail/thread/reply loadをLaravel model readへ移した。`Discussion` はcategory/author/labels/threadsをrelationshipとして持ち、`answer_threads` filtered relationshipと `model:"exists=answer_threads"` aggregateでanswered状態を表す。detailではthreadsとreplies、それぞれのauthorまでnested eager loadし、template互換のlegacy DTOへは `support/discussionload` で変換する。listではcategory filterを `WhereRelationEq`、answered filterを `Has`/`DoesntHave` へ寄せた。storybook SQL fixtureにはdiscussion label link、threads、hidden replyを追加した。database未接続のmarkdown/detail-events testはissueと同じくshared database構築へ直した。
+
+## 実装ログ: pull read projection（2026-12-09）
+
+browser pull list/detail/files/comment fragments/edit lookupをLaravel model readへ移した。`models.PullRequest` は `pull_requests`、`models.PullComment` は `pr_comments` をexplicit table nameで指し、authorをeager loadする。`pr_id` はGo initialismの `PRID` から自動snake-caseすると `prid` になるため `db:"pr_id"` を明示した。comment route modelは全件scanではなく `(pr_id, id)` scoped queryへ変えた。pull feature test helperはdatabase未接続appを作れないためshared database構築へ揃え、storybook SQL fixtureにpull_requests/pr_commentsを追加した。
