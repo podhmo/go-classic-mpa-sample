@@ -21,7 +21,6 @@ import (
 	"time"
 
 	"github.com/podhmo/go-classic-mpa-sample/bootstrap"
-	"github.com/podhmo/go-classic-mpa-sample/internal/events"
 	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 )
@@ -321,7 +320,7 @@ func appForBasePath(fixtureName, basePath string) (*laravelappShim, error) {
 	if err != nil {
 		return nil, err
 	}
-	app, err := bootstrap.NewStorybook(http.NotFoundHandler(), fixturePullRepo{}, events.NewHub(), slog.New(slog.NewTextHandler(io.Discard, nil)), database, basePath)
+	app, err := bootstrap.NewStorybook(http.NotFoundHandler(), fixturePullRepo{}, slog.New(slog.NewTextHandler(io.Discard, nil)), database, basePath)
 	if err != nil {
 		_ = database.Close()
 		return nil, err

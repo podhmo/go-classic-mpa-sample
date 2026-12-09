@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 
+	laravel "go.laravel.com"
+
 	"github.com/podhmo/go-classic-mpa-sample/bootstrap"
 	"github.com/podhmo/go-classic-mpa-sample/database/seeders"
 	"github.com/podhmo/go-classic-mpa-sample/handlers/compatibility"
@@ -18,6 +20,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/internal/events"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
+	"github.com/podhmo/go-classic-mpa-sample/services"
 )
 
 func newExperimentServer(t *testing.T) (*httptest.Server, *store.Store) {
@@ -52,7 +55,7 @@ func newExperimentServerWithDatabase(t *testing.T, dbPath string) (*httptest.Ser
 
 	legacy := legacyweb.NewFallback(nil, legacyweb.WithUserResolver(compatibility.CurrentUser))
 	infrastructure := bootstrap.MountStatic(bootstrap.MountAPI(legacy, api.NewLaravel("test-token", nil, database.DB), true))
-	app, err := bootstrap.NewWithDatabase(infrastructure, nil, events.NewHub(), database)
+	app, err := bootstrap.NewWithDatabase(infrastructure, nil, database)
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -63,6 +66,11 @@ func newExperimentServerWithDatabase(t *testing.T, dbPath string) (*httptest.Ser
 	})
 
 	return httptest.NewServer(bootstrap.FrontController(app, infrastructure)), st, database
+}
+
+func applicationHub(t *testing.T, app *laravel.App) *events.Hub {
+	t.Helper()
+	return services.From(app.Context(t.Context())).Hub
 }
 
 func experimentClient(t *testing.T) *http.Client {

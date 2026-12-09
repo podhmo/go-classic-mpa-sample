@@ -36,20 +36,11 @@ type Services struct {
 	Hub   *events.Hub
 }
 
-type Dependencies struct {
-	Pulls PullRepo
-	Hub   *events.Hub
-}
-
-// New builds application services. Dependencies are still supplied by
-// bootstrap because zatudan's git repository and event hub are owned by
-// cmd/zatudan during the strangler migration.
-func New(_ *config.Env, _ *laravel.App, deps ...Dependencies) Services {
-	var d Dependencies
-	if len(deps) > 0 {
-		d = deps[0]
-	}
-	return Services{Pulls: d.Pulls, Hub: d.Hub}
+// New builds application services. The event hub is shared in-process state
+// owned by the application; bootstrap still injects the optional pull repo
+// because resolving it is part of zatudan's CLI startup contract.
+func New(_ *config.Env, _ *laravel.App) Services {
+	return Services{Hub: events.NewHub()}
 }
 
 func From(ctx context.Context) *Services {

@@ -626,13 +626,13 @@ func TestDiscussionMarkdownAndDetailEventsUseLaravelRoutes(t *testing.T) {
 	if err := st.SeedMasterData(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	hub := events.NewHub()
 	legacy := legacyweb.New(st)
-	app, err := bootstrap.NewWithDatabase(legacy, nil, hub, database)
+	app, err := bootstrap.NewWithDatabase(legacy, nil, database)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer app.Close()
+	hub := applicationHub(t, app)
 	srv := httptest.NewServer(bootstrap.FrontController(app, legacy))
 	defer srv.Close()
 

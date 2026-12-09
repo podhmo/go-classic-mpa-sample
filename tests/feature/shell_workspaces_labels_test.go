@@ -774,13 +774,13 @@ func TestWorkspaceEventsUsesLaravelEventStream(t *testing.T) {
 	if err := st.SeedMasterData(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	hub := events.NewHub()
 	legacy := legacyweb.New(st)
-	app, err := bootstrap.New(legacy, nil, hub)
+	app, err := bootstrap.New(legacy, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer app.Close()
+	hub := applicationHub(t, app)
 	srv := httptest.NewServer(app)
 	defer srv.Close()
 

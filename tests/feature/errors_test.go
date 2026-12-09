@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/podhmo/go-classic-mpa-sample/bootstrap"
-	"github.com/podhmo/go-classic-mpa-sample/internal/events"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
 )
@@ -70,7 +69,7 @@ func TestMigratedServerErrorUsesStyledGenericPage(t *testing.T) {
 	}
 
 	legacy := legacyweb.New(classicStore(t, database), legacyweb.WithAPIToken("test-token"))
-	app, err := bootstrap.NewWithDatabase(legacy, nil, events.NewHub(), database)
+	app, err := bootstrap.NewWithDatabase(legacy, nil, database)
 	if err != nil {
 		t.Fatalf("NewWithDatabase: %v", err)
 	}

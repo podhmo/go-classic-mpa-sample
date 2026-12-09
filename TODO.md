@@ -12,7 +12,7 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
 
 ## To Be Implemented
 
-- [ ] **production service/bootstrap ownership の整理**: upstream `services.New`/`services.From` patternに合わせ、SSE invalidation hubはservicesが構築するshared serviceへ寄せる。pull git repoはCLI flag/database path依存のoptional startup resolutionをservices.Newへ移せるかを判断し、bootstrap/services/cmdの注入境界をdecisionsへ記録する。
+- [x] **production service/bootstrap ownership の整理**: upstream `services.New`/`services.From` patternに合わせ、SSE invalidation hubはservicesが構築するshared serviceへ寄せる。pull git repoはCLI flag/database path依存のoptional startup resolutionをservices.Newへ移せるかを判断し、bootstrap/services/cmdの注入境界をdecisionsへ記録する。
 - [x] **production handler/support 内の残存 store import の boundary cleanup**: label kind constantsは `models.LabelKind*`、author legacy conversionは `internal/legacyconv` を使い、production handler/supportからdirectな `internal/store` 依存をcompatibility bridgeへ限定する。
 - [x] **validation limits/moderation reasons の production ownership化**: browser/action側が参照するlength limitsとhide reasonsをlegacy `store` からproduction support packageへ移し、classic/API/CLIだけlegacy validation implementationを保持する。
 - [x] **pull comment input/merge metadata の production ownership化**: `store.PRCommentInput`/`store.PRMergeInfo`/`MergeGitTimeout` をproduction ownerへ移し、API/CLI boundaryだけlegacy DTOへ変換する。

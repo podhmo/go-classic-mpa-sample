@@ -652,3 +652,11 @@ browser handlers、moderation actions、template funcsが参照していたlengt
 label managementは `models.LabelKind*` を使うように揃え、template `authorName` helperは `internal/legacyconv.UserLike` 経由でmodel/legacy DTO両対応のconversionを行うようにした。`zatu` local backend側のuser conversionも同じhelperへ寄せた。
 
 この時点でproduction `handlers/`/`support/` が直接 `internal/store` をimportするのはclassic routeを埋め込む `handlers/compatibility` のみである。残るlegacy中心はAPI/CLI wire contract、classic comparison implementation本体、およびstore validator/error vocabularyのcompatibility側である。
+
+## 実装ログ: production service/bootstrap ownership — events hub（2026-12-09）
+
+upstream `laravel/go` clone、bundled skills、`go.laravel.com v0.3.0` の `services.md` / `structure.md` / `events.md` を再確認した。`services.md` はstartup時に一度構築するshared in-process stateを `Services` に置き、`services.New` がdependency graphをvisibleに組み立てる方針なので、mutex付きin-process fan-outであるSSE invalidation hubはupstream patternにそのまま載る。一方でzatudanのhubは `changes` tableをwrite-through logとするSSE invalidation配送で、upstream `events/` + `listeners.All` + `event.Dispatch` のdomain event機構ではない。古典的SSR + SSE invalidationの固定軸を維持するため、framework event/listenerへは分離しない。
+
+実装では `services.New` をupstreamと同じ2引数shapeへ戻し、`events.NewHub()` をそこで構築するようにした。bootstrap constructorsと `services.Dependencies` のvariadic hackを外し、test/storybookも外部からhubを渡さずapp-owned hubを `services.From(app.Context(...)).Hub` から取得する。`cmd/zatudan` はchanges watermarkだけを先に読み、Laravel app構築後にapplication scope経由でhubを取り `actions.WatchChanges` へ渡す。watermark取得からwatcher開始までのcommitはseq比較で拾えるため欠損しない。
+
+pull git repoはこのsliceでservices.New constructionへ移さない判断を `docs/ja/decisions.md` に記録した。`-repo` flag、`-db`近傍auto-detect、`off`、explicit pathのstartup errorはzatudanのCLI startup contractで、errorを返せずenvだけを読むupstream `services.New` shapeへそのまま乗らない。accessは引き続き `services.From(r).Pulls` へ統一し、constructionだけcmd/bootstrap境界へ残す。events hub側のownership移行が完了したため、次はpull repo interfaceをservices packageに置き続けるかintegration owner側へ寄せるかを検討する。

@@ -38,7 +38,6 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/database/seeders"
 	"github.com/podhmo/go-classic-mpa-sample/handlers/compatibility"
 	"github.com/podhmo/go-classic-mpa-sample/internal/api"
-	"github.com/podhmo/go-classic-mpa-sample/internal/events"
 	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
 	"github.com/podhmo/go-classic-mpa-sample/internal/web"
 	"github.com/podhmo/go-classic-mpa-sample/services"
@@ -130,16 +129,15 @@ func main() {
 
 	// Live updates: every mutator records its hints in the changes table
 	// inside the mutation's own tx, and actions.WatchChanges re-publishes new rows
-	// to the hub — so writes from other processes (the local CLI) reach
-	// the SSE endpoints too (docs/sketch/ja/live-updates.md, 案(a)). The
-	// watermark is sampled synchronously so a commit cannot slip between
-	// goroutine start and its first read.
-	hub := events.NewHub()
+	// to the application-owned hub — so writes from other processes (the local
+	// CLI) reach the SSE endpoints too (docs/sketch/ja/live-updates.md, 案(a)).
+	// The watermark is sampled synchronously so a commit cannot slip between
+	// app construction and the watcher's first read; rows committed meanwhile
+	// still have seq values above the watermark.
 	watermark, err := actions.LatestChangeSeq(database.DB.Context(ctx))
 	if err != nil {
 		log.Fatalf("read changes watermark: %v", err)
 	}
-	go actions.WatchChanges(database.DB.Context(ctx), watermark, hub.Publish)
 
 	legacyHandler := web.NewFallback(nil, web.WithUserResolver(compatibility.CurrentUser))
 	infrastructure := bootstrap.MountStatic(bootstrap.MountAPI(legacyHandler, api.NewLaravel(*apiToken, repo, database.DB), *apiToken != "" || hasAPITokens))
@@ -147,10 +145,12 @@ func main() {
 	if repo != nil {
 		pullRepo = repo
 	}
-	laravelApp, err := bootstrap.NewWithDatabase(infrastructure, pullRepo, hub, database)
+	laravelApp, err := bootstrap.NewWithDatabase(infrastructure, pullRepo, database)
 	if err != nil {
 		log.Fatalf("build Laravel Go experiment: %v", err)
 	}
+	hub := services.From(laravelApp.Context(ctx)).Hub
+	go actions.WatchChanges(database.DB.Context(ctx), watermark, hub.Publish)
 	defer func() {
 		if err := laravelApp.Close(); err != nil {
 			log.Printf("close Laravel Go experiment: %v", err)
@@ -236,7 +236,7 @@ func initDB(path string, seed bool) {
 			log.Fatalf("seed demo data in %q: %v", path, err)
 		}
 	}
-	laravelApp, err := bootstrap.NewWithDatabase(http.NotFoundHandler(), nil, events.NewHub(), database)
+	laravelApp, err := bootstrap.NewWithDatabase(http.NotFoundHandler(), nil, database)
 	if err != nil {
 		database.Close()
 		log.Fatalf("migrate Laravel tables in %q: %v", path, err)

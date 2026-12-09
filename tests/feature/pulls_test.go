@@ -95,8 +95,7 @@ func newPullExperimentServerForRepo(t *testing.T, repo *gitrepo.Repo, pullRepo s
 
 	legacy := legacyweb.NewFallback(nil, legacyweb.WithUserResolver(compatibility.CurrentUser))
 	infrastructure := bootstrap.MountStatic(bootstrap.MountAPI(legacy, api.NewLaravel("test-token", repo, database.DB), true))
-	hub := events.NewHub()
-	app, err := bootstrap.NewWithDatabase(infrastructure, pullRepo, hub, database)
+	app, err := bootstrap.NewWithDatabase(infrastructure, pullRepo, database)
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -105,6 +104,7 @@ func newPullExperimentServerForRepo(t *testing.T, repo *gitrepo.Repo, pullRepo s
 			t.Errorf("app.Close: %v", err)
 		}
 	})
+	hub := applicationHub(t, app)
 	srv := httptest.NewServer(bootstrap.FrontController(app, infrastructure))
 	t.Cleanup(srv.Close)
 	return srv, st, repo, hub

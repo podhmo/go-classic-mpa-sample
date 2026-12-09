@@ -23,7 +23,6 @@ import (
 
 	"github.com/podhmo/go-classic-mpa-sample/database/migrations"
 	"github.com/podhmo/go-classic-mpa-sample/handlers/compatibility"
-	"github.com/podhmo/go-classic-mpa-sample/internal/events"
 	"github.com/podhmo/go-classic-mpa-sample/models"
 	"github.com/podhmo/go-classic-mpa-sample/resources"
 	"github.com/podhmo/go-classic-mpa-sample/routes"
@@ -38,7 +37,6 @@ import (
 type Dependencies struct {
 	Legacy      http.Handler
 	Repo        services.PullRepo
-	Hub         *events.Hub
 	Logger      *slog.Logger
 	DatabaseURL string
 	Database    *db.DB
@@ -72,40 +70,39 @@ func (d *Database) Close() error {
 	return d.DB.Close()
 }
 
-func New(legacy http.Handler, repo services.PullRepo, hub *events.Hub) (*laravel.App, error) {
-	return NewWithLogger(legacy, repo, hub, nil)
+func New(legacy http.Handler, repo services.PullRepo) (*laravel.App, error) {
+	return NewWithLogger(legacy, repo, nil)
 }
 
-func NewWithLogger(legacy http.Handler, repo services.PullRepo, hub *events.Hub, logger *slog.Logger) (*laravel.App, error) {
-	return newWithConfigure(legacy, repo, hub, logger, "", nil, "", nil)
+func NewWithLogger(legacy http.Handler, repo services.PullRepo, logger *slog.Logger) (*laravel.App, error) {
+	return newWithConfigure(legacy, repo, logger, "", nil, "", nil)
 }
 
 // NewWithDatabase is New with Laravel's database connection set to the shared
 // application pool opened by OpenDatabase.
-func NewWithDatabase(legacy http.Handler, repo services.PullRepo, hub *events.Hub, database *Database) (*laravel.App, error) {
+func NewWithDatabase(legacy http.Handler, repo services.PullRepo, database *Database) (*laravel.App, error) {
 	key, err := persistentAppKey(database.URL)
 	if err != nil {
 		return nil, err
 	}
-	return newWithConfigure(legacy, repo, hub, nil, database.URL, database.DB, key, nil)
+	return newWithConfigure(legacy, repo, nil, database.URL, database.DB, key, nil)
 }
 
-func NewStorybook(legacy http.Handler, repo services.PullRepo, hub *events.Hub, logger *slog.Logger, database *Database, basePath string) (*laravel.App, error) {
+func NewStorybook(legacy http.Handler, repo services.PullRepo, logger *slog.Logger, database *Database, basePath string) (*laravel.App, error) {
 	key, err := persistentAppKey(database.URL)
 	if err != nil {
 		return nil, err
 	}
-	return newWithConfigure(legacy, repo, hub, logger, database.URL, database.DB, key, func(cfg *config.Config, _ *config.Env) {
+	return newWithConfigure(legacy, repo, logger, database.URL, database.DB, key, func(cfg *config.Config, _ *config.Env) {
 		cfg.App.Debug = true
 		cfg.App.BasePath = basePath
 	})
 }
 
-func newWithConfigure(legacy http.Handler, repo services.PullRepo, hub *events.Hub, logger *slog.Logger, databaseURL string, database *db.DB, appKey string, configure func(*config.Config, *config.Env)) (*laravel.App, error) {
+func newWithConfigure(legacy http.Handler, repo services.PullRepo, logger *slog.Logger, databaseURL string, database *db.DB, appKey string, configure func(*config.Config, *config.Env)) (*laravel.App, error) {
 	app, err := laravel.New(Options(Dependencies{
 		Legacy:      legacy,
 		Repo:        repo,
-		Hub:         hub,
 		Logger:      logger,
 		DatabaseURL: databaseURL,
 		Database:    database,
@@ -238,10 +235,9 @@ func Options(deps Dependencies) laravel.Options {
 			return viewfuncs.New(ctx, deps.Repo != nil)
 		},
 		Services: laravel.BuildServices(func(env *config.Env, app *laravel.App) services.Services {
-			return services.New(env, app, services.Dependencies{
-				Pulls: deps.Repo,
-				Hub:   deps.Hub,
-			})
+			svc := services.New(env, app)
+			svc.Pulls = deps.Repo
+			return svc
 		}),
 		Middleware: func(m *laravel.Middleware, cfg *config.Config) {
 			m.Web.Append(laravelauth.Session[models.User]{Username: "name"})

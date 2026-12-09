@@ -10,7 +10,6 @@ import (
 
 	"go.laravel.com/db"
 
-	"github.com/podhmo/go-classic-mpa-sample/internal/events"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 )
 
@@ -106,7 +105,7 @@ func TestProductionMigrationDropsLegacySessionsButClassicStoreCanRecreate(t *tes
 	if err != nil {
 		t.Fatalf("OpenDatabase: %v", err)
 	}
-	app, err := NewWithDatabase(http.NotFoundHandler(), nil, events.NewHub(), database)
+	app, err := NewWithDatabase(http.NotFoundHandler(), nil, database)
 	if err != nil {
 		_ = database.Close()
 		t.Fatalf("NewWithDatabase: %v", err)
