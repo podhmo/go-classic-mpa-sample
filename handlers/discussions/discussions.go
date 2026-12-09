@@ -16,6 +16,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/internal/events"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
+	"github.com/podhmo/go-classic-mpa-sample/services"
 	"github.com/podhmo/go-classic-mpa-sample/support/i18n"
 	"github.com/podhmo/go-classic-mpa-sample/support/layout"
 	"github.com/podhmo/go-classic-mpa-sample/support/pager"
@@ -25,7 +26,7 @@ import (
 
 // Store is the read/write surface for the migrated discussion
 // list, detail, threaded posts, moderation, markdown export, and SSE slice.
-type Store interface {
+type Persistence interface {
 	layout.UserStore
 	WorkspaceBySlug(context.Context, string) (*store.Workspace, error)
 	WorkspaceByID(context.Context, int64) (*store.Workspace, error)
@@ -49,12 +50,133 @@ type Store interface {
 }
 
 type Handlers struct {
-	store Store
+	store Persistence
 	hub   *events.Hub
 }
 
-func New(store Store, hub *events.Hub) *Handlers {
+func New(store Persistence, hub *events.Hub) *Handlers {
 	return &Handlers{store: store, hub: hub}
+}
+
+func handlersFrom(r *lweb.Request) *Handlers {
+	s := services.From(r)
+	return &Handlers{store: s.Store, hub: s.Hub}
+}
+
+func Index(r *lweb.Request) *lweb.Response {
+	return handlersFrom(r).Index(r)
+}
+
+func Create(r *lweb.Request) *lweb.Response {
+	return handlersFrom(r).Create(r)
+}
+
+func Store(r *lweb.Request) *lweb.Response {
+	return handlersFrom(r).Store(r)
+}
+
+func Edit(r *lweb.Request) *lweb.Response {
+	return handlersFrom(r).Edit(r)
+}
+
+func Update(r *lweb.Request) *lweb.Response {
+	return handlersFrom(r).Update(r)
+}
+
+func ListFragment(r *lweb.Request) *lweb.Response {
+	return handlersFrom(r).ListFragment(r)
+}
+
+func Events(r *lweb.Request) *lweb.Response {
+	return handlersFrom(r).Events(r)
+}
+
+func Show(r *lweb.Request) *lweb.Response {
+	return handlersFrom(r).Show(r)
+}
+
+func Markdown(r *lweb.Request) *lweb.Response {
+	return handlersFrom(r).Markdown(r)
+}
+
+func DetailEvents(r *lweb.Request) *lweb.Response {
+	return handlersFrom(r).DetailEvents(r)
+}
+
+func ArticleFragment(r *lweb.Request) *lweb.Response {
+	return handlersFrom(r).ArticleFragment(r)
+}
+
+func ThreadsFragment(r *lweb.Request) *lweb.Response {
+	return handlersFrom(r).ThreadsFragment(r)
+}
+
+func RepliesFragment(r *lweb.Request) *lweb.Response {
+	return handlersFrom(r).RepliesFragment(r)
+}
+
+func StorePost(r *lweb.Request) *lweb.Response {
+	return handlersFrom(r).StorePost(r)
+}
+
+func UpdateAnswer(r *lweb.Request) *lweb.Response {
+	return handlersFrom(r).UpdateAnswer(r)
+}
+
+func EditThread(r *lweb.Request) *lweb.Response {
+	return handlersFrom(r).EditThread(r)
+}
+
+func UpdateThread(r *lweb.Request) *lweb.Response {
+	return handlersFrom(r).UpdateThread(r)
+}
+
+func DeleteThread(r *lweb.Request) *lweb.Response {
+	return handlersFrom(r).DeleteThread(r)
+}
+
+func DestroyThread(r *lweb.Request) *lweb.Response {
+	return handlersFrom(r).DestroyThread(r)
+}
+
+func HideThread(r *lweb.Request) *lweb.Response {
+	return handlersFrom(r).HideThread(r)
+}
+
+func UnhideThread(r *lweb.Request) *lweb.Response {
+	return handlersFrom(r).UnhideThread(r)
+}
+
+func EditReply(r *lweb.Request) *lweb.Response {
+	return handlersFrom(r).EditReply(r)
+}
+
+func UpdateReply(r *lweb.Request) *lweb.Response {
+	return handlersFrom(r).UpdateReply(r)
+}
+
+func DeleteReply(r *lweb.Request) *lweb.Response {
+	return handlersFrom(r).DeleteReply(r)
+}
+
+func DestroyReply(r *lweb.Request) *lweb.Response {
+	return handlersFrom(r).DestroyReply(r)
+}
+
+func HideReply(r *lweb.Request) *lweb.Response {
+	return handlersFrom(r).HideReply(r)
+}
+
+func UnhideReply(r *lweb.Request) *lweb.Response {
+	return handlersFrom(r).UnhideReply(r)
+}
+
+func Delete(r *lweb.Request) *lweb.Response {
+	return handlersFrom(r).Delete(r)
+}
+
+func Destroy(r *lweb.Request) *lweb.Response {
+	return handlersFrom(r).Destroy(r)
 }
 
 type discussionListPage struct {

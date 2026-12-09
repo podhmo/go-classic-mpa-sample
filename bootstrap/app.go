@@ -17,6 +17,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/internal/laravelapp"
 	"github.com/podhmo/go-classic-mpa-sample/resources"
 	"github.com/podhmo/go-classic-mpa-sample/routes"
+	"github.com/podhmo/go-classic-mpa-sample/services"
 	"github.com/podhmo/go-classic-mpa-sample/support/apperror"
 )
 
@@ -94,6 +95,13 @@ func Options(deps Dependencies) laravel.Options {
 		ViewFuncs: func(ctx context.Context) template.FuncMap {
 			return laravelapp.ViewFuncs(ctx, deps.Repo != nil)
 		},
+		Services: laravel.BuildServices(func(env *config.Env, app *laravel.App) services.Services {
+			return services.New(env, app, services.Dependencies{
+				Store: deps.Store,
+				Pulls: deps.Repo,
+				Hub:   deps.Hub,
+			})
+		}),
 		Middleware: func(m *laravel.Middleware, cfg *config.Config) {
 			// The legacy application has no method spoofing or browser CORS
 			// surface. Laravel's zero-value CORS middleware opens /api/* to

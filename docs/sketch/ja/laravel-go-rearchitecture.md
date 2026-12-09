@@ -162,3 +162,11 @@ internal/
 この分離でさらに見えた共有 primitive は `support/pager`（ページネーション）、`support/draft`（markdown editor の draft cleanup cookie）、`support/comments`（comment edit/delete view model と input validation）、`support/viewdata`（fragment へ渡す ad-hoc template data）へ移した。`issues.comment_edit` / `issues.comment_delete` の view を issue flat comment・discussion thread/reply・pull comment が共有しているため、view model だけは resource package に閉じ込めず support に置く。textarea validation も同じ contract だったので共有し、discussion 固有の thread target などは resource 側に残す。
 
 まだ upstream 推奨の形には残差がある。custom operation は `UpdateStatus`、`StoreComment`、`HideThread` のような resource handler の custom method で、sub-resource package の CRUD action には分かれていない。また constructor injection を `services.From` 経由へ変えていないため、handler も package-level function ではなく `Handlers` struct method のままである。次の Phase で services/actions を導入しながら、この命名と境界を upstream 寄りに削る。
+
+## 実装ログ: services.From と package-level action 表面（2026-12-09）
+
+root `services/` を導入し、`bootstrap` が `laravel.BuildServices` 経由で legacy store、pull git repo、event hub を application services として登録するようにした。`Store` は resource package の narrow interface を寄せ集めた union interface で、Laravel model/ORM へ移るまでの transitional boundary である。`services.New` が起動時の dependency closure を受け取る形は upstream skeleton より不自然だが、現段階では SQLite store/git repo/hub の owner が `cmd/zatudan` に残るための移行措置である。
+
+routes は workspaces/auth/shell/preview/labels/issues/discussions/pulls について、struct method ではなく `handlers/<resource>.Index` / `.Store` / `.Show` などの package-level action を参照するようになった。内部実装はまだ private な handler struct を request ごとに組み立てる transitional な形だが、route table から constructor injection は外せた。`Store` という名前は CRUD action `Store` と衝突するため、resource package の narrow persistence interface は `Persistence` に renamed した。これは upstream の「repository を乱造しない」という意図とは別に、action namespace を守る改名である。
+
+残差は custom verb の sub-resource 分割と、private handler struct を消す action 抽出。特に comment mutation、moderation、pull merge/status/repair-pin は store update + event publish + fragment response が絡むので、`actions/` へ切り出す対象として扱う。

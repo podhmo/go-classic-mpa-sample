@@ -9,6 +9,14 @@ import (
 	"go.laravel.com/routing"
 	lweb "go.laravel.com/web"
 
+	"github.com/podhmo/go-classic-mpa-sample/handlers/auth"
+	"github.com/podhmo/go-classic-mpa-sample/handlers/discussions"
+	"github.com/podhmo/go-classic-mpa-sample/handlers/issues"
+	"github.com/podhmo/go-classic-mpa-sample/handlers/labels"
+	"github.com/podhmo/go-classic-mpa-sample/handlers/preview"
+	"github.com/podhmo/go-classic-mpa-sample/handlers/pulls"
+	"github.com/podhmo/go-classic-mpa-sample/handlers/shell"
+	"github.com/podhmo/go-classic-mpa-sample/handlers/workspaces"
 	"github.com/podhmo/go-classic-mpa-sample/internal/laravelapp"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
 	"github.com/podhmo/go-classic-mpa-sample/support/crossorigin"
@@ -19,14 +27,6 @@ import (
 // composed in internal/laravelapp during the package-splitting migration.
 func Web(h laravelapp.Handlers, legacy http.Handler) func(*routing.Router, *config.Config) {
 	return func(route *routing.Router, cfg *config.Config) {
-		workspaces := h.Workspaces
-		labels := h.Labels
-		issues := h.Issues
-		discussions := h.Discussions
-		preview := h.Preview
-		pulls := h.Pulls
-		auth := h.Auth
-		shell := h.Shell
 		compat := h.Compat
 
 		i18n.Localized(route.Get("/", shell.Home)).Without(lmiddleware.StartSession{}, lmiddleware.ValidateCSRFToken{}).Name("home")

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/podhmo/go-classic-mpa-sample/internal/events"
+	"github.com/podhmo/go-classic-mpa-sample/services"
 	"github.com/podhmo/go-classic-mpa-sample/support/i18n"
 	"github.com/podhmo/go-classic-mpa-sample/support/layout"
 	"github.com/podhmo/go-classic-mpa-sample/support/workspace"
@@ -20,7 +21,7 @@ import (
 )
 
 // Store is the narrow store surface consumed by the workspace resource.
-type Store interface {
+type Persistence interface {
 	ListWorkspaces(context.Context) ([]*store.Workspace, error)
 	WorkspaceRefBySlug(context.Context, string) (*store.Workspace, error)
 	WorkspaceBySlug(context.Context, string) (*store.Workspace, error)
@@ -31,12 +32,45 @@ type Store interface {
 }
 
 type Handlers struct {
-	store Store
+	store Persistence
 	hub   *events.Hub
 }
 
-func New(store Store, hub *events.Hub) *Handlers {
+func New(store Persistence, hub *events.Hub) *Handlers {
 	return &Handlers{store: store, hub: hub}
+}
+
+func handlersFrom(r *lweb.Request) *Handlers {
+	s := services.From(r)
+	return &Handlers{store: s.Store, hub: s.Hub}
+}
+
+func Index(r *lweb.Request) *lweb.Response {
+	return handlersFrom(r).Index(r)
+}
+
+func ListFragment(r *lweb.Request) *lweb.Response {
+	return handlersFrom(r).ListFragment(r)
+}
+
+func Create(r *lweb.Request) *lweb.Response {
+	return handlersFrom(r).Create(r)
+}
+
+func Store(r *lweb.Request) *lweb.Response {
+	return handlersFrom(r).Store(r)
+}
+
+func Delete(r *lweb.Request) *lweb.Response {
+	return handlersFrom(r).Delete(r)
+}
+
+func Destroy(r *lweb.Request) *lweb.Response {
+	return handlersFrom(r).Destroy(r)
+}
+
+func Events(r *lweb.Request) *lweb.Response {
+	return handlersFrom(r).Events(r)
 }
 
 type workspacePage struct {
@@ -49,7 +83,7 @@ type workspaceInput struct {
 	Name        string `json:"name"`
 	Description string `json:"description"`
 
-	store Store
+	store Persistence
 	lang  string
 }
 

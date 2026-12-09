@@ -10,6 +10,7 @@ import (
 
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
+	"github.com/podhmo/go-classic-mpa-sample/services"
 	"github.com/podhmo/go-classic-mpa-sample/support/workspace"
 )
 
@@ -18,30 +19,19 @@ type WorkspaceStore interface {
 	ListWorkspaces(context.Context) ([]*store.Workspace, error)
 }
 
-// Handlers owns the stateless markdown preview endpoint. It intentionally
-// does not use Laravel session CSRF; routes still apply the same stdlib
-// cross-origin check as the legacy application.
-type Handlers struct {
-	store WorkspaceStore
-}
-
-func New(store WorkspaceStore) *Handlers {
-	return &Handlers{store: store}
-}
-
-func (h *Handlers) workspace(r *lweb.Request) (*store.Workspace, error) {
+func workspaceForRequest(r *lweb.Request) (*store.Workspace, error) {
 	if slug := r.PathValue("workspace"); slug != "" {
-		return h.store.WorkspaceRefBySlug(r, slug)
+		return services.From(r).Store.WorkspaceRefBySlug(r, slug)
 	}
-	workspaces, err := h.store.ListWorkspaces(r)
+	workspaces, err := services.From(r).Store.ListWorkspaces(r)
 	if err != nil || len(workspaces) == 0 {
 		return nil, nil
 	}
 	return workspaces[0], nil
 }
 
-func (h *Handlers) Store(r *lweb.Request) *lweb.Response {
-	ws, err := h.workspace(r)
+func Store(r *lweb.Request) *lweb.Response {
+	ws, err := workspaceForRequest(r)
 	if err != nil {
 		return workspace.Error(err)
 	}

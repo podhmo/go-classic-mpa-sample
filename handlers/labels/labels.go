@@ -14,6 +14,7 @@ import (
 
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
+	"github.com/podhmo/go-classic-mpa-sample/services"
 	"github.com/podhmo/go-classic-mpa-sample/support/apperror"
 	"github.com/podhmo/go-classic-mpa-sample/support/i18n"
 	"github.com/podhmo/go-classic-mpa-sample/support/layout"
@@ -21,7 +22,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/support/workspace"
 )
 
-type Store interface {
+type Persistence interface {
 	layout.UserStore
 	WorkspaceBySlug(context.Context, string) (*store.Workspace, error)
 	ListLabels(ctx context.Context, wsID int64, kind string) ([]*store.Label, error)
@@ -33,11 +34,36 @@ type Store interface {
 }
 
 type Handlers struct {
-	store Store
+	store Persistence
 }
 
-func New(store Store) *Handlers {
+func New(store Persistence) *Handlers {
 	return &Handlers{store: store}
+}
+
+func handlersFrom(r *lweb.Request) *Handlers {
+	s := services.From(r)
+	return &Handlers{store: s.Store}
+}
+
+func Index(r *lweb.Request) *lweb.Response {
+	return handlersFrom(r).Index(r)
+}
+
+func Store(r *lweb.Request) *lweb.Response {
+	return handlersFrom(r).Store(r)
+}
+
+func Edit(r *lweb.Request) *lweb.Response {
+	return handlersFrom(r).Edit(r)
+}
+
+func Update(r *lweb.Request) *lweb.Response {
+	return handlersFrom(r).Update(r)
+}
+
+func Archive(r *lweb.Request) *lweb.Response {
+	return handlersFrom(r).Archive(r)
 }
 
 type labelsPage struct {

@@ -19,6 +19,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/internal/export"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
+	"github.com/podhmo/go-classic-mpa-sample/services"
 	"github.com/podhmo/go-classic-mpa-sample/support/apperror"
 	"github.com/podhmo/go-classic-mpa-sample/support/comments"
 	"github.com/podhmo/go-classic-mpa-sample/support/draft"
@@ -32,7 +33,7 @@ import (
 
 // Store is the persistence surface for the migrated issue list, detail,
 // status toggle, flat-comment timeline, moderation, markdown export, and SSE slice.
-type Store interface {
+type Persistence interface {
 	layout.UserStore
 	WorkspaceBySlug(context.Context, string) (*store.Workspace, error)
 	WorkspaceByID(context.Context, int64) (*store.Workspace, error)
@@ -53,12 +54,105 @@ type Store interface {
 }
 
 type Handlers struct {
-	store Store
+	store Persistence
 	hub   *events.Hub
 }
 
-func New(store Store, hub *events.Hub) *Handlers {
+func New(store Persistence, hub *events.Hub) *Handlers {
 	return &Handlers{store: store, hub: hub}
+}
+
+func handlersFrom(r *lweb.Request) *Handlers {
+	s := services.From(r)
+	return &Handlers{store: s.Store, hub: s.Hub}
+}
+
+func Index(r *lweb.Request) *lweb.Response {
+	return handlersFrom(r).Index(r)
+}
+
+func Create(r *lweb.Request) *lweb.Response {
+	return handlersFrom(r).Create(r)
+}
+
+func Store(r *lweb.Request) *lweb.Response {
+	return handlersFrom(r).Store(r)
+}
+
+func ListFragment(r *lweb.Request) *lweb.Response {
+	return handlersFrom(r).ListFragment(r)
+}
+
+func Events(r *lweb.Request) *lweb.Response {
+	return handlersFrom(r).Events(r)
+}
+
+func Show(r *lweb.Request) *lweb.Response {
+	return handlersFrom(r).Show(r)
+}
+
+func Markdown(r *lweb.Request) *lweb.Response {
+	return handlersFrom(r).Markdown(r)
+}
+
+func DetailEvents(r *lweb.Request) *lweb.Response {
+	return handlersFrom(r).DetailEvents(r)
+}
+
+func ArticleFragment(r *lweb.Request) *lweb.Response {
+	return handlersFrom(r).ArticleFragment(r)
+}
+
+func CommentsFragment(r *lweb.Request) *lweb.Response {
+	return handlersFrom(r).CommentsFragment(r)
+}
+
+func UpdateStatus(r *lweb.Request) *lweb.Response {
+	return handlersFrom(r).UpdateStatus(r)
+}
+
+func StoreComment(r *lweb.Request) *lweb.Response {
+	return handlersFrom(r).StoreComment(r)
+}
+
+func EditComment(r *lweb.Request) *lweb.Response {
+	return handlersFrom(r).EditComment(r)
+}
+
+func UpdateComment(r *lweb.Request) *lweb.Response {
+	return handlersFrom(r).UpdateComment(r)
+}
+
+func DeleteComment(r *lweb.Request) *lweb.Response {
+	return handlersFrom(r).DeleteComment(r)
+}
+
+func DestroyComment(r *lweb.Request) *lweb.Response {
+	return handlersFrom(r).DestroyComment(r)
+}
+
+func HideComment(r *lweb.Request) *lweb.Response {
+	return handlersFrom(r).HideComment(r)
+}
+
+func UnhideComment(r *lweb.Request) *lweb.Response {
+	return handlersFrom(r).UnhideComment(r)
+}
+
+func Edit(r *lweb.Request) *lweb.Response {
+	return handlersFrom(r).Edit(r)
+}
+
+func Update(r *lweb.Request) *lweb.Response {
+	return handlersFrom(r).Update(r)
+}
+
+func Delete(r *lweb.Request) *lweb.Response {
+	return handlersFrom(r).Delete(r)
+}
+
+func Destroy(r *lweb.Request) *lweb.Response {
+	return handlersFrom(r).Destroy(r)
 }
 
 type issueListPage struct {

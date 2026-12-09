@@ -13,12 +13,12 @@ import (
 // slices. It still aliases the legacy store; no Laravel ORM/schema ownership
 // is implied.
 type AppStore interface {
-	workspaces.Store
+	workspaces.Persistence
 	auth.Store
-	labels.Store
-	issues.Store
-	discussions.Store
-	pulls.Store
+	labels.Persistence
+	issues.Persistence
+	discussions.Persistence
+	pulls.Persistence
 }
 
 // PullRepo is a transitional alias while bootstrap and cmd wiring still use

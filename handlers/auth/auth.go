@@ -15,6 +15,7 @@ import (
 	passwordauth "github.com/podhmo/go-classic-mpa-sample/internal/auth"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
+	"github.com/podhmo/go-classic-mpa-sample/services"
 	"github.com/podhmo/go-classic-mpa-sample/support/i18n"
 	"github.com/podhmo/go-classic-mpa-sample/support/layout"
 	"github.com/podhmo/go-classic-mpa-sample/support/partial"
@@ -93,6 +94,31 @@ func (f *loginInput) Rules() validation.Rules {
 
 func New(store Store) *Handlers {
 	return &Handlers{store: store}
+}
+
+func handlersFrom(r *lweb.Request) *Handlers {
+	s := services.From(r)
+	return &Handlers{store: s.Store}
+}
+
+func RegisterForm(r *lweb.Request) *lweb.Response {
+	return handlersFrom(r).RegisterForm(r)
+}
+
+func Register(r *lweb.Request) *lweb.Response {
+	return handlersFrom(r).Register(r)
+}
+
+func LoginForm(r *lweb.Request) *lweb.Response {
+	return handlersFrom(r).LoginForm(r)
+}
+
+func Login(r *lweb.Request) *lweb.Response {
+	return handlersFrom(r).Login(r)
+}
+
+func Logout(r *lweb.Request) *lweb.Response {
+	return handlersFrom(r).Logout(r)
 }
 
 func (h *Handlers) page(r *lweb.Request, next string) (authPage, error) {

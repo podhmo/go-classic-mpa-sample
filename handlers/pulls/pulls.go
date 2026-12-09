@@ -18,6 +18,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
+	"github.com/podhmo/go-classic-mpa-sample/services"
 	"github.com/podhmo/go-classic-mpa-sample/support/apperror"
 	"github.com/podhmo/go-classic-mpa-sample/support/draft"
 	"github.com/podhmo/go-classic-mpa-sample/support/i18n"
@@ -27,7 +28,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/support/workspace"
 )
 
-type Store interface {
+type Persistence interface {
 	layout.UserStore
 	ListWorkspaces(context.Context) ([]*store.Workspace, error)
 	ListPullRequests(context.Context, store.PRListFilter) ([]*store.PullRequest, int, error)
@@ -67,13 +68,102 @@ type PullRepo interface {
 }
 
 type Handlers struct {
-	store Store
+	store Persistence
 	repo  PullRepo
 	hub   *events.Hub
 }
 
-func New(store Store, repo PullRepo, hub *events.Hub) *Handlers {
+func New(store Persistence, repo PullRepo, hub *events.Hub) *Handlers {
 	return &Handlers{store: store, repo: repo, hub: hub}
+}
+
+func handlersFrom(r *lweb.Request) *Handlers {
+	s := services.From(r)
+	return &Handlers{store: s.Store, repo: s.Pulls, hub: s.Hub}
+}
+
+func Index(r *lweb.Request) *lweb.Response {
+	return handlersFrom(r).Index(r)
+}
+
+func Create(r *lweb.Request) *lweb.Response {
+	return handlersFrom(r).Create(r)
+}
+
+func Store(r *lweb.Request) *lweb.Response {
+	return handlersFrom(r).Store(r)
+}
+
+func Show(r *lweb.Request) *lweb.Response {
+	return handlersFrom(r).Show(r)
+}
+
+func DetailEvents(r *lweb.Request) *lweb.Response {
+	return handlersFrom(r).DetailEvents(r)
+}
+
+func ArticleFragment(r *lweb.Request) *lweb.Response {
+	return handlersFrom(r).ArticleFragment(r)
+}
+
+func CommentsFragment(r *lweb.Request) *lweb.Response {
+	return handlersFrom(r).CommentsFragment(r)
+}
+
+func Files(r *lweb.Request) *lweb.Response {
+	return handlersFrom(r).Files(r)
+}
+
+func StoreComment(r *lweb.Request) *lweb.Response {
+	return handlersFrom(r).StoreComment(r)
+}
+
+func UpdateStatus(r *lweb.Request) *lweb.Response {
+	return handlersFrom(r).UpdateStatus(r)
+}
+
+func RepairPin(r *lweb.Request) *lweb.Response {
+	return handlersFrom(r).RepairPin(r)
+}
+
+func MergeForm(r *lweb.Request) *lweb.Response {
+	return handlersFrom(r).MergeForm(r)
+}
+
+func Merge(r *lweb.Request) *lweb.Response {
+	return handlersFrom(r).Merge(r)
+}
+
+func Edit(r *lweb.Request) *lweb.Response {
+	return handlersFrom(r).Edit(r)
+}
+
+func Update(r *lweb.Request) *lweb.Response {
+	return handlersFrom(r).Update(r)
+}
+
+func EditComment(r *lweb.Request) *lweb.Response {
+	return handlersFrom(r).EditComment(r)
+}
+
+func UpdateComment(r *lweb.Request) *lweb.Response {
+	return handlersFrom(r).UpdateComment(r)
+}
+
+func DeleteComment(r *lweb.Request) *lweb.Response {
+	return handlersFrom(r).DeleteComment(r)
+}
+
+func DestroyComment(r *lweb.Request) *lweb.Response {
+	return handlersFrom(r).DestroyComment(r)
+}
+
+func HideComment(r *lweb.Request) *lweb.Response {
+	return handlersFrom(r).HideComment(r)
+}
+
+func UnhideComment(r *lweb.Request) *lweb.Response {
+	return handlersFrom(r).UnhideComment(r)
 }
 
 type pullListPage struct {
