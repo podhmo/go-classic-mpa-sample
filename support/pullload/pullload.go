@@ -5,7 +5,6 @@ package pullload
 import (
 	"context"
 	"database/sql"
-	"strconv"
 
 	"go.laravel.com/db"
 	"go.laravel.com/model"
@@ -128,6 +127,30 @@ func CommentInPull(ctx context.Context, prID, commentID int64) (*models.PullComm
 	return &comment, nil
 }
 
+func pullFromRoute(r *lweb.Request) (*models.PullRequest, error) {
+	pull, err := pullQuery().FromRoute(r, "id")
+	if db.IsNotFound(err) {
+		return nil, sql.ErrNoRows
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &pull, nil
+}
+
+func commentFromRoute(r *lweb.Request, prID int64) (*models.PullComment, error) {
+	comment, err := commentQuery().
+		WhereEq("pr_id", prID).
+		FromRoute(r, "cid")
+	if db.IsNotFound(err) {
+		return nil, sql.ErrNoRows
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &comment, nil
+}
+
 type Detail struct {
 	layout.Base
 	PR *models.PullRequest
@@ -149,11 +172,7 @@ func Load(r *lweb.Request) (Detail, error) {
 	if err != nil {
 		return Detail{}, err
 	}
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil || id <= 0 {
-		return Detail{}, sql.ErrNoRows
-	}
-	pr, err := PullByID(r, id)
+	pr, err := pullFromRoute(r)
 	if err != nil {
 		return Detail{}, err
 	}
@@ -171,11 +190,7 @@ func LoadComment(r *lweb.Request) (CommentDetail, error) {
 	if err != nil {
 		return CommentDetail{}, err
 	}
-	commentID, err := strconv.ParseInt(r.PathValue("cid"), 10, 64)
-	if err != nil || commentID <= 0 {
-		return CommentDetail{}, sql.ErrNoRows
-	}
-	comment, err := CommentInPull(r, detail.PR.ID, commentID)
+	comment, err := commentFromRoute(r, detail.PR.ID)
 	if err != nil {
 		return CommentDetail{}, err
 	}

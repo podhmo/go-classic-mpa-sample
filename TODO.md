@@ -217,6 +217,8 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
 
 - [x] **storybook compiled host boundary の再評価**: resources/handlers分離後も `internal/laravelstory` が必要かを実験し、direct source interpretation可否をdecisionsへ記録する。
 
+- [x] **resource route model lookup の `model.FromRoute` 化**: issue/discussion/pull detail・nested comment lookupのmanual path param parseをframework route model lookupへ寄せ、canonical redirect/error contractを保つ。
+
 - [x] **zatu local backend の legacy store embedding 除去**: localBackendが全Backend methodをproduction load/actionでimplement済みかを確認し、embedded fallbackとschema ownership残差を小さく外す。
 - [x] **zatu local CLI testsのproduction backend化**: localOptionsがclassic store seamへ寄っている既存testを default localBackend へ段階移行し、frozen output/error contractの差分を分類する。
 - [x] **classic comparison API constructor boundary の分離判断**: `internal/api` に残る `NewClassic` / classic合成adapterと `NewLaravel` production adapterのpackage boundaryを inventory し、移せる最小単位だけ分ける。

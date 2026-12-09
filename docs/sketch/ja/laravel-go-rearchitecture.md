@@ -1174,3 +1174,6 @@ exact `/static/*` assetを `bootstrap.MountStatic` のouter mountから `routes.
 ## 実装ログ: storybook compiled host boundary の再評価（2026-12-10）
 
 open itemだったcompiled host boundaryの存続可否を実験した。`internal/laravelstory` bindingを外すとLaravel storiesが `bootstrap.OpenDatabase` 経由の `sqlite.NewConnector` でruntime trapし、resources/handlers分離後もdirect source interpretationへ移せないことを確認した。storybook command/bookコメントをclassic laneとLaravel compiled host laneの現行形へ合わせた。production codeやUI surfaceは変更していない。
+## 実装ログ: resource route model lookup の `model.FromRoute` 化（2026-12-10）
+
+issue/discussion/pull detailのmanual path parameter parseをbuilder `FromRoute`へ移し、issue/pull nested commentもscoped builder `FromRoute`で解決するようにした。wrong-workspace GET canonical redirectはglobal lookup維持、non-GETは404のまま。discussion thread/replyはeager-load済みgraph選択を残す。`go test ./support/issueload ./support/discussionload ./support/pullload ./handlers/issues ./handlers/discussions ./handlers/pulls -count=1` と `go test ./tests/feature -run 'TestIssueDetail|TestIssueCanonical|TestDiscussionDetail|TestDiscussionCanonical|TestPullDetail|TestPullComment' -count=1` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。

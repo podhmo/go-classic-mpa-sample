@@ -146,6 +146,17 @@ func DetailInWorkspace(ctx context.Context, wsID, discussionID int64) (*models.D
 	return discussionModel, discussionModel.Threads, nil
 }
 
+func discussionFromRoute(r *lweb.Request) (*models.Discussion, error) {
+	discussion, err := discussionQuery().FromRoute(r, "id")
+	if db.IsNotFound(err) {
+		return nil, sql.ErrNoRows
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &discussion, nil
+}
+
 func discussionByID(ctx context.Context, id int64) (*models.Discussion, error) {
 	discussion, err := discussionQuery().Where("id", "=", id).First(ctx)
 	if db.IsNotFound(err) {
@@ -179,11 +190,7 @@ func Load(r *lweb.Request) (Detail, error) {
 	base.Section = "discussions"
 	base.Workspace = ws
 
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil || id <= 0 {
-		return Detail{}, sql.ErrNoRows
-	}
-	discussionModel, err := discussionByID(r, id)
+	discussionModel, err := discussionFromRoute(r)
 	if err != nil {
 		return Detail{}, err
 	}

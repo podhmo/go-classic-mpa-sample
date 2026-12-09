@@ -1562,3 +1562,8 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 
 - resources/handlers分離後も、Laravel storyが直接application dependency graphをsource interpretationする形には移さない。`internal/laravelstory`のcompiled bindingを外す実験では、model readが実SQLite databaseを開く地点で `sqlite.NewConnector` がminigo runtimeへ解決できず全Laravel storyがtrapした。framework/framework driver/low-level host facilityをinterpreterへ入れるより、thin storyだけをinterpretしapplicationとfixture DBをcompiled hostへ置く方が小さい。
 - この判断はclassic comparison laneを残す意味とは別である。classic laneは引き続き `internal/web` をinterpretし、Laravel laneは `stories/laravel` のthin storyだけをinterpretする。
+
+## scoped resource detail lookupはmodel.FromRouteを使う（2026-12-10）
+
+- issue/discussion/pull detailとissue/pull nested comment lookupでは、path parameterの数値parseとmissing/invalid IDの404化をhandler側のmanual `strconv.ParseInt`で持たず、Laravel `model.FromRoute` / scoped builder `FromRoute`へ寄せる。canonical workspace redirectだけはwrong-workspace GETで実workspaceを調べる必要があるため、workspace scopeを付けないglobal lookupを先に行い、既存redirect contractを維持する。
+- discussion thread/replyはdetail graphへeager-load済みのnested collectionから選ぶ読み方がcontract上も効率上も適っているため、追加queryになるだけの `FromRoute` 化はしない。

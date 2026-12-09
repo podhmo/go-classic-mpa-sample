@@ -6,7 +6,6 @@ import (
 	"context"
 	"database/sql"
 	"net/http"
-	"strconv"
 
 	"go.laravel.com/db"
 	"go.laravel.com/model"
@@ -24,6 +23,31 @@ func issueQuery() *model.Builder[models.Issue] {
 		WithQuery("labels", func(q *model.Builder[models.Label]) *model.Builder[models.Label] {
 			return q.OrderBy("name")
 		})
+}
+
+func issueFromRoute(r *lweb.Request) (*models.Issue, error) {
+	issue, err := issueQuery().FromRoute(r, "id")
+	if db.IsNotFound(err) {
+		return nil, sql.ErrNoRows
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &issue, nil
+}
+
+func commentFromRoute(r *lweb.Request, issueID int64) (*models.Comment, error) {
+	comment, err := model.Query[models.Comment]().
+		With("author").
+		Where("issue_id", "=", issueID).
+		FromRoute(r, "cid")
+	if db.IsNotFound(err) {
+		return nil, sql.ErrNoRows
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &comment, nil
 }
 
 func issueByID(ctx context.Context, id int64) (*models.Issue, error) {
@@ -200,11 +224,7 @@ func Load(r *lweb.Request) (Detail, error) {
 	base.Section = "issues"
 	base.Workspace = ws
 
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil || id <= 0 {
-		return Detail{}, sql.ErrNoRows
-	}
-	issueModel, err := issueByID(r, id)
+	issueModel, err := issueFromRoute(r)
 	if err != nil {
 		return Detail{}, err
 	}
@@ -239,22 +259,14 @@ func LoadComment(r *lweb.Request) (CommentDetail, error) {
 	base.Section = "issues"
 	base.Workspace = ws
 
-	issueID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil || issueID <= 0 {
-		return CommentDetail{}, sql.ErrNoRows
-	}
-	commentID, err := strconv.ParseInt(r.PathValue("cid"), 10, 64)
-	if err != nil || commentID <= 0 {
-		return CommentDetail{}, sql.ErrNoRows
-	}
-	issueModel, err := issueByID(r, issueID)
+	issueModel, err := issueFromRoute(r)
 	if err != nil {
 		return CommentDetail{}, err
 	}
 	if issueModel.WorkspaceID != ws.ID {
 		return CommentDetail{}, sql.ErrNoRows
 	}
-	commentModel, err := commentByID(r, issueModel.ID, commentID)
+	commentModel, err := commentFromRoute(r, issueModel.ID)
 	if err != nil {
 		return CommentDetail{}, err
 	}
