@@ -885,6 +885,22 @@ func TestIssueStatusUsesLaravelRouteWithCSRFAndPartialArticle(t *testing.T) {
 	if issue.Status != store.StatusOpen {
 		t.Fatalf("issue status after partial = %q, want open", issue.Status)
 	}
+	updatedAt := issue.UpdatedAt
+	res, err = client.PostForm(srv.URL+detailPath+"/status", url.Values{
+		"_token": {token},
+		"status": {"open"},
+	})
+	if err != nil {
+		t.Fatalf("POST same status: %v", err)
+	}
+	_ = readBody(t, res)
+	issue, err = st.GetIssue(t.Context(), issueID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !issue.UpdatedAt.Equal(updatedAt) {
+		t.Fatalf("same-status POST updated_at = %v, want unchanged %v", issue.UpdatedAt, updatedAt)
+	}
 
 	res, err = client.PostForm(srv.URL+detailPath+"/status", url.Values{
 		"_token": {token},

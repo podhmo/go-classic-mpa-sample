@@ -361,3 +361,7 @@ label managementのlist/edit lookupも `models.Label` へ移し、shared (`works
 ## 実装ログ: issue create（2026-12-09）
 
 issue createを `actions.CreateIssue` へ移した。`model.Create` が `created_at`/`updated_at` を埋め、label link置換・ `issues/new` ・ `workspaces/edit` count hintを同じ transactionへ入れる。label linkはlegacy contractどおり silent filteringで、missing/archived/wrong-kind/out-of-scope idは `INSERT OR IGNORE ... SELECT` によって単に無視する。browser createはmodel化されたが、list/detail/edit/delete/commentはまだlegacy storeである。
+
+## 実装ログ: issue mutations（2026-12-09）
+
+issue update/delete/statusを `actions` のtransactionへ移した。updateは `db.Table` のconditional updateでversion predicateを残し、`version + 1` は `db.Raw` にする。deleteはcascadeに任せつつ detail/list/workspace-countのhintをtransaction内で記録する。statusは `CASE WHEN status != ?` を使い、no-op postで `updated_at` が進まないlegacy contractを保つ。これによりbrowser issue lifecycleのwrite側はmodel/action境界へ揃い、残るのはread projectionとcomment writeである。

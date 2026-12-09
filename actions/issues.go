@@ -2,6 +2,7 @@ package actions
 
 import (
 	"context"
+	"time"
 
 	"go.laravel.com/db"
 	"go.laravel.com/model"
@@ -35,6 +36,100 @@ func CreateIssue(ctx context.Context, wsID int64, input store.IssueInput, author
 			return nil, err
 		}
 		return issue, nil
+	})
+}
+
+// UpdateIssue replaces title/body/labels with legacy optimistic-concurrency
+// semantics and records detail/list invalidation hints atomically.
+func UpdateIssue(ctx context.Context, id int64, input store.IssueInput) error {
+	return db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
+		query := db.Table("issues").Where("id", "=", id)
+		if input.ExpectedVersion > 0 {
+			query = query.Where("version", "=", input.ExpectedVersion)
+		}
+		affected, err := query.Update(ctx, db.Values{
+			"title":      input.Title,
+			"body":       input.Body,
+			"version":    db.Raw("version + 1"),
+			"updated_at": time.Now().UTC(),
+		})
+		if err != nil {
+			return err
+		}
+		if affected == 0 {
+			_, findErr := model.Find[models.Issue](ctx, id)
+			if db.IsNotFound(findErr) {
+				return store.ErrNotFound
+			}
+			if findErr != nil {
+				return findErr
+			}
+			if input.ExpectedVersion > 0 {
+				return store.ErrVersionConflict
+			}
+			return store.ErrNotFound
+		}
+
+		issue, err := model.Find[models.Issue](ctx, id)
+		if err != nil {
+			return err
+		}
+		if err := replaceIssueLabels(ctx, issue.ID, issue.WorkspaceID, input.LabelIDs); err != nil {
+			return err
+		}
+		if err := RecordChange(ctx, events.Change{Topic: events.IssueTopic(issue.ID), Kind: events.KindEdit, Target: issue.ID}); err != nil {
+			return err
+		}
+		return RecordChange(ctx, events.Change{Topic: events.IssuesTopic, Kind: events.KindEdit, Target: issue.ID})
+	})
+}
+
+// DeleteIssue removes an issue and records detail/list/workspace-count
+// invalidation hints in the same transaction. Comments and label links are
+// removed by the schema's cascades.
+func DeleteIssue(ctx context.Context, id int64) error {
+	return db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
+		issue, err := model.Find[models.Issue](ctx, id)
+		if db.IsNotFound(err) {
+			return store.ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if err := model.Delete(ctx, &issue); err != nil {
+			return err
+		}
+		if err := RecordChange(ctx, events.Change{Topic: events.IssueTopic(issue.ID), Kind: events.KindDelete, Target: issue.ID}); err != nil {
+			return err
+		}
+		if err := RecordChange(ctx, events.Change{Topic: events.IssuesTopic, Kind: events.KindDelete, Target: issue.ID}); err != nil {
+			return err
+		}
+		return RecordChange(ctx, events.Change{Topic: events.WorkspacesTopic, Kind: events.KindEdit, Target: issue.WorkspaceID})
+	})
+}
+
+// SetIssueStatus opens or closes an issue. updated_at only changes when the
+// status really changes, matching the legacy no-op-post contract.
+func SetIssueStatus(ctx context.Context, id int64, status string) error {
+	return db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
+		result, err := db.Exec(ctx,
+			"UPDATE issues SET updated_at = CASE WHEN status != ? THEN ? ELSE updated_at END, status = ? WHERE id = ?",
+			status, time.Now().UTC(), status, id)
+		if err != nil {
+			return err
+		}
+		affected, err := result.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if affected == 0 {
+			return store.ErrNotFound
+		}
+		if err := RecordChange(ctx, events.Change{Topic: events.IssueTopic(id), Kind: events.KindStatus, Target: id}); err != nil {
+			return err
+		}
+		return RecordChange(ctx, events.Change{Topic: events.IssuesTopic, Kind: events.KindStatus, Target: id})
 	})
 }
 

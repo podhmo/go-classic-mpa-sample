@@ -7,6 +7,7 @@ import (
 
 	lweb "go.laravel.com/web"
 
+	"github.com/podhmo/go-classic-mpa-sample/actions"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	"github.com/podhmo/go-classic-mpa-sample/services"
 	"github.com/podhmo/go-classic-mpa-sample/support/apperror"
@@ -31,7 +32,7 @@ func Store(r *lweb.Request) *lweb.Response {
 	if form.Status != store.StatusOpen && form.Status != store.StatusClosed {
 		return apperror.Failure(http.StatusBadRequest, "ErrBadRequestH", "ErrStatusValue", nil)
 	}
-	if err := st.SetIssueStatus(r, page.Issue.ID, form.Status); err != nil {
+	if err := actions.SetIssueStatus(r, page.Issue.ID, form.Status); err != nil {
 		return workspace.Error(err)
 	}
 	detailURL := fmt.Sprintf("/w/%s/issues/%d", page.Workspace.Slug, page.Issue.ID)

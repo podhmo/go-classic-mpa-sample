@@ -39,8 +39,6 @@ type Persistence interface {
 	GetIssue(context.Context, int64) (*store.Issue, error)
 	GetIssueInWorkspace(context.Context, int64, int64) (*store.Issue, error)
 	CreateIssue(context.Context, int64, store.IssueInput, int64) (int64, error)
-	UpdateIssue(context.Context, int64, store.IssueInput) error
-	DeleteIssue(context.Context, int64) error
 	ListComments(context.Context, int64) ([]*store.Comment, error)
 }
 
@@ -622,7 +620,7 @@ func (h *dependencies) Update(r *lweb.Request) *lweb.Response {
 	}
 
 	input := form.storeInput()
-	err = h.store.UpdateIssue(r, issue.ID, input)
+	err = actions.UpdateIssue(r, issue.ID, input)
 	if errors.Is(err, store.ErrVersionConflict) {
 		return lweb.Abort(http.StatusConflict)
 	}
@@ -678,7 +676,7 @@ func (h *dependencies) Destroy(r *lweb.Request) *lweb.Response {
 	if err != nil {
 		return workspace.Error(err)
 	}
-	if err := h.store.DeleteIssue(r, page.Issue.ID); err != nil {
+	if err := actions.DeleteIssue(r, page.Issue.ID); err != nil {
 		return workspace.Error(err)
 	}
 	return lweb.Redirect("/w/" + page.Workspace.Slug + "/issues").WithStatus(http.StatusSeeOther)
