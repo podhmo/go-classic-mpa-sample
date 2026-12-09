@@ -125,7 +125,7 @@ type discussionFormPage struct {
 	SubmitLabel string
 	Input       store.DiscussionInput
 	Categories  []*store.DiscussionCategory
-	Labels      []*store.Label
+	Labels      []*models.Label
 	DetailURL   string
 }
 

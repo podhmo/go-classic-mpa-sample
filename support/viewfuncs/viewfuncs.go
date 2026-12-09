@@ -24,7 +24,12 @@ func New(ctx context.Context, pullsOn bool) template.FuncMap {
 		"staticURL":      resources.StaticURL,
 		"modulePreloads": resources.ModulePreloads,
 		"labelKind":      func(kind string) string { return legacyweb.LabelKindText(lang(), kind) },
-		"labelScope":     func(wsID int64) string { return legacyweb.LabelScopeText(lang(), wsID) },
+		"labelScope": func(wsID *int64) string {
+			if wsID == nil {
+				return legacyweb.LabelScopeText(lang(), 0)
+			}
+			return legacyweb.LabelScopeText(lang(), *wsID)
+		},
 		"pullsOn":        func() bool { return pullsOn },
 		"authURL":        legacyweb.AuthURL,
 		"fmtTime":        func(t time.Time) string { return legacyweb.FmtTimeFor(lang(), t) },

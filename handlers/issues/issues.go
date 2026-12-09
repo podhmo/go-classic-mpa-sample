@@ -100,7 +100,7 @@ func Destroy(r *lweb.Request) *lweb.Response {
 type issueListPage struct {
 	layout.Base
 	Issues          []*store.Issue
-	Labels          []*store.Label
+	Labels          []*models.Label
 	Filter          store.ListFilter
 	Total           int
 	Page            int
@@ -124,7 +124,7 @@ type issueFormPage struct {
 	Action      string
 	SubmitLabel string
 	Input       store.IssueInput
-	Labels      []*store.Label
+	Labels      []*models.Label
 	DetailURL   string
 }
 

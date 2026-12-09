@@ -1215,3 +1215,8 @@ store 側は create/delete だけでなく、list row に表示される title/c
 
 - browser handlers/layout/workspace lookupはlegacy `store.Workspace` DTOへ変換せず、count aggregate付きの `models.Workspace` を直接使う。production templateもLaravel relation aggregate名 `IssuesCount` / `DiscussionsCount` を参照し、legacy singular field名へは寄せない。
 - workspace create inputは `actions.WorkspaceInput` が所有し、default slugは `models.DefaultWorkspaceSlug`、slug regexはworkspace handlerのvalidationルールとして持つ。`/api/v1` と `zatu` local backendは外部wire contractがlegacy shapeのままなので、boundaryで明示的にlegacy DTOへ変換する。
+
+## label management/picker は production で models.Label を直接使う（2026-12-09）
+
+- label managementとissue/discussion form pickerはlegacy `store.Label` DTOへ変換せず、shared scopeを `workspace_id NULL` のまま持つ `models.Label` を使う。production template helperはnilをshared scopeとして解釈し、legacyの `0` sentinelをproduction modelへ持ち込まない。
+- label create/update inputは `actions.LabelInput` が所有する。`/api/v1` と `zatu` local backendは外部contractがlegacy shapeなのでboundaryで `store.Label` へ変換する。issue/discussionにattach済みのlabel projectionはentity自体がlegacy shapeを脱げていないため、まだstore DTO conversionを残す。

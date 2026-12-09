@@ -574,3 +574,9 @@ production actions/support handlersが返すmissing resource errorをlegacy `sto
 workspace縦切りでlegacy `store.Workspace` DTOをproduction browser/layout/supportから外した。`support/workspace` は `WithCount("issues", "discussions")` 付きの `models.Workspace` を返し、templateも `IssuesCount` / `DiscussionsCount` を直接参照する。`Legacy` conversion functionは消え、create inputは `actions.WorkspaceInput`、default slugは `models.DefaultWorkspaceSlug`、slug regexはhandler側validation所有になった。
 
 `/api/v1` と `zatu` のbackend interfaceはまだlegacy wire/domain shapeなので、そこだけ明示的なadapterで `store.Workspace` へ戻す。これはproduction domainがlegacy typeに引きずられないための境界で、最終的にはAPI/CLI DTO側も別途分解する。markdown preview/viewfuncsもstore DTOではなくworkspace slugを受ける入口へ寄せた。
+
+## 実装ログ: label model の production 直利用（2026-12-09）
+
+label managementとform picker縦切りで `support/labelload` のlegacy conversionを外し、`models.Label` を直接返すようにした。shared labelのworkspaceはlegacy `0` ではなくDB通りnil pointerとして扱い、production template helperがnilをshared scopeへ翻訳する。label inputは `actions.LabelInput` へ移した。
+
+`/api/v1` と `zatu` はまだ `store.Label` shapeを外部contract/backend interfaceに使うため、境界で明示的に変換する。一方issue/discussionにattachされたlabelはparent entity自体がまだlegacy projectionなので、`issueload`/`discussionload` のconversionは残る。次の大きな対象はIssue/Discussion entity projectionである。

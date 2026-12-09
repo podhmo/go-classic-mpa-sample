@@ -136,7 +136,23 @@ func (b localBackend) ListComments(ctx context.Context, issueID int64) ([]*store
 }
 
 func (b localBackend) ListLabels(ctx context.Context, kind string) ([]*store.Label, error) {
-	return labelload.Visible(b.conn.Context(ctx), b.wsID, kind, false)
+	labels, err := labelload.Visible(b.conn.Context(ctx), b.wsID, kind, false)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*store.Label, 0, len(labels))
+	for _, label := range labels {
+		out = append(out, cliLegacyLabel(label))
+	}
+	return out, nil
+}
+
+func cliLegacyLabel(label *models.Label) *store.Label {
+	var workspaceID int64
+	if label.WorkspaceID != nil {
+		workspaceID = *label.WorkspaceID
+	}
+	return &store.Label{ID: label.ID, WorkspaceID: workspaceID, Kind: label.Kind, Name: label.Name, Color: label.Color, Version: label.Version, Archived: label.Archived}
 }
 
 func (b localBackend) CreateLabel(ctx context.Context, kind string, in store.LabelInput, master bool) (int64, error) {
@@ -144,7 +160,7 @@ func (b localBackend) CreateLabel(ctx context.Context, kind string, in store.Lab
 	if master {
 		wsID = 0
 	}
-	label, err := actions.CreateLabel(b.conn.Context(ctx), wsID, kind, in)
+	label, err := actions.CreateLabel(b.conn.Context(ctx), wsID, kind, actions.LabelInput{Name: in.Name, Color: in.Color, ExpectedVersion: in.ExpectedVersion})
 	if err != nil {
 		return 0, err
 	}
@@ -157,7 +173,7 @@ func (b localBackend) ArchiveLabel(ctx context.Context, id int64, archived bool)
 		if err != nil {
 			return err
 		}
-		if label.WorkspaceID != 0 && label.WorkspaceID != b.wsID {
+		if label.WorkspaceID != nil && *label.WorkspaceID != b.wsID {
 			return store.ErrNotFound
 		}
 	}

@@ -7,9 +7,16 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/model"
 
-	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	"github.com/podhmo/go-classic-mpa-sample/models"
 )
+
+// LabelInput carries validated form values for create/update. Positive
+// ExpectedVersion makes update conditional.
+type LabelInput struct {
+	Name            string
+	Color           string
+	ExpectedVersion int64
+}
 
 func nullableID(wsID int64) *int64 {
 	if wsID == 0 {
@@ -20,7 +27,7 @@ func nullableID(wsID int64) *int64 {
 
 // CreateLabel inserts a label, or restores an archived label in the same
 // kind/scope with the newly submitted color.
-func CreateLabel(ctx context.Context, wsID int64, kind string, input store.LabelInput) (*models.Label, error) {
+func CreateLabel(ctx context.Context, wsID int64, kind string, input LabelInput) (*models.Label, error) {
 	return db.TransactionValueWithAttempts(ctx, 3, func(ctx context.Context) (*models.Label, error) {
 		query := model.Query[models.Label]().Where("kind", "=", kind).Where("name", "=", input.Name)
 		if wsID == 0 {
@@ -62,7 +69,7 @@ func CreateLabel(ctx context.Context, wsID int64, kind string, input store.Label
 // UpdateLabel replaces a label's mutable fields. Positive ExpectedVersion
 // makes the write conditional, matching the legacy optimistic-concurrency
 // contract while the surrounding query executes through Laravel's context.
-func UpdateLabel(ctx context.Context, id int64, input store.LabelInput) error {
+func UpdateLabel(ctx context.Context, id int64, input LabelInput) error {
 	return db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
 		query := db.Table("labels").Where("id", "=", id)
 		if input.ExpectedVersion > 0 {

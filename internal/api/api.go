@@ -419,18 +419,55 @@ func (h *handler) issueCommentsRead(r *http.Request, issueID int64) ([]*store.Co
 	return issueload.ListComments(h.database.Context(r.Context()), issueID)
 }
 
+func legacyLabelModel(label *models.Label) *store.Label {
+	if label == nil {
+		return nil
+	}
+	var workspaceID int64
+	if label.WorkspaceID != nil {
+		workspaceID = *label.WorkspaceID
+	}
+	return &store.Label{ID: label.ID, WorkspaceID: workspaceID, Kind: label.Kind, Name: label.Name, Color: label.Color, Version: label.Version, Archived: label.Archived}
+}
+
+func legacyLabelModels(labels []*models.Label) []*store.Label {
+	out := make([]*store.Label, 0, len(labels))
+	for _, label := range labels {
+		out = append(out, legacyLabelModel(label))
+	}
+	return out
+}
+
+func legacyLabelValue(label *models.Label, err error) (*store.Label, error) {
+	if err != nil {
+		return nil, err
+	}
+	return legacyLabelModel(label), nil
+}
+
+func legacyLabelsValue(labels []*models.Label, err error) ([]*store.Label, error) {
+	if err != nil {
+		return nil, err
+	}
+	return legacyLabelModels(labels), nil
+}
+
+func actionLabelInput(input store.LabelInput) actions.LabelInput {
+	return actions.LabelInput{Name: input.Name, Color: input.Color, ExpectedVersion: input.ExpectedVersion}
+}
+
 func (h *handler) labelByNameRead(r *http.Request, wsID int64, kind, name string) (*store.Label, error) {
 	if h.database == nil {
 		return h.store.LabelByName(r.Context(), wsID, kind, name)
 	}
-	return labelload.ByName(h.database.Context(r.Context()), wsID, kind, name)
+	return legacyLabelValue(labelload.ByName(h.database.Context(r.Context()), wsID, kind, name))
 }
 
 func (h *handler) labelsRead(r *http.Request, wsID int64, kind string) ([]*store.Label, error) {
 	if h.database == nil {
 		return h.store.ListLabels(r.Context(), wsID, kind)
 	}
-	return labelload.Visible(h.database.Context(r.Context()), wsID, kind, false)
+	return legacyLabelsValue(labelload.Visible(h.database.Context(r.Context()), wsID, kind, false))
 }
 
 func (h *handler) listDiscussionsRead(r *http.Request, wsID int64, f store.DiscussionListFilter) ([]*store.Discussion, int, error) {
@@ -735,14 +772,14 @@ func (h *handler) labelByIDRead(r *http.Request, id int64) (*store.Label, error)
 	if h.database == nil {
 		return h.store.GetLabel(r.Context(), id)
 	}
-	return labelload.ByID(h.database.Context(r.Context()), id)
+	return legacyLabelValue(labelload.ByID(h.database.Context(r.Context()), id))
 }
 
 func (h *handler) createLabelWrite(r *http.Request, wsID int64, kind string, input store.LabelInput) (int64, error) {
 	if h.database == nil {
 		return h.store.CreateLabel(r.Context(), wsID, kind, input)
 	}
-	label, err := actions.CreateLabel(h.database.Context(r.Context()), wsID, kind, input)
+	label, err := actions.CreateLabel(h.database.Context(r.Context()), wsID, kind, actionLabelInput(input))
 	if err != nil {
 		return 0, err
 	}
@@ -753,7 +790,7 @@ func (h *handler) updateLabelWrite(r *http.Request, id int64, input store.LabelI
 	if h.database == nil {
 		return h.store.UpdateLabel(r.Context(), id, input)
 	}
-	return actions.UpdateLabel(h.database.Context(r.Context()), id, input)
+	return actions.UpdateLabel(h.database.Context(r.Context()), id, actionLabelInput(input))
 }
 
 func (h *handler) archiveLabelWrite(r *http.Request, id int64, archived bool) error {

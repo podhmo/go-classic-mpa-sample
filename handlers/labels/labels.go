@@ -25,14 +25,14 @@ import (
 
 type labelsPage struct {
 	layout.Base
-	IssueLabels      []*store.Label
-	DiscussionLabels []*store.Label
-	ArchivedLabels   []*store.Label
+	IssueLabels      []*models.Label
+	DiscussionLabels []*models.Label
+	ArchivedLabels   []*models.Label
 }
 
 type labelEditPage struct {
 	layout.Base
-	Label  *store.Label
+	Label  *models.Label
 	Action string
 }
 
@@ -152,7 +152,7 @@ func Store(r *lweb.Request) *lweb.Response {
 	if form.Scope == "shared" {
 		createWsID = 0
 	}
-	_, err = actions.CreateLabel(r, createWsID, form.Kind, store.LabelInput{Name: form.Name, Color: form.Color})
+	_, err = actions.CreateLabel(r, createWsID, form.Kind, actions.LabelInput{Name: form.Name, Color: form.Color})
 	if errors.Is(err, actions.ErrDuplicateLabel) {
 		message := legacyweb.MessageText(form.lang, "ErrLabelDup")
 		if partial.Wants(r) {
@@ -178,8 +178,8 @@ func labelID(r *lweb.Request) (int64, bool) {
 	return id, err == nil && id > 0
 }
 
-func labelInScope(l *store.Label, ws *models.Workspace) bool {
-	return l.WorkspaceID == 0 || l.WorkspaceID == ws.ID
+func labelInScope(l *models.Label, ws *models.Workspace) bool {
+	return l.WorkspaceID == nil || *l.WorkspaceID == ws.ID
 }
 
 func editPage(r *lweb.Request) (labelEditPage, error) {
@@ -228,7 +228,7 @@ func Update(r *lweb.Request) *lweb.Response {
 	if res := partial.MissingVersionConflict(form.Version); res != nil {
 		return res
 	}
-	err = actions.UpdateLabel(r, page.Label.ID, store.LabelInput{
+	err = actions.UpdateLabel(r, page.Label.ID, actions.LabelInput{
 		Name:            form.Name,
 		Color:           form.Color,
 		ExpectedVersion: form.Version,
