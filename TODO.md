@@ -127,7 +127,7 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
   - [x] **zatudan config customization の `Configure` hook 化**: prebuilt Configをやめ、laraveltest/env overrideが効くupstream shapeへ寄せる。
   - [x] **Laravel seeder registration と laraveltest smoke harness**: seedersをupstream shapeでOptionsへ登録し、RefreshDatabase/SeedOnceを使う最小feature test経路を作る。
 
-- [-] **laraveltest harness 移行**: upstream skeletonの `tests.New` 経路を使い、custom httptest/bootstrap harnessをcanonical production routeのtestから順に置き換える。comparison fallback、trailing slash、API adapter、repo-dependent pullsなどproduction `Options` に乗らない境界は無理に移さない。
+- [x] **laraveltest harness 移行**: upstream skeletonの `tests.New` 経路を使い、custom httptest/bootstrap harnessをcanonical production routeのtestから順に置き換える。comparison fallback、trailing slash、API adapter、repo-dependent pullsなどproduction `Options` に乗らない境界は無理に移さない。
   - [x] **read-only workspace fragment test の移行**: `/workspaces` とfragment/live wiring assertionsを `tests.New` + webtest assertionsへ寄せる。
   - [x] **form/CSRF/auth feature test の移行境界 inventory**: redirect-back validation、cookie locale、login/registerのどれが `laraveltest` へ素直に乗るかを小さく分類し、乗るものだけ移す。
   - [x] **login/register form flow の laraveltest 移行**: factory userとwebtest redirect/cookie assertionsで、restart/persistent DBやlegacy cookie境界を除く認証form testを小さく移す。
@@ -152,6 +152,8 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
   - [x] **shell/workspace presentation auth route の laraveltest 移行**: layout user/nav/i18n/auth links/validation localeをfactory graphとwebtest assertionsへ移す。
   - [x] **auth session/error page route の laraveltest 移行**: logoutとauthenticated error pageをfactory graphとwebtest assertionsへ移す。
   - [x] **styled error route の laraveltest 移行**: canonical 404とCSRF styled errorをwebtest assertionsへ移す。
+
+- [x] **production-owned package test の legacy store fixture 除去**: actions/seeders testがschema初期化のためだけにclassic storeを使わないよう、Laravel migration baselineへ寄せる。
 
 - [x] **zatu local backend の legacy store embedding 除去**: localBackendが全Backend methodをproduction load/actionでimplement済みかを確認し、embedded fallbackとschema ownership残差を小さく外す。
 - [x] **zatu local CLI testsのproduction backend化**: localOptionsがclassic store seamへ寄っている既存testを default localBackend へ段階移行し、frozen output/error contractの差分を分類する。

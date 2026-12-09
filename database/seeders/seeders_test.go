@@ -10,7 +10,7 @@ import (
 	"go.laravel.com/model"
 
 	"github.com/podhmo/go-classic-mpa-sample/database/factories"
-	"github.com/podhmo/go-classic-mpa-sample/internal/store"
+	"github.com/podhmo/go-classic-mpa-sample/database/migrations"
 	"github.com/podhmo/go-classic-mpa-sample/models"
 )
 
@@ -20,9 +20,9 @@ func openTestDatabase(t *testing.T) context.Context {
 	if err != nil {
 		t.Fatalf("db.Open: %v", err)
 	}
-	if _, err := store.FromDB(database.Pool()); err != nil {
+	if _, err := (db.Migrator{DB: database, Migrations: migrations.SchemaBaseline}).Migrate(context.Background()); err != nil {
 		database.Close()
-		t.Fatalf("FromDB: %v", err)
+		t.Fatalf("migrate schema baseline: %v", err)
 	}
 	t.Cleanup(func() {
 		if err := database.Close(); err != nil {
