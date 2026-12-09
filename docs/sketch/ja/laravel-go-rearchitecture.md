@@ -454,3 +454,9 @@ per-user API tokenのissue/list/revoke/resolve/startup detectionを `actions/api
 production APIのbearer middlewareはdatabase bindingがある限り `actions.APITokenUser` を使い、standalone classic fallbackだけlegacy storeへ落とす。CLI local modeの `auth token` も `store.Open` ではなくLaravel sqlite connectionを開き、schema初期化だけ shared pool上の `store.FromDB` を通した後はtoken操作をactionへ寄せる。server startupの `HasAPITokens` も同じactionへ移した。API spy testはlegacy `APITokenUser` を失敗させたままuser tokenで200を確認し、CLI testはdefault `OpenTokenStore` が発行したtokenをlegacy store側からも解読できることを確認した。
 
 これでproduction runtimeの主要なresource persistenceとAPI token persistenceは Laravel model/action/query-builder 境界へ揃った。残るlegacy persistenceはlegacy session/tableと、比較用に残しているclassic store/test corpusである。
+
+## 実装ログ: production change watcher の action 化（2026-12-09）
+
+server startupが使う `LatestChangeSeq` / `WatchChanges` / retention purge を `actions/changes.go` へ移した。mutation側の `RecordChange` は既にaction化済みだったが、watcherだけがlegacy store経由で残っていた。これでproduction runtimeの cross-process live-update 配線は publisher/watcherともLaravel DB context上のactionへ揃った。classic comparison store側の `WatchChanges` は比較 corpus用に残す。
+
+watcherはresource CRUDではないのでmodelにせず、seq orderingとvolatile hintの性質をそのまま raw SQL/query helperで表す。polling loop自体もLaravel serviceやqueueへ寄せず、zatudanのsingle-process local serverという前提ではstartup goroutineのままにする。action testはlegacy schema初期化済みのLaravel sqlite connectionを直接開き、seq後のrowだけ読めること、purgeできること、commit済みrowがwatch publishされることを確認する。

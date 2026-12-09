@@ -2,6 +2,7 @@ package actions
 
 import (
 	"context"
+	"log"
 	"time"
 
 	"go.laravel.com/db"
@@ -17,4 +18,89 @@ func RecordChange(ctx context.Context, change events.Change) error {
 		"INSERT INTO changes(topic, kind, target, parent, created_at) VALUES(?, ?, ?, ?, ?)",
 		change.Topic, change.Kind, change.Target, change.Parent, time.Now().UTC())
 	return err
+}
+
+const (
+	watchInterval   = 250 * time.Millisecond
+	changeRetention = 5 * time.Minute
+	purgeInterval   = time.Minute
+)
+
+// LatestChangeSeq returns the high-water mark of the changes table — the
+// seq a fresh watcher starts from so it does not replay backlog.
+func LatestChangeSeq(ctx context.Context) (int64, error) {
+	return db.SelectOne[int64](ctx, "SELECT COALESCE(MAX(seq), 0) FROM changes")
+}
+
+type changeRow struct {
+	Seq    int64  `db:"seq"`
+	Topic  string `db:"topic"`
+	Kind   string `db:"kind"`
+	Target int64  `db:"target"`
+	Parent int64  `db:"parent"`
+}
+
+// ListChanges returns the recorded changes with seq > after, in seq order.
+// The returned Seq is the table's position, distinct from the hub's
+// in-process sequence assigned on publish.
+func ListChanges(ctx context.Context, after int64) ([]events.Change, error) {
+	rows, err := db.Select[changeRow](ctx,
+		"SELECT seq, topic, kind, target, parent FROM changes WHERE seq > ? ORDER BY seq", after)
+	if err != nil {
+		return nil, err
+	}
+	changes := make([]events.Change, len(rows))
+	for i, row := range rows {
+		changes[i] = events.Change{Seq: row.Seq, Topic: row.Topic, Kind: row.Kind, Target: row.Target, Parent: row.Parent}
+	}
+	return changes, nil
+}
+
+// PurgeChanges deletes change rows recorded before before.
+func PurgeChanges(ctx context.Context, before time.Time) error {
+	_, err := db.Exec(ctx, "DELETE FROM changes WHERE created_at < ?", before.UTC())
+	return err
+}
+
+// WatchChanges polls the changes table and calls fn for every row with
+// seq > after until ctx is done — how the server's SSE hub learns about
+// writes made by other processes. The caller supplies the start watermark
+// via a synchronous LatestChangeSeq call: sampling inside the goroutine
+// would let a commit slip between goroutine start and its first read.
+// Poll errors are logged and retried on the next tick; a dying database
+// makes the loop noisy but not dead.
+func WatchChanges(ctx context.Context, after int64, fn func(events.Change)) {
+	watchChanges(ctx, watchInterval, after, fn)
+}
+
+func watchChanges(ctx context.Context, interval time.Duration, after int64, fn func(events.Change)) {
+	last := after
+	tick := time.NewTicker(interval)
+	defer tick.Stop()
+	lastPurge := time.Now()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		}
+		changes, err := ListChanges(ctx, last)
+		if err != nil {
+			if ctx.Err() != nil {
+				return
+			}
+			log.Printf("actions: watch changes: %v", err)
+			continue
+		}
+		for _, c := range changes {
+			fn(c)
+			last = c.Seq
+		}
+		if time.Since(lastPurge) > purgeInterval {
+			lastPurge = time.Now()
+			if err := PurgeChanges(ctx, lastPurge.Add(-changeRetention)); err != nil && ctx.Err() == nil {
+				log.Printf("actions: purge changes: %v", err)
+			}
+		}
+	}
 }

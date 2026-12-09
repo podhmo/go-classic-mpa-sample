@@ -71,6 +71,10 @@ integer timestamp と datetime text が混ざると SQLite の type ordering と
 
 これは big-bang rewrite を避けつつ、dual-writeの破壊的な混在も避ける順序である。fresh DB では最初から datetime schema、既存 DB では conversion migration、という2経路を同じ forward migration 内で分岐させるか、Laravel migration の初期 schema を final shape で作り legacy conversion migration を別に持つかは実装時に決める。ただし upstream の forward-only rule により、shared/productionで一度実行した migration file は書き換えない。
 
+### change watcher
+
+live updateの `changes` tableはresource modelではなく volatile invalidation hintなのでmodel化しない。write側はmutation transaction内の `actions.RecordChange`、production serverのread/purge/polling側は `actions.LatestChangeSeq` / `ListChanges` / `PurgeChanges` / `WatchChanges` を使う。classic storeの同名methodは比較corpus専用として残る。
+
 ## auth/password/session migration
 
 ### users/password
