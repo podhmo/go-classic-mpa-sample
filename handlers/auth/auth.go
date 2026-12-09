@@ -9,6 +9,7 @@ import (
 
 	laravelauth "go.laravel.com/auth"
 	"go.laravel.com/hash"
+	laravelhash "go.laravel.com/hash"
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
 	lweb "go.laravel.com/web"
@@ -18,7 +19,6 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/support/i18n"
 	"github.com/podhmo/go-classic-mpa-sample/support/layout"
 	"github.com/podhmo/go-classic-mpa-sample/support/partial"
-	passwordauth "github.com/podhmo/go-classic-mpa-sample/support/passwordauth"
 	"github.com/podhmo/go-classic-mpa-sample/support/uimessages"
 )
 
@@ -105,7 +105,7 @@ func Register(r *lweb.Request) *lweb.Response {
 	}
 	next := authflow.SafeNext(form.Next)
 
-	hash, err := passwordauth.HashBcryptPassword(form.Password)
+	hash, err := laravelhash.Make(r, form.Password)
 	if err != nil {
 		return lweb.Fail(err)
 	}

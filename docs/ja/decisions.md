@@ -1636,3 +1636,8 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 ## idempotent seed writeはFirstOrCreateを使う（2026-12-10）
 
 - master labelとdemo userの「存在しなければ作る」writeはframeworkの `model.FirstOrCreate` に寄せる。categoryはtable全体がemptyなときだけseedするlegacy contractなのでFirstOrCreateへは変えず、workspaceも「他workspaceがあるならdefaultを復活させない」contractのため対象外とする。
+
+## runtime bcrypt authはframework hashを使う（2026-12-10）
+
+- login/register/legacy Argon2id migrationのbcrypt make/checkは `go.laravel.com/hash` を使い、`BCRYPT_ROUNDS` configと `$2y$` semanticsをframeworkへ寄せる。bcrypt login成功時は `NeedsRehash` を見てconfigured costへ更新する。Argon2id verificationとopaque token primitiveはzatudan固有のmigration/compatibility contractなので `support/passwordauth` に残る。
+- seeder/test fixtureがcost固定のhashを作ることは妨げない。runtime loginがconfigured costへ移すことをfeature testで確認する。

@@ -1225,3 +1225,6 @@ workspace scoped routesとpull routesに `routing.Number` constraintを付け、
 ## 実装ログ: seeder existence write の `FirstOrCreate` 化（2026-12-10）
 
 master labelとdemo userのcount+createを `model.FirstOrCreate` へ置き換えた。categories/workspaceは個別row idempotenceではなくtable-empty conditional contractなので従来形を残した。seeders testsを通した。backend-only変更のため `make test-storybook` は省略した。
+## 実装ログ: runtime bcrypt auth の framework hash 化（2026-12-10）
+
+`actions.AuthenticateUser` のbcrypt verification/migrationとregister hash生成をframework hashへ切り替え、bcrypt成功時のconfigured-cost rehashを追加した。cost12 fixture userがtest config cost4へlogin時に移ることをfeature assertionで固定した。backend-only変更のため `make test-storybook` は省略した。

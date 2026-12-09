@@ -36,7 +36,16 @@ func AuthenticateUser(ctx context.Context, name, password string) (*models.User,
 		return nil, err
 	}
 
-	if user.Password != nil && passwordauth.VerifyBcryptPassword(password, *user.Password) {
+	if user.Password != nil && laravelhash.Check(password, *user.Password) {
+		if laravelhash.NeedsRehash(ctx, *user.Password) {
+			rehashed, err := laravelhash.Make(ctx, password)
+			if err != nil {
+				return nil, err
+			}
+			if err := model.Update(ctx, &user, db.Values{"password": rehashed}); err != nil {
+				return nil, err
+			}
+		}
 		return &user, nil
 	}
 	if user.LegacyPassword == nil || !passwordauth.VerifyPassword(password, *user.LegacyPassword) {
@@ -46,7 +55,7 @@ func AuthenticateUser(ctx context.Context, name, password string) (*models.User,
 		return &user, nil
 	}
 
-	migrated, err := passwordauth.HashBcryptPassword(password)
+	migrated, err := laravelhash.Make(ctx, password)
 	if err != nil {
 		return nil, err
 	}

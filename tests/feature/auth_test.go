@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"golang.org/x/crypto/bcrypt"
+
 	"go.laravel.com/db"
 	"go.laravel.com/model"
 
@@ -144,7 +146,14 @@ func TestLaravelRegisterValidationContract(t *testing.T) {
 
 func TestLaravelLoginIssuesLaravelSession(t *testing.T) {
 	client := tests.New(t)
-	client.Create(factories.User, func(user *models.User) { user.Name = "alice" })
+	costTwelveHash, err := passwordauth.HashBcryptPassword("password")
+	if err != nil {
+		t.Fatalf("cost twelve fixture hash: %v", err)
+	}
+	client.Create(factories.User, func(user *models.User) {
+		user.Name = "alice"
+		user.Password = &costTwelveHash
+	})
 
 	client.Get("/login?next=" + url.QueryEscape("/w/default/issues")).AssertOK().
 		AssertSee(`autocomplete="current-password"`).
@@ -162,6 +171,16 @@ func TestLaravelLoginIssuesLaravelSession(t *testing.T) {
 	}
 
 	client.Get("/workspaces").AssertOK().AssertSee("@alice")
+	alice, err := model.Query[models.User]().Where("name", "=", "alice").First(client.Context())
+	if err != nil {
+		t.Fatalf("reload alice: %v", err)
+	}
+	if alice.Password == nil {
+		t.Fatal("alice password missing after login")
+	}
+	if cost, err := bcrypt.Cost([]byte(*alice.Password)); err != nil || cost != 4 {
+		t.Fatalf("bcrypt cost after login = %d (err %v), want configured test cost 4", cost, err)
+	}
 }
 
 func TestLaravelLoginRememberMeReauthenticatesAfterSessionEnds(t *testing.T) {
