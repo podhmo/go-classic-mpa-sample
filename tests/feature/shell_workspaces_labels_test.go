@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"go.laravel.com/db"
 	"go.laravel.com/model"
 
 	"github.com/podhmo/go-classic-mpa-sample/actions"
@@ -27,142 +28,58 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/tests"
 )
 
-func TestWorkspaceSliceUsesLaravelRoutesAndLegacyFallback(t *testing.T) {
-	srv, st := newExperimentServer(t)
-	defer srv.Close()
-	client := experimentClient(t)
+func TestWorkspaceStoreUsesLaravelRouteAndRecordsChange(t *testing.T) {
+	client := tests.New(t)
 
-	res, err := client.Get(srv.URL + "/workspaces/new")
+	client.Get("/workspaces/new").AssertOK().
+		AssertHeader("X-Frame-Options", "DENY")
+	before, err := actions.LatestChangeSeq(client.Context())
 	if err != nil {
-		t.Fatalf("GET new: %v", err)
+		t.Fatal(err)
 	}
-	form := readBody(t, res)
-	if res.StatusCode != http.StatusOK {
-		t.Fatalf("GET new status = %d, want 200", res.StatusCode)
-	}
-	if got := res.Header.Get("X-Frame-Options"); got != "DENY" {
-		t.Errorf("X-Frame-Options = %q, want DENY", got)
-	}
-	token := csrfToken(t, form)
-
-	res, err = client.PostForm(srv.URL+"/workspaces", url.Values{
-		"_token":      {token},
+	client.WithoutRedirects().Post("/workspaces", url.Values{
 		"slug":        {"laraveltest"},
 		"name":        {"Laravel Test"},
 		"description": {"created through the Laravel slice"},
-	})
+	}).AssertStatus(http.StatusSeeOther).
+		AssertRedirect("/w/laraveltest/issues")
+
+	created := workspaceBySlug(t, client.Context(), "laraveltest")
+	changes, err := actions.ListChanges(client.Context(), before)
 	if err != nil {
-		t.Fatalf("POST workspaces: %v", err)
-	}
-	_ = readBody(t, res)
-	if res.StatusCode != http.StatusSeeOther {
-		t.Fatalf("POST workspaces status = %d, want 303", res.StatusCode)
-	}
-	if got := res.Header.Get("Location"); got != "/w/laraveltest/issues" {
-		t.Errorf("Location = %q, want /w/laraveltest/issues", got)
-	}
-	created, err := st.WorkspaceRefBySlug(t.Context(), "laraveltest")
-	if err != nil {
-		t.Fatalf("created workspace lookup: %v", err)
-	}
-	changes, err := st.ListChanges(t.Context(), 0)
-	if err != nil {
-		t.Fatalf("ListChanges: %v", err)
+		t.Fatal(err)
 	}
 	if len(changes) != 1 || changes[0].Topic != events.WorkspacesTopic || changes[0].Kind != events.KindNew || changes[0].Target != created.ID {
 		t.Errorf("workspace creation changes = %#v, want one workspaces/new hint for %d", changes, created.ID)
 	}
 
-	res, err = client.Get(srv.URL + "/workspaces")
-	if err != nil {
-		t.Fatalf("GET index: %v", err)
-	}
-	index := readBody(t, res)
-	if !strings.Contains(index, "Laravel Test") {
-		t.Errorf("workspace index does not contain created workspace")
-	}
-
-	legacyIssueID, err := st.CreateIssue(t.Context(), 1, store.IssueInput{Title: "legacy moderation", Body: "body"}, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	legacyCommentID, err := st.CreateComment(t.Context(), legacyIssueID, "legacy comment", 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	res, err = client.Get(srv.URL + fmt.Sprintf("/w/default/issues/%d/comments/%d/edit", legacyIssueID, legacyCommentID))
-	if err != nil {
-		t.Fatalf("GET legacy comment edit: %v", err)
-	}
-	commentEdit := readBody(t, res)
-	if res.StatusCode != http.StatusOK || !strings.Contains(commentEdit, "<form") || !strings.Contains(commentEdit, `name="_token"`) {
-		t.Fatalf("comment edit status/body = %d/%.80q", res.StatusCode, commentEdit)
-	}
-	var sawLaravelSession bool
-	for _, cookie := range res.Cookies() {
-		if cookie.Name == "zatudan_laravel_session" {
-			sawLaravelSession = true
-		}
-	}
-	if !sawLaravelSession {
-		t.Errorf("migrated comment edit response did not establish a Laravel session")
-	}
-
-	res, err = client.Get(srv.URL + "/")
-	if err != nil {
-		t.Fatalf("GET root fallback: %v", err)
-	}
-	_ = readBody(t, res)
-	if res.StatusCode != http.StatusFound {
-		t.Fatalf("root fallback status = %d, want 302", res.StatusCode)
-	}
-
-	res, err = client.PostForm(srv.URL+fmt.Sprintf("/w/default/issues/%d/comments/%d/hide", legacyIssueID, legacyCommentID), url.Values{
-		"reason": {store.HideReasonSpam},
-	})
-	if err != nil {
-		t.Fatalf("POST legacy comment hide: %v", err)
-	}
-	_ = readBody(t, res)
-	assertCSRFMismatch(t, res)
+	client.Get("/workspaces").AssertOK().
+		AssertSee("Laravel Test")
 }
 
 func TestWorkspaceListUsesModelRelationshipCounts(t *testing.T) {
-	srv, st := newExperimentServer(t)
-	defer srv.Close()
-
-	workspace, err := st.WorkspaceRefBySlug(t.Context(), "default")
-	if err != nil {
-		t.Fatalf("WorkspaceRefBySlug: %v", err)
+	client := tests.New(t)
+	ws := workspaceBySlug(t, client.Context(), "default")
+	if _, err := actions.CreateIssue(client.Context(), ws.ID, actions.IssueInput{Title: "counted issue", Body: "body"}, 0); err != nil {
+		t.Fatal(err)
 	}
-	if _, err := st.CreateIssue(t.Context(), workspace.ID, store.IssueInput{Title: "counted issue", Body: "body"}, 0); err != nil {
-		t.Fatalf("CreateIssue: %v", err)
-	}
-	categoryID := discussionCategoryID(t, st, store.CategoryFormatOpen)
-	if _, err := st.CreateDiscussion(t.Context(), workspace.ID, store.DiscussionInput{Title: "counted discussion", Body: "body", CategoryID: categoryID}, 0); err != nil {
-		t.Fatalf("CreateDiscussion: %v", err)
+	category := discussionCategoryBySlug(t, client.Context(), "general")
+	if _, err := actions.CreateDiscussion(client.Context(), ws.ID, actions.DiscussionInput{Title: "counted discussion", Body: "body", CategoryID: category.ID}, 0); err != nil {
+		t.Fatal(err)
 	}
 
-	res, err := experimentClient(t).Get(srv.URL + "/workspaces")
-	if err != nil {
-		t.Fatalf("GET workspaces: %v", err)
-	}
-	body := readBody(t, res)
-	if !strings.Contains(body, "1 issues") || !strings.Contains(body, "1 discussions") {
-		t.Errorf("workspace list does not include model relationship counts: %s", body)
-	}
+	client.Get("/workspaces").AssertOK().
+		AssertSee("1 issues").
+		AssertSee("1 discussions")
 }
 
 func TestWorkspaceStoreRejectsMissingCSRFToken(t *testing.T) {
-	srv, _ := newExperimentServer(t)
-	defer srv.Close()
+	client := tests.New(t)
 
-	res, err := experimentClient(t).PostForm(srv.URL+"/workspaces", url.Values{"slug": {"csrfless"}})
-	if err != nil {
-		t.Fatalf("POST workspaces: %v", err)
-	}
-	_ = readBody(t, res)
-	assertCSRFMismatch(t, res)
+	client.WithHeader("Sec-Fetch-Site", "cross-site").Post("/workspaces", url.Values{
+		"slug": {"csrfless"},
+	}).AssertStatus(http.StatusForbidden).
+		AssertHeader("X-CSRF-Error", "token-mismatch")
 }
 
 func TestShellHomeRedirectsToDefaultThenFirstWorkspace(t *testing.T) {
@@ -284,70 +201,43 @@ func TestWorkspaceStoreValidationRedirectsBackWithErrorsAndOldInput(t *testing.T
 }
 
 func TestWorkspaceDestroyRejectsLastWorkspace(t *testing.T) {
-	srv, _ := newExperimentServer(t)
-	defer srv.Close()
-	client := experimentClient(t)
+	client := tests.New(t)
 
-	res, err := client.Get(srv.URL + "/w/default/delete")
-	if err != nil {
-		t.Fatalf("GET delete: %v", err)
-	}
-	form := readBody(t, res)
-	token := csrfToken(t, form)
-
-	res, err = client.PostForm(srv.URL+"/w/default/delete", url.Values{"_token": {token}})
-	if err != nil {
-		t.Fatalf("POST delete: %v", err)
-	}
-	body := readBody(t, res)
-	if res.StatusCode != http.StatusUnprocessableEntity {
-		t.Fatalf("delete status = %d, want 422", res.StatusCode)
-	}
-	if !strings.Contains(body, "The last remaining workspace cannot be deleted.") {
-		t.Errorf("delete form does not include the last-workspace error")
-	}
-	if count := strings.Count(body, "The last remaining workspace cannot be deleted."); count != 1 {
+	client.Get("/w/default/delete").AssertOK()
+	res := client.Post("/w/default/delete", url.Values{})
+	res.AssertStatus(http.StatusUnprocessableEntity).
+		AssertSee("The last remaining workspace cannot be deleted.")
+	if count := strings.Count(res.Body, "The last remaining workspace cannot be deleted."); count != 1 {
 		t.Errorf("last-workspace message count = %d, want 1", count)
 	}
 }
 
 func TestWorkspaceDestroyDeletesThroughModelActionAndRecordsChange(t *testing.T) {
-	srv, st := newExperimentServer(t)
-	defer srv.Close()
-	client := experimentClient(t)
+	client := tests.New(t)
 
-	createdID, err := st.CreateWorkspace(t.Context(), store.WorkspaceInput{Slug: "disposable"})
+	created, err := actions.CreateWorkspace(client.Context(), actions.WorkspaceInput{Slug: "disposable"})
 	if err != nil {
-		t.Fatalf("CreateWorkspace: %v", err)
+		t.Fatal(err)
 	}
-	before, err := st.LatestChangeSeq(t.Context())
+	before, err := actions.LatestChangeSeq(client.Context())
 	if err != nil {
-		t.Fatalf("LatestChangeSeq: %v", err)
+		t.Fatal(err)
 	}
 
-	res, err := client.Get(srv.URL + "/w/disposable/delete")
-	if err != nil {
-		t.Fatalf("GET delete: %v", err)
-	}
-	token := csrfToken(t, readBody(t, res))
-	res, err = client.PostForm(srv.URL+"/w/disposable/delete", url.Values{"_token": {token}})
-	if err != nil {
-		t.Fatalf("POST delete: %v", err)
-	}
-	_ = readBody(t, res)
-	if res.StatusCode != http.StatusSeeOther {
-		t.Fatalf("delete status = %d, want 303", res.StatusCode)
-	}
-	if _, err := st.WorkspaceRefBySlug(t.Context(), "disposable"); err == nil {
-		t.Error("deleted workspace still exists")
+	client.Get("/w/disposable/delete").AssertOK()
+	client.WithoutRedirects().Post("/w/disposable/delete", url.Values{}).
+		AssertStatus(http.StatusSeeOther).
+		AssertRedirect("/workspaces")
+	if _, err := model.Find[models.Workspace](client.Context(), created.ID); !db.IsNotFound(err) {
+		t.Errorf("find workspace after delete error = %v, want not found", err)
 	}
 
-	changes, err := st.ListChanges(t.Context(), before)
+	changes, err := actions.ListChanges(client.Context(), before)
 	if err != nil {
-		t.Fatalf("ListChanges: %v", err)
+		t.Fatal(err)
 	}
-	if len(changes) != 1 || changes[0].Topic != events.WorkspacesTopic || changes[0].Kind != events.KindDelete || changes[0].Target != createdID {
-		t.Errorf("workspace deletion changes = %#v, want one workspaces/delete hint for %d", changes, createdID)
+	if len(changes) != 1 || changes[0].Topic != events.WorkspacesTopic || changes[0].Kind != events.KindDelete || changes[0].Target != created.ID {
+		t.Errorf("workspace deletion changes = %#v, want one workspaces/delete hint for %d", changes, created.ID)
 	}
 }
 
