@@ -1186,3 +1186,6 @@ issue/discussion/pull detailのmanual path parameter parseをbuilder `FromRoute`
 ## 実装ログ: workspace-scoped route table の prefix group 化（2026-12-10）
 
 59件あった `/w/{workspace}` repetitionを `scoped := route.Prefix("/w/{workspace}")` へ集約し、issue/discussion/label/workspace delete/preview registrationをresource-local pathへ短縮した。route name/method/middleware/URL contractは変更していない。`go test ./tests/feature -run 'TestWorkspace|TestIssueList|TestIssueDetail|TestDiscussionList|TestDiscussionDetail|TestLabel' -count=1` を通した。route table構成を変えたため `make test-storybook` も最終確認で実行する。
+## 実装ログ: pull route table の nested prefix group 化（2026-12-10）
+
+pull feature middleware group内に `pull := route.Prefix("/pulls")` を入れ、list/create/store/detail/files/comments/status/merge/edit/moderation registrationの `/pulls` repetitionを除去した。route name/method/middleware contractは変更していない。`go test ./tests/feature -run 'TestPull' -count=1` を通した。route table構成を変えたため `make test-storybook` も最終確認で実行する。

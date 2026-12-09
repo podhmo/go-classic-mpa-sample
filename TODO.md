@@ -225,6 +225,8 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
 
 - [x] **workspace-scoped route table の prefix group 化**: 59件の `/w/{workspace}` repetitionをLaravel routing prefix groupへ寄せ、route name/URL/middleware contractを保つ。
 
+- [x] **pull route table の nested prefix group 化**: feature middleware group内の `/pulls` repetitionをnested prefix groupへ寄せ、route name/URL/middleware contractを保つ。
+
 - [x] **zatu local backend の legacy store embedding 除去**: localBackendが全Backend methodをproduction load/actionでimplement済みかを確認し、embedded fallbackとschema ownership残差を小さく外す。
 - [x] **zatu local CLI testsのproduction backend化**: localOptionsがclassic store seamへ寄っている既存testを default localBackend へ段階移行し、frozen output/error contractの差分を分類する。
 - [x] **classic comparison API constructor boundary の分離判断**: `internal/api` に残る `NewClassic` / classic合成adapterと `NewLaravel` production adapterのpackage boundaryを inventory し、移せる最小単位だけ分ける。

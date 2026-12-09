@@ -1581,3 +1581,7 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 
 - `/w/{workspace}` はissue/discussion/label/workspace delete/preview routes共通のpath prefixなので、Laravel routingの `Prefix` groupへ寄せ、各route登録はresource-local pathだけを書く。route name、method、middleware、localized wrapper、fragment/events pathは変えない。
 - upstreamの `Resource` には寄せない。zatudanのclassical SSR contractはHTML formの `POST .../edit` / `POST .../delete` とmethod spoofingなしを前提にしており、RESTful resource routingのPUT/PATCH/DELETEへ変えるとbrowser contractが変わるためである。
+
+## pull routesはfeature middleware groupの内側でprefix group化する（2026-12-10）
+
+- pull availability middlewareはroute group全体のconcern、`/pulls` path prefixはその内側のrouting concernとして分ける。route name、method、URL、middleware適用順は変えない。classical form contractが変わらない範囲では、この種のprefix group化だけを行い、upstream `Resource` へは寄せない。
