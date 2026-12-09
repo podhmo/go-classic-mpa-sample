@@ -35,6 +35,7 @@ import (
 
 	"github.com/podhmo/go-classic-mpa-sample/actions"
 	"github.com/podhmo/go-classic-mpa-sample/bootstrap"
+	"github.com/podhmo/go-classic-mpa-sample/database/seeders"
 	"github.com/podhmo/go-classic-mpa-sample/internal/events"
 	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
 	"github.com/podhmo/go-classic-mpa-sample/internal/web"
@@ -90,7 +91,7 @@ func main() {
 	// with the schema) is ensured on every start so the app functions on a
 	// fresh database. Demo data stays opt-in via -seed: without it the
 	// server starts with master data only.
-	if err := st.SeedMasterData(context.Background()); err != nil {
+	if err := seeders.EnsureMasterData(database.DB.Context(context.Background())); err != nil {
 		log.Fatalf("ensure master data: %v", err)
 	}
 	if *seed {
@@ -224,7 +225,7 @@ func initDB(path string, seed bool) {
 	// discussion via the local CLI. Demo data is mock data and stays
 	// opt-in, matching the server's -seed flag.
 	ctx := context.Background()
-	if err := st.SeedMasterData(ctx); err != nil {
+	if err := seeders.EnsureMasterData(database.DB.Context(ctx)); err != nil {
 		database.Close()
 		log.Fatalf("ensure master data in %q: %v", path, err)
 	}

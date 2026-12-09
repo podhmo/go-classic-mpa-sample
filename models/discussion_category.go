@@ -1,5 +1,10 @@
 package models
 
+const (
+	DiscussionFormatOpen = "open"
+	DiscussionFormatQA   = "qa"
+)
+
 // DiscussionCategory is a seed-defined discussion classification.
 type DiscussionCategory struct {
 	ID          int64  `json:"id"`

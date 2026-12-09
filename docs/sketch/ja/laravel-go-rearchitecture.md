@@ -460,3 +460,9 @@ production APIのbearer middlewareはdatabase bindingがある限り `actions.AP
 server startupが使う `LatestChangeSeq` / `WatchChanges` / retention purge を `actions/changes.go` へ移した。mutation側の `RecordChange` は既にaction化済みだったが、watcherだけがlegacy store経由で残っていた。これでproduction runtimeの cross-process live-update 配線は publisher/watcherともLaravel DB context上のactionへ揃った。classic comparison store側の `WatchChanges` は比較 corpus用に残す。
 
 watcherはresource CRUDではないのでmodelにせず、seq orderingとvolatile hintの性質をそのまま raw SQL/query helperで表す。polling loop自体もLaravel serviceやqueueへ寄せず、zatudanのsingle-process local serverという前提ではstartup goroutineのままにする。action testはlegacy schema初期化済みのLaravel sqlite connectionを直接開き、seq後のrowだけ読めること、purgeできること、commit済みrowがwatch publishされることを確認する。
+
+## 実装ログ: master data seeding の database/seeders 化（2026-12-09）
+
+server startupと `zatudan init` が毎回保証するdefault workspace/discussion categoriesを、legacy `Store.SeedMasterData` から root `database/seeders` の `EnsureMasterData` へ移した。upstream skeletonではseederが `database/seeders` に住むので、reference dataのownerとしてはactionsよりこちらが自然である。demo dataはmock dataでありopt-in `-seed`専用なので、まだlegacy store側に残す。
+
+現状のlegacy schema DDL自体がinitial default workspaceを挿入するため、fresh DBではseederのworkspace insertは通常no-opである。seederの役割は「全workspaceを削除したあとでも他workspaceがない場合だけdefaultを復活させる」既存互換と、schema migrationが将来Laravel ownedへ移ったときのreference data ownerである。category seedingはtableが空のときだけ行う既存语义を保つ。
