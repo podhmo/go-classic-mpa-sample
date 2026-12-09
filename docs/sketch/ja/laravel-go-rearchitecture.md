@@ -1069,3 +1069,6 @@ workspace作成・件数list・CSRF negative・last workspace削除拒否・削�
 ## 実装ログ: shell/workspace presentation auth test の laraveltest 移行（2026-12-10）
 
 layoutのauthenticated user表示、nav current、workspace一覧のi18n/auth links、workspace作成validationのcookie localeを `tests.New` へ移した。authenticated userはfactory userと `ActingAs`、localeは `WithCookie` / `WithHeader`、navのtable testはsubtestごとにclientを作る形へ寄せた。`TestWorkspaceStoreValidationUsesLegacyLocale` はlegacy依存がなくなったため `TestWorkspaceStoreValidationUsesCookieLocale` へ改名した。`go test ./tests/feature -run 'Test(WorkspaceLayoutShowsAuthenticatedUser|LaravelNavMarksCurrentSection|WorkspacesI18NAndAuthLinks|WorkspaceStoreValidationUsesCookieLocale)$' -count=1` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。
+## 実装ログ: auth session/error page test の laraveltest 移行（2026-12-10）
+
+`TestLaravelLogoutEndsLaravelSession` と `TestLaravelErrorPageResolvesCurrentUser` を `tests.New` へ移した。logoutはfactory userのbrowser-like login後にtokenless same-origin POSTを送り、error pageは `ActingAs` でauthenticated layoutだけを確認する。remember-me cookie、server restart、legacy session/password migration、fallback 404はreal server・cookie boundary・comparison fallbackの確認なのでcustom harnessに残す。`go test ./tests/feature -run 'Test(LaravelLogoutEndsLaravelSession|LaravelErrorPageResolvesCurrentUser)$' -count=1` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。

@@ -239,36 +239,21 @@ func TestLaravelLoginValidationAndFailureUseRedirectBack(t *testing.T) {
 }
 
 func TestLaravelLogoutEndsLaravelSession(t *testing.T) {
-	srv, st := newExperimentServer(t)
-	defer srv.Close()
-	client := experimentClient(t)
+	client := tests.New(t)
+	client.Create(factories.User, func(user *models.User) { user.Name = "alice" })
 
-	hash, err := auth.HashBcryptPassword("password")
-	if err != nil {
-		t.Fatalf("HashBcryptPassword: %v", err)
-	}
-	if _, err := st.CreateUser(t.Context(), "alice", hash); err != nil {
-		t.Fatalf("CreateUser: %v", err)
-	}
-	loginLaravel(t, client, srv.URL, "alice", "password")
+	client.Get("/login").AssertOK()
+	client.WithoutRedirects().Post("/login", url.Values{
+		"name":     {"alice"},
+		"password": {"password"},
+		"next":     {"/workspaces"},
+	}).AssertRedirect("/workspaces")
 
-	res, err := client.PostForm(srv.URL+"/logout", nil)
-	if err != nil {
-		t.Fatalf("POST logout: %v", err)
-	}
-	_ = readBody(t, res)
-	if res.StatusCode != http.StatusSeeOther {
-		t.Fatalf("logout status = %d, want 303", res.StatusCode)
-	}
-
-	res, err = client.Get(srv.URL + "/workspaces")
-	if err != nil {
-		t.Fatalf("GET workspaces after logout: %v", err)
-	}
-	body := readBody(t, res)
-	if strings.Contains(body, "@alice") {
-		t.Error("Laravel session user remains visible after logout")
-	}
+	client.WithoutRedirects().Post("/logout", nil).
+		AssertStatus(http.StatusSeeOther).
+		AssertRedirect("/issues")
+	client.Get("/workspaces").AssertOK().
+		AssertDontSee("@alice")
 }
 
 func TestLaravelLogoutKeepsTokenlessSameOriginContract(t *testing.T) {
@@ -430,30 +415,12 @@ func TestLaravelSessionSurvivesServerRestart(t *testing.T) {
 }
 
 func TestLaravelErrorPageResolvesCurrentUser(t *testing.T) {
-	srv, st := newExperimentServer(t)
-	defer srv.Close()
-	client := experimentClient(t)
+	client := tests.New(t)
+	user := client.Create(factories.User, func(user *models.User) { user.Name = "alice" })
 
-	hash, err := auth.HashBcryptPassword("password")
-	if err != nil {
-		t.Fatalf("HashBcryptPassword: %v", err)
-	}
-	if _, err := st.CreateUser(t.Context(), "alice", hash); err != nil {
-		t.Fatalf("CreateUser: %v", err)
-	}
-	loginLaravel(t, client, srv.URL, "alice", "password")
-
-	res, err := client.Get(srv.URL + "/w/missing/issues")
-	if err != nil {
-		t.Fatalf("GET missing workspace: %v", err)
-	}
-	body := readBody(t, res)
-	if res.StatusCode != http.StatusNotFound {
-		t.Fatalf("GET missing workspace status = %d, want 404: %s", res.StatusCode, body)
-	}
-	if !strings.Contains(body, "@alice") {
-		t.Error("Laravel-rendered error page did not resolve the authenticated user")
-	}
+	client.ActingAs(&user).Get("/w/missing/issues").
+		AssertNotFound().
+		AssertSee("@alice")
 }
 
 func TestLegacyFallbackNotFoundUsesLaravelCurrentUser(t *testing.T) {
