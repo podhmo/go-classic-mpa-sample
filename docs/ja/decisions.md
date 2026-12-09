@@ -1576,3 +1576,8 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 ## production-owned testのassertion readもframework経由にする（2026-12-10）
 
 - schema/fixtureのinteropそのものを検証するtestを除き、production-owned testでは確認用のtable clearやcolumn readにもraw SQLを使わない。empty table setupはquery-builder `Delete`、user password migration assertionは`models.User` readで行う。legacy `password_hash` column自体はcompat contractなので残し、testの読み方だけmodelへ寄せる。
+
+## workspace-scoped browser routesはprefix groupで登録する（2026-12-10）
+
+- `/w/{workspace}` はissue/discussion/label/workspace delete/preview routes共通のpath prefixなので、Laravel routingの `Prefix` groupへ寄せ、各route登録はresource-local pathだけを書く。route name、method、middleware、localized wrapper、fragment/events pathは変えない。
+- upstreamの `Resource` には寄せない。zatudanのclassical SSR contractはHTML formの `POST .../edit` / `POST .../delete` とmethod spoofingなしを前提にしており、RESTful resource routingのPUT/PATCH/DELETEへ変えるとbrowser contractが変わるためである。

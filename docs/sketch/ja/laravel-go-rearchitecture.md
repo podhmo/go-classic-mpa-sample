@@ -1183,3 +1183,6 @@ issue/discussion/pull detailのmanual path parameter parseをbuilder `FromRoute`
 ## 実装ログ: production test assertion read の model/query-builder 化（2026-12-10）
 
 `database/seeders` testsのlabels/workspaces clearを`db.Exec("DELETE ...")`からquery-builder `Delete`へ、legacy password migration testsのpassword/password_hash確認をraw `QueryRowContext`から`model.Query[models.User]`へ移した。`go test ./database/seeders -count=1` と `go test ./tests/feature -run 'TestLaravelLogin(MigratesLegacyArgonPasswordThroughModelAction|SkipsMigrationForLegacyPasswordBeyondBcryptLimit)' -count=1 -v` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。
+## 実装ログ: workspace-scoped route table の prefix group 化（2026-12-10）
+
+59件あった `/w/{workspace}` repetitionを `scoped := route.Prefix("/w/{workspace}")` へ集約し、issue/discussion/label/workspace delete/preview registrationをresource-local pathへ短縮した。route name/method/middleware/URL contractは変更していない。`go test ./tests/feature -run 'TestWorkspace|TestIssueList|TestIssueDetail|TestDiscussionList|TestDiscussionDetail|TestLabel' -count=1` を通した。route table構成を変えたため `make test-storybook` も最終確認で実行する。
