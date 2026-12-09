@@ -1291,3 +1291,6 @@ archived label subqueryをmodel-generated selectへ移した。dynamic pivot del
 ## 実装ログ: auth view の named route 化（2026-12-10）
 
 `routePath` helperを追加し、login/register viewのform actionとmode switching linkをnamed route生成へ移した。relative URL outputは変えない。template surfaceを触ったため `make test-storybook` を実行した。
+## 実装ログ: layout navigation の named route 化（2026-12-10）
+
+layout内のresource/auth/locale linkとlogout actionを `routePath` へ移した。relative URL outputは変えない。template surfaceを触ったため `make test-storybook` を実行した。

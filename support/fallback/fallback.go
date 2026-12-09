@@ -4,10 +4,13 @@ package fallback
 
 import (
 	"bytes"
+	"fmt"
 	"html/template"
 	"log"
 	"net/http"
 	"net/url"
+
+	"github.com/podhmo/go-classic-mpa-sample/support/viewfuncs"
 
 	"github.com/podhmo/go-classic-mpa-sample/models"
 	"github.com/podhmo/go-classic-mpa-sample/resources"
@@ -30,6 +33,10 @@ type page struct {
 func NotFound() http.Handler {
 	return notFoundHandler(func(r *http.Request) bool {
 		return services.From(r.Context()).Pulls != nil
+	}, func(r *http.Request) func(string, ...any) (string, error) {
+		return func(name string, params ...any) (string, error) {
+			return viewfuncs.RoutePath(r.Context(), name, params...)
+		}
 	})
 }
 
@@ -38,10 +45,12 @@ func NotFound() http.Handler {
 // It renders the same Laravel error view as migrated routes without depending
 // on the classic internal/web renderer or its frozen store user DTO.
 func NotFoundHandler(pullsOn bool) http.Handler {
-	return notFoundHandler(func(*http.Request) bool { return pullsOn })
+	return notFoundHandler(func(*http.Request) bool { return pullsOn }, func(*http.Request) func(string, ...any) (string, error) {
+		return compatibilityRoutePath
+	})
 }
 
-func notFoundHandler(pullsOn func(*http.Request) bool) http.Handler {
+func notFoundHandler(pullsOn func(*http.Request) bool, routePath func(*http.Request) func(string, ...any) (string, error)) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		resolution := uimessages.ResolveLocale(r)
 		if resolution.RedirectTarget != "" {
@@ -67,6 +76,7 @@ func notFoundHandler(pullsOn func(*http.Request) bool) http.Handler {
 			// Logout intentionally remains CSRF-exempt while legacy pages exist,
 			// so the fallback does not need a token input.
 			"csrfField": func() template.HTML { return "" },
+			"routePath": routePath(r),
 		}
 		uimessages.MessageFuncs(funcs, lang)
 
@@ -112,4 +122,57 @@ func currentPath(r *http.Request) string {
 		return "/issues"
 	}
 	return r.URL.RequestURI()
+}
+
+// compatibilityRoutePath is the outer stdlib fallback's frozen copy of the
+// paths needed by the shared layout. It has no application scope or route
+// table, unlike the in-app fallback which asks the router through RoutePath.
+func compatibilityRoutePath(name string, params ...any) (string, error) {
+	values := map[string]any{}
+	for i := 0; i+1 < len(params); i += 2 {
+		key, ok := params[i].(string)
+		if !ok {
+			return "", fmt.Errorf("fallback route parameter %d is not a name", i)
+		}
+		values[key] = params[i+1]
+	}
+	query := func(path string) string {
+		if len(values) == 0 {
+			return path
+		}
+		q := url.Values{}
+		for key, value := range values {
+			q.Set(key, fmt.Sprint(value))
+		}
+		return path + "?" + q.Encode()
+	}
+	workspace := fmt.Sprint(values["workspace"])
+	switch name {
+	case "home":
+		return "/", nil
+	case "issues.index":
+		return "/w/" + workspace + "/issues", nil
+	case "issues.create":
+		return "/w/" + workspace + "/issues/new", nil
+	case "discussions.index":
+		return "/w/" + workspace + "/discussions", nil
+	case "discussions.create":
+		return "/w/" + workspace + "/discussions/new", nil
+	case "labels.index":
+		return "/w/" + workspace + "/labels", nil
+	case "pulls.index":
+		return "/pulls", nil
+	case "workspaces.index":
+		return "/workspaces", nil
+	case "logout":
+		return "/logout", nil
+	case "login":
+		return query("/login"), nil
+	case "register":
+		return query("/register"), nil
+	case "locale":
+		return query("/locale"), nil
+	default:
+		return "", fmt.Errorf("fallback route %q is not registered", name)
+	}
 }

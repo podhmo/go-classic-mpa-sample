@@ -21,35 +21,35 @@
   <header class="site-header">
     <div class="header-bar">
       <div class="container header-inner">
-        <a class="site-title" href="{{if .Workspace}}/w/{{.Workspace.Slug}}/issues{{else}}/{{end}}">Zatudan</a>
+        <a class="site-title" href="{{if .Workspace}}{{routePath "issues.index" "workspace" .Workspace.Slug}}{{else}}{{routePath "home"}}{{end}}">Zatudan</a>
         <details class="nav-menu" open>
         <summary class="nav-menu-summary btn">{{LayoutNavMenu}}</summary>
         <nav class="site-nav" aria-label="{{LayoutNavMain}}">
           {{with .Workspace}}
-          <a href="/w/{{.Slug}}/issues"{{if eq $.Section "issues"}} aria-current="page"{{end}}>{{LayoutNavIssues}}</a>
-          <a href="/w/{{.Slug}}/discussions"{{if eq $.Section "discussions"}} aria-current="page"{{end}}>{{LayoutNavDiscussions}}</a>
-          <a href="/w/{{.Slug}}/labels"{{if eq $.Section "labels"}} aria-current="page"{{end}}>{{LayoutNavLabels}}</a>
+          <a href="{{routePath "issues.index" "workspace" .Slug}}"{{if eq $.Section "issues"}} aria-current="page"{{end}}>{{LayoutNavIssues}}</a>
+          <a href="{{routePath "discussions.index" "workspace" .Slug}}"{{if eq $.Section "discussions"}} aria-current="page"{{end}}>{{LayoutNavDiscussions}}</a>
+          <a href="{{routePath "labels.index" "workspace" .Slug}}"{{if eq $.Section "labels"}} aria-current="page"{{end}}>{{LayoutNavLabels}}</a>
           {{end}}
-          {{if pullsOn}}<a href="/pulls"{{if eq .Section "pulls"}} aria-current="page"{{end}}>{{LayoutNavPulls}}</a>{{end}}
-          <a href="/workspaces"{{if eq .Section "workspaces"}} aria-current="page"{{end}}>{{LayoutNavWorkspaces}}</a>
+          {{if pullsOn}}<a href="{{routePath "pulls.index"}}"{{if eq .Section "pulls"}} aria-current="page"{{end}}>{{LayoutNavPulls}}</a>{{end}}
+          <a href="{{routePath "workspaces.index"}}"{{if eq .Section "workspaces"}} aria-current="page"{{end}}>{{LayoutNavWorkspaces}}</a>
           {{with .Workspace}}
           {{if eq $.Section "discussions"}}
-          <a class="btn" href="/w/{{.Slug}}/discussions/new">{{LayoutNavNewDiscussion}}</a>
+          <a class="btn" href="{{routePath "discussions.create" "workspace" .Slug}}">{{LayoutNavNewDiscussion}}</a>
           {{else}}
-          <a class="btn" href="/w/{{.Slug}}/issues/new">{{LayoutNavNewIssue}}</a>
+          <a class="btn" href="{{routePath "issues.create" "workspace" .Slug}}">{{LayoutNavNewIssue}}</a>
           {{end}}
           {{end}}
           {{with .User}}
           <span class="user-handle">@{{.Name}}</span>
-          <form method="post" action="/logout" class="inline-form">
+          <form method="post" action="{{routePath "logout"}}" class="inline-form">
             {{csrfField}}
             <button type="submit" class="btn btn-quiet">{{LayoutNavLogout}}</button>
           </form>
           {{else}}
-          <a href="/login?next={{urlquery (currentPath)}}">{{LayoutNavLogin}}</a>
-          <a href="/register?next={{urlquery (currentPath)}}">{{LayoutNavRegister}}</a>
+          <a href="{{routePath "login" "next" (currentPath)}}">{{LayoutNavLogin}}</a>
+          <a href="{{routePath "register" "next" (currentPath)}}">{{LayoutNavRegister}}</a>
           {{end}}
-          {{if eq (lang) "en"}}<a href="/locale?lang=ja" hreflang="ja" lang="ja">日本語</a>{{else}}<a href="/locale?lang=en" hreflang="en" lang="en">English</a>{{end}}
+          {{if eq (lang) "en"}}<a href="{{routePath "locale" "lang" "ja"}}" hreflang="ja" lang="ja">日本語</a>{{else}}<a href="{{routePath "locale" "lang" "en"}}" hreflang="en" lang="en">English</a>{{end}}
         </nav>
         </details>
       </div>
