@@ -106,18 +106,21 @@ func NewComparisonWithDatabase(legacy http.Handler, repo gitrepo.PullOperations,
 	return newWithConfigure(legacy, repo, database, nil, nil)
 }
 
-func NewStorybook(legacy http.Handler, repo gitrepo.PullOperations, database *Database) (*laravel.App, error) {
-	return newStorybook(legacy, repo, database, "")
+// NewStorybook builds the UI fixture application. Its unmatched routes stay
+// plain 404s because fixture stories exercise registered application routes,
+// not the comparison fallback corpus.
+func NewStorybook(repo gitrepo.PullOperations, database *Database) (*laravel.App, error) {
+	return newStorybook(repo, database, "")
 }
 
 // NewStorybookWithBasePath is the test override used when views were copied to
 // a temporary directory. Normal storybook construction infers the repository
 // root internally.
-func NewStorybookWithBasePath(legacy http.Handler, repo gitrepo.PullOperations, database *Database, basePath string) (*laravel.App, error) {
-	return newStorybook(legacy, repo, database, basePath)
+func NewStorybookWithBasePath(repo gitrepo.PullOperations, database *Database, basePath string) (*laravel.App, error) {
+	return newStorybook(repo, database, basePath)
 }
 
-func newStorybook(legacy http.Handler, repo gitrepo.PullOperations, database *Database, basePath string) (*laravel.App, error) {
+func newStorybook(repo gitrepo.PullOperations, database *Database, basePath string) (*laravel.App, error) {
 	if basePath == "" {
 		inferred, err := storybookBasePath()
 		if err != nil {
@@ -126,7 +129,7 @@ func newStorybook(legacy http.Handler, repo gitrepo.PullOperations, database *Da
 		basePath = inferred
 	}
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	return newWithConfigure(legacy, repo, database, logger, func(cfg *config.Config, _ *config.Env) {
+	return newWithConfigure(http.NotFoundHandler(), repo, database, logger, func(cfg *config.Config, _ *config.Env) {
 		cfg.App.Debug = true
 		cfg.App.BasePath = basePath
 	})

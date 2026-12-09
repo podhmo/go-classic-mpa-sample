@@ -883,3 +883,9 @@ production の `routes.Web` をupstreamと同じplain registration functionへ�
 
 あわせて `newWithStartupDependencies` はroute registrationを受け取らずproduction `routes.Web`固定とし、caller-supplied fallbackを使うのは `NewComparison*` / storybook経由の `routes.WebWithFallback` だけにした。repoあり/なし両方のfallback nav、認証済みstyled 404、versioned static asset、stale version 404をfeature testで確認した。UI template/static asset自体は変更していないため `make test-storybook` はこのsliceでは省略した。
 
+## 実装ログ: storybook constructor surface の narrowing（2026-12-09）
+
+`NewStorybook` / `NewStorybookWithBasePath` からcaller-supplied fallback引数を外した。実際の利用は `internal/laravelstory` だけで、両方とも常に `http.NotFoundHandler()` を渡していた。UI fixtureはregistered application routeのrenderingを検証するもので、classic comparison fallback corpusをmountする境界ではないため、unmatched routeはplain 404固定にした。comparison fallbackが必要なtestだけが `NewComparison*` の明示引数を使う。
+
+`go test ./bootstrap ./internal/laravelstory` を通した。`make test-storybook` 相当の `cd cmd/storybook && go test ./...` も実行したが、classic laneがminigo runtimeのtype alias非互換 (`cannot use []store.Label as []Label`) で初期化失敗する既存問題に当たった。PR base `74ab361` のworktreeでも同じ失敗を再現したため、このconstructor sliceの退行ではない。詳細は `docs/ja/pitfalls.md` に記録した。
+

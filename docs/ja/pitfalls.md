@@ -7,7 +7,10 @@
 - **`prompts.md` はリポジトリルートではなく `docs/ja/prompts.md` にあった**。タスク仕様書の場所は先に `find` で確認する。
 - **Go 1.27 の確認**: 要求は Go 1.27+。環境は go1.27.3 で問題なし。`http.ServeMux` のメソッド付きパターン（Go 1.22+）と `http.NewCrossOriginProtection`（Go 1.25+）が使える。
 
-## SQLite / database/sql
+## minigo / storybook
+
+- **minigo runtimeはGo type aliasを同一型として扱えないことがある**: `internal/store` の `type Label = legacycontract.Label` 経由で作ったsliceを `legacycontract` owner側fieldへ入れると、Go本体はcompileできてもstorybook interpreterでは `cannot use []store.Label as []Label` になる（2026-12-09、PR #166 base `74ab361` で再現）。classic storybookのalias大量書き換えはreal Goでは意味を持たないため、局所workaroundではなくminigo側のalias handlingかcontract owner移行完了後に再評価する。
+
 
 - **`:memory:` DB は `database/sql` のコネクションプールで壊れる**: `sql.Open("sqlite", ":memory:")` では接続ごとに別の空DBが作られるため、スキーマ初期化した接続とクエリの接続が別物になり `no such table` になる。対策: memory DSN を `file:<name>?mode=memory&cache=shared` にする、または `db.SetMaxOpenConns(1)`（`SetMaxIdleConns` も併用してアイドル時にDBが破棄されないようにする）。store 側で検出して処理する方針。
 - **外部キーは PRAGMA 必須**: SQLite はデフォルトで FK 無効。`PRAGMA foreign_keys = ON` を接続ごとに有効化しないと `ON DELETE CASCADE` が効かない。DSN の `_pragma` オプション（modernc.org/sqlite は `_pragma=foreign_keys(1)` 等が使える）か、接続後に PRAGMA を発行する。単に `db.Exec("PRAGMA foreign_keys=ON")` だけだとプール内の他接続に効かない点に注意 → DSN 指定が確実。

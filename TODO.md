@@ -122,5 +122,6 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
   - [x] **production/test constructor boundary の分離**: production runtime dependency struct から fallback handler injection を外し、genericな `New`/`NewWithDatabase` を test/comparison 用であることを明示する constructor 名へ分ける。
   - [x] **`cmd/zatudan init` の migration ownership 分離**: init が comparison constructor を migration side effect のためだけに組み立てない形へ寄せ、app key/migration/close ownership を明示する。
   - [x] **no-argument `bootstrap.Options` の残差判断**: static assets、API adapter、pull repo startup resolution、comparison fallbackのどれが upstream shape に乗らないかを分類し、乗る部分だけ `Options` へ移す。
+  - [x] **storybook constructor surface の narrowing**: storybook fixture専用constructorから未使用のcaller-supplied fallback引数を外し、comparison constructorとの公開面を分ける。
 
 Guides referenced below are in the `modern-web-guidance` catalog (`.agents/skills/modern-web-guidance/`): run `npx -y modern-web-guidance@latest retrieve "<id>"` before implementing. Prefer declarative HTML/CSS; JavaScript is allowed only when its behavior can be verified via the storybook (`docs/ja/decisions.md` "JavaScript 方針") — entries marked **JS** need a `/static/` external file (CSP `script-src 'self'`; inline `<script>` stays blocked). When the first JS file lands, update the "No JavaScript." claim in `layout.html`'s footer.

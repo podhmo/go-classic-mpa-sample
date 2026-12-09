@@ -296,9 +296,9 @@ func appForBasePath(fixtureName, basePath string) (*laravelappShim, error) {
 	}
 	var app appHandle
 	if basePath == "" {
-		app, err = bootstrap.NewStorybook(http.NotFoundHandler(), fixturePullRepo{}, database)
+		app, err = bootstrap.NewStorybook(fixturePullRepo{}, database)
 	} else {
-		app, err = bootstrap.NewStorybookWithBasePath(http.NotFoundHandler(), fixturePullRepo{}, database, basePath)
+		app, err = bootstrap.NewStorybookWithBasePath(fixturePullRepo{}, database, basePath)
 	}
 	if err != nil {
 		_ = database.Close()
