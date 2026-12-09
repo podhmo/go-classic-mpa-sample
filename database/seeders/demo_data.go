@@ -138,7 +138,7 @@ func seedIssuesAndLabelsModels(ctx context.Context) error {
 			if !ok {
 				continue
 			}
-			if err := db.Table("issue_labels").Insert(ctx, db.Values{"issue_id": issue.ID, "label_id": labelID}); err != nil {
+			if err := model.Attach(ctx, &issue, "labels", labelID); err != nil {
 				return err
 			}
 		}

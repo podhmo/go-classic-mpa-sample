@@ -1267,3 +1267,6 @@ issue/discussion update/patch/statusとanswer clearをtable queryからtype-awar
 ## 実装ログ: pull state write の model builder 化（2026-12-10）
 
 pull update/delete/close/reopen/merge completionをtype-aware model builderへ移した。merge reservation acquire/releaseはupdated_atを触らないcontractのためraw queryに残る。backend-only変更のため `make test-storybook` は省略した。
+## 実装ログ: demo seed pivot の relationship 化（2026-12-10）
+
+demo seedのissue-label pivot insertを `model.Attach` へ移した。backend-only変更のため `make test-storybook` は省略した。

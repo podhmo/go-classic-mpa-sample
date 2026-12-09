@@ -1704,3 +1704,7 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 
 - pull update/delete/close/reopen/merge completionはtype-aware model builderを使い、merge leaseのexpiry predicateもmodel builderのWhereGroupへ寄せる。optimistic version、status transition、merge token/expiry semanticsは変えない。
 - merge reservationのacquire/release自体はactivity timestampを更新しないraw queryに残す。model builderのautomatic timestampでmerge leaseがpull activityを更新する挙動へ変えないためである。
+
+## demo seedのissue-label pivotもrelationship attachに置く（2026-12-10）
+
+- demo seedはruntimeと同じく、label IDを検証済みのownerとして `model.Attach` でissue-label pivotへ挿入する。seed専用のtable insertを残さない。
