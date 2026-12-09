@@ -36,7 +36,7 @@ func StateFrom(ctx context.Context) State {
 // Localize applies the legacy locale resolution rules to routes owned by
 // Laravel and makes the result visible to handlers and view functions.
 func Localize(r *lweb.Request, next lweb.Next) *lweb.Response {
-	resolution := uimessages.ResolveLocale(r.Request)
+	resolution := uimessages.ResolveLocaleForRoute(r.Request, r.RouteIs("locale"))
 	if resolution.RedirectTarget != "" {
 		return lweb.Redirect(resolution.RedirectTarget).
 			WithStatus(http.StatusSeeOther).

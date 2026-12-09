@@ -347,7 +347,15 @@ type LocaleResolution struct {
 // choice; otherwise the cookie wins, then Accept-Language, then the default
 // locale.
 func ResolveLocale(r *http.Request) LocaleResolution {
-	if q := r.URL.Query().Get("lang"); validLang(q) && r.URL.Path != "/locale" {
+	return ResolveLocaleForRoute(r, r.URL.Path == "/locale")
+}
+
+// ResolveLocaleForRoute resolves the display language when the caller knows
+// whether the current endpoint itself owns locale switching. The frozen
+// compatibility path passes a path-derived boolean; named Laravel routes pass
+// matched-route metadata instead of reinterpreting the URL string here.
+func ResolveLocaleForRoute(r *http.Request, localeEndpoint bool) LocaleResolution {
+	if q := r.URL.Query().Get("lang"); validLang(q) && !localeEndpoint {
 		v := r.URL.Query()
 		v.Del("lang")
 		// Build the Location from a cleaned path: a path like

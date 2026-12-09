@@ -1933,3 +1933,7 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 ## pull files redirectもcollection detailのsuffix連結ではなくnamed routeを使う（2026-12-10）
 
 - anchored/back=filesなcomment作成後の遷移先はpull detail URLへ `/files` を連結するのではなく `pulls.files` routeから生成し、comment anchor fragmentだけhandlerで付ける。detail/showとfilesが同じprefixを共有する現行shapeへの依存をhandlerへ残さない。
+
+## locale endpoint判定はproductionではmatched route名から渡す（2026-12-10）
+
+- `?lang=` のcleanup redirectをlocale endpoint自身へ適用しない判定はroute種別であり、URL文字列の再解釈ではない。`uimessages.ResolveLocaleForRoute` はbooleanだけを受け、Laravel middlewareは `RouteIs("locale")` を渡す。stdlib fallbackとclassic internal/webはnamed routeを持たないため `/locale` path判定をfrozen compatibilityとして残す。
