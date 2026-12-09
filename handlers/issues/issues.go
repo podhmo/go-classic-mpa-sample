@@ -23,6 +23,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/support/apperror"
 	"github.com/podhmo/go-classic-mpa-sample/support/i18n"
 	"github.com/podhmo/go-classic-mpa-sample/support/issueload"
+	"github.com/podhmo/go-classic-mpa-sample/support/labelload"
 	"github.com/podhmo/go-classic-mpa-sample/support/layout"
 	"github.com/podhmo/go-classic-mpa-sample/support/pager"
 	"github.com/podhmo/go-classic-mpa-sample/support/partial"
@@ -34,7 +35,6 @@ import (
 type Persistence interface {
 	WorkspaceBySlug(context.Context, string) (*store.Workspace, error)
 	WorkspaceByID(context.Context, int64) (*store.Workspace, error)
-	ListLabels(context.Context, int64, string) ([]*store.Label, error)
 	CreateIssue(context.Context, int64, store.IssueInput, int64) (int64, error)
 	ListComments(context.Context, int64) ([]*store.Comment, error)
 }
@@ -286,7 +286,7 @@ func (h *dependencies) listPage(r *lweb.Request) (issueListPage, error) {
 			return issueListPage{}, err
 		}
 	}
-	labels, err := h.store.ListLabels(r, ws.ID, store.KindLabelIssue)
+	labels, err := labelload.Visible(r, ws.ID, store.KindLabelIssue, false)
 	if err != nil {
 		return issueListPage{}, err
 	}
@@ -459,7 +459,7 @@ func (h *dependencies) formPage(r *lweb.Request, input store.IssueInput, heading
 	if err != nil {
 		return issueFormPage{}, err
 	}
-	labels, err := h.store.ListLabels(r, base.Workspace.ID, store.KindLabelIssue)
+	labels, err := labelload.Visible(r, base.Workspace.ID, store.KindLabelIssue, false)
 	if err != nil {
 		return issueFormPage{}, err
 	}

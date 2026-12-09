@@ -397,3 +397,7 @@ browser pull list/detail/files/comment fragments/edit lookupをLaravel model rea
 ## 実装ログ: pull write/merge lifecycle（2026-12-09）
 
 browser pull create/update、close/reopen、merge reservation/release/mark-merged、comment create/edit/delete/hideをLaravel transaction actionへ移した。PR作成時のgit pinはlegacy contractどおりDB commit後の外部副作用として残し、失敗時はrowを残したまま `ErrPinFailed` を返す。mergeはgit操作自体をtransactionに入れず、reservation取得→git merge→pin更新→status writeの順を保つ。deferred reservation releaseはrequest cancellationと切り離す必要があるが、`context.Background()` だけではLaravel DB bindingを失うため、`db.From(ctx).Context(background)` でconnectionだけを引き継ぐ形にした。
+
+## 実装ログ: shared label read projection（2026-12-09）
+
+label managementにだけあったmodel read helperを `support/labelload` へ抽出し、issue list filter、issue/discussion formのlabel選択肢もLaravel model readへ揃えた。`ListLabels` はbrowser handlerのlegacy interfaceから消え、残るlabelのlegacy store利用はAPI/CLI compatibility側だけになった。

@@ -20,6 +20,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/services"
 	"github.com/podhmo/go-classic-mpa-sample/support/discussionload"
 	"github.com/podhmo/go-classic-mpa-sample/support/i18n"
+	"github.com/podhmo/go-classic-mpa-sample/support/labelload"
 	"github.com/podhmo/go-classic-mpa-sample/support/layout"
 	"github.com/podhmo/go-classic-mpa-sample/support/pager"
 	"github.com/podhmo/go-classic-mpa-sample/support/partial"
@@ -32,7 +33,6 @@ import (
 type Persistence interface {
 	WorkspaceBySlug(context.Context, string) (*store.Workspace, error)
 	WorkspaceByID(context.Context, int64) (*store.Workspace, error)
-	ListLabels(context.Context, int64, string) ([]*store.Label, error)
 }
 
 type dependencies struct {
@@ -345,7 +345,7 @@ func (h *dependencies) formPage(r *lweb.Request, input store.DiscussionInput, he
 	if err != nil {
 		return discussionFormPage{}, err
 	}
-	labels, err := h.store.ListLabels(r, base.Workspace.ID, store.KindLabelDiscussion)
+	labels, err := labelload.Visible(r, base.Workspace.ID, store.KindLabelDiscussion, false)
 	if err != nil {
 		return discussionFormPage{}, err
 	}
