@@ -4,7 +4,6 @@ import (
 	"time"
 
 	"github.com/podhmo/go-classic-mpa-sample/internal/legacycontract"
-	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	"github.com/podhmo/go-classic-mpa-sample/models"
 )
 
@@ -20,11 +19,11 @@ func moderation(editedAt, hiddenAt *time.Time, hiddenReason *string) legacycontr
 	return out
 }
 
-func DiscussionCategory(category *models.DiscussionCategory) store.DiscussionCategory {
+func DiscussionCategory(category *models.DiscussionCategory) legacycontract.DiscussionCategory {
 	if category == nil {
-		return store.DiscussionCategory{}
+		return legacycontract.DiscussionCategory{}
 	}
-	return store.DiscussionCategory{
+	return legacycontract.DiscussionCategory{
 		ID:          category.ID,
 		Name:        category.Name,
 		Slug:        category.Slug,
@@ -33,11 +32,11 @@ func DiscussionCategory(category *models.DiscussionCategory) store.DiscussionCat
 	}
 }
 
-func Discussion(discussion *models.Discussion) *store.Discussion {
+func Discussion(discussion *models.Discussion) *legacycontract.Discussion {
 	if discussion == nil {
 		return nil
 	}
-	out := &store.Discussion{
+	out := &legacycontract.Discussion{
 		ID:          discussion.ID,
 		WorkspaceID: discussion.WorkspaceID,
 		Title:       discussion.Title,
@@ -55,16 +54,16 @@ func Discussion(discussion *models.Discussion) *store.Discussion {
 	return out
 }
 
-func Discussions(discussions []*models.Discussion) []*store.Discussion {
-	out := make([]*store.Discussion, 0, len(discussions))
+func Discussions(discussions []*models.Discussion) []*legacycontract.Discussion {
+	out := make([]*legacycontract.Discussion, 0, len(discussions))
 	for _, discussion := range discussions {
 		out = append(out, Discussion(discussion))
 	}
 	return out
 }
 
-func DiscussionCategories(categories []*models.DiscussionCategory) []*store.DiscussionCategory {
-	out := make([]*store.DiscussionCategory, 0, len(categories))
+func DiscussionCategories(categories []*models.DiscussionCategory) []*legacycontract.DiscussionCategory {
+	out := make([]*legacycontract.DiscussionCategory, 0, len(categories))
 	for _, category := range categories {
 		converted := DiscussionCategory(category)
 		out = append(out, &converted)
@@ -72,11 +71,11 @@ func DiscussionCategories(categories []*models.DiscussionCategory) []*store.Disc
 	return out
 }
 
-func DiscussionThread(thread *models.DiscussionThread) *store.DiscussionThread {
+func DiscussionThread(thread *models.DiscussionThread) *legacycontract.DiscussionThread {
 	if thread == nil {
 		return nil
 	}
-	out := &store.DiscussionThread{
+	out := &legacycontract.DiscussionThread{
 		ID:           thread.ID,
 		DiscussionID: thread.DiscussionID,
 		IsAnswer:     thread.IsAnswer,
@@ -92,19 +91,19 @@ func DiscussionThread(thread *models.DiscussionThread) *store.DiscussionThread {
 	return out
 }
 
-func DiscussionThreads(threads []models.DiscussionThread) []*store.DiscussionThread {
-	out := make([]*store.DiscussionThread, 0, len(threads))
+func DiscussionThreads(threads []models.DiscussionThread) []*legacycontract.DiscussionThread {
+	out := make([]*legacycontract.DiscussionThread, 0, len(threads))
 	for i := range threads {
 		out = append(out, DiscussionThread(&threads[i]))
 	}
 	return out
 }
 
-func DiscussionComment(comment *models.DiscussionComment) *store.DiscussionComment {
+func DiscussionComment(comment *models.DiscussionComment) *legacycontract.DiscussionComment {
 	if comment == nil {
 		return nil
 	}
-	return &store.DiscussionComment{
+	return &legacycontract.DiscussionComment{
 		ID:         comment.ID,
 		ThreadID:   comment.ThreadID,
 		Body:       comment.Body,

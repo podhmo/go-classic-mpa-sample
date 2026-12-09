@@ -15,7 +15,6 @@ import (
 
 	api "github.com/podhmo/go-classic-mpa-sample/internal/apiwire"
 	"github.com/podhmo/go-classic-mpa-sample/internal/legacycontract"
-	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 )
 
 // fmtTimeShort renders a timestamp for table output.
@@ -111,14 +110,14 @@ func labelViews(labels []*legacycontract.Label) []api.Label {
 	return out
 }
 
-func categoryView(c store.DiscussionCategory) api.DiscussionCategory {
+func categoryView(c legacycontract.DiscussionCategory) api.DiscussionCategory {
 	return api.DiscussionCategory{
 		ID: c.ID, Name: c.Name, Slug: c.Slug,
 		Description: c.Description, Format: c.Format,
 	}
 }
 
-func categoryViews(cats []*store.DiscussionCategory) []api.DiscussionCategory {
+func categoryViews(cats []*legacycontract.DiscussionCategory) []api.DiscussionCategory {
 	out := make([]api.DiscussionCategory, 0, len(cats))
 	for _, c := range cats {
 		out = append(out, categoryView(*c))
@@ -126,7 +125,7 @@ func categoryViews(cats []*store.DiscussionCategory) []api.DiscussionCategory {
 	return out
 }
 
-func discussionViewJSON(d *store.Discussion) api.Discussion {
+func discussionViewJSON(d *legacycontract.Discussion) api.Discussion {
 	out := api.Discussion{
 		ID: d.ID, Version: d.Version, Title: d.Title, Body: d.Body,
 		Category:  categoryView(d.Category),
@@ -141,7 +140,7 @@ func discussionViewJSON(d *store.Discussion) api.Discussion {
 	return out
 }
 
-func discussionViews(ds []*store.Discussion) []api.Discussion {
+func discussionViews(ds []*legacycontract.Discussion) []api.Discussion {
 	out := make([]api.Discussion, 0, len(ds))
 	for _, d := range ds {
 		out = append(out, discussionViewJSON(d))
@@ -149,7 +148,7 @@ func discussionViews(ds []*store.Discussion) []api.Discussion {
 	return out
 }
 
-func discussionThreadViews(ts []*store.DiscussionThread) []api.DiscussionThread {
+func discussionThreadViews(ts []*legacycontract.DiscussionThread) []api.DiscussionThread {
 	out := make([]api.DiscussionThread, 0, len(ts))
 	for _, t := range ts {
 		out = append(out, discussionThreadView(t))
@@ -157,7 +156,7 @@ func discussionThreadViews(ts []*store.DiscussionThread) []api.DiscussionThread 
 	return out
 }
 
-func discussionThreadView(t *store.DiscussionThread) api.DiscussionThread {
+func discussionThreadView(t *legacycontract.DiscussionThread) api.DiscussionThread {
 	out := api.DiscussionThread{
 		ID: t.ID, Version: t.Version, IsAnswer: t.IsAnswer, Body: t.Body,
 		Author:     userView(t.Author),
@@ -170,7 +169,7 @@ func discussionThreadView(t *store.DiscussionThread) api.DiscussionThread {
 	return out
 }
 
-func discussionCommentView(c *store.DiscussionComment) api.DiscussionComment {
+func discussionCommentView(c *legacycontract.DiscussionComment) api.DiscussionComment {
 	return api.DiscussionComment{
 		ID: c.ID, Version: c.Version, Body: c.Body,
 		Author:     userView(c.Author),

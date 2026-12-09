@@ -63,12 +63,12 @@ type Store interface {
 	CreateLabel(ctx context.Context, wsID int64, kind string, in legacycontract.LabelInput) (int64, error)
 	UpdateLabel(ctx context.Context, id int64, in legacycontract.LabelInput) error
 	ArchiveLabel(ctx context.Context, id int64, archived bool) error
-	ListDiscussions(ctx context.Context, wsID int64, f store.DiscussionListFilter) ([]*store.Discussion, int, error)
-	GetDiscussion(ctx context.Context, id int64) (*store.Discussion, error)
-	CreateDiscussion(ctx context.Context, wsID int64, in store.DiscussionInput, authorID int64) (int64, error)
-	UpdateDiscussion(ctx context.Context, id int64, in store.DiscussionInput) error
+	ListDiscussions(ctx context.Context, wsID int64, f legacycontract.DiscussionListFilter) ([]*legacycontract.Discussion, int, error)
+	GetDiscussion(ctx context.Context, id int64) (*legacycontract.Discussion, error)
+	CreateDiscussion(ctx context.Context, wsID int64, in legacycontract.DiscussionInput, authorID int64) (int64, error)
+	UpdateDiscussion(ctx context.Context, id int64, in legacycontract.DiscussionInput) error
 	DeleteDiscussion(ctx context.Context, id int64) error
-	ListDiscussionThreads(ctx context.Context, discussionID int64) ([]*store.DiscussionThread, error)
+	ListDiscussionThreads(ctx context.Context, discussionID int64) ([]*legacycontract.DiscussionThread, error)
 	CreateDiscussionThread(ctx context.Context, discussionID int64, body string, authorID int64) (int64, error)
 	CreateDiscussionComment(ctx context.Context, discussionID, threadID int64, body string, authorID int64) (int64, error)
 	SetThreadAnswer(ctx context.Context, discussionID, threadID int64, answer bool) error
@@ -80,7 +80,7 @@ type Store interface {
 	UpdateDiscussionCommentVersion(ctx context.Context, discussionID, threadID, commentID int64, body string, expectedVersion int64) error
 	DeleteDiscussionComment(ctx context.Context, discussionID, threadID, commentID int64) error
 	SetDiscussionCommentHidden(ctx context.Context, discussionID, threadID, commentID int64, reason string) error
-	ListDiscussionCategories(ctx context.Context) ([]*store.DiscussionCategory, error)
+	ListDiscussionCategories(ctx context.Context) ([]*legacycontract.DiscussionCategory, error)
 	ListWorkspaces(ctx context.Context) ([]*legacycontract.Workspace, error)
 	WorkspaceRefBySlug(ctx context.Context, slug string) (*legacycontract.Workspace, error)
 	WorkspaceBySlug(ctx context.Context, slug string) (*legacycontract.Workspace, error)
@@ -484,7 +484,7 @@ func (h *handler) labelsRead(r *http.Request, wsID int64, kind string) ([]*legac
 	return legacyLabelsValue(labelload.Visible(h.database.Context(r.Context()), wsID, kind, false))
 }
 
-func (h *handler) listDiscussionsRead(r *http.Request, wsID int64, f store.DiscussionListFilter) ([]*store.Discussion, int, error) {
+func (h *handler) listDiscussionsRead(r *http.Request, wsID int64, f legacycontract.DiscussionListFilter) ([]*legacycontract.Discussion, int, error) {
 	if h.database == nil {
 		return h.store.ListDiscussions(r.Context(), wsID, f)
 	}
@@ -492,7 +492,7 @@ func (h *handler) listDiscussionsRead(r *http.Request, wsID int64, f store.Discu
 	return legacyconv.Discussions(discussions), total, err
 }
 
-func (h *handler) discussionInWorkspaceRead(r *http.Request, wsID, id int64) (*store.Discussion, error) {
+func (h *handler) discussionInWorkspaceRead(r *http.Request, wsID, id int64) (*legacycontract.Discussion, error) {
 	if h.database == nil {
 		discussion, err := h.store.GetDiscussion(r.Context(), id)
 		if err != nil {
@@ -507,7 +507,7 @@ func (h *handler) discussionInWorkspaceRead(r *http.Request, wsID, id int64) (*s
 	return legacyconv.Discussion(discussion), err
 }
 
-func (h *handler) discussionDetailRead(r *http.Request, wsID, id int64) (*store.Discussion, []*store.DiscussionThread, error) {
+func (h *handler) discussionDetailRead(r *http.Request, wsID, id int64) (*legacycontract.Discussion, []*legacycontract.DiscussionThread, error) {
 	if h.database == nil {
 		discussion, err := h.discussionInWorkspaceRead(r, wsID, id)
 		if err != nil {
@@ -523,7 +523,7 @@ func (h *handler) discussionDetailRead(r *http.Request, wsID, id int64) (*store.
 	return legacyconv.Discussion(discussion), legacyconv.DiscussionThreads(threads), err
 }
 
-func (h *handler) discussionCategoriesRead(r *http.Request) ([]*store.DiscussionCategory, error) {
+func (h *handler) discussionCategoriesRead(r *http.Request) ([]*legacycontract.DiscussionCategory, error) {
 	if h.database == nil {
 		return h.store.ListDiscussionCategories(r.Context())
 	}
@@ -531,7 +531,7 @@ func (h *handler) discussionCategoriesRead(r *http.Request) ([]*store.Discussion
 	return legacyconv.DiscussionCategories(categories), err
 }
 
-func (h *handler) discussionThreadRead(r *http.Request, discussionID, threadID int64) (*store.DiscussionThread, error) {
+func (h *handler) discussionThreadRead(r *http.Request, discussionID, threadID int64) (*legacycontract.DiscussionThread, error) {
 	if h.database == nil {
 		threads, err := h.store.ListDiscussionThreads(r.Context(), discussionID)
 		if err != nil {
@@ -548,7 +548,7 @@ func (h *handler) discussionThreadRead(r *http.Request, discussionID, threadID i
 	return legacyconv.DiscussionThread(thread), err
 }
 
-func (h *handler) discussionReplyRead(r *http.Request, discussionID, threadID, commentID int64) (*store.DiscussionComment, error) {
+func (h *handler) discussionReplyRead(r *http.Request, discussionID, threadID, commentID int64) (*legacycontract.DiscussionComment, error) {
 	if h.database == nil {
 		thread, err := h.discussionThreadRead(r, discussionID, threadID)
 		if err != nil {
@@ -565,7 +565,7 @@ func (h *handler) discussionReplyRead(r *http.Request, discussionID, threadID, c
 	return legacyconv.DiscussionComment(reply), err
 }
 
-func (h *handler) createDiscussionWrite(r *http.Request, wsID int64, input store.DiscussionInput, authorID int64) (int64, error) {
+func (h *handler) createDiscussionWrite(r *http.Request, wsID int64, input legacycontract.DiscussionInput, authorID int64) (int64, error) {
 	if h.database == nil {
 		return h.store.CreateDiscussion(r.Context(), wsID, input, authorID)
 	}
@@ -576,7 +576,7 @@ func (h *handler) createDiscussionWrite(r *http.Request, wsID int64, input store
 	return discussion.ID, nil
 }
 
-func (h *handler) updateDiscussionWrite(r *http.Request, id int64, input store.DiscussionInput) error {
+func (h *handler) updateDiscussionWrite(r *http.Request, id int64, input legacycontract.DiscussionInput) error {
 	if h.database == nil {
 		return h.store.UpdateDiscussion(r.Context(), id, input)
 	}
@@ -1036,11 +1036,11 @@ func (h *handler) storeError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusUnprocessableEntity, "Validation failed.", map[string]string{"slug": "This slug is already taken."})
 	case isEither(err, actions.ErrLastWorkspace, legacycontract.ErrLastWorkspace):
 		writeError(w, http.StatusUnprocessableEntity, "The last remaining workspace cannot be deleted.", nil)
-	case isEither(err, actions.ErrInvalidCategory, store.ErrInvalidCategory):
+	case isEither(err, actions.ErrInvalidCategory, legacycontract.ErrInvalidCategory):
 		writeError(w, http.StatusUnprocessableEntity, "Unknown discussion category.", map[string]string{"category": "Unknown category."})
-	case isEither(err, actions.ErrInvalidThread, store.ErrInvalidThread):
+	case isEither(err, actions.ErrInvalidThread, legacycontract.ErrInvalidThread):
 		writeError(w, http.StatusUnprocessableEntity, "Replies can only be added to a thread of this discussion.", map[string]string{"thread_id": "Invalid reply target."})
-	case isEither(err, actions.ErrNotAnswerable, store.ErrNotAnswerable):
+	case isEither(err, actions.ErrNotAnswerable, legacycontract.ErrNotAnswerable):
 		writeError(w, http.StatusUnprocessableEntity, "This thread cannot be marked as the answer.", nil)
 	case isEither(err, actions.ErrInvalidHideReason, legacycontract.ErrInvalidHideReason):
 		writeError(w, http.StatusUnprocessableEntity, "Validation failed.", hideReasonField())

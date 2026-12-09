@@ -780,3 +780,9 @@ API bearer lookup/error mapping/moderation DTO、client error mapping/user/moder
 Issue/Comment、IssueInput/IssuePatch/ListFilter、status constants、pagination bounds、issue search parser、ValidateIssueInput/ValidateCommentBodyを `internal/legacycontract` へ移した。`internal/store` はtype aliasとdelegateを残し、classic persistence implementationと既存callerのbehaviorは変えない。search parserとpagination boundsはAPI query、CLI filter、classic storeの三方で共有されるfrozen vocabularyとしてowner package側へ置いた。
 
 API issue/comment conversionとerror mapping、client issue conversionとpagination/error mapping、CLI issue commands/output、legacyconv conversionはowner packageを直接参照する。`internal/api/issues.go`、`internal/client/issues.go`、`internal/cli/issues.go` はfile-levelでは `internal/store` をimportしなくなった。package全体ではdiscussion/pull vocabularyが残るため依存切断は未完了である。`go test ./...`、`go vet ./...`、gofmt を通した。UI surfaceは触っていないため `make test-storybook` はこのsliceでは省略した。
+
+## 実装ログ: discussion legacy contract vocabulary の抽出（2026-12-09）
+
+Discussion/DiscussionCategory/DiscussionThread/DiscussionComment、DiscussionInput/DiscussionListFilter、category format constants、ErrInvalidCategory/ErrInvalidThread/ErrNotAnswerable、ValidateDiscussionInputを `internal/legacycontract` へ移した。`internal/store` はtype alias、error variable alias、validation delegateを残し、classic persistence implementationとfrozen error文字列は変えない。
+
+API discussion/thread/reply conversionとerror mapping、client discussion conversion、CLI discussion commands/output、legacyconv conversionはowner packageを直接参照する。`internal/api/discussions.go`、`internal/api/comments.go`、`internal/client/discussions.go`、`internal/cli/discussions.go`、`internal/cli/output.go` はfile-levelでは `internal/store` をimportしなくなった。残るAPI/client/CLI/legacyconvのstore importはpull vocabulary、CLI backend interface、API Store interface由来である。`go test ./...`、`go vet ./...`、gofmt を通した。UI surfaceは触っていないため `make test-storybook` はこのsliceでは省略した。

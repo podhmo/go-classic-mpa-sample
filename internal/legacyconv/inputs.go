@@ -20,7 +20,7 @@ func IssueFilter(f legacycontract.ListFilter) issueload.ListFilter {
 
 // DiscussionFilter converts the frozen legacy discussion list filter at
 // API/CLI boundaries to the production query input.
-func DiscussionFilter(f store.DiscussionListFilter) discussionload.ListFilter {
+func DiscussionFilter(f legacycontract.DiscussionListFilter) discussionload.ListFilter {
 	return discussionload.ListFilter{
 		CategorySlug: f.CategorySlug, Answered: f.Answered, Query: f.Query,
 		Sort: f.Sort, Page: f.Page, PerPage: f.PerPage,
@@ -47,7 +47,7 @@ func IssuePatch(patch legacycontract.IssuePatch) actions.IssuePatch {
 
 // DiscussionInput converts the frozen legacy write input to the production
 // action input.
-func DiscussionInput(input store.DiscussionInput) actions.DiscussionInput {
+func DiscussionInput(input legacycontract.DiscussionInput) actions.DiscussionInput {
 	return actions.DiscussionInput{
 		Title: input.Title, Body: input.Body, CategoryID: input.CategoryID,
 		LabelIDs: input.LabelIDs, ExpectedVersion: input.ExpectedVersion,

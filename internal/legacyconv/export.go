@@ -17,7 +17,7 @@ func IssueMarkdown(issue *legacycontract.Issue, comments []*legacycontract.Comme
 
 // DiscussionMarkdown renders the frozen store-shaped discussion export
 // contract through the production model renderer.
-func DiscussionMarkdown(discussion *store.Discussion, threads []*store.DiscussionThread, wsSlug string) string {
+func DiscussionMarkdown(discussion *legacycontract.Discussion, threads []*legacycontract.DiscussionThread, wsSlug string) string {
 	return export.DiscussionMarkdown(discussionModel(discussion), threadModels(threads), wsSlug)
 }
 
@@ -115,7 +115,7 @@ func commentModels(comments []*legacycontract.Comment) []*models.Comment {
 	return out
 }
 
-func discussionModel(discussion *store.Discussion) *models.Discussion {
+func discussionModel(discussion *legacycontract.Discussion) *models.Discussion {
 	if discussion == nil {
 		return nil
 	}
@@ -141,7 +141,7 @@ func discussionModel(discussion *store.Discussion) *models.Discussion {
 	}
 }
 
-func threadModel(thread *store.DiscussionThread) models.DiscussionThread {
+func threadModel(thread *legacycontract.DiscussionThread) models.DiscussionThread {
 	if thread == nil {
 		return models.DiscussionThread{}
 	}
@@ -178,7 +178,7 @@ func threadModel(thread *store.DiscussionThread) models.DiscussionThread {
 	return out
 }
 
-func threadModels(threads []*store.DiscussionThread) []models.DiscussionThread {
+func threadModels(threads []*legacycontract.DiscussionThread) []models.DiscussionThread {
 	out := make([]models.DiscussionThread, 0, len(threads))
 	for _, thread := range threads {
 		out = append(out, threadModel(thread))

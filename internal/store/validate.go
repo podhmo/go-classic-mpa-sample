@@ -32,18 +32,9 @@ func ValidateIssueInput(in IssueInput) FieldErrors {
 	return legacycontract.ValidateIssueInput(in)
 }
 
-// ValidateDiscussionInput validates a DiscussionInput value. A discussion
-// must belong to exactly one category; the caller checks the category
-// exists via the store.
+// ValidateDiscussionInput delegates to the frozen compatibility contract owner.
 func ValidateDiscussionInput(in DiscussionInput) FieldErrors {
-	errs := ValidateIssueInput(IssueInput{Title: in.Title, Body: in.Body})
-	if in.CategoryID == 0 {
-		if errs == nil {
-			errs = FieldErrors{}
-		}
-		errs["category"] = required("Category is required.")
-	}
-	return errs
+	return legacycontract.ValidateDiscussionInput(in)
 }
 
 // MaxLabelNameRunes is the label name length limit.

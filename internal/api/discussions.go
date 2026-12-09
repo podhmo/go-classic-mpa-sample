@@ -9,14 +9,13 @@ import (
 
 	"github.com/podhmo/go-classic-mpa-sample/internal/legacycontract"
 	"github.com/podhmo/go-classic-mpa-sample/internal/legacyconv"
-	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 )
 
 // GET /api/v1/discussions?category=&answered=&q=&sort=&page=&per_page=
 // Response: {"discussions": [...], "total": N, "page": P, "per_page": PP}
 func (h *handler) listDiscussions(w http.ResponseWriter, r *http.Request, ws *legacycontract.Workspace) {
 	q := r.URL.Query()
-	f := store.DiscussionListFilter{
+	f := legacycontract.DiscussionListFilter{
 		CategorySlug: q.Get("category"),
 		Answered:     q.Get("answered"),
 		Query:        strings.TrimSpace(q.Get("q")),
@@ -107,11 +106,11 @@ func (h *handler) createDiscussion(w http.ResponseWriter, r *http.Request, ws *l
 		writeError(w, http.StatusUnprocessableEntity, "Validation failed.", ferr2)
 		return
 	}
-	input := store.DiscussionInput{
+	input := legacycontract.DiscussionInput{
 		Title: strings.TrimSpace(deref(in.Title)), Body: strings.TrimSpace(deref(in.Body)), CategoryID: resolved,
 		LabelIDs: labelIDs,
 	}
-	if fe := store.ValidateDiscussionInput(input); fe.Any() {
+	if fe := legacycontract.ValidateDiscussionInput(input); fe.Any() {
 		writeError(w, http.StatusUnprocessableEntity, "Validation failed.", fields(fe))
 		return
 	}
@@ -148,7 +147,7 @@ func (h *handler) updateDiscussion(w http.ResponseWriter, r *http.Request, ws *l
 	if !ok {
 		return
 	}
-	input := store.DiscussionInput{Title: d.Title, Body: d.Body, CategoryID: d.Category.ID, ExpectedVersion: expected}
+	input := legacycontract.DiscussionInput{Title: d.Title, Body: d.Body, CategoryID: d.Category.ID, ExpectedVersion: expected}
 	for _, l := range d.Labels {
 		input.LabelIDs = append(input.LabelIDs, l.ID)
 	}
@@ -182,7 +181,7 @@ func (h *handler) updateDiscussion(w http.ResponseWriter, r *http.Request, ws *l
 		}
 		input.LabelIDs = labelIDs
 	}
-	if fe := store.ValidateDiscussionInput(input); fe.Any() {
+	if fe := legacycontract.ValidateDiscussionInput(input); fe.Any() {
 		writeError(w, http.StatusUnprocessableEntity, "Validation failed.", fields(fe))
 		return
 	}
@@ -289,7 +288,7 @@ func (h *handler) createDiscussionComment(w http.ResponseWriter, r *http.Request
 	writeJSON(w, http.StatusCreated, map[string]any{"comment": map[string]any{"id": cid}})
 }
 
-func findDiscussionThread(h *handler, r *http.Request, discussionID, threadID int64) *store.DiscussionThread {
+func findDiscussionThread(h *handler, r *http.Request, discussionID, threadID int64) *legacycontract.DiscussionThread {
 	thread, err := h.discussionThreadRead(r, discussionID, threadID)
 	if err != nil {
 		return nil
@@ -297,7 +296,7 @@ func findDiscussionThread(h *handler, r *http.Request, discussionID, threadID in
 	return thread
 }
 
-func findDiscussionComment(t *store.DiscussionThread, id int64) *store.DiscussionComment {
+func findDiscussionComment(t *legacycontract.DiscussionThread, id int64) *legacycontract.DiscussionComment {
 	if t == nil {
 		return nil
 	}
@@ -363,11 +362,11 @@ func derefInt(v *int64) int64 {
 	return *v
 }
 
-func categoryDTO(c store.DiscussionCategory) DiscussionCategory {
+func categoryDTO(c legacycontract.DiscussionCategory) DiscussionCategory {
 	return DiscussionCategory{ID: c.ID, Name: c.Name, Slug: c.Slug, Description: c.Description, Format: c.Format}
 }
 
-func discussionDTO(d *store.Discussion) Discussion {
+func discussionDTO(d *legacycontract.Discussion) Discussion {
 	out := Discussion{
 		ID: d.ID, Version: d.Version, Title: d.Title, Body: d.Body, Category: categoryDTO(d.Category),
 		Author: userDTO(d.Author), Answered: d.Answered,
@@ -380,7 +379,7 @@ func discussionDTO(d *store.Discussion) Discussion {
 	return out
 }
 
-func discussionThreadDTO(t *store.DiscussionThread) DiscussionThread {
+func discussionThreadDTO(t *legacycontract.DiscussionThread) DiscussionThread {
 	out := DiscussionThread{
 		ID: t.ID, Version: t.Version, IsAnswer: t.IsAnswer, Body: t.Body,
 		Author: userDTO(t.Author), CreatedAt: fmtTime(t.CreatedAt),
@@ -392,7 +391,7 @@ func discussionThreadDTO(t *store.DiscussionThread) DiscussionThread {
 	return out
 }
 
-func discussionCommentDTO(c *store.DiscussionComment) DiscussionComment {
+func discussionCommentDTO(c *legacycontract.DiscussionComment) DiscussionComment {
 	return DiscussionComment{
 		ID: c.ID, Version: c.Version, Body: c.Body,
 		Author: userDTO(c.Author), CreatedAt: fmtTime(c.CreatedAt),

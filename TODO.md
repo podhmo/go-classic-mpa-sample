@@ -18,7 +18,7 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
     - [x] **workspace contract vocabulary の抽出**: Workspace/WorkspaceInput、workspace validation、FieldError共通基盤、duplicate/last-workspace errorを `internal/legacycontract` へ移し、API/client/CLIのworkspace boundaryをowner package参照へ切り替える。
     - [x] **issue/comment contract vocabulary の抽出**: Issue/Comment/ input/patch/list filter/status/search constantsとissue/comment validation、関連sentinel errorをowner packageへ移す。
     - [x] **label contract vocabulary の抽出**: Label/LabelInput/kind constants/label validation/duplicate errorをowner packageへ移す。
-    - [ ] **discussion contract vocabulary の抽出**: Discussion/Category/Thread/Comment/input/filter/format constants/validation/discussion sentinel errorsをowner packageへ移す。
+    - [x] **discussion contract vocabulary の抽出**: Discussion/Category/Thread/Comment/input/filter/format constants/validation/discussion sentinel errorsをowner packageへ移す。
     - [ ] **pull contract vocabulary の抽出**: PullRequest/PRComment/input/filter/merge metadata/status constants/validation/pull sentinel errorsをowner packageへ移す。
     - [x] **shared account/moderation/error vocabulary の抽出**: User/APIToken/Moderation、ErrNotFound/ErrVersionConflictなどcross-resource sentinel errorをowner packageへ移す。
   - [ ] **production API implementation と classic store adapter の分離**: `internal/api` に混在する `NewLaravel` production read/write adapterと `NewClassic` legacy store backendをpackage boundaryへ分け、bootstrapがmachine compatibility以外のclassic persistenceへpackage-levelで到達しない形を検討する。

@@ -10,7 +10,6 @@ import (
 	"strings"
 
 	"github.com/podhmo/go-classic-mpa-sample/internal/legacycontract"
-	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 )
 
 // hideReasonField is the shared 422 field map for an out-of-set reason
@@ -66,7 +65,7 @@ func (h *handler) requireIssueComment(w http.ResponseWriter, r *http.Request, ws
 
 // requireThread resolves /discussions/{id}/threads/{tid} the same way
 // and returns the discussion id for the follow-up store call.
-func (h *handler) requireThread(w http.ResponseWriter, r *http.Request, ws *legacycontract.Workspace) (int64, *store.DiscussionThread, bool) {
+func (h *handler) requireThread(w http.ResponseWriter, r *http.Request, ws *legacycontract.Workspace) (int64, *legacycontract.DiscussionThread, bool) {
 	id, ok := h.pathID(w, r, "id")
 	if !ok {
 		return 0, nil, false
@@ -88,7 +87,7 @@ func (h *handler) requireThread(w http.ResponseWriter, r *http.Request, ws *lega
 }
 
 // requireReply resolves /discussions/{id}/threads/{tid}/comments/{cid}.
-func (h *handler) requireReply(w http.ResponseWriter, r *http.Request, ws *legacycontract.Workspace) (int64, *store.DiscussionComment, bool) {
+func (h *handler) requireReply(w http.ResponseWriter, r *http.Request, ws *legacycontract.Workspace) (int64, *legacycontract.DiscussionComment, bool) {
 	id, t, ok := h.requireThread(w, r, ws)
 	if !ok {
 		return 0, nil, false

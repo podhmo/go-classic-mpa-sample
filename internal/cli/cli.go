@@ -71,12 +71,12 @@ type Backend interface {
 	CreateLabel(ctx context.Context, kind string, in legacycontract.LabelInput, master bool) (int64, error)
 	ArchiveLabel(ctx context.Context, id int64, archived bool) error
 
-	ListDiscussions(ctx context.Context, f store.DiscussionListFilter) ([]*store.Discussion, int, error)
-	GetDiscussion(ctx context.Context, id int64) (*store.Discussion, error)
-	CreateDiscussion(ctx context.Context, in store.DiscussionInput, authorID int64) (int64, error)
-	UpdateDiscussion(ctx context.Context, id int64, in store.DiscussionInput) error
+	ListDiscussions(ctx context.Context, f legacycontract.DiscussionListFilter) ([]*legacycontract.Discussion, int, error)
+	GetDiscussion(ctx context.Context, id int64) (*legacycontract.Discussion, error)
+	CreateDiscussion(ctx context.Context, in legacycontract.DiscussionInput, authorID int64) (int64, error)
+	UpdateDiscussion(ctx context.Context, id int64, in legacycontract.DiscussionInput) error
 	DeleteDiscussion(ctx context.Context, id int64) error
-	ListDiscussionThreads(ctx context.Context, discussionID int64) ([]*store.DiscussionThread, error)
+	ListDiscussionThreads(ctx context.Context, discussionID int64) ([]*legacycontract.DiscussionThread, error)
 	CreateDiscussionThread(ctx context.Context, discussionID int64, body string, authorID int64) (int64, error)
 	CreateDiscussionComment(ctx context.Context, discussionID, threadID int64, body string, authorID int64) (int64, error)
 	SetThreadAnswer(ctx context.Context, discussionID, threadID int64, answer bool) error
@@ -86,7 +86,7 @@ type Backend interface {
 	UpdateDiscussionComment(ctx context.Context, discussionID, threadID, commentID int64, body string) error
 	DeleteDiscussionComment(ctx context.Context, discussionID, threadID, commentID int64) error
 	SetDiscussionCommentHidden(ctx context.Context, discussionID, threadID, commentID int64, reason string) error
-	ListDiscussionCategories(ctx context.Context) ([]*store.DiscussionCategory, error)
+	ListDiscussionCategories(ctx context.Context) ([]*legacycontract.DiscussionCategory, error)
 
 	// Pull requests — workspace-independent (docs/sketch/ja/
 	// pull-requests.md §7). `zatu pr` drives these; local mode does the
@@ -185,22 +185,22 @@ func (b localBackend) ArchiveLabel(ctx context.Context, id int64, archived bool)
 	return actions.ArchiveLabel(b.conn.Context(ctx), id, archived)
 }
 
-func (b localBackend) ListDiscussions(ctx context.Context, f store.DiscussionListFilter) ([]*store.Discussion, int, error) {
+func (b localBackend) ListDiscussions(ctx context.Context, f legacycontract.DiscussionListFilter) ([]*legacycontract.Discussion, int, error) {
 	discussions, total, err := discussionload.ListDiscussions(b.conn.Context(ctx), b.wsID, legacyconv.DiscussionFilter(f))
 	return legacyconv.Discussions(discussions), total, err
 }
 
-func (b localBackend) GetDiscussion(ctx context.Context, id int64) (*store.Discussion, error) {
+func (b localBackend) GetDiscussion(ctx context.Context, id int64) (*legacycontract.Discussion, error) {
 	discussion, err := discussionload.DiscussionInWorkspace(b.conn.Context(ctx), b.wsID, id)
 	return legacyconv.Discussion(discussion), err
 }
 
-func (b localBackend) ListDiscussionThreads(ctx context.Context, discussionID int64) ([]*store.DiscussionThread, error) {
+func (b localBackend) ListDiscussionThreads(ctx context.Context, discussionID int64) ([]*legacycontract.DiscussionThread, error) {
 	_, threads, err := discussionload.DetailInWorkspace(b.conn.Context(ctx), b.wsID, discussionID)
 	return legacyconv.DiscussionThreads(threads), err
 }
 
-func (b localBackend) ListDiscussionCategories(ctx context.Context) ([]*store.DiscussionCategory, error) {
+func (b localBackend) ListDiscussionCategories(ctx context.Context) ([]*legacycontract.DiscussionCategory, error) {
 	categories, err := discussionload.ListCategories(b.conn.Context(ctx))
 	return legacyconv.DiscussionCategories(categories), err
 }
@@ -266,7 +266,7 @@ func (b localBackend) SetCommentHidden(ctx context.Context, issueID, commentID i
 	return actions.SetCommentHidden(b.conn.Context(ctx), issueID, commentID, reason)
 }
 
-func (b localBackend) CreateDiscussion(ctx context.Context, in store.DiscussionInput, authorID int64) (int64, error) {
+func (b localBackend) CreateDiscussion(ctx context.Context, in legacycontract.DiscussionInput, authorID int64) (int64, error) {
 	discussion, err := actions.CreateDiscussion(b.conn.Context(ctx), b.wsID, legacyconv.DiscussionInput(in), authorID)
 	if err != nil {
 		return 0, err
@@ -274,7 +274,7 @@ func (b localBackend) CreateDiscussion(ctx context.Context, in store.DiscussionI
 	return discussion.ID, nil
 }
 
-func (b localBackend) UpdateDiscussion(ctx context.Context, id int64, in store.DiscussionInput) error {
+func (b localBackend) UpdateDiscussion(ctx context.Context, id int64, in legacycontract.DiscussionInput) error {
 	if _, err := b.GetDiscussion(ctx, id); err != nil {
 		return err
 	}

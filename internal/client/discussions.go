@@ -8,12 +8,12 @@ import (
 	"strconv"
 
 	api "github.com/podhmo/go-classic-mpa-sample/internal/apiwire"
-	"github.com/podhmo/go-classic-mpa-sample/internal/store"
+	"github.com/podhmo/go-classic-mpa-sample/internal/legacycontract"
 )
 
 // ListDiscussions maps the filter onto the list endpoint's query
 // parameters (category is a slug, like the ?category= URL filter).
-func (c *Client) ListDiscussions(ctx context.Context, f store.DiscussionListFilter) ([]*store.Discussion, int, error) {
+func (c *Client) ListDiscussions(ctx context.Context, f legacycontract.DiscussionListFilter) ([]*legacycontract.Discussion, int, error) {
 	q := url.Values{}
 	if f.CategorySlug != "" {
 		q.Set("category", f.CategorySlug)
@@ -28,7 +28,7 @@ func (c *Client) ListDiscussions(ctx context.Context, f store.DiscussionListFilt
 		q.Set("sort", f.Sort)
 	}
 	return listWindow(ctx, f.Page, f.PerPage,
-		func(apiPage, apiPerPage int) ([]*store.Discussion, int, error) {
+		func(apiPage, apiPerPage int) ([]*legacycontract.Discussion, int, error) {
 			q.Set("page", strconv.Itoa(apiPage))
 			if apiPerPage > 0 {
 				q.Set("per_page", strconv.Itoa(apiPerPage))
@@ -39,7 +39,7 @@ func (c *Client) ListDiscussions(ctx context.Context, f store.DiscussionListFilt
 		})
 }
 
-func (c *Client) listDiscussionsPage(ctx context.Context, q url.Values) ([]*store.Discussion, int, error) {
+func (c *Client) listDiscussionsPage(ctx context.Context, q url.Values) ([]*legacycontract.Discussion, int, error) {
 	var res struct {
 		Discussions []api.Discussion `json:"discussions"`
 		Total       int              `json:"total"`
@@ -47,14 +47,14 @@ func (c *Client) listDiscussionsPage(ctx context.Context, q url.Values) ([]*stor
 	if err := c.doWorkspaceRecordEndpoint(ctx, "GET", c.wsPath("discussions?")+q.Encode(), nil, &res); err != nil {
 		return nil, 0, err
 	}
-	out := make([]*store.Discussion, 0, len(res.Discussions))
+	out := make([]*legacycontract.Discussion, 0, len(res.Discussions))
 	for _, d := range res.Discussions {
 		out = append(out, discussionFromDTO(d))
 	}
 	return out, res.Total, nil
 }
 
-func (c *Client) GetDiscussion(ctx context.Context, id int64) (*store.Discussion, error) {
+func (c *Client) GetDiscussion(ctx context.Context, id int64) (*legacycontract.Discussion, error) {
 	var res struct {
 		Discussion api.Discussion `json:"discussion"`
 	}
@@ -67,14 +67,14 @@ func (c *Client) GetDiscussion(ctx context.Context, id int64) (*store.Discussion
 // ListDiscussionThreads reads threads off the detail endpoint — like
 // ListComments there is no dedicated GET. A missing discussion surfaces
 // as *Error{Status:404} that satisfies errors.Is(err, legacycontract.ErrNotFound).
-func (c *Client) ListDiscussionThreads(ctx context.Context, discussionID int64) ([]*store.DiscussionThread, error) {
+func (c *Client) ListDiscussionThreads(ctx context.Context, discussionID int64) ([]*legacycontract.DiscussionThread, error) {
 	var res struct {
 		Threads []api.DiscussionThread `json:"threads"`
 	}
 	if err := c.doWorkspaceRecordEndpoint(ctx, "GET", c.wsPath("discussions/")+fmt.Sprint(discussionID), nil, &res); err != nil {
 		return nil, err
 	}
-	out := make([]*store.DiscussionThread, 0, len(res.Threads))
+	out := make([]*legacycontract.DiscussionThread, 0, len(res.Threads))
 	for _, t := range res.Threads {
 		out = append(out, discussionThreadFromDTO(t, discussionID))
 	}
@@ -83,7 +83,7 @@ func (c *Client) ListDiscussionThreads(ctx context.Context, discussionID int64) 
 
 // CreateDiscussion posts the discussion; the server resolves the author
 // from the token, so authorID is ignored here.
-func (c *Client) CreateDiscussion(ctx context.Context, in store.DiscussionInput, _ int64) (int64, error) {
+func (c *Client) CreateDiscussion(ctx context.Context, in legacycontract.DiscussionInput, _ int64) (int64, error) {
 	var res struct {
 		Discussion api.Discussion `json:"discussion"`
 	}
@@ -96,7 +96,7 @@ func (c *Client) CreateDiscussion(ctx context.Context, in store.DiscussionInput,
 	return res.Discussion.ID, nil
 }
 
-func (c *Client) UpdateDiscussion(ctx context.Context, id int64, in store.DiscussionInput) error {
+func (c *Client) UpdateDiscussion(ctx context.Context, id int64, in legacycontract.DiscussionInput) error {
 	labelIDs := in.LabelIDs
 	if labelIDs == nil {
 		// Same nil-means-clear convention as UpdateIssue.
@@ -205,17 +205,17 @@ func (c *Client) SetDiscussionCommentHidden(ctx context.Context, discussionID, t
 		body, nil)
 }
 
-func (c *Client) ListDiscussionCategories(ctx context.Context) ([]*store.DiscussionCategory, error) {
+func (c *Client) ListDiscussionCategories(ctx context.Context) ([]*legacycontract.DiscussionCategory, error) {
 	var res struct {
 		Categories []api.DiscussionCategory `json:"categories"`
 	}
 	if err := c.do(ctx, "GET", "/discussion-categories", nil, &res); err != nil {
 		return nil, err
 	}
-	out := make([]*store.DiscussionCategory, 0, len(res.Categories))
+	out := make([]*legacycontract.DiscussionCategory, 0, len(res.Categories))
 	for _, c := range res.Categories {
 		c := c
-		out = append(out, &store.DiscussionCategory{
+		out = append(out, &legacycontract.DiscussionCategory{
 			ID: c.ID, Name: c.Name, Slug: c.Slug,
 			Description: c.Description, Format: c.Format,
 		})
@@ -223,8 +223,8 @@ func (c *Client) ListDiscussionCategories(ctx context.Context) ([]*store.Discuss
 	return out, nil
 }
 
-func discussionFromDTO(d api.Discussion) *store.Discussion {
-	out := &store.Discussion{
+func discussionFromDTO(d api.Discussion) *legacycontract.Discussion {
+	out := &legacycontract.Discussion{
 		ID: d.ID, Version: d.Version, Title: d.Title, Body: d.Body,
 		Category:  categoryFromDTO(d.Category),
 		Author:    userFromDTO(d.Author),
@@ -237,8 +237,8 @@ func discussionFromDTO(d api.Discussion) *store.Discussion {
 	return out
 }
 
-func discussionThreadFromDTO(t api.DiscussionThread, discussionID int64) *store.DiscussionThread {
-	out := &store.DiscussionThread{
+func discussionThreadFromDTO(t api.DiscussionThread, discussionID int64) *legacycontract.DiscussionThread {
+	out := &legacycontract.DiscussionThread{
 		ID: t.ID, Version: t.Version, DiscussionID: discussionID,
 		IsAnswer: t.IsAnswer, Body: t.Body,
 		Author:     userFromDTO(t.Author),
@@ -251,8 +251,8 @@ func discussionThreadFromDTO(t api.DiscussionThread, discussionID int64) *store.
 	return out
 }
 
-func discussionCommentFromDTO(c api.DiscussionComment, threadID int64) *store.DiscussionComment {
-	return &store.DiscussionComment{
+func discussionCommentFromDTO(c api.DiscussionComment, threadID int64) *legacycontract.DiscussionComment {
+	return &legacycontract.DiscussionComment{
 		ID: c.ID, Version: c.Version, ThreadID: threadID, Body: c.Body,
 		Author:     userFromDTO(c.Author),
 		CreatedAt:  parseTime(c.CreatedAt),
@@ -260,8 +260,8 @@ func discussionCommentFromDTO(c api.DiscussionComment, threadID int64) *store.Di
 	}
 }
 
-func categoryFromDTO(c api.DiscussionCategory) store.DiscussionCategory {
-	return store.DiscussionCategory{
+func categoryFromDTO(c api.DiscussionCategory) legacycontract.DiscussionCategory {
+	return legacycontract.DiscussionCategory{
 		ID: c.ID, Name: c.Name, Slug: c.Slug,
 		Description: c.Description, Format: c.Format,
 	}
