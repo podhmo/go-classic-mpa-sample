@@ -5,9 +5,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/podhmo/go-classic-mpa-sample/internal/legacybcrypt"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	"github.com/podhmo/go-classic-mpa-sample/internal/storetest"
-	"github.com/podhmo/go-classic-mpa-sample/support/passwordauth"
 )
 
 func TestIssueContractFakeStore(t *testing.T) {
@@ -26,7 +26,7 @@ func TestIssueContractFakeStore(t *testing.T) {
 			},
 			SeedUser: func(tb testing.TB, name string) int64 {
 				tb.Helper()
-				hash, err := passwordauth.HashBcryptPassword("password123")
+				hash, err := legacybcrypt.HashPassword("password123")
 				if err != nil {
 					tb.Fatalf("HashPassword: %v", err)
 				}

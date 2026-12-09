@@ -10,6 +10,7 @@ import (
 	"golang.org/x/crypto/bcrypt"
 
 	"go.laravel.com/db"
+	"go.laravel.com/hash"
 	"go.laravel.com/model"
 
 	"github.com/podhmo/go-classic-mpa-sample/actions"
@@ -146,7 +147,7 @@ func TestLaravelRegisterValidationContract(t *testing.T) {
 
 func TestLaravelLoginIssuesLaravelSession(t *testing.T) {
 	client := tests.New(t)
-	costTwelveHash, err := passwordauth.HashBcryptPassword("password")
+	costTwelveHash, err := (hash.Hasher{Rounds: 12}).Make("password")
 	if err != nil {
 		t.Fatalf("cost twelve fixture hash: %v", err)
 	}
@@ -188,7 +189,7 @@ func TestLaravelLoginRememberMeReauthenticatesAfterSessionEnds(t *testing.T) {
 	defer srv.Close()
 	client := experimentClient(t)
 
-	hash, err := passwordauth.HashBcryptPassword("password")
+	hash, err := (hash.Hasher{Rounds: 12}).Make("password")
 	if err != nil {
 		t.Fatalf("HashPassword: %v", err)
 	}
@@ -335,9 +336,9 @@ func TestLegacySessionCookieDoesNotAuthenticate(t *testing.T) {
 	defer srv.Close()
 	client := experimentClient(t)
 
-	hash, err := passwordauth.HashBcryptPassword("password")
+	hash, err := (hash.Hasher{Rounds: 12}).Make("password")
 	if err != nil {
-		t.Fatalf("HashBcryptPassword: %v", err)
+		t.Fatalf("bcrypt fixture hash: %v", err)
 	}
 	user, err := actions.CreateUser(database.DB.Context(t.Context()), "alice", hash)
 	if err != nil {
@@ -392,9 +393,9 @@ func TestLaravelSessionSurvivesServerRestart(t *testing.T) {
 	first, database := newExperimentServerAt(t, dbPath)
 	client := experimentClient(t)
 
-	hash, err := passwordauth.HashBcryptPassword("password")
+	hash, err := (hash.Hasher{Rounds: 12}).Make("password")
 	if err != nil {
-		t.Fatalf("HashBcryptPassword: %v", err)
+		t.Fatalf("bcrypt fixture hash: %v", err)
 	}
 	if _, err := actions.CreateUser(database.DB.Context(t.Context()), "alice", hash); err != nil {
 		t.Fatalf("CreateUser: %v", err)
@@ -448,9 +449,9 @@ func TestLegacyFallbackNotFoundUsesLaravelCurrentUser(t *testing.T) {
 	defer srv.Close()
 	client := experimentClient(t)
 
-	hash, err := passwordauth.HashBcryptPassword("password")
+	hash, err := (hash.Hasher{Rounds: 12}).Make("password")
 	if err != nil {
-		t.Fatalf("HashBcryptPassword: %v", err)
+		t.Fatalf("bcrypt fixture hash: %v", err)
 	}
 	if _, err := actions.CreateUser(database.DB.Context(t.Context()), "alice", hash); err != nil {
 		t.Fatalf("CreateUser: %v", err)

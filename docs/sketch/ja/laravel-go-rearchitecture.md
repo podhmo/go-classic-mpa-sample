@@ -1231,3 +1231,6 @@ master labelとdemo userのcount+createを `model.FirstOrCreate` へ置き換え
 ## 実装ログ: bcrypt credential check の `auth.Validate` 化（2026-12-10）
 
 `Options.Users` にname login用のmodel users providerを登録し、`actions.AuthenticateUser` のbcrypt検証/rehashをframework validationへ移した。legacy Argon2id fallbackとmigrationのみactionに残る。login/rehash/legacy migration系feature testを確認し、backend-only変更のため `make test-storybook` は省略した。
+## 実装ログ: bcrypt compatibility helper の frozen internal 分離（2026-12-10）
+
+classic store/web専用のbcrypt helperを `internal/legacybcrypt` へ移し、`support/passwordauth` からframework hashと重複する関数を外した。production-owned demo seedとfeature fixtureはframework hash primitiveを使う。backend-only変更のため `make test-storybook` は省略した。

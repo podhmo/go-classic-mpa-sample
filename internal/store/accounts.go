@@ -8,6 +8,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/podhmo/go-classic-mpa-sample/internal/legacybcrypt"
 	"github.com/podhmo/go-classic-mpa-sample/internal/legacycontract"
 	"github.com/podhmo/go-classic-mpa-sample/support/passwordauth"
 
@@ -23,7 +24,7 @@ type User = legacycontract.User
 const maxBcryptPasswordBytes = 72
 
 // CreateUser inserts a user with a pre-computed bcrypt password hash (see
-// passwordauth.HashBcryptPassword). Returns ErrDuplicateName when the name
+// legacybcrypt.HashPassword). Returns ErrDuplicateName when the name
 // is already taken.
 func (s *Store) CreateUser(ctx context.Context, name, passwordHash string) (int64, error) {
 	res, err := s.db.ExecContext(ctx,
@@ -91,7 +92,7 @@ func (s *Store) AuthenticateUser(ctx context.Context, name, password string) (*U
 	}
 	u.CreatedAt = created.Time
 	if bcryptHash.Valid && bcryptHash.String != "" {
-		if !passwordauth.VerifyBcryptPassword(password, bcryptHash.String) {
+		if !legacybcrypt.VerifyPassword(password, bcryptHash.String) {
 			return nil, ErrInvalidCredentials
 		}
 		return &u, nil
@@ -105,7 +106,7 @@ func (s *Store) AuthenticateUser(ctx context.Context, name, password string) (*U
 	if len(password) > maxBcryptPasswordBytes {
 		return &u, nil
 	}
-	migrated, err := passwordauth.HashBcryptPassword(password)
+	migrated, err := legacybcrypt.HashPassword(password)
 	if err != nil {
 		return nil, err
 	}

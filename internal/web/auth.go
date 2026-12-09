@@ -12,9 +12,9 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/podhmo/go-classic-mpa-sample/internal/legacybcrypt"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	"github.com/podhmo/go-classic-mpa-sample/support/authflow"
-	"github.com/podhmo/go-classic-mpa-sample/support/passwordauth"
 )
 
 const (
@@ -158,7 +158,7 @@ func (h *handler) register(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	hash, err := passwordauth.HashBcryptPassword(password)
+	hash, err := legacybcrypt.HashPassword(password)
 	if err != nil {
 		h.internalError(w, r, err)
 		return

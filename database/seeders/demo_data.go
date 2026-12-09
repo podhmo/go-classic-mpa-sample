@@ -5,10 +5,10 @@ import (
 	"time"
 
 	"go.laravel.com/db"
+	"go.laravel.com/hash"
 	"go.laravel.com/model"
 
 	"github.com/podhmo/go-classic-mpa-sample/models"
-	"github.com/podhmo/go-classic-mpa-sample/support/passwordauth"
 )
 
 const (
@@ -64,7 +64,7 @@ func seedDemoModels(ctx context.Context) error {
 			}
 		}
 
-		demoHash, err := passwordauth.HashBcryptPassword("demo")
+		demoHash, err := (hash.Hasher{}).Make("demo")
 		if err != nil {
 			return err
 		}

@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/podhmo/go-classic-mpa-sample/internal/legacybcrypt"
 	"github.com/podhmo/go-classic-mpa-sample/support/passwordauth"
 )
 
@@ -15,7 +16,7 @@ func TestCreateUserAndAuthenticate(t *testing.T) {
 	s := newTestStore(t)
 	ctx := context.Background()
 
-	hash, err := passwordauth.HashBcryptPassword("correct horse")
+	hash, err := legacybcrypt.HashPassword("correct horse")
 	if err != nil {
 		t.Fatalf("HashPassword: %v", err)
 	}
@@ -58,7 +59,7 @@ func TestCreateUserAndAuthenticate(t *testing.T) {
 func TestCreateUserDuplicateName(t *testing.T) {
 	s := newTestStore(t)
 	ctx := context.Background()
-	hash, _ := passwordauth.HashBcryptPassword("pw")
+	hash, _ := legacybcrypt.HashPassword("pw")
 
 	if _, err := s.CreateUser(ctx, "Bob", hash); err != nil {
 		t.Fatalf("CreateUser: %v", err)
@@ -73,7 +74,7 @@ func TestCreateUserDuplicateName(t *testing.T) {
 func TestSessionLifecycle(t *testing.T) {
 	s := newTestStore(t)
 	ctx := context.Background()
-	hash, _ := passwordauth.HashBcryptPassword("pw")
+	hash, _ := legacybcrypt.HashPassword("pw")
 	uid, err := s.CreateUser(ctx, "carol", hash)
 	if err != nil {
 		t.Fatalf("CreateUser: %v", err)
@@ -122,7 +123,7 @@ func TestSessionLifecycle(t *testing.T) {
 func TestSessionExpiryAndRenewal(t *testing.T) {
 	s := newTestStore(t)
 	ctx := context.Background()
-	hash, _ := passwordauth.HashBcryptPassword("pw")
+	hash, _ := legacybcrypt.HashPassword("pw")
 	uid, _ := s.CreateUser(ctx, "dave", hash)
 	insert := func(token string, createdAt, expiresAt time.Time) {
 		t.Helper()
@@ -197,7 +198,7 @@ func TestSessionExpiryAndRenewal(t *testing.T) {
 func TestUserByName(t *testing.T) {
 	s := newTestStore(t)
 	ctx := context.Background()
-	hash, _ := passwordauth.HashBcryptPassword("pw")
+	hash, _ := legacybcrypt.HashPassword("pw")
 	if _, err := s.CreateUser(ctx, "dave", hash); err != nil {
 		t.Fatalf("CreateUser: %v", err)
 	}
@@ -220,7 +221,7 @@ func TestUserByName(t *testing.T) {
 func TestAPITokenLifecycle(t *testing.T) {
 	s := newTestStore(t)
 	ctx := context.Background()
-	hash, _ := passwordauth.HashBcryptPassword("pw")
+	hash, _ := legacybcrypt.HashPassword("pw")
 	uid, err := s.CreateUser(ctx, "erin", hash)
 	if err != nil {
 		t.Fatalf("CreateUser: %v", err)
@@ -279,7 +280,7 @@ func TestAPITokenLifecycle(t *testing.T) {
 func TestListAndDeleteAPITokenByID(t *testing.T) {
 	s := newTestStore(t)
 	ctx := context.Background()
-	hash, _ := passwordauth.HashBcryptPassword("pw")
+	hash, _ := legacybcrypt.HashPassword("pw")
 	uid, err := s.CreateUser(ctx, "frank", hash)
 	if err != nil {
 		t.Fatalf("CreateUser: %v", err)
@@ -358,7 +359,7 @@ func TestAuthenticateMigratesLegacyArgonPassword(t *testing.T) {
 	if err := s.db.QueryRowContext(ctx, "SELECT password, password_hash FROM users WHERE id = ?", id).Scan(&migrated, &old); err != nil {
 		t.Fatal(err)
 	}
-	if !migrated.Valid || !passwordauth.VerifyBcryptPassword("correct horse", migrated.String) {
+	if !migrated.Valid || !legacybcrypt.VerifyPassword("correct horse", migrated.String) {
 		t.Fatalf("migrated bcrypt password = %q", migrated.String)
 	}
 	if old.Valid {

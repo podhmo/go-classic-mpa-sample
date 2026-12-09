@@ -7,12 +7,12 @@ import (
 
 	"go.laravel.com/db"
 	"go.laravel.com/db/sqlite"
+	"go.laravel.com/hash"
 	"go.laravel.com/model"
 
 	"github.com/podhmo/go-classic-mpa-sample/database/factories"
 	"github.com/podhmo/go-classic-mpa-sample/database/migrations"
 	"github.com/podhmo/go-classic-mpa-sample/models"
-	"github.com/podhmo/go-classic-mpa-sample/support/passwordauth"
 )
 
 func openTestDatabase(t *testing.T) context.Context {
@@ -172,7 +172,7 @@ func TestEnsureDemoDataSeedsDemoCorpusIdempotently(t *testing.T) {
 	if err != nil {
 		t.Fatalf("demo user: %v", err)
 	}
-	if demo.Password == nil || !passwordauth.VerifyBcryptPassword("demo", *demo.Password) {
+	if demo.Password == nil || !hash.Check("demo", *demo.Password) {
 		t.Fatal("demo user password is not the runtime bcrypt demo hash")
 	}
 

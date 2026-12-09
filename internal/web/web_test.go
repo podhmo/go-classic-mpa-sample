@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/podhmo/go-classic-mpa-sample/internal/legacybcrypt"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	"github.com/podhmo/go-classic-mpa-sample/support/passwordauth"
 )
@@ -947,7 +948,7 @@ func (f *fakeStore) userByName(name string) *fakeUser {
 // addUser is a test helper that registers a user with a real password.
 func (f *fakeStore) addUser(t *testing.T, name, password string) *store.User {
 	t.Helper()
-	hash, err := passwordauth.HashBcryptPassword(password)
+	hash, err := legacybcrypt.HashPassword(password)
 	if err != nil {
 		t.Fatalf("passwordauth.HashPassword: %v", err)
 	}
@@ -1051,7 +1052,7 @@ func (f *fakeStore) AuthenticateUser(_ context.Context, name, password string) (
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	fu := f.userByName(name)
-	if fu == nil || !passwordauth.VerifyBcryptPassword(password, fu.passwordHash) {
+	if fu == nil || !legacybcrypt.VerifyPassword(password, fu.passwordHash) {
 		return nil, store.ErrInvalidCredentials
 	}
 	u := fu.user
