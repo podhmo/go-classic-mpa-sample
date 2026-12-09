@@ -1486,3 +1486,8 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 
 - markdown export本体は既にproduction model projectionだけを受け取るpure rendererであり、frozen machine compatibility wrapperは `internal/legacyconv` 側へ分離済みだった。upstream structure.mdの「integration/domain packageはrootへ置く」形に合わせ、serializer本体を `internal/export` からroot `export` へ移した。
 - `/api/v1` と `zatu` のfrozen DTO変換は引き続き `internal/legacyconv` がownし、root移動はwire contractやclassic store ownershipの変更ではない。production browser handlerも同じserializerを直接使う。
+
+## pull git integration は root `gitrepo` package が持つ（2026-12-10）
+
+- `internal/gitrepo` はlegacy implementationではなく、production pull workflow・API adapter・CLI local backendが共有するgit integrationだった。upstream structure.md/services.mdの「integration実装はrootの専用packageへ置き、`services` はthin wiringに保つ」形に合わせ、root `gitrepo` へ移した。
+- `services.Services` はこれまでどおり `gitrepo.PullOperations` interfaceをfield typeとして参照するだけにし、repo resolution/pin/merge subprocess ownershipはintegration packageへ残す。physical moveに伴うbehavior変更はない。

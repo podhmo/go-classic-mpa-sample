@@ -11,8 +11,8 @@ import (
 
 	lweb "go.laravel.com/web"
 
+	"github.com/podhmo/go-classic-mpa-sample/gitrepo"
 	"github.com/podhmo/go-classic-mpa-sample/internal/events"
-	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
 	"github.com/podhmo/go-classic-mpa-sample/models"
 	"github.com/podhmo/go-classic-mpa-sample/services"
 	"github.com/podhmo/go-classic-mpa-sample/support/apperror"

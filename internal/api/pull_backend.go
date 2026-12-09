@@ -5,7 +5,7 @@ import (
 	"log"
 	"time"
 
-	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
+	"github.com/podhmo/go-classic-mpa-sample/gitrepo"
 	"github.com/podhmo/go-classic-mpa-sample/internal/legacycontract"
 )
 

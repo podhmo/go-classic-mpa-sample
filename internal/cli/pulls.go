@@ -19,8 +19,8 @@ import (
 	api "github.com/podhmo/go-classic-mpa-sample/internal/apiwire"
 
 	"github.com/podhmo/go-classic-mpa-sample/export"
+	"github.com/podhmo/go-classic-mpa-sample/gitrepo"
 	"github.com/podhmo/go-classic-mpa-sample/internal/client"
-	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
 	"github.com/podhmo/go-classic-mpa-sample/internal/legacycontract"
 	"github.com/podhmo/go-classic-mpa-sample/internal/legacyconv"
 )

@@ -18,7 +18,7 @@ import (
 	laraveldb "go.laravel.com/db"
 	"go.laravel.com/db/sqlite"
 
-	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
+	"github.com/podhmo/go-classic-mpa-sample/gitrepo"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 )
 

@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
+	"github.com/podhmo/go-classic-mpa-sample/gitrepo"
 )
 
 func TestFileAnchorEncodingIsCollisionFree(t *testing.T) {

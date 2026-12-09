@@ -7,8 +7,8 @@ import (
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
 
+	"github.com/podhmo/go-classic-mpa-sample/gitrepo"
 	"github.com/podhmo/go-classic-mpa-sample/internal/events"
-	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
 )
 
 type Services struct {
