@@ -847,3 +847,9 @@ kernelがtrailing slashを落とすため、trailing slash requestだけはouter
 
 exported route actionの名前とURL contractは変えず、private helperの呼び出しだけを関数へ平坦化した。`go test ./...`、`go vet ./...`、gofmt を通した。UI surface自体は変えていないため `make test-storybook` はこのsliceでは省略した。
 
+## 実装ログ: pulls handler transitional dependencies の除去（2026-12-09）
+
+`handlers/pulls` からも `dependencies` / `handlersFrom` とexported actionの薄いforwarderを除いた。pullはissue/discussionよりgit repository serviceへの参照が多いため、form/create/store/detail helperでは `services.From(r).Pulls` をその関数内のlocal variableとして引き、SSEでは `services.From(r).Hub` を引く。requestごとのstateful structではなく、依存解決を使う関数へ閉じ込める形にした。
+
+これで `handlers/` 配下から `dependencies` structと `handlersFrom` assemblingは消え、大きいresourceも小さいresourceと同じくpackage-level actionへ揃った。URL、fragment、validation、SSE contractは変えていない。`go test ./...`、`go vet ./...`、gofmt を通した。UI surface自体は変えていないため `make test-storybook` はこのsliceでは省略した。
+

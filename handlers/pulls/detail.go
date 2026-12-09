@@ -14,6 +14,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/internal/events"
 	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
 	"github.com/podhmo/go-classic-mpa-sample/models"
+	"github.com/podhmo/go-classic-mpa-sample/services"
 	"github.com/podhmo/go-classic-mpa-sample/support/apperror"
 	"github.com/podhmo/go-classic-mpa-sample/support/layout"
 	"github.com/podhmo/go-classic-mpa-sample/support/pullerror"
@@ -34,7 +35,7 @@ type pullDetailPage struct {
 	CommentError   string
 }
 
-func (h *dependencies) requirePull(r *lweb.Request) (*models.PullRequest, error) {
+func requirePull(r *lweb.Request) (*models.PullRequest, error) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil || id <= 0 {
 		return nil, sql.ErrNoRows
@@ -42,24 +43,25 @@ func (h *dependencies) requirePull(r *lweb.Request) (*models.PullRequest, error)
 	return pullload.PullByID(r, id)
 }
 
-func (h *dependencies) loadPullView(r *lweb.Request, pr *models.PullRequest) (commits []gitrepo.Commit, check *gitrepo.MergeCheck) {
+func loadPullView(r *lweb.Request, pr *models.PullRequest) (commits []gitrepo.Commit, check *gitrepo.MergeCheck) {
+	repo := services.From(r).Pulls
 	from, to := pullgit.DiffRange(pr)
 	open := pr.Open()
 	if open {
-		baseSHA, headSHA, err := h.repo.RevParsePair(r.Context(), pr.BaseRef, pr.HeadRef)
+		baseSHA, headSHA, err := repo.RevParsePair(r.Context(), pr.BaseRef, pr.HeadRef)
 		if err != nil {
 			log.Printf("laravelapp: pulls: resolve refs #%d: %v", pr.ID, err)
 			return nil, nil
 		}
 		from, to = baseSHA, headSHA
 	}
-	if c, err := h.repo.Log(r.Context(), from, to); err == nil {
+	if c, err := repo.Log(r.Context(), from, to); err == nil {
 		commits = c
 	} else {
 		log.Printf("laravelapp: pulls: log %s..%s: %v", from, to, err)
 	}
 	if open {
-		if mc, err := h.repo.CheckMergeResolved(r.Context(), from, to); err == nil {
+		if mc, err := repo.CheckMergeResolved(r.Context(), from, to); err == nil {
 			check = mc
 		} else {
 			log.Printf("laravelapp: pulls: check merge #%d: %v", pr.ID, err)
@@ -68,28 +70,29 @@ func (h *dependencies) loadPullView(r *lweb.Request, pr *models.PullRequest) (co
 	return commits, check
 }
 
-func (h *dependencies) pinRepairState(r *lweb.Request, pr *models.PullRequest) (needs, repairable bool) {
+func pinRepairState(r *lweb.Request, pr *models.PullRequest) (needs, repairable bool) {
+	repo := services.From(r).Pulls
 	expected := ""
 	if !pr.Open() {
 		expected = pr.HeadSHAValue()
 	}
-	needs, _, err := h.repo.PinRepairState(r.Context(), pr.ID, expected)
+	needs, _, err := repo.PinRepairState(r.Context(), pr.ID, expected)
 	if err != nil || !needs {
 		return needs, false
 	}
 	if pr.Open() {
-		_, err = h.repo.RevParse(r.Context(), pr.HeadRef)
+		_, err = repo.RevParse(r.Context(), pr.HeadRef)
 		return true, err == nil
 	}
 	return true, expected != ""
 }
 
-func (h *dependencies) detailPage(r *lweb.Request) (pullDetailPage, error) {
-	base, err := h.page(r)
+func detailPage(r *lweb.Request) (pullDetailPage, error) {
+	base, err := page(r)
 	if err != nil {
 		return pullDetailPage{}, err
 	}
-	pr, err := h.requirePull(r)
+	pr, err := requirePull(r)
 	if err != nil {
 		return pullDetailPage{}, err
 	}
@@ -97,8 +100,8 @@ func (h *dependencies) detailPage(r *lweb.Request) (pullDetailPage, error) {
 	if err != nil {
 		return pullDetailPage{}, err
 	}
-	commits, check := h.loadPullView(r, pr)
-	pinNeeds, pinRepairable := h.pinRepairState(r, pr)
+	commits, check := loadPullView(r, pr)
+	pinNeeds, pinRepairable := pinRepairState(r, pr)
 	return pullDetailPage{
 		Base:           base,
 		PR:             pr,
@@ -110,16 +113,16 @@ func (h *dependencies) detailPage(r *lweb.Request) (pullDetailPage, error) {
 	}, nil
 }
 
-func (h *dependencies) Show(r *lweb.Request) *lweb.Response {
-	page, err := h.detailPage(r)
+func Show(r *lweb.Request) *lweb.Response {
+	page, err := detailPage(r)
 	if err != nil {
 		return pullerror.Error(err)
 	}
 	return lweb.View("pulls.show", page)
 }
 
-func (h *dependencies) ArticleFragment(r *lweb.Request) *lweb.Response {
-	page, err := h.detailPage(r)
+func ArticleFragment(r *lweb.Request) *lweb.Response {
+	page, err := detailPage(r)
 	if err != nil {
 		return pullerror.Error(err)
 	}
@@ -158,8 +161,8 @@ func filterPRComments(comments []*models.PullComment, ids map[int64]bool) []*mod
 	return out
 }
 
-func (h *dependencies) CommentsFragment(r *lweb.Request) *lweb.Response {
-	pr, err := h.requirePull(r)
+func CommentsFragment(r *lweb.Request) *lweb.Response {
+	pr, err := requirePull(r)
 	if err != nil {
 		return pullerror.Error(err)
 	}
@@ -171,7 +174,7 @@ func (h *dependencies) CommentsFragment(r *lweb.Request) *lweb.Response {
 	if err != nil {
 		return pullerror.Error(err)
 	}
-	base, err := h.page(r)
+	base, err := page(r)
 	if err != nil {
 		return pullerror.Error(err)
 	}
@@ -182,15 +185,16 @@ func (h *dependencies) CommentsFragment(r *lweb.Request) *lweb.Response {
 	}).Fragment("pr_comments_update")
 }
 
-func (h *dependencies) DetailEvents(r *lweb.Request) *lweb.Response {
-	if h.hub == nil {
+func DetailEvents(r *lweb.Request) *lweb.Response {
+	hub := services.From(r).Hub
+	if hub == nil {
 		return lweb.Abort(http.StatusNotFound)
 	}
-	pr, err := h.requirePull(r)
+	pr, err := requirePull(r)
 	if err != nil {
 		return pullerror.Error(err)
 	}
-	ch, unsub := h.hub.Subscribe(events.PullRequestTopic(pr.ID))
+	ch, unsub := hub.Subscribe(events.PullRequestTopic(pr.ID))
 	return lweb.EventStream{
 		KeepAlive: 25 * time.Second,
 		Stream: func(send func(lweb.Event) error) error {

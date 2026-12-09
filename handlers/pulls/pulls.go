@@ -15,7 +15,6 @@ import (
 	lweb "go.laravel.com/web"
 
 	"github.com/podhmo/go-classic-mpa-sample/actions"
-	"github.com/podhmo/go-classic-mpa-sample/internal/events"
 	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
 	"github.com/podhmo/go-classic-mpa-sample/models"
 	"github.com/podhmo/go-classic-mpa-sample/services"
@@ -30,52 +29,6 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/support/uimessages"
 	"github.com/podhmo/go-classic-mpa-sample/support/workspace"
 )
-
-type dependencies struct {
-	repo gitrepo.PullOperations
-	hub  *events.Hub
-}
-
-func handlersFrom(r *lweb.Request) *dependencies {
-	s := services.From(r)
-	return &dependencies{repo: s.Pulls, hub: s.Hub}
-}
-
-func Index(r *lweb.Request) *lweb.Response {
-	return handlersFrom(r).Index(r)
-}
-
-func Create(r *lweb.Request) *lweb.Response {
-	return handlersFrom(r).Create(r)
-}
-
-func Store(r *lweb.Request) *lweb.Response {
-	return handlersFrom(r).Store(r)
-}
-
-func Show(r *lweb.Request) *lweb.Response {
-	return handlersFrom(r).Show(r)
-}
-
-func DetailEvents(r *lweb.Request) *lweb.Response {
-	return handlersFrom(r).DetailEvents(r)
-}
-
-func ArticleFragment(r *lweb.Request) *lweb.Response {
-	return handlersFrom(r).ArticleFragment(r)
-}
-
-func CommentsFragment(r *lweb.Request) *lweb.Response {
-	return handlersFrom(r).CommentsFragment(r)
-}
-
-func Edit(r *lweb.Request) *lweb.Response {
-	return handlersFrom(r).Edit(r)
-}
-
-func Update(r *lweb.Request) *lweb.Response {
-	return handlersFrom(r).Update(r)
-}
 
 type pullListPage struct {
 	layout.Base
@@ -184,7 +137,7 @@ func ShortRef(ref string) string {
 	return strings.TrimPrefix(strings.TrimPrefix(ref, "refs/heads/"), "refs/")
 }
 
-func (h *dependencies) page(r *lweb.Request) (layout.Base, error) {
+func page(r *lweb.Request) (layout.Base, error) {
 	base := layout.Resolve(r)
 	ws, err := workspace.LookupDefault(r)
 	if err != nil {
@@ -195,8 +148,8 @@ func (h *dependencies) page(r *lweb.Request) (layout.Base, error) {
 	return base, nil
 }
 
-func (h *dependencies) listPage(r *lweb.Request) (pullListPage, error) {
-	base, err := h.page(r)
+func listPage(r *lweb.Request) (pullListPage, error) {
+	base, err := page(r)
 	if err != nil {
 		return pullListPage{}, err
 	}
@@ -235,24 +188,25 @@ func (h *dependencies) listPage(r *lweb.Request) (pullListPage, error) {
 	return page, nil
 }
 
-func (h *dependencies) Index(r *lweb.Request) *lweb.Response {
-	page, err := h.listPage(r)
+func Index(r *lweb.Request) *lweb.Response {
+	page, err := listPage(r)
 	if err != nil {
 		return workspace.Error(err)
 	}
 	return lweb.View("pulls.index", page)
 }
 
-func (h *dependencies) formPage(r *lweb.Request, input actions.PullInput, heading, action, submitLabel, cancelURL string, pr *models.PullRequest) (pullFormPage, error) {
-	base, err := h.page(r)
+func formPage(r *lweb.Request, input actions.PullInput, heading, action, submitLabel, cancelURL string, pr *models.PullRequest) (pullFormPage, error) {
+	repo := services.From(r).Pulls
+	base, err := page(r)
 	if err != nil {
 		return pullFormPage{}, err
 	}
-	refs, err := h.repo.Refs(r)
+	refs, err := repo.Refs(r)
 	if err != nil {
 		return pullFormPage{}, err
 	}
-	current, _ := h.repo.CurrentBranch(r)
+	current, _ := repo.CurrentBranch(r)
 	return pullFormPage{
 		Base:        base,
 		Heading:     heading,
@@ -266,9 +220,9 @@ func (h *dependencies) formPage(r *lweb.Request, input actions.PullInput, headin
 	}, nil
 }
 
-func (h *dependencies) createPage(r *lweb.Request, input actions.PullInput) (pullFormPage, error) {
+func createPage(r *lweb.Request, input actions.PullInput) (pullFormPage, error) {
 	lang := i18n.StateFrom(r.Context()).Lang
-	return h.formPage(r, input,
+	return formPage(r, input,
 		uimessages.MessageText(lang, "NewPull"),
 		"/pulls",
 		uimessages.MessageText(lang, "CreatePull"),
@@ -277,9 +231,10 @@ func (h *dependencies) createPage(r *lweb.Request, input actions.PullInput) (pul
 	)
 }
 
-func (h *dependencies) Create(r *lweb.Request) *lweb.Response {
+func Create(r *lweb.Request) *lweb.Response {
+	repo := services.From(r).Pulls
 	var input actions.PullInput
-	refs, err := h.repo.Refs(r)
+	refs, err := repo.Refs(r)
 	if err != nil {
 		return lweb.Fail(err)
 	}
@@ -293,40 +248,41 @@ func (h *dependencies) Create(r *lweb.Request) *lweb.Response {
 			break
 		}
 	}
-	page, err := h.createPage(r, input)
+	page, err := createPage(r, input)
 	if err != nil {
 		return lweb.Fail(err)
 	}
 	return lweb.View("pulls.form", page)
 }
 
-func (h *dependencies) createFormFragment(r *lweb.Request, input actions.PullInput) *lweb.Response {
-	page, err := h.createPage(r, input)
+func createFormFragment(r *lweb.Request, input actions.PullInput) *lweb.Response {
+	page, err := createPage(r, input)
 	if err != nil {
 		return lweb.Fail(err)
 	}
 	return lweb.View("pulls.form", page).Fragment("pull-form")
 }
 
-func (h *dependencies) createFormInvalid(r *lweb.Request, invalid *lweb.InputError, form pullInput) *lweb.Response {
+func createFormInvalid(r *lweb.Request, invalid *lweb.InputError, form pullInput) *lweb.Response {
 	input := actions.PullInput{BaseRef: form.Base, HeadRef: form.Head, Title: form.Title, Body: form.Body}
 	return partial.InvalidForm(r, invalid, pullOldInput(form), func() *lweb.Response {
-		return h.createFormFragment(r, input)
+		return createFormFragment(r, input)
 	})
 }
 
-func (h *dependencies) createRefsInvalid(r *lweb.Request, form pullInput) *lweb.Response {
+func createRefsInvalid(r *lweb.Request, form pullInput) *lweb.Response {
 	invalid := partial.InputError("refs", uimessages.MessageText(form.lang, "ErrRefsInvalid"))
-	if res := h.createFormInvalid(r, invalid, form); res != nil {
+	if res := createFormInvalid(r, invalid, form); res != nil {
 		return res
 	}
 	return lweb.Redirect("/pulls/new").WithErrors(invalid).WithInput()
 }
 
-func (h *dependencies) Store(r *lweb.Request) *lweb.Response {
+func Store(r *lweb.Request) *lweb.Response {
+	repo := services.From(r).Pulls
 	form := pullInput{lang: i18n.StateFrom(r.Context()).Lang}
 	if err := r.ValidateInto(&form); err != nil {
-		if res := h.createFormInvalid(r, partial.ValidationInputError(err), form); res != nil {
+		if res := createFormInvalid(r, partial.ValidationInputError(err), form); res != nil {
 			return res
 		}
 		return lweb.Fail(err)
@@ -335,10 +291,10 @@ func (h *dependencies) Store(r *lweb.Request) *lweb.Response {
 	ctx := r.Context()
 	in := actions.PullInput{Title: form.Title, Body: form.Body}
 	var baseErr, headErr error
-	if in.BaseRef, baseErr = h.repo.NormalizeRef(ctx, form.Base); baseErr != nil {
+	if in.BaseRef, baseErr = repo.NormalizeRef(ctx, form.Base); baseErr != nil {
 		in.BaseRef = form.Base
 	}
-	if in.HeadRef, headErr = h.repo.NormalizeRef(ctx, form.Head); headErr != nil {
+	if in.HeadRef, headErr = repo.NormalizeRef(ctx, form.Head); headErr != nil {
 		in.HeadRef = form.Head
 	}
 	for _, err := range []error{baseErr, headErr} {
@@ -347,14 +303,14 @@ func (h *dependencies) Store(r *lweb.Request) *lweb.Response {
 		}
 	}
 	if baseErr != nil || headErr != nil {
-		return h.createRefsInvalid(r, form)
+		return createRefsInvalid(r, form)
 	}
 
 	var err error
-	if in.BaseSHA, err = h.repo.RevParse(ctx, in.BaseRef); err != nil {
+	if in.BaseSHA, err = repo.RevParse(ctx, in.BaseRef); err != nil {
 		return lweb.Fail(err)
 	}
-	if in.HeadSHA, err = h.repo.RevParse(ctx, in.HeadRef); err != nil {
+	if in.HeadSHA, err = repo.RevParse(ctx, in.HeadRef); err != nil {
 		return lweb.Fail(err)
 	}
 
@@ -364,7 +320,7 @@ func (h *dependencies) Store(r *lweb.Request) *lweb.Response {
 	}
 	headSHA := in.HeadSHA
 	id, err := actions.CreatePull(ctx, in, authorID, func(prID int64) error {
-		return h.repo.PinHead(ctx, prID, headSHA)
+		return repo.PinHead(ctx, prID, headSHA)
 	})
 	if err != nil {
 		if id == 0 || !errors.Is(err, actions.ErrPinFailed) {
@@ -376,7 +332,7 @@ func (h *dependencies) Store(r *lweb.Request) *lweb.Response {
 	detailURL := fmt.Sprintf("/pulls/%d", id)
 	var res *lweb.Response
 	if partial.Wants(r) {
-		page, pageErr := h.createPage(r, in)
+		page, pageErr := createPage(r, in)
 		if pageErr != nil {
 			return lweb.Fail(pageErr)
 		}
@@ -391,7 +347,7 @@ func (h *dependencies) Store(r *lweb.Request) *lweb.Response {
 	return draft.WithCookie(res, form.DraftKey)
 }
 
-func (h *dependencies) editPage(r *lweb.Request) (pullFormPage, *models.PullRequest, error) {
+func editPage(r *lweb.Request) (pullFormPage, *models.PullRequest, error) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil || id <= 0 {
 		return pullFormPage{}, nil, sql.ErrNoRows
@@ -409,7 +365,7 @@ func (h *dependencies) editPage(r *lweb.Request) (pullFormPage, *models.PullRequ
 	}
 	lang := i18n.StateFrom(r.Context()).Lang
 	detailURL := fmt.Sprintf("/pulls/%d", pr.ID)
-	page, err := h.formPage(r, input,
+	page, err := formPage(r, input,
 		fmt.Sprintf(uimessages.MessageText(lang, "EditPull"), pr.ID),
 		detailURL+"/edit",
 		uimessages.MessageText(lang, "BtnSavePR"),
@@ -422,17 +378,17 @@ func (h *dependencies) editPage(r *lweb.Request) (pullFormPage, *models.PullRequ
 	return page, pr, nil
 }
 
-func (h *dependencies) Edit(r *lweb.Request) *lweb.Response {
-	page, _, err := h.editPage(r)
+func Edit(r *lweb.Request) *lweb.Response {
+	page, _, err := editPage(r)
 	if err != nil {
 		return pullerror.Error(err)
 	}
 	return lweb.View("pulls.form", page)
 }
 
-func (h *dependencies) editFormInvalid(r *lweb.Request, invalid *lweb.InputError, form pullInput) *lweb.Response {
+func editFormInvalid(r *lweb.Request, invalid *lweb.InputError, form pullInput) *lweb.Response {
 	return partial.InvalidForm(r, invalid, pullOldInput(form), func() *lweb.Response {
-		page, _, err := h.editPage(r)
+		page, _, err := editPage(r)
 		if err != nil {
 			return lweb.Fail(err)
 		}
@@ -440,8 +396,8 @@ func (h *dependencies) editFormInvalid(r *lweb.Request, invalid *lweb.InputError
 	})
 }
 
-func (h *dependencies) Update(r *lweb.Request) *lweb.Response {
-	page, pr, err := h.editPage(r)
+func Update(r *lweb.Request) *lweb.Response {
+	page, pr, err := editPage(r)
 	if err != nil {
 		return pullerror.Error(err)
 	}
@@ -450,7 +406,7 @@ func (h *dependencies) Update(r *lweb.Request) *lweb.Response {
 		if res := partial.MissingVersionConflict(form.Version); res != nil {
 			return res
 		}
-		if res := h.editFormInvalid(r, partial.ValidationInputError(err), form); res != nil {
+		if res := editFormInvalid(r, partial.ValidationInputError(err), form); res != nil {
 			return res
 		}
 		return lweb.Fail(err)
