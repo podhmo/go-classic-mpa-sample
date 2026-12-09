@@ -895,3 +895,9 @@ upstream skeletonと同じno-argument `bootstrap.Options()` を追加した。�
 
 productionでは引き続き `NewServer` がshared SQLite pool、pull repo startup resolution、conditional `/api/v1` adapterを合成する。これらはCLI flag/auto-detect/restart semantics/memory test doubleのownershipを持つため、env-onlyなupstream services/config shapeへ無理に移さない。`go test ./bootstrap ./tests/feature ./internal/laravelstory` を通した。UI surfaceは触っていないため `make test-storybook` はこのsliceでは省略した（既存のminigo alias問題は前sliceの記録参照）。
 
+## 実装ログ: zatudan config customization の `Configure` hook 化（2026-12-09）
+
+`bootstrap.Options()` からprebuilt `Config`を外し、zatudan固有のapp/session/database設定を `Configure` hookへ移した。これでupstream `laraveltest` と同じく、test側が `APP_ENV` などをoverrideしてからframeworkがconfigをbuildできる。zatudanのself-hosted defaultは `APP_ENV` 未指定時だけlocalへ倒し、explicit `APP_ENV` は尊重する。`APP_DEBUG` も unconditional falseではなくframework env解釈へ戻した。
+
+session cookie/lifetime/expire-on-closeはzatudan contractとしてhook内で固定し、injected databaseがある場合はURLと `laravel_sessions` driver/tableを重ねる。env `DATABASE_URL` だけがあるbaselineでもdatabase sessionへ倒れるようにした。storybookのbase path/debug overrideはconstructor overrideとしてhook合成の最後に適用する。baseline appのmemory session/local envと、explicit `APP_ENV=testing` overrideをbootstrap testで固定した。`go test ./bootstrap ./tests/feature ./internal/laravelstory` を通した。UI surfaceは触っていないため `make test-storybook` はこのsliceでは省略した。
+

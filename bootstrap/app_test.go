@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	laravel "go.laravel.com"
+	"go.laravel.com/config"
 	"go.laravel.com/db"
 
 	"github.com/podhmo/go-classic-mpa-sample/database/migrations"
@@ -33,13 +34,36 @@ func TestOptionsBuildsStaticBaselineApp(t *testing.T) {
 	if len(options.Migrations) != len(migrations.All) {
 		t.Fatalf("migrations = %d, want %d", len(options.Migrations), len(migrations.All))
 	}
-	if options.Config == nil || options.Config.Session.Driver != "memory" {
-		t.Fatalf("baseline session driver = %+v, want memory without an injected database", options.Config)
+	if options.Config != nil {
+		t.Fatal("Options should leave Config nil so Laravel/laraveltest environment overrides apply")
 	}
 
 	app, err := laravel.New(options)
 	if err != nil {
 		t.Fatalf("laravel.New(Options()): %v", err)
+	}
+	cfg := config.From(app.Context(context.Background()))
+	if cfg.Session.Driver != "memory" {
+		t.Fatalf("baseline session driver = %q, want memory without an injected database", cfg.Session.Driver)
+	}
+	if cfg.App.Env != config.Local {
+		t.Fatalf("baseline app env = %q, want local", cfg.App.Env)
+	}
+	if err := app.Close(); err != nil {
+		t.Fatalf("app.Close: %v", err)
+	}
+}
+
+func TestOptionsLetsEnvironmentOverrideAppEnv(t *testing.T) {
+	options := Options()
+	options.Env = config.NewEnv(map[string]string{"APP_ENV": string(config.Testing)})
+	app, err := laravel.New(options)
+	if err != nil {
+		t.Fatalf("laravel.New(Options()): %v", err)
+	}
+	cfg := config.From(app.Context(context.Background()))
+	if cfg.App.Env != config.Testing {
+		t.Fatalf("app env = %q, want testing", cfg.App.Env)
 	}
 	if err := app.Close(); err != nil {
 		t.Fatalf("app.Close: %v", err)

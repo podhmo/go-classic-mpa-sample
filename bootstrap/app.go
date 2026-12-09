@@ -266,22 +266,18 @@ func sqliteDatabasePath(databaseURL string) string {
 	return path
 }
 
-// options assembles Laravel's application options. Static application wiring
-// lives here; constructor-specific concerns such as storybook logging and
-// generated app keys arrive through constructorOverrides.
-func options(deps startupDependencies, overrides constructorOverrides, webRoutes func(*routing.Router, *config.Config)) laravel.Options {
-	cfg := config.Default()
+func configureZatudan(cfg *config.Config, env *config.Env, deps startupDependencies, overrides constructorOverrides) {
 	cfg.App.Name = "Zatudan"
-	cfg.App.Env = config.Local
 	// zatudan is a self-hosted local server and already accepts loopback or
-	// operator-chosen bind addresses, so Laravel production host pinning cannot
-	// know the deployment host here. Keep host checks in local mode, but never
-	// enable debug error pages unconditionally.
-	cfg.App.Debug = false
+	// operator-chosen bind addresses, so production host pinning cannot know
+	// the deployment host here. Keep the no-env default local, while explicit
+	// APP_ENV values (including laraveltest's testing override) still win.
+	if env.String("APP_ENV", "") == "" {
+		cfg.App.Env = config.Local
+	}
 	// APP_KEY remains the operator-controlled override. zatudan normally
 	// supplies a generated per-database key from bootstrap.Database so
 	// encrypted cookies survive restarts without requiring a .env file.
-	cfg.App.Key = os.Getenv("APP_KEY")
 	if cfg.App.Key == "" {
 		cfg.App.Key = overrides.appKey
 	}
@@ -294,22 +290,36 @@ func options(deps startupDependencies, overrides constructorOverrides, webRoutes
 	// Laravel's session owns CSRF/flash form state and browser login identity.
 	// With a database connection it uses laravel_sessions so encrypted cookies
 	// carry only the session id and large flashed markdown bodies do not depend
-	// on cookie size or process memory.
-	// Without one (storybook fixtures and small tests) memory remains enough.
-	cfg.Session.Driver = "memory"
-	var databaseHandle *db.DB
+	// on cookie size or process memory. Without one memory remains enough.
 	if deps.Database != nil {
 		cfg.Database.URL = deps.Database.URL
+	}
+	if deps.Database != nil || cfg.Database.URL != "" {
 		cfg.Session.Driver = "database"
 		cfg.Session.Table = "laravel_sessions"
+	} else {
+		cfg.Session.Driver = "memory"
+	}
+	if overrides.configure != nil {
+		overrides.configure(cfg, env)
+	}
+}
+
+// options assembles Laravel's application options. Static application wiring
+// lives here; constructor-specific concerns such as storybook logging and
+// generated app keys arrive through constructorOverrides.
+func options(deps startupDependencies, overrides constructorOverrides, webRoutes func(*routing.Router, *config.Config)) laravel.Options {
+	var databaseHandle *db.DB
+	if deps.Database != nil {
 		databaseHandle = deps.Database.DB
 	}
 
 	options := laravel.Options{
-		Config:    cfg,
-		Configure: overrides.configure,
-		DB:        databaseHandle,
-		Logger:    overrides.logger,
+		Configure: func(cfg *config.Config, env *config.Env) {
+			configureZatudan(cfg, env, deps, overrides)
+		},
+		DB:     databaseHandle,
+		Logger: overrides.logger,
 		Errors: lweb.Errors{
 			Render: apperror.Render(),
 		},

@@ -115,6 +115,10 @@
 - Laravel Go の `TrimStrings` は query/body input の文字列を一律 trim する。git path のような byte-exact な machine value を hidden field で受ける場合は `TrimStrings{Except: []string{"path"}}` のように field 単位で除外しないと、前後空白を含む正当なファイル名が別物へ変わる。
 - HTML id 用に path の記号を全部 `-` へ潰す sanitize は injective ではない。`docs-api.md` と `docs/api.md` が同じ id になるので、escape 自体も encoded byte へ逃がす可逆な encoding（非英数字を `-xx` hex）か十分な collision resistance を持つ表現にする。
 
+## Laravel Options/config
+
+- **prebuilt `laravel.Options.Config`を渡すと `laraveltest.Env` のoverrideが効かない**: upstream test harnessはConfig nilのときだけ自分でenvを読み `Configure` hookへ渡す。zatudan固有のsession/app設定は `config.Default()` を先にmutateせず `Configure func(cfg, env)` 側へ寄せる。`APP_ENV` を固定値で上書きするとtesting overrideも消えるため、未指定時だけdefaultを変える（2026-12-09）。
+
 ## Laravel auth/password
 
 - **bcryptの72バイト制限は文字数ではない**: Laravel validationの `rule.Max(72)` は Unicode character数を数えるため、multi-byte passwordは72文字未満でも72バイトを超えて `hash.Make` が失敗する。password fieldには `hash.Password` 相当の byte-length ruleを使う。既存の長い Argon2id passwordはbcryptへ移せないので、login-time migrationでは変換をskipしてlegacy hashを残す必要がある。
