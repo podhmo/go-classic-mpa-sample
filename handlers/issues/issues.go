@@ -14,6 +14,7 @@ import (
 	"go.laravel.com/validation/rule"
 	lweb "go.laravel.com/web"
 
+	"github.com/podhmo/go-classic-mpa-sample/actions"
 	"github.com/podhmo/go-classic-mpa-sample/internal/events"
 	"github.com/podhmo/go-classic-mpa-sample/internal/export"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
@@ -520,12 +521,12 @@ func (h *dependencies) Store(r *lweb.Request) *lweb.Response {
 		authorID = base.User.ID
 	}
 	input := form.storeInput()
-	id, err := h.store.CreateIssue(r, base.Workspace.ID, input, authorID)
+	issue, err := actions.CreateIssue(r, base.Workspace.ID, input, authorID)
 	if err != nil {
 		return workspace.Error(err)
 	}
 
-	detailURL := fmt.Sprintf("/w/%s/issues/%d", base.Workspace.Slug, id)
+	detailURL := fmt.Sprintf("/w/%s/issues/%d", base.Workspace.Slug, issue.ID)
 	var res *lweb.Response
 	if partial.Wants(r) {
 		res = lweb.View("issues.form", issueFormPage{

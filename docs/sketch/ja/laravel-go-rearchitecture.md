@@ -357,3 +357,7 @@ label mutationには `changes` hintがないため transactionは create/restore
 ## 実装ログ: label read projection（2026-12-09）
 
 label managementのlist/edit lookupも `models.Label` へ移し、shared (`workspace_id NULL`) と workspace scoped rowのunionは `WhereGroup(...WhereNull(...).OrWhere(...))` で読む。template/layoutはまだ `store.Label` projectionなので handler boundaryでlegacy型へ変換する。archive sub-resourceのscope checkも `model.Find` を使い、browser label managementからは label tableの legacy store read/writeがなくなった。残るlegacy参照は workspace lookup、issue/discussion側のlabel attachment、API/CLIである。
+
+## 実装ログ: issue create（2026-12-09）
+
+issue createを `actions.CreateIssue` へ移した。`model.Create` が `created_at`/`updated_at` を埋め、label link置換・ `issues/new` ・ `workspaces/edit` count hintを同じ transactionへ入れる。label linkはlegacy contractどおり silent filteringで、missing/archived/wrong-kind/out-of-scope idは `INSERT OR IGNORE ... SELECT` によって単に無視する。browser createはmodel化されたが、list/detail/edit/delete/commentはまだlegacy storeである。

@@ -362,6 +362,20 @@ func TestIssueCreateUsesLaravelRoutesAndLegacyAuthorSession(t *testing.T) {
 	if created.Author == nil || created.Author.ID != userID || created.Author.Name != "alice" {
 		t.Errorf("created author = %+v, want alice (%d)", created.Author, userID)
 	}
+
+	changes, err := st.ListChanges(t.Context(), 0)
+	if err != nil {
+		t.Fatalf("ListChanges: %v", err)
+	}
+	if len(changes) != 2 {
+		t.Fatalf("create changes = %#v, want issues/new and workspaces/edit hints", changes)
+	}
+	if changes[0].Topic != events.IssuesTopic || changes[0].Kind != events.KindNew || changes[0].Target != id {
+		t.Errorf("first create change = %#v, want issues/new for %d", changes[0], id)
+	}
+	if changes[1].Topic != events.WorkspacesTopic || changes[1].Kind != events.KindEdit || changes[1].Target != created.WorkspaceID {
+		t.Errorf("second create change = %#v, want workspaces/edit for %d", changes[1], created.WorkspaceID)
+	}
 }
 
 func TestIssueCreateValidationRedirectsBackWithOldInput(t *testing.T) {

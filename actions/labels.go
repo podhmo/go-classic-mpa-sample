@@ -10,7 +10,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/models"
 )
 
-func labelWorkspaceID(wsID int64) *int64 {
+func nullableID(wsID int64) *int64 {
 	if wsID == 0 {
 		return nil
 	}
@@ -30,7 +30,7 @@ func CreateLabel(ctx context.Context, wsID int64, kind string, input store.Label
 		existing, err := query.First(ctx)
 		switch {
 		case db.IsNotFound(err):
-			label := &models.Label{WorkspaceID: labelWorkspaceID(wsID), Kind: kind, Name: input.Name, Color: input.Color}
+			label := &models.Label{WorkspaceID: nullableID(wsID), Kind: kind, Name: input.Name, Color: input.Color}
 			if err := model.Create(ctx, label); err != nil {
 				if db.IsUniqueViolation(err) {
 					return nil, store.ErrDuplicateLabel
