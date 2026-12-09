@@ -12,11 +12,14 @@ import (
 	"testing"
 	"time"
 
+	"go.laravel.com/model"
+
 	"github.com/podhmo/go-classic-mpa-sample/bootstrap"
 	"github.com/podhmo/go-classic-mpa-sample/internal/auth"
 	"github.com/podhmo/go-classic-mpa-sample/internal/events"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
+	"github.com/podhmo/go-classic-mpa-sample/models"
 	"github.com/podhmo/go-classic-mpa-sample/resources"
 	"github.com/podhmo/go-classic-mpa-sample/tests"
 )
@@ -903,87 +906,39 @@ func TestLabelManagementUsesLaravelRoutes(t *testing.T) {
 }
 
 func TestLabelCreateValidationAndDuplicateUseRedirectBack(t *testing.T) {
-	srv, st := newExperimentServer(t)
-	defer srv.Close()
-	client := experimentClient(t)
+	client := tests.New(t)
+	labelsURL := "/w/default/labels"
+	client.Get(labelsURL).AssertOK()
 
-	res, err := client.Get(srv.URL + "/w/default/labels")
-	if err != nil {
-		t.Fatal(err)
-	}
-	list := readBody(t, res)
-	token := csrfToken(t, list)
+	client.From(labelsURL).Post(labelsURL, url.Values{
+		"color": {"not-a-color"},
+		"kind":  {models.LabelKindIssue},
+	}).AssertRedirectBackWithErrors("name", "color").
+		AssertSee("Name is required.").
+		AssertSee("Color must be a hex color")
 
-	res, err = client.PostForm(srv.URL+"/w/default/labels", url.Values{
-		"_token": {token},
-		"color":  {"not-a-color"},
-		"kind":   {store.KindLabelIssue},
-	})
+	create := url.Values{
+		"name":  {"duplicate-check"},
+		"color": {"#112233"},
+		"kind":  {models.LabelKindDiscussion},
+		"scope": {"shared"},
+	}
+	client.From(labelsURL).Post(labelsURL, create).AssertRedirect(labelsURL)
+	created, err := model.Query[models.Label]().
+		Where("kind", "=", models.LabelKindDiscussion).
+		Where("name", "=", "duplicate-check").
+		WhereNull("workspace_id").
+		First(client.Context())
 	if err != nil {
-		t.Fatal(err)
-	}
-	_ = readBody(t, res)
-	if res.StatusCode != http.StatusFound {
-		t.Fatalf("invalid create status = %d, want 302", res.StatusCode)
-	}
-	res, err = client.Get(res.Header.Get("Location"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	body := readBody(t, res)
-	if !strings.Contains(body, "Name is required.") || !strings.Contains(body, "Color must be a hex color") {
-		t.Fatalf("redirect-back validation errors missing: %.300q", body)
-	}
-
-	res, err = client.Get(srv.URL + "/w/default/labels")
-	if err != nil {
-		t.Fatal(err)
-	}
-	token = csrfToken(t, readBody(t, res))
-	res, err = client.PostForm(srv.URL+"/w/default/labels", url.Values{
-		"_token": {token},
-		"name":   {"duplicate-check"},
-		"color":  {"#112233"},
-		"kind":   {store.KindLabelDiscussion},
-		"scope":  {"shared"},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	_ = readBody(t, res)
-	if res.StatusCode != http.StatusSeeOther {
-		t.Fatalf("create status = %d, want 303", res.StatusCode)
-	}
-	created, err := st.LabelByName(t.Context(), 1, store.KindLabelDiscussion, "duplicate-check")
-	if err != nil {
-		t.Fatalf("created label lookup: %v", err)
+		t.Fatalf("created shared label lookup: %v", err)
 	}
 	if created.Version != 1 {
 		t.Fatalf("created label version = %d, want database default 1", created.Version)
 	}
 
-	res, err = client.PostForm(srv.URL+"/w/default/labels", url.Values{
-		"_token": {token},
-		"name":   {"duplicate-check"},
-		"color":  {"#112233"},
-		"kind":   {store.KindLabelDiscussion},
-		"scope":  {"shared"},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	_ = readBody(t, res)
-	if res.StatusCode != http.StatusFound {
-		t.Fatalf("duplicate status = %d, want 302", res.StatusCode)
-	}
-	res, err = client.Get(res.Header.Get("Location"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	body = readBody(t, res)
-	if !strings.Contains(body, "A label with this name already exists in that scope.") {
-		t.Fatalf("duplicate error missing: %.300q", body)
-	}
+	client.From(labelsURL).Post(labelsURL, create).
+		AssertRedirectBackWithErrors("name").
+		AssertSee("A label with this name already exists in that scope.")
 }
 
 func TestLabelCreatePartialPostUses422FormFragment(t *testing.T) {

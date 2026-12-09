@@ -947,3 +947,9 @@ register側はformのpassword-manager contractとlocalized next carry-overを保
 
 browserとの差を2つ確認した。`web.Back()` はsession PreviousURLよりRefererを優先するため、`From` には `/register` ではなくquery付きの実際のform URLを渡す必要がある。また `webtest` clientは作った `testing.TB` にfailureを報告するため、table subtestではparent clientを使い回さずsubtestごとに `tests.New(t)` を作る。`go test ./tests/feature -run TestLaravelRegisterValidationContract` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。
 
+## 実装ログ: label create validation/duplicate の laraveltest 移行（2026-12-09）
+
+`TestLabelCreateValidationAndDuplicateUseRedirectBack` を `tests.New` へ移した。master seedのdefault workspaceを使い、invalid createは `AssertRedirectBackWithErrors("name", "color")`、duplicateは同じassertionでsession error bagを確認する。success createはwebtestのredirect追跡に任せ、shared labelは `model.Query` で `workspace_id IS NULL` を確認しつつDB defaultの `version=1` を検証する。
+
+このtestはcanonical labels routeだけを使い、archived shared restoreや `X-Partial` fragmentを必要としないためproduction `Options` にそのまま乗る。kind constantsもlegacy store aliasではなくproduction `models` を使う。`go test ./tests/feature -run TestLabelCreateValidationAndDuplicateUseRedirectBack` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。
+
