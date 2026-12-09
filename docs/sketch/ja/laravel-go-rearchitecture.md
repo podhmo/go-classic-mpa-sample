@@ -580,3 +580,9 @@ workspace縦切りでlegacy `store.Workspace` DTOをproduction browser/layout/su
 label managementとform picker縦切りで `support/labelload` のlegacy conversionを外し、`models.Label` を直接返すようにした。shared labelのworkspaceはlegacy `0` ではなくDB通りnil pointerとして扱い、production template helperがnilをshared scopeへ翻訳する。label inputは `actions.LabelInput` へ移した。
 
 `/api/v1` と `zatu` はまだ `store.Label` shapeを外部contract/backend interfaceに使うため、境界で明示的に変換する。一方issue/discussionにattachされたlabelはparent entity自体がまだlegacy projectionなので、`issueload`/`discussionload` のconversionは残る。次の大きな対象はIssue/Discussion entity projectionである。
+
+## 実装ログ: user/API token metadata の production model 化（2026-12-09）
+
+workspace/labelに続き、layout/error pageのcurrent userとtoken administrationをlegacy user projectionから外した。`layout.Resolve` は `models.CurrentUser` をそのまま保持し、error pageも同じ型を使う。未移行のentity projectionへauthorを埋める部分だけ `handlers/compatibility.LegacyUser` で変換するため、production layoutがlegacy user DTOに引きずられなくなった。
+
+`actions/api_tokens` も `store.User` / `store.APIToken` へ依存しない。token lookupとuser lookupは `models.User`、token listingはactions-ownedのmetadata structを返す。`/api/v1` はactor idしか使わないためdatabase modeではlegacy conversionを増やさず、`zatu` のlocal backend interfaceがlegacy DTOを要求する部分だけadapterを置いた。次はIssue/Discussion entity projection本体か、CLI/APIのwire DTO分離のどちらか大きめの境界になる。

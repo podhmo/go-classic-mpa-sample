@@ -9,7 +9,6 @@ import (
 	"go.laravel.com/model"
 
 	passwordauth "github.com/podhmo/go-classic-mpa-sample/internal/auth"
-	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	"github.com/podhmo/go-classic-mpa-sample/models"
 )
 
@@ -31,7 +30,7 @@ func CreateAPIToken(ctx context.Context, userID int64) (string, error) {
 }
 
 // APITokenUser resolves a plaintext token to its owning user.
-func APITokenUser(ctx context.Context, token string) (*store.User, error) {
+func APITokenUser(ctx context.Context, token string) (*models.User, error) {
 	userID, err := db.SelectOne[int64](ctx, "SELECT user_id FROM api_tokens WHERE id = ?", passwordauth.HashToken(token))
 	if db.IsNotFound(err) {
 		return nil, sql.ErrNoRows
@@ -46,13 +45,20 @@ func APITokenUser(ctx context.Context, token string) (*store.User, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &store.User{ID: user.ID, Name: user.Name, CreatedAt: user.CreatedAt}, nil
+	return &user, nil
 }
 
 // DeleteAPIToken revokes by plaintext value; missing tokens are a no-op.
 func DeleteAPIToken(ctx context.Context, token string) error {
 	_, err := db.Exec(ctx, "DELETE FROM api_tokens WHERE id = ?", passwordauth.HashToken(token))
 	return err
+}
+
+// APIToken is token metadata for administration. Plaintext is never stored.
+type APIToken struct {
+	ID        string
+	CreatedAt time.Time
+	User      *models.User
 }
 
 type apiTokenRow struct {
@@ -65,7 +71,7 @@ type apiTokenRow struct {
 
 // ListAPITokens returns token metadata newest first. Plaintext is never
 // recoverable because ID is the stored hash.
-func ListAPITokens(ctx context.Context) ([]*store.APIToken, error) {
+func ListAPITokens(ctx context.Context) ([]*APIToken, error) {
 	rows, err := db.Select[apiTokenRow](ctx,
 		`SELECT t.id, t.created_at, u.id AS user_id, u.name AS user_name, u.created_at AS user_created_at
 		 FROM api_tokens t JOIN users u ON u.id = t.user_id
@@ -73,12 +79,12 @@ func ListAPITokens(ctx context.Context) ([]*store.APIToken, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := make([]*store.APIToken, 0, len(rows))
+	out := make([]*APIToken, 0, len(rows))
 	for _, row := range rows {
-		out = append(out, &store.APIToken{
+		out = append(out, &APIToken{
 			ID:        row.ID,
 			CreatedAt: row.CreatedAt,
-			User:      &store.User{ID: row.UserID, Name: row.UserName, CreatedAt: row.UserCreatedAt},
+			User:      &models.User{ID: row.UserID, Name: row.UserName, CreatedAt: row.UserCreatedAt},
 		})
 	}
 	return out, nil
@@ -107,7 +113,7 @@ func HasAPITokens(ctx context.Context) (bool, error) {
 }
 
 // UserByName resolves one login name for local token administration.
-func UserByName(ctx context.Context, name string) (*store.User, error) {
+func UserByName(ctx context.Context, name string) (*models.User, error) {
 	user, err := model.Query[models.User]().Where("name", "=", name).First(ctx)
 	if db.IsNotFound(err) {
 		return nil, sql.ErrNoRows
@@ -115,5 +121,5 @@ func UserByName(ctx context.Context, name string) (*store.User, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &store.User{ID: user.ID, Name: user.Name, CreatedAt: user.CreatedAt}, nil
+	return &user, nil
 }

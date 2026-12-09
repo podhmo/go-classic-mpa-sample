@@ -493,7 +493,18 @@ type localTokenStore struct {
 }
 
 func (s localTokenStore) UserByName(ctx context.Context, name string) (*store.User, error) {
-	return actions.UserByName(s.conn.Context(ctx), name)
+	user, err := actions.UserByName(s.conn.Context(ctx), name)
+	if err != nil {
+		return nil, err
+	}
+	return cliLegacyUser(user), nil
+}
+
+func cliLegacyUser(user *models.User) *store.User {
+	if user == nil {
+		return nil
+	}
+	return &store.User{ID: user.ID, Name: user.Name, CreatedAt: user.CreatedAt}
 }
 
 func (s localTokenStore) CreateAPIToken(ctx context.Context, userID int64) (string, error) {
@@ -501,7 +512,15 @@ func (s localTokenStore) CreateAPIToken(ctx context.Context, userID int64) (stri
 }
 
 func (s localTokenStore) ListAPITokens(ctx context.Context) ([]*store.APIToken, error) {
-	return actions.ListAPITokens(s.conn.Context(ctx))
+	tokens, err := actions.ListAPITokens(s.conn.Context(ctx))
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*store.APIToken, 0, len(tokens))
+	for _, token := range tokens {
+		out = append(out, &store.APIToken{ID: token.ID, CreatedAt: token.CreatedAt, User: cliLegacyUser(token.User)})
+	}
+	return out, nil
 }
 
 func (s localTokenStore) DeleteAPIToken(ctx context.Context, token string) error {

@@ -16,11 +16,16 @@ import (
 // CurrentUser adapts the Laravel-authenticated user to the legacy user shape
 // used by the styled fallback renderer. It returns nil for guests.
 func CurrentUser(ctx context.Context) *store.User {
-	current := models.CurrentUser(ctx)
-	if current == nil {
+	return LegacyUser(models.CurrentUser(ctx))
+}
+
+// LegacyUser adapts a Laravel user model to the legacy projection embedded in
+// unmigrated comment/discussion view models.
+func LegacyUser(user *models.User) *store.User {
+	if user == nil {
 		return nil
 	}
-	return &store.User{ID: current.ID, Name: current.Name, CreatedAt: current.CreatedAt}
+	return &store.User{ID: user.ID, Name: user.Name, CreatedAt: user.CreatedAt}
 }
 
 func New(legacy http.Handler) *Handlers {

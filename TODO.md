@@ -12,6 +12,7 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
 
 ## To Be Implemented
 
+- [x] **user/API token の production model 化**: layout/error pageとtoken administrationのproduction readはlegacy `store.User`/`store.APIToken` projectionではなく `models.User` ベースを使い、API/CLI compatibility boundaryだけlegacy DTOへ変換する。
 - [x] **label model の production 直利用**: label management/resource form pickerはlegacy `store.Label` ではなく `models.Label` を使い、shared scopeのnil workspaceをproduction template/validationで扱う。API/CLI compatibilityだけlegacy DTO変換に留め、label inputはactions所有へ寄せる。
 - [x] **workspace model の production 直利用**: layout/nav/browser handlersはlegacy `store.Workspace` DTOではなく `models.Workspace` を使い、count aggregateはmodel methodでtemplate互換にする。API compatibilityだけwire DTO変換に留め、workspace inputもactions所有へ寄せる。
 - [x] **production domain sentinel error の actions 所有化**: version conflict、duplicate、moderation、pull transition/anchor/pinなどのsentinel errorをproduction actions側へ複製し、handlers/supportはactions errorを見る。`/api/v1` compatibilityだけはlegacy store sentinelとのdual mappingに留める。

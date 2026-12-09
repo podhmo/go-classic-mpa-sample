@@ -265,12 +265,19 @@ func bearerAuth(envToken string, st Store, database *db.DB, next http.Handler) h
 		if envToken != "" && subtle.ConstantTimeCompare([]byte(got), []byte(envToken)) == 1 {
 			actorID = 0 // shared token: no user identity, writes stay anonymous
 		} else {
-			var u *store.User
 			var err error
 			if database == nil {
+				var u *store.User
 				u, err = st.APITokenUser(r.Context(), got)
+				if err == nil {
+					actorID = u.ID
+				}
 			} else {
+				var u *models.User
 				u, err = actions.APITokenUser(database.Context(r.Context()), got)
+				if err == nil {
+					actorID = u.ID
+				}
 			}
 			if err != nil {
 				if isNotFound(err) {
@@ -280,7 +287,6 @@ func bearerAuth(envToken string, st Store, database *db.DB, next http.Handler) h
 				}
 				return
 			}
-			actorID = u.ID
 		}
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), actorKey{}, actorID)))
 	})

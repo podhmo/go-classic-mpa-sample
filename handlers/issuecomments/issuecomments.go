@@ -9,6 +9,7 @@ import (
 	lweb "go.laravel.com/web"
 
 	"github.com/podhmo/go-classic-mpa-sample/actions"
+	"github.com/podhmo/go-classic-mpa-sample/handlers/compatibility"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
 	"github.com/podhmo/go-classic-mpa-sample/models"
@@ -99,7 +100,7 @@ func Store(r *lweb.Request) *lweb.Response {
 		return workspace.Error(err)
 	}
 	page.Issue = issue
-	page.Comment = legacyComment(comment, page.User)
+	page.Comment = legacyComment(comment, compatibility.LegacyUser(page.User))
 	return lweb.View("issues.show", page).Fragment("issue_comment_append")
 }
 

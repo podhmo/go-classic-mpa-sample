@@ -8,7 +8,6 @@ import (
 
 	lweb "go.laravel.com/web"
 
-	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
 	"github.com/podhmo/go-classic-mpa-sample/models"
 	"github.com/podhmo/go-classic-mpa-sample/support/layout"
@@ -84,10 +83,7 @@ func Render() func(*lweb.Request, error) *lweb.Response {
 			message = legacyweb.MessageText(lang, "ErrInternalM")
 		}
 
-		var user *store.User
-		if current := models.CurrentUser(r); current != nil {
-			user = &store.User{ID: current.ID, Name: current.Name, CreatedAt: current.CreatedAt}
-		}
+		user := models.CurrentUser(r)
 
 		res := lweb.View("errors.error", errorPage{
 			Base:    layout.Base{User: user},

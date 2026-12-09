@@ -1220,3 +1220,8 @@ store 側は create/delete だけでなく、list row に表示される title/c
 
 - label managementとissue/discussion form pickerはlegacy `store.Label` DTOへ変換せず、shared scopeを `workspace_id NULL` のまま持つ `models.Label` を使う。production template helperはnilをshared scopeとして解釈し、legacyの `0` sentinelをproduction modelへ持ち込まない。
 - label create/update inputは `actions.LabelInput` が所有する。`/api/v1` と `zatu` local backendは外部contractがlegacy shapeなのでboundaryで `store.Label` へ変換する。issue/discussionにattach済みのlabel projectionはentity自体がlegacy shapeを脱げていないため、まだstore DTO conversionを残す。
+
+## user/API token metadata は production で models.User ベースにする（2026-12-09）
+
+- layout/error pageのcurrent userはlegacy `store.User` projectionへ変換せず、`models.CurrentUser` で得た `models.User` を直接使う。未移行のcomment/discussion projectionへ埋め込む箇所だけ `handlers/compatibility.LegacyUser` で明示変換する。
+- token administrationの `APITokenUser` / `UserByName` / `ListAPITokens` はproduction actionsが `models.User` またはactions-owned metadata projectionを返す。`/api/v1` bearer authと `zatu` local backendはlegacy shapeを外部contract/interfaceに使うため、boundaryで変換する。

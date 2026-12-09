@@ -14,6 +14,7 @@ import (
 	lweb "go.laravel.com/web"
 
 	"github.com/podhmo/go-classic-mpa-sample/actions"
+	"github.com/podhmo/go-classic-mpa-sample/handlers/compatibility"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
 	"github.com/podhmo/go-classic-mpa-sample/models"
@@ -172,7 +173,7 @@ func Store(r *lweb.Request) *lweb.Response {
 			ID:           postID,
 			DiscussionID: page.Discussion.ID,
 			Body:         form.Body,
-			Author:       page.User,
+			Author:       compatibility.LegacyUser(page.User),
 			CreatedAt:    createdAt,
 		}
 		return lweb.View("discussions.show", page).Fragment("discussion_comment_append")
@@ -181,7 +182,7 @@ func Store(r *lweb.Request) *lweb.Response {
 		ID:        postID,
 		ThreadID:  threadID,
 		Body:      form.Body,
-		Author:    page.User,
+		Author:    compatibility.LegacyUser(page.User),
 		CreatedAt: createdAt,
 	}
 	return lweb.View("discussions.show", page).Fragment("discussion_reply_append")
