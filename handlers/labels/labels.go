@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"strings"
 
 	"github.com/podhmo/go-classic-mpa-sample/models"
 	"go.laravel.com/validation"
@@ -46,8 +45,6 @@ type labelInput struct {
 }
 
 func (f *labelInput) Rules() validation.Rules {
-	f.Name = strings.TrimSpace(f.Name)
-	f.Color = strings.TrimSpace(f.Color)
 	if f.Scope != "shared" {
 		f.Scope = "workspace"
 	}

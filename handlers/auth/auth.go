@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"strings"
 	"time"
 
 	laravelauth "go.laravel.com/auth"
@@ -38,8 +37,6 @@ type registerInput struct {
 }
 
 func (f *registerInput) Rules() validation.Rules {
-	f.Name = strings.TrimSpace(f.Name)
-
 	return validation.For(f,
 		rule.Field(&f.Name,
 			rule.Bail,

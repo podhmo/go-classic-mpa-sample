@@ -1969,3 +1969,7 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 ## child model write scopeもrelationship metadataから始める（2026-12-10）
 
 - issue commentのupdate/delete/hideでは `issue_id` foreign keyを毎回手書きせず、`model.Related(&models.Issue{ID: ...}, "comments")` からqueryを始める。createの `CreateRelated` と同じownership境界になり、foreign key名の知識がactions内に散らばらない。楽観lock用のid/version条件とupdated_at/versionのatomic expressionは従来通りqueryへ追加する。
+
+## 通常form inputのtrimはglobal TrimStringsだけに任せる（2026-12-10）
+
+- Laravel Goのglobal `TrimStrings` はrouting前にrequest inputへ適用され、zatudanではdiff anchorの `path` だけを例外にしている。auth/label formがRules内で再度 `TrimSpace` するとvalidation ruleがinput mutateを兼ねて二重所有になるため削除する。markdown previewやquery検索語などtrimしない/別意味論のinputだけが個別処理を持つ。

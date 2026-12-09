@@ -1474,3 +1474,6 @@ issue list/detail lookupとAPI patch writeのworkspace scopeをworkspace `issues
 ## 実装ログ: discussion workspace scope の relationship query 化（2026-12-10）
 
 discussion list/summary/detail lookupをworkspace `discussions` relationshipへ移し、見落としていた `IssueInWorkspace` もrelationship queryへ揃えた。canonical workspace redirectとlist feature testsを確認し、backend-only変更のため `make test-storybook` は省略した。
+## 実装ログ: form trim 二重実装の整理（2026-12-10）
+
+auth/label formの手動 `TrimSpace` を削除し、whitespace auth validationとlabel create validation feature testsでglobal middleware semanticsを確認した。backend input handlingのみのため `make test-storybook` は省略した。
