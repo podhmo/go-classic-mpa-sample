@@ -11,7 +11,6 @@ import (
 	lweb "go.laravel.com/web"
 
 	"github.com/podhmo/go-classic-mpa-sample/actions"
-	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
 	"github.com/podhmo/go-classic-mpa-sample/support/comments"
 	"github.com/podhmo/go-classic-mpa-sample/support/discussionload"
 	"github.com/podhmo/go-classic-mpa-sample/support/draft"
@@ -19,6 +18,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/support/inputlimits"
 	"github.com/podhmo/go-classic-mpa-sample/support/layout"
 	"github.com/podhmo/go-classic-mpa-sample/support/partial"
+	"github.com/podhmo/go-classic-mpa-sample/support/uimessages"
 	"github.com/podhmo/go-classic-mpa-sample/support/workspace"
 )
 
@@ -33,8 +33,8 @@ type editInput struct {
 func (f *editInput) Rules() validation.Rules {
 	return validation.For(f,
 		rule.Field(&f.Body,
-			rule.Required.Message(legacyweb.MessageText(f.lang, "BodyRequired")),
-			rule.Max(inputlimits.MaxBodyRunes).Message(fmt.Sprintf(legacyweb.MessageText(f.lang, "ErrTooLong"), legacyweb.FieldLabel(f.lang, "body"), inputlimits.MaxBodyRunes)),
+			rule.Required.Message(uimessages.MessageText(f.lang, "BodyRequired")),
+			rule.Max(inputlimits.MaxBodyRunes).Message(fmt.Sprintf(uimessages.MessageText(f.lang, "ErrTooLong"), uimessages.FieldLabel(f.lang, "body"), inputlimits.MaxBodyRunes)),
 		),
 	)
 }
@@ -53,7 +53,7 @@ func editModel(page discussionload.Detail, lang string) comments.EditPage {
 	detailURL := discussionload.URL(page.Workspace, page.Discussion)
 	return comments.EditPage{
 		Base:      page.Base,
-		Heading:   fmt.Sprintf(legacyweb.MessageText(lang, "EditComment"), page.Comment.ID),
+		Heading:   fmt.Sprintf(uimessages.MessageText(lang, "EditComment"), page.Comment.ID),
 		Action:    fmt.Sprintf("%s/threads/%d/comments/%d/edit", detailURL, page.Thread.ID, page.Comment.ID),
 		CancelURL: fmt.Sprintf("%s#comment-%d", detailURL, page.Comment.ID),
 		Body:      page.Comment.Body,
@@ -103,7 +103,7 @@ func Delete(r *lweb.Request) *lweb.Response {
 	detailURL := discussionload.URL(page.Workspace, page.Discussion)
 	return lweb.View("discussions.post_delete", deletePage{
 		Base:      page.Base,
-		Heading:   fmt.Sprintf(legacyweb.MessageText(lang, "DeleteComment"), page.Comment.ID),
+		Heading:   fmt.Sprintf(uimessages.MessageText(lang, "DeleteComment"), page.Comment.ID),
 		Noun:      "comment",
 		Preview:   comments.Excerpt(page.Comment.Body),
 		Action:    fmt.Sprintf("%s/threads/%d/comments/%d/delete", detailURL, page.Thread.ID, page.Comment.ID),

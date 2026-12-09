@@ -720,3 +720,15 @@ TODOが空になったため、次の対象としてproduction legacy type depen
 markdown exportのcompatibility wrapperを `internal/export` から `internal/legacyconv` へ移した。`internal/export` はmodel projection専用になり、`internal/export -> internal/store` dependencyは消えた。API/CLI/classic browserは `legacyconv.IssueMarkdown` / `DiscussionMarkdown` / `PullRequestMarkdown` を呼び、legacy DTOからmodelへの変換をboundary packageへ集約する。
 
 これで `handlers/{issues,discussions}` のexport経由のstore依存は切れ、残りはclassic helper借用による `internal/web` 経路だけになった。export側のtestはmodel fixtureを直接使い、legacy shapeのsmoke testは `internal/legacyconv` 側へ移した。
+
+## 実装ログ: markdown/form/auth/security helper の production ownership化（2026-12-09）
+
+markdown renderer/cache/issue-ref linkifyを `support/markdown` へ移し、classic `internal/web` はtemplate compatibility用のwrapperへ縮小した。production markdown previewとviewfuncsは `support/markdown` を直接呼び、`handlers/preview` から `internal/store` へのdependencyは消えた。
+
+あわせて `MaxFormBytes` を `support/inputlimits`、auth bounds/delay/next URLを `support/authflow`、security header policyを `support/securityheaders` へ移した。classic `internal/web` は同じ値・policyをalias/delegateするだけで、production bootstrap/routes/handlersはhelper目的の `internal/web` importを外した。`go test ./...`、`go vet ./...`、gofmt、`make test-storybook` を通した。
+
+## 実装ログ: production i18n/message catalog ownership化（2026-12-09）
+
+message catalog、en/ja翻訳、message lookup、dynamic template funcs、JS dictionary、locale resolution/cookie、Accept-Language判定を `support/uimessages` へ移した。`internal/web` 側にはclassic renderer向けの薄いwrapper、store-shaped `authorName`、frozen `store.FieldError` のmessage conversionだけを残し、catalog本体は削除した。
+
+production handler/supportは `uimessages` を直接使い、`support/viewfuncs` の `authorName` はlegacy conversionを通らずproduction modelを読む。この時点で `handlers/{issues,auth}`、`support/{viewfuncs,i18n}` から `internal/store` へのdependencyは消え、残りはstyled fallback user shapeを持つ `handlers/compatibility` 経由だけになった。`go test ./...`、`go vet ./...`、gofmt、`make test-storybook` を通した。

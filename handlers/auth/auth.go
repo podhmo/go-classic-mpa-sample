@@ -15,10 +15,11 @@ import (
 
 	"github.com/podhmo/go-classic-mpa-sample/actions"
 	passwordauth "github.com/podhmo/go-classic-mpa-sample/internal/auth"
-	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
+	"github.com/podhmo/go-classic-mpa-sample/support/authflow"
 	"github.com/podhmo/go-classic-mpa-sample/support/i18n"
 	"github.com/podhmo/go-classic-mpa-sample/support/layout"
 	"github.com/podhmo/go-classic-mpa-sample/support/partial"
+	"github.com/podhmo/go-classic-mpa-sample/support/uimessages"
 )
 
 type authPage struct {
@@ -42,14 +43,14 @@ func (f *registerInput) Rules() validation.Rules {
 	return validation.For(f,
 		rule.Field(&f.Name,
 			rule.Bail,
-			rule.Required.Message(legacyweb.MessageText(f.lang, "NameRequired")),
-			rule.Max(legacyweb.MaxAuthNameRunes).Message(fmt.Sprintf(legacyweb.MessageText(f.lang, "AuthNameTooLong"), legacyweb.MaxAuthNameRunes)),
+			rule.Required.Message(uimessages.MessageText(f.lang, "NameRequired")),
+			rule.Max(authflow.MaxNameRunes).Message(fmt.Sprintf(uimessages.MessageText(f.lang, "AuthNameTooLong"), authflow.MaxNameRunes)),
 		),
 		rule.Field(&f.Password,
 			rule.Bail,
-			rule.Required.Message(legacyweb.MessageText(f.lang, "PasswordRequired")),
-			rule.Min(legacyweb.MinAuthPasswordRunes).Message(fmt.Sprintf(legacyweb.MessageText(f.lang, "AuthPasswordShort"), legacyweb.MinAuthPasswordRunes)),
-			hash.Password.Message(legacyweb.MessageText(f.lang, "AuthPasswordTooLong")),
+			rule.Required.Message(uimessages.MessageText(f.lang, "PasswordRequired")),
+			rule.Min(authflow.MinPasswordRunes).Message(fmt.Sprintf(uimessages.MessageText(f.lang, "AuthPasswordShort"), authflow.MinPasswordRunes)),
+			hash.Password.Message(uimessages.MessageText(f.lang, "AuthPasswordTooLong")),
 		),
 	)
 }
@@ -74,17 +75,17 @@ type loginInput struct {
 
 func (f *loginInput) Rules() validation.Rules {
 	return validation.For(f,
-		rule.Field(&f.Name, rule.Required.Message(legacyweb.MessageText(f.lang, "NameRequired"))),
-		rule.Field(&f.Password, rule.Required.Message(legacyweb.MessageText(f.lang, "PasswordRequired"))),
+		rule.Field(&f.Name, rule.Required.Message(uimessages.MessageText(f.lang, "NameRequired"))),
+		rule.Field(&f.Password, rule.Required.Message(uimessages.MessageText(f.lang, "PasswordRequired"))),
 	)
 }
 
 func page(r *lweb.Request, next string) authPage {
-	return authPage{Base: layout.Resolve(r), Next: legacyweb.SafeNext(next)}
+	return authPage{Base: layout.Resolve(r), Next: authflow.SafeNext(next)}
 }
 
 func RegisterForm(r *lweb.Request) *lweb.Response {
-	next := legacyweb.SafeNext(r.URL.Query().Get("next"))
+	next := authflow.SafeNext(r.URL.Query().Get("next"))
 	page := page(r, next)
 	if page.User != nil {
 		return lweb.Redirect(next).WithStatus(http.StatusSeeOther)
@@ -98,11 +99,11 @@ func Register(r *lweb.Request) *lweb.Response {
 	form := registerInput{lang: i18n.StateFrom(r.Context()).Lang}
 	if err := r.ValidateInto(&form); err != nil {
 		if invalid := partial.ValidationInputError(err); invalid != nil {
-			return redirectRegisterInvalid(r, invalid, form, legacyweb.SafeNext(form.Next))
+			return redirectRegisterInvalid(r, invalid, form, authflow.SafeNext(form.Next))
 		}
 		return lweb.Fail(err)
 	}
-	next := legacyweb.SafeNext(form.Next)
+	next := authflow.SafeNext(form.Next)
 
 	hash, err := passwordauth.HashBcryptPassword(form.Password)
 	if err != nil {
@@ -110,7 +111,7 @@ func Register(r *lweb.Request) *lweb.Response {
 	}
 	user, err := actions.CreateUser(r, form.Name, hash)
 	if errors.Is(err, actions.ErrDuplicateName) {
-		invalid := &lweb.InputError{Fields: validation.Errors{{Field: "name", Messages: []string{legacyweb.MessageText(form.lang, "AuthNameTaken")}}}}
+		invalid := &lweb.InputError{Fields: validation.Errors{{Field: "name", Messages: []string{uimessages.MessageText(form.lang, "AuthNameTaken")}}}}
 		return redirectRegisterInvalid(r, invalid, form, next)
 	}
 	if err != nil {
@@ -124,7 +125,7 @@ func Register(r *lweb.Request) *lweb.Response {
 }
 
 func LoginForm(r *lweb.Request) *lweb.Response {
-	next := legacyweb.SafeNext(r.URL.Query().Get("next"))
+	next := authflow.SafeNext(r.URL.Query().Get("next"))
 	page := page(r, next)
 	if page.User != nil {
 		return lweb.Redirect(next).WithStatus(http.StatusSeeOther)
@@ -138,12 +139,12 @@ func Login(r *lweb.Request) *lweb.Response {
 	if err := r.ValidateInto(&form); err != nil {
 		return lweb.Fail(err)
 	}
-	next := legacyweb.SafeNext(form.Next)
+	next := authflow.SafeNext(form.Next)
 
 	user, err := actions.AuthenticateUser(r, form.Name, form.Password)
 	if errors.Is(err, actions.ErrInvalidCredentials) {
-		time.Sleep(legacyweb.FailedLoginDelay)
-		return lweb.Invalid("name", legacyweb.MessageText(form.lang, "AuthLoginFailed"))
+		time.Sleep(authflow.FailedLoginDelay)
+		return lweb.Invalid("name", uimessages.MessageText(form.lang, "AuthLoginFailed"))
 	}
 	if err != nil {
 		return lweb.Fail(err)

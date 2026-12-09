@@ -23,6 +23,8 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	"github.com/podhmo/go-classic-mpa-sample/resources"
+	"github.com/podhmo/go-classic-mpa-sample/support/inputlimits"
+	"github.com/podhmo/go-classic-mpa-sample/support/securityheaders"
 )
 
 //go:embed templates/*.html
@@ -120,7 +122,7 @@ type Store interface {
 
 const (
 	// MaxFormBytes caps POST request bodies (forms only send a few fields).
-	MaxFormBytes = 1 << 20 // 1 MiB
+	MaxFormBytes = inputlimits.MaxFormBytes
 	// maxFormBytes caps POST request bodies (forms only send a few fields).
 	maxFormBytes = MaxFormBytes
 	perPage      = 20
@@ -396,75 +398,11 @@ func newRoot(st Store, fallbackOnly bool, opts ...Option) http.Handler {
 	return securityHeaders(withLocale(http.NewCrossOriginProtection().Handler(root)))
 }
 
-// contentSecurityPolicy is the enforced CSP for every response. The app
-// serves every byte itself — one stylesheet plus a data: favicon — so the
-// policy can be near-default-deny. script-src is 'self' rather than 'none':
-// JavaScript is allowed once its behavior is verifiable via the storybook
-// (see docs/ja/decisions.md), but only from same-origin files under
-// /static/ — inline <script> stays blocked.
-//
-// The one deliberate hole is style-src-attr 'unsafe-inline': label badges
-// carry their DB-driven color in a style="--label-color: ..." attribute, and
-// CSP offers no nonce/hash mechanism for style attribute values. The hole is
-// narrow — <style> elements stay blocked under style-src 'self', and CSS
-// url() loads can't exfiltrate because img-src allows no remote origin.
-// Browsers too old for style-src-attr fall back to style-src for the
-// attribute and simply render badges in the muted fallback color instead of
-// breaking layout.
-//
-// prefetch-src is deliberately absent: Chromium does not implement that
-// draft directive (it logs "Unrecognized Content-Security-Policy
-// directive"), and same-origin document prefetches triggered by the
-// Speculation-Rules header are not blocked by default-src 'none' —
-// verified in real Chromium on the issue list.
-//
-// img-src is 'self' data: on purpose: goldmark renders user-posted
-// ![i](https://...) as <img>, and remote images in user content are a
-// tracking-pixel channel. data: is needed only for our own favicon.
-//
-// Deliberately absent: require-trusted-types-for (the app has no DOM
-// script sinks to guard), upgrade-insecure-requests (the app is served over
-// plain HTTP and the directive would rewrite every URL to https), report-to
-// (no reporting endpoint exists), and HSTS (ignored over HTTP; this is a
-// localhost app with no TLS).
-//
-// connect-src 'self' covers the fetch() calls partial-submit.js makes for
-// comment posting; without it the request is blocked before reaching the
-// network (fetch obeys connect-src, not script-src).
-const contentSecurityPolicy = "default-src 'none'; " +
-	"script-src 'self'; " +
-	"connect-src 'self'; " +
-	"style-src 'self'; " +
-	// style-src-elem 'unsafe-inline' allows inline <style> elements: layout.html
-	// carries the @view-transition navigation:auto opt-in there because Chrome
-	// may check the opt-in before the external stylesheet finishes loading,
-	// and Chrome also materializes a transition's capture styles as <style>
-	// at runtime. Attribute styles stay governed by style-src-attr below.
-	"style-src-elem 'self' 'unsafe-inline'; " +
-	"style-src-attr 'unsafe-inline'; " +
-	"img-src 'self' data:; " +
-	"object-src 'none'; " +
-	"base-uri 'none'; " +
-	"form-action 'self'; " +
-	"frame-ancestors 'none'"
-
-// permissionsPolicy denies powerful features the app never uses; CSP has no
-// directive covering them.
-const permissionsPolicy = "accelerometer=(), camera=(), geolocation=(), " +
-	"gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()"
-
 // ApplySecurityHeaders writes the application's defense-in-depth response
-// headers. Vary is left to the caller: the standard net/http middleware adds
-// it, while Laravel fallback responses already receive it from the legacy
-// handler itself.
+// headers. The policy itself is owned by support/securityheaders so the
+// production Laravel server and this classic implementation cannot drift.
 func ApplySecurityHeaders(h http.Header) {
-	h.Set("Content-Security-Policy", contentSecurityPolicy)
-	h.Set("X-Content-Type-Options", "nosniff")
-	h.Set("X-Frame-Options", "DENY")
-	h.Set("Referrer-Policy", "same-origin")
-	h.Set("Cross-Origin-Opener-Policy", "same-origin-allow-popups")
-	h.Set("Cross-Origin-Resource-Policy", "same-origin")
-	h.Set("Permissions-Policy", permissionsPolicy)
+	securityheaders.Apply(h)
 }
 
 // securityHeaders adds defense-in-depth response headers. Vary mirrors the

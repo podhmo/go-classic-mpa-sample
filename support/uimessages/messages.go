@@ -1,6 +1,6 @@
-package web
+package uimessages
 
-type messages struct {
+type Messages struct {
 	AppName string
 
 	LayoutSkip             string

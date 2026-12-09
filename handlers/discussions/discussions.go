@@ -16,7 +16,6 @@ import (
 
 	"github.com/podhmo/go-classic-mpa-sample/actions"
 	"github.com/podhmo/go-classic-mpa-sample/internal/events"
-	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
 	"github.com/podhmo/go-classic-mpa-sample/resources"
 	"github.com/podhmo/go-classic-mpa-sample/services"
 	"github.com/podhmo/go-classic-mpa-sample/support/discussionload"
@@ -26,6 +25,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/support/layout"
 	"github.com/podhmo/go-classic-mpa-sample/support/pager"
 	"github.com/podhmo/go-classic-mpa-sample/support/partial"
+	"github.com/podhmo/go-classic-mpa-sample/support/uimessages"
 	"github.com/podhmo/go-classic-mpa-sample/support/workspace"
 )
 
@@ -141,14 +141,14 @@ type discussionInput struct {
 }
 
 func (f *discussionInput) Rules() validation.Rules {
-	categoryRequired := legacyweb.MessageText(f.lang, "CategoryRequired")
+	categoryRequired := uimessages.MessageText(f.lang, "CategoryRequired")
 	return validation.For(f,
 		rule.Field(&f.Title,
-			rule.Required.Message(legacyweb.MessageText(f.lang, "TitleRequired")),
-			rule.Max(inputlimits.MaxTitleRunes).Message(fmt.Sprintf(legacyweb.MessageText(f.lang, "ErrTooLong"), legacyweb.FieldLabel(f.lang, "title"), inputlimits.MaxTitleRunes)),
+			rule.Required.Message(uimessages.MessageText(f.lang, "TitleRequired")),
+			rule.Max(inputlimits.MaxTitleRunes).Message(fmt.Sprintf(uimessages.MessageText(f.lang, "ErrTooLong"), uimessages.FieldLabel(f.lang, "title"), inputlimits.MaxTitleRunes)),
 		),
 		rule.Field(&f.Body,
-			rule.Max(inputlimits.MaxBodyRunes).Message(fmt.Sprintf(legacyweb.MessageText(f.lang, "ErrTooLong"), legacyweb.FieldLabel(f.lang, "body"), inputlimits.MaxBodyRunes)),
+			rule.Max(inputlimits.MaxBodyRunes).Message(fmt.Sprintf(uimessages.MessageText(f.lang, "ErrTooLong"), uimessages.FieldLabel(f.lang, "body"), inputlimits.MaxBodyRunes)),
 		),
 		rule.Field(&f.CategoryID,
 			rule.Required.Message(categoryRequired),
@@ -356,7 +356,7 @@ func (h *dependencies) formPage(r *lweb.Request, input actions.DiscussionInput, 
 
 func (h *dependencies) Create(r *lweb.Request) *lweb.Response {
 	lang := i18n.StateFrom(r.Context()).Lang
-	page, err := h.formPage(r, actions.DiscussionInput{}, legacyweb.MessageText(lang, "NewDiscussion"), "/w/"+r.PathValue("workspace")+"/discussions", legacyweb.MessageText(lang, "CreateDiscussion"), "")
+	page, err := h.formPage(r, actions.DiscussionInput{}, uimessages.MessageText(lang, "NewDiscussion"), "/w/"+r.PathValue("workspace")+"/discussions", uimessages.MessageText(lang, "CreateDiscussion"), "")
 	if err != nil {
 		return workspace.Error(err)
 	}
@@ -365,7 +365,7 @@ func (h *dependencies) Create(r *lweb.Request) *lweb.Response {
 
 func (h *dependencies) createFormFragment(r *lweb.Request, input actions.DiscussionInput) *lweb.Response {
 	lang := i18n.StateFrom(r.Context()).Lang
-	page, err := h.formPage(r, input, legacyweb.MessageText(lang, "NewDiscussion"), "/w/"+r.PathValue("workspace")+"/discussions", legacyweb.MessageText(lang, "CreateDiscussion"), "")
+	page, err := h.formPage(r, input, uimessages.MessageText(lang, "NewDiscussion"), "/w/"+r.PathValue("workspace")+"/discussions", uimessages.MessageText(lang, "CreateDiscussion"), "")
 	if err != nil {
 		return lweb.Fail(err)
 	}
@@ -398,7 +398,7 @@ func (h *dependencies) Store(r *lweb.Request) *lweb.Response {
 	input := form.actionInput()
 	discussion, err := actions.CreateDiscussion(r, base.Workspace.ID, input, authorID)
 	if errors.Is(err, actions.ErrInvalidCategory) {
-		message := legacyweb.MessageText(form.lang, "CategoryRequired")
+		message := uimessages.MessageText(form.lang, "CategoryRequired")
 		if res := h.createFormInvalid(r, partial.InputError("category_id", message), form); res != nil {
 			return res
 		}
@@ -456,9 +456,9 @@ func (h *dependencies) editPage(r *lweb.Request) (discussionFormPage, *models.Di
 	lang := i18n.StateFrom(r.Context()).Lang
 	detailURL := fmt.Sprintf("/w/%s/discussions/%d", base.Workspace.Slug, discussion.ID)
 	page, err := h.formPage(r, input,
-		fmt.Sprintf(legacyweb.MessageText(lang, "EditDiscussion"), discussion.ID),
+		fmt.Sprintf(uimessages.MessageText(lang, "EditDiscussion"), discussion.ID),
 		detailURL+"/edit",
-		legacyweb.MessageText(lang, "BtnSaveChanges"),
+		uimessages.MessageText(lang, "BtnSaveChanges"),
 		detailURL,
 	)
 	if err != nil {
@@ -507,7 +507,7 @@ func (h *dependencies) Update(r *lweb.Request) *lweb.Response {
 	input := form.actionInput()
 	err = actions.UpdateDiscussion(r, discussion.ID, input)
 	if errors.Is(err, actions.ErrInvalidCategory) {
-		message := legacyweb.MessageText(form.lang, "CategoryRequired")
+		message := uimessages.MessageText(form.lang, "CategoryRequired")
 		if res := h.editFormInvalid(r, partial.InputError("category_id", message), form); res != nil {
 			return res
 		}

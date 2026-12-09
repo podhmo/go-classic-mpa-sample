@@ -9,4 +9,6 @@ const (
 	MaxBodyRunes = 10000
 	// MaxLabelNameRunes is the label name length limit.
 	MaxLabelNameRunes = 64
+	// MaxFormBytes caps POST request bodies (forms only send a few fields).
+	MaxFormBytes = 1 << 20 // 1 MiB
 )

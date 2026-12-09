@@ -8,7 +8,7 @@ import (
 
 	lweb "go.laravel.com/web"
 
-	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
+	"github.com/podhmo/go-classic-mpa-sample/support/uimessages"
 	"github.com/podhmo/go-classic-mpa-sample/support/workspace"
 )
 
@@ -24,7 +24,7 @@ func Home(r *lweb.Request) *lweb.Response {
 }
 
 func Locale(r *lweb.Request) *lweb.Response {
-	lang := legacyweb.NormalizeLang(r.URL.Query().Get("lang"))
+	lang := uimessages.NormalizeLang(r.URL.Query().Get("lang"))
 	target := "/"
 	if ref, err := url.Parse(r.Referer()); err == nil && (ref.Host == "" || ref.Host == r.Host) {
 		if t := ref.RequestURI(); strings.HasPrefix(t, "/") && !strings.HasPrefix(t, "//") {
@@ -33,5 +33,5 @@ func Locale(r *lweb.Request) *lweb.Response {
 	}
 	return lweb.Redirect(target).
 		WithStatus(http.StatusSeeOther).
-		WithCookie(legacyweb.LangCookie(lang))
+		WithCookie(uimessages.LangCookie(lang))
 }

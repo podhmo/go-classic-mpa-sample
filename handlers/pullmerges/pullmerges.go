@@ -13,7 +13,6 @@ import (
 
 	"github.com/podhmo/go-classic-mpa-sample/actions"
 	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
-	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
 	"github.com/podhmo/go-classic-mpa-sample/models"
 	"github.com/podhmo/go-classic-mpa-sample/services"
 	"github.com/podhmo/go-classic-mpa-sample/support/apperror"
@@ -21,6 +20,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/support/layout"
 	"github.com/podhmo/go-classic-mpa-sample/support/pullerror"
 	"github.com/podhmo/go-classic-mpa-sample/support/pullload"
+	"github.com/podhmo/go-classic-mpa-sample/support/uimessages"
 )
 
 type mergePage struct {
@@ -88,11 +88,11 @@ func Store(r *lweb.Request) *lweb.Response {
 		errMsg := ""
 		switch {
 		case errors.As(err, &conflict):
-			errMsg = fmt.Sprintf(legacyweb.MessageText(lang, "ErrMergeConflict"), strings.Join(conflict.Files, ", "))
+			errMsg = fmt.Sprintf(uimessages.MessageText(lang, "ErrMergeConflict"), strings.Join(conflict.Files, ", "))
 		case errors.As(err, &dirty):
-			errMsg = legacyweb.MessageText(lang, "ErrDirtyWorktree")
+			errMsg = uimessages.MessageText(lang, "ErrDirtyWorktree")
 		case errors.Is(err, gitrepo.ErrConcurrentUpdate):
-			errMsg = legacyweb.MessageText(lang, "ErrBaseMoved")
+			errMsg = uimessages.MessageText(lang, "ErrBaseMoved")
 		default:
 			return lweb.Fail(err)
 		}

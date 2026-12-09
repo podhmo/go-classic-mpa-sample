@@ -7,8 +7,9 @@ import (
 
 	lweb "go.laravel.com/web"
 
-	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
 	"github.com/podhmo/go-classic-mpa-sample/models"
+	"github.com/podhmo/go-classic-mpa-sample/support/inputlimits"
+	"github.com/podhmo/go-classic-mpa-sample/support/markdown"
 	"github.com/podhmo/go-classic-mpa-sample/support/workspace"
 )
 
@@ -35,7 +36,7 @@ func Store(r *lweb.Request) *lweb.Response {
 	// persisted create/edit forms but not for this render-only preview.
 	mediaType, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if mediaType == "multipart/form-data" {
-		err = r.ParseMultipartForm(legacyweb.MaxFormBytes)
+		err = r.ParseMultipartForm(inputlimits.MaxFormBytes)
 	} else {
 		err = r.ParseForm()
 	}
@@ -43,7 +44,7 @@ func Store(r *lweb.Request) *lweb.Response {
 		return lweb.Fail(err)
 	}
 
-	return lweb.HTML(`<div class="markdown-body">` + string(legacyweb.RenderMarkdownForWorkspaceSlug(workspaceSlug(ws), r.PostFormValue("body"))) + `</div>`)
+	return lweb.HTML(`<div class="markdown-body">` + string(markdown.RenderForWorkspaceSlug(workspaceSlug(ws), r.PostFormValue("body"))) + `</div>`)
 }
 
 func workspaceSlug(ws *models.Workspace) string {

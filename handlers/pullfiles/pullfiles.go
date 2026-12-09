@@ -11,7 +11,6 @@ import (
 	lweb "go.laravel.com/web"
 
 	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
-	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
 	"github.com/podhmo/go-classic-mpa-sample/models"
 	"github.com/podhmo/go-classic-mpa-sample/services"
 	"github.com/podhmo/go-classic-mpa-sample/support/i18n"
@@ -19,6 +18,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/support/pullerror"
 	"github.com/podhmo/go-classic-mpa-sample/support/pullgit"
 	"github.com/podhmo/go-classic-mpa-sample/support/pullload"
+	"github.com/podhmo/go-classic-mpa-sample/support/uimessages"
 )
 
 type pullFilesPage struct {
@@ -84,7 +84,7 @@ func Index(r *lweb.Request) *lweb.Response {
 	lang := i18n.StateFrom(r.Context()).Lang
 	if err != nil {
 		log.Printf("laravelapp: pulls: changed files #%d: %v", pr.ID, err)
-		page.Error = legacyweb.MessageText(lang, "ErrDiffCompute")
+		page.Error = uimessages.MessageText(lang, "ErrDiffCompute")
 		return lweb.View("pulls.files", page)
 	}
 	open := parseOpenLineComment(r.URL.Query())
@@ -293,7 +293,7 @@ func annotateDiffLines(lines []diffLine, prID int64, ch gitrepo.FileChange, comm
 		line.CommentPath = path
 		line.CommentLine = lineNo
 		line.CommentSide = side
-		line.CommentLabel = fmt.Sprintf(legacyweb.MessageText(lang, labelKey), path, lineNo)
+		line.CommentLabel = fmt.Sprintf(uimessages.MessageText(lang, labelKey), path, lineNo)
 		line.OpenComment = open != nil && open.Path == path && open.Line == lineNo && open.Side == side
 	}
 }

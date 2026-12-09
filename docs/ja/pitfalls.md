@@ -173,3 +173,7 @@ Laravel Goの `exists=...` aggregateは `*bool` もboolも受けられる。`*bo
 ## Go template functionの引数型は Go compile では検出されない（2026-12-09）
 
 `issueStatusURL` のようなtemplate functionは、登録時のGo関数シグネチャとtemplate内の呼び出しが実行時まで結合されない。filter/inputをlegacy DTOからproduction typeへ替えたとき `go test ./...` のcompileは通っても、fixtureが旧typeのままだとrender時にだけ失敗しうる。view modelの型を替えるsliceでは `make test-storybook` も回し、template helperを通る代表pageを確認する。
+
+## classic web helperの移動ではstory build tag pairも一緒に動かす（2026-12-09）
+
+`internal/web` のmarkdown実装は通常buildのgoldmark AST linkifierと `//go:build story` のno-op stubがpairになっている。support側へ移すとき通常fileだけ動かすと、非story buildでは私有symbol参照が残り、storybook/minigo側だけ別挙動にもなりうる。build tag付きhelperを移動するときはreal/story両方とcache/internal testの置き場を同じsliceで確認し、`make test-storybook` まで回す。

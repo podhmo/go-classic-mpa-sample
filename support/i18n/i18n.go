@@ -9,7 +9,7 @@ import (
 	"go.laravel.com/routing"
 	lweb "go.laravel.com/web"
 
-	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
+	"github.com/podhmo/go-classic-mpa-sample/support/uimessages"
 )
 
 type contextKey struct{}
@@ -34,11 +34,11 @@ func StateFrom(ctx context.Context) State {
 // Localize applies the legacy locale resolution rules to routes owned by
 // Laravel and makes the result visible to handlers and view functions.
 func Localize(r *lweb.Request, next lweb.Next) *lweb.Response {
-	resolution := legacyweb.ResolveLocale(r.Request)
+	resolution := uimessages.ResolveLocale(r.Request)
 	if resolution.RedirectTarget != "" {
 		return lweb.Redirect(resolution.RedirectTarget).
 			WithStatus(http.StatusSeeOther).
-			WithCookie(legacyweb.LangCookie(resolution.Lang))
+			WithCookie(uimessages.LangCookie(resolution.Lang))
 	}
 
 	state := State{Lang: resolution.Lang, CurrentPath: r.URL.RequestURI()}

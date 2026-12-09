@@ -1,5 +1,5 @@
 //go:build story
 
-package web
+package markdown
 
 func linkifyIssueRefs(_ any, _ []byte, _ string) {}

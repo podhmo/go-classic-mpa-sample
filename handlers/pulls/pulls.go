@@ -17,7 +17,6 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/actions"
 	"github.com/podhmo/go-classic-mpa-sample/internal/events"
 	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
-	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
 	"github.com/podhmo/go-classic-mpa-sample/models"
 	"github.com/podhmo/go-classic-mpa-sample/services"
 	"github.com/podhmo/go-classic-mpa-sample/support/draft"
@@ -28,6 +27,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/support/partial"
 	"github.com/podhmo/go-classic-mpa-sample/support/pullerror"
 	"github.com/podhmo/go-classic-mpa-sample/support/pullload"
+	"github.com/podhmo/go-classic-mpa-sample/support/uimessages"
 	"github.com/podhmo/go-classic-mpa-sample/support/workspace"
 )
 
@@ -116,11 +116,11 @@ type pullInput struct {
 func (f *pullInput) Rules() validation.Rules {
 	return validation.For(f,
 		rule.Field(&f.Title,
-			rule.Required.Message(legacyweb.MessageText(f.lang, "TitleRequired")),
-			rule.Max(inputlimits.MaxTitleRunes).Message(fmt.Sprintf(legacyweb.MessageText(f.lang, "ErrTooLong"), legacyweb.FieldLabel(f.lang, "title"), inputlimits.MaxTitleRunes)),
+			rule.Required.Message(uimessages.MessageText(f.lang, "TitleRequired")),
+			rule.Max(inputlimits.MaxTitleRunes).Message(fmt.Sprintf(uimessages.MessageText(f.lang, "ErrTooLong"), uimessages.FieldLabel(f.lang, "title"), inputlimits.MaxTitleRunes)),
 		),
 		rule.Field(&f.Body,
-			rule.Max(inputlimits.MaxBodyRunes).Message(fmt.Sprintf(legacyweb.MessageText(f.lang, "ErrTooLong"), legacyweb.FieldLabel(f.lang, "body"), inputlimits.MaxBodyRunes)),
+			rule.Max(inputlimits.MaxBodyRunes).Message(fmt.Sprintf(uimessages.MessageText(f.lang, "ErrTooLong"), uimessages.FieldLabel(f.lang, "body"), inputlimits.MaxBodyRunes)),
 		),
 	)
 }
@@ -269,9 +269,9 @@ func (h *dependencies) formPage(r *lweb.Request, input actions.PullInput, headin
 func (h *dependencies) createPage(r *lweb.Request, input actions.PullInput) (pullFormPage, error) {
 	lang := i18n.StateFrom(r.Context()).Lang
 	return h.formPage(r, input,
-		legacyweb.MessageText(lang, "NewPull"),
+		uimessages.MessageText(lang, "NewPull"),
 		"/pulls",
-		legacyweb.MessageText(lang, "CreatePull"),
+		uimessages.MessageText(lang, "CreatePull"),
 		"/pulls",
 		nil,
 	)
@@ -316,7 +316,7 @@ func (h *dependencies) createFormInvalid(r *lweb.Request, invalid *lweb.InputErr
 }
 
 func (h *dependencies) createRefsInvalid(r *lweb.Request, form pullInput) *lweb.Response {
-	invalid := partial.InputError("refs", legacyweb.MessageText(form.lang, "ErrRefsInvalid"))
+	invalid := partial.InputError("refs", uimessages.MessageText(form.lang, "ErrRefsInvalid"))
 	if res := h.createFormInvalid(r, invalid, form); res != nil {
 		return res
 	}
@@ -410,9 +410,9 @@ func (h *dependencies) editPage(r *lweb.Request) (pullFormPage, *models.PullRequ
 	lang := i18n.StateFrom(r.Context()).Lang
 	detailURL := fmt.Sprintf("/pulls/%d", pr.ID)
 	page, err := h.formPage(r, input,
-		fmt.Sprintf(legacyweb.MessageText(lang, "EditPull"), pr.ID),
+		fmt.Sprintf(uimessages.MessageText(lang, "EditPull"), pr.ID),
 		detailURL+"/edit",
-		legacyweb.MessageText(lang, "BtnSavePR"),
+		uimessages.MessageText(lang, "BtnSavePR"),
 		detailURL,
 		pr,
 	)

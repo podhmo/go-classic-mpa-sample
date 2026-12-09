@@ -1,6 +1,6 @@
 //go:build !story
 
-package web
+package markdown
 
 import (
 	"github.com/yuin/goldmark/v2/ast"

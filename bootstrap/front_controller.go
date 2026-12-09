@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
 	"github.com/podhmo/go-classic-mpa-sample/resources"
+	"github.com/podhmo/go-classic-mpa-sample/support/securityheaders"
 )
 
 // PreserveLegacyTrailingSlash routes trailing-slash requests directly to the
@@ -30,7 +30,7 @@ func MountStatic(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if resources.IsStaticPath(r.URL.Path) {
 			h := w.Header()
-			legacyweb.ApplySecurityHeaders(h)
+			securityheaders.Apply(h)
 			h.Add("Vary", "Sec-Fetch-Site")
 			h.Add("Vary", "Origin")
 			h.Add("Vary", "Accept-Language")

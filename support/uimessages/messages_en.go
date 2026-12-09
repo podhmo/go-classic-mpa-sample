@@ -1,6 +1,6 @@
-package web
+package uimessages
 
-var messagesEN = messages{
+var MessagesEN = Messages{
 	AppName: "Issue Tracker",
 
 	LayoutSkip:             "Skip to main content",

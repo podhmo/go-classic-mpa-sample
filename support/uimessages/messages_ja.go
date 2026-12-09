@@ -1,6 +1,6 @@
-package web
+package uimessages
 
-var messagesJA = messages{
+var MessagesJA = Messages{
 	AppName: "Issue Tracker",
 
 	LayoutSkip:             "メインコンテンツへスキップ",

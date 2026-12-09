@@ -12,7 +12,6 @@ import (
 	lweb "go.laravel.com/web"
 
 	"github.com/podhmo/go-classic-mpa-sample/actions"
-	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
 	"github.com/podhmo/go-classic-mpa-sample/models"
 	"github.com/podhmo/go-classic-mpa-sample/services"
 	"github.com/podhmo/go-classic-mpa-sample/support/apperror"
@@ -23,11 +22,12 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/support/partial"
 	"github.com/podhmo/go-classic-mpa-sample/support/pullerror"
 	"github.com/podhmo/go-classic-mpa-sample/support/pullload"
+	"github.com/podhmo/go-classic-mpa-sample/support/uimessages"
 )
 
 func editModel(page pullload.CommentDetail, lang string) comments.EditPage {
 	detailURL := fmt.Sprintf("/pulls/%d", page.PR.ID)
-	heading := fmt.Sprintf(legacyweb.MessageText(lang, "EditComment"), page.Comment.ID)
+	heading := fmt.Sprintf(uimessages.MessageText(lang, "EditComment"), page.Comment.ID)
 	return comments.EditPage{
 		Base:      page.Base,
 		Heading:   heading,
@@ -78,7 +78,7 @@ func Delete(r *lweb.Request) *lweb.Response {
 	detailURL := fmt.Sprintf("/pulls/%d", page.PR.ID)
 	return lweb.View("issues.comment_delete", comments.DeletePage{
 		Base:      page.Base,
-		Heading:   fmt.Sprintf(legacyweb.MessageText(lang, "DeleteComment"), page.Comment.ID),
+		Heading:   fmt.Sprintf(uimessages.MessageText(lang, "DeleteComment"), page.Comment.ID),
 		Preview:   comments.Excerpt(page.Comment.Body),
 		Action:    fmt.Sprintf("%s/comments/%d/delete", detailURL, page.Comment.ID),
 		CancelURL: fmt.Sprintf("%s#comment-%d", detailURL, page.Comment.ID),
@@ -109,8 +109,8 @@ type createInput struct {
 func (f *createInput) Rules() validation.Rules {
 	return validation.For(f,
 		rule.Field(&f.Body,
-			rule.Required.Message(legacyweb.MessageText(f.lang, "BodyRequired")),
-			rule.Max(inputlimits.MaxBodyRunes).Message(fmt.Sprintf(legacyweb.MessageText(f.lang, "ErrTooLong"), legacyweb.FieldLabel(f.lang, "body"), inputlimits.MaxBodyRunes)),
+			rule.Required.Message(uimessages.MessageText(f.lang, "BodyRequired")),
+			rule.Max(inputlimits.MaxBodyRunes).Message(fmt.Sprintf(uimessages.MessageText(f.lang, "ErrTooLong"), uimessages.FieldLabel(f.lang, "body"), inputlimits.MaxBodyRunes)),
 		),
 	)
 }

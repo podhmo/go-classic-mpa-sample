@@ -8,9 +8,9 @@ import (
 
 	lweb "go.laravel.com/web"
 
-	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
 	"github.com/podhmo/go-classic-mpa-sample/models"
 	"github.com/podhmo/go-classic-mpa-sample/support/layout"
+	"github.com/podhmo/go-classic-mpa-sample/support/uimessages"
 )
 
 // localizedError carries the legacy error-page message keys through
@@ -61,7 +61,7 @@ func Render() func(*lweb.Request, error) *lweb.Response {
 		}
 
 		status := lweb.StatusOf(err)
-		lang := legacyweb.ResolveLocale(r.Request).Lang
+		lang := uimessages.ResolveLocale(r.Request).Lang
 		headingKey, messageKey := errorKeys(r, status)
 		var localized *localizedError
 		if errors.As(err, &localized) {
@@ -71,16 +71,16 @@ func Render() func(*lweb.Request, error) *lweb.Response {
 
 		heading := http.StatusText(status)
 		if headingKey != "" {
-			heading = legacyweb.MessageText(lang, headingKey)
+			heading = uimessages.MessageText(lang, headingKey)
 		}
 		message := lweb.PublicMessage(r, err)
 		if messageKey != "" {
-			message = legacyweb.MessageText(lang, messageKey)
+			message = uimessages.MessageText(lang, messageKey)
 		}
 		if status >= 500 {
 			// PublicMessage is intentionally English and generic. The legacy app
 			// always used the localized stable 500 copy instead.
-			message = legacyweb.MessageText(lang, "ErrInternalM")
+			message = uimessages.MessageText(lang, "ErrInternalM")
 		}
 
 		user := models.CurrentUser(r)

@@ -8,10 +8,9 @@ import (
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
 
-	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
-
 	"github.com/podhmo/go-classic-mpa-sample/support/inputlimits"
 	"github.com/podhmo/go-classic-mpa-sample/support/layout"
+	"github.com/podhmo/go-classic-mpa-sample/support/uimessages"
 )
 
 type Input struct {
@@ -27,8 +26,8 @@ func NewInput(lang string) Input {
 func (f *Input) Rules() validation.Rules {
 	return validation.For(f,
 		rule.Field(&f.Body,
-			rule.Required.Message(legacyweb.MessageText(f.lang, "BodyRequired")),
-			rule.Max(inputlimits.MaxBodyRunes).Message(fmt.Sprintf(legacyweb.MessageText(f.lang, "ErrTooLong"), legacyweb.FieldLabel(f.lang, "body"), inputlimits.MaxBodyRunes)),
+			rule.Required.Message(uimessages.MessageText(f.lang, "BodyRequired")),
+			rule.Max(inputlimits.MaxBodyRunes).Message(fmt.Sprintf(uimessages.MessageText(f.lang, "ErrTooLong"), uimessages.FieldLabel(f.lang, "body"), inputlimits.MaxBodyRunes)),
 		),
 	)
 }
@@ -48,8 +47,8 @@ func NewEditInput(lang string) EditInput {
 func (f *EditInput) Rules() validation.Rules {
 	return validation.For(f,
 		rule.Field(&f.Body,
-			rule.Required.Message(legacyweb.MessageText(f.lang, "BodyRequired")),
-			rule.Max(inputlimits.MaxBodyRunes).Message(fmt.Sprintf(legacyweb.MessageText(f.lang, "ErrTooLong"), legacyweb.FieldLabel(f.lang, "body"), inputlimits.MaxBodyRunes)),
+			rule.Required.Message(uimessages.MessageText(f.lang, "BodyRequired")),
+			rule.Max(inputlimits.MaxBodyRunes).Message(fmt.Sprintf(uimessages.MessageText(f.lang, "ErrTooLong"), uimessages.FieldLabel(f.lang, "body"), inputlimits.MaxBodyRunes)),
 		),
 	)
 }

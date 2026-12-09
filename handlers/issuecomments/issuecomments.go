@@ -9,7 +9,6 @@ import (
 	lweb "go.laravel.com/web"
 
 	"github.com/podhmo/go-classic-mpa-sample/actions"
-	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
 	"github.com/podhmo/go-classic-mpa-sample/models"
 	"github.com/podhmo/go-classic-mpa-sample/support/comments"
 	"github.com/podhmo/go-classic-mpa-sample/support/draft"
@@ -17,6 +16,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/support/issueload"
 	"github.com/podhmo/go-classic-mpa-sample/support/layout"
 	"github.com/podhmo/go-classic-mpa-sample/support/partial"
+	"github.com/podhmo/go-classic-mpa-sample/support/uimessages"
 	"github.com/podhmo/go-classic-mpa-sample/support/workspace"
 )
 
@@ -86,7 +86,7 @@ func Store(r *lweb.Request) *lweb.Response {
 
 func editModel(page issueload.CommentDetail, lang string) comments.EditPage {
 	detailURL := fmt.Sprintf("/w/%s/issues/%d", page.Workspace.Slug, page.Issue.ID)
-	heading := fmt.Sprintf(legacyweb.MessageText(lang, "EditComment"), page.Comment.ID)
+	heading := fmt.Sprintf(uimessages.MessageText(lang, "EditComment"), page.Comment.ID)
 	return comments.EditPage{
 		Base:      page.Base,
 		Heading:   heading,
@@ -140,7 +140,7 @@ func Delete(r *lweb.Request) *lweb.Response {
 	detailURL := fmt.Sprintf("/w/%s/issues/%d", page.Workspace.Slug, page.Issue.ID)
 	return lweb.View("issues.comment_delete", comments.DeletePage{
 		Base:      page.Base,
-		Heading:   fmt.Sprintf(legacyweb.MessageText(lang, "DeleteComment"), page.Comment.ID),
+		Heading:   fmt.Sprintf(uimessages.MessageText(lang, "DeleteComment"), page.Comment.ID),
 		Preview:   comments.Excerpt(page.Comment.Body),
 		Action:    fmt.Sprintf("%s/comments/%d/delete", detailURL, page.Comment.ID),
 		CancelURL: fmt.Sprintf("%s#comment-%d", detailURL, page.Comment.ID),

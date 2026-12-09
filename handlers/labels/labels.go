@@ -14,12 +14,12 @@ import (
 	lweb "go.laravel.com/web"
 
 	"github.com/podhmo/go-classic-mpa-sample/actions"
-	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
 	"github.com/podhmo/go-classic-mpa-sample/support/i18n"
 	"github.com/podhmo/go-classic-mpa-sample/support/inputlimits"
 	"github.com/podhmo/go-classic-mpa-sample/support/labelload"
 	"github.com/podhmo/go-classic-mpa-sample/support/layout"
 	"github.com/podhmo/go-classic-mpa-sample/support/partial"
+	"github.com/podhmo/go-classic-mpa-sample/support/uimessages"
 	"github.com/podhmo/go-classic-mpa-sample/support/workspace"
 )
 
@@ -55,15 +55,15 @@ func (f *labelInput) Rules() validation.Rules {
 
 	return validation.For(f,
 		rule.Field(&f.Name,
-			rule.Required.Message(legacyweb.MessageText(f.lang, "NameRequired")),
-			rule.Max(inputlimits.MaxLabelNameRunes).Message(fmt.Sprintf(legacyweb.MessageText(f.lang, "ErrTooLong"), legacyweb.FieldLabel(f.lang, "name"), inputlimits.MaxLabelNameRunes)),
+			rule.Required.Message(uimessages.MessageText(f.lang, "NameRequired")),
+			rule.Max(inputlimits.MaxLabelNameRunes).Message(fmt.Sprintf(uimessages.MessageText(f.lang, "ErrTooLong"), uimessages.FieldLabel(f.lang, "name"), inputlimits.MaxLabelNameRunes)),
 		),
 		rule.Field(&f.Color,
-			rule.Required.Message(legacyweb.MessageText(f.lang, "ColorRequired")),
-			rule.Regex(`^#[0-9a-fA-F]{6}$`).Message(legacyweb.MessageText(f.lang, "ErrColorHex")),
+			rule.Required.Message(uimessages.MessageText(f.lang, "ColorRequired")),
+			rule.Regex(`^#[0-9a-fA-F]{6}$`).Message(uimessages.MessageText(f.lang, "ErrColorHex")),
 		),
 		rule.Field(&f.Kind,
-			rule.In(models.LabelKindIssue, models.LabelKindDiscussion).Message(legacyweb.MessageText(f.lang, "ErrLabelKind")),
+			rule.In(models.LabelKindIssue, models.LabelKindDiscussion).Message(uimessages.MessageText(f.lang, "ErrLabelKind")),
 		),
 	)
 }
@@ -154,7 +154,7 @@ func Store(r *lweb.Request) *lweb.Response {
 	}
 	_, err = actions.CreateLabel(r, createWsID, form.Kind, actions.LabelInput{Name: form.Name, Color: form.Color})
 	if errors.Is(err, actions.ErrDuplicateLabel) {
-		message := legacyweb.MessageText(form.lang, "ErrLabelDup")
+		message := uimessages.MessageText(form.lang, "ErrLabelDup")
 		if partial.Wants(r) {
 			return createFormInvalid(r, partial.InputError("name", message), form)
 		}
@@ -235,7 +235,7 @@ func Update(r *lweb.Request) *lweb.Response {
 	})
 	switch {
 	case errors.Is(err, actions.ErrDuplicateLabel):
-		return lweb.Invalid("name", legacyweb.MessageText(form.lang, "ErrLabelDup"))
+		return lweb.Invalid("name", uimessages.MessageText(form.lang, "ErrLabelDup"))
 	case errors.Is(err, actions.ErrVersionConflict):
 		return lweb.Abort(http.StatusConflict)
 	case err != nil:

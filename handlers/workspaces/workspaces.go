@@ -10,13 +10,12 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/support/i18n"
 	"github.com/podhmo/go-classic-mpa-sample/support/inputlimits"
 	"github.com/podhmo/go-classic-mpa-sample/support/layout"
+	"github.com/podhmo/go-classic-mpa-sample/support/uimessages"
 	"github.com/podhmo/go-classic-mpa-sample/support/workspace"
 	"go.laravel.com/model"
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
 	lweb "go.laravel.com/web"
-
-	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
 )
 
 const workspaceSlugPattern = `^[a-z0-9][a-z0-9_-]{0,62}$`
@@ -37,15 +36,15 @@ type workspaceInput struct {
 func (f *workspaceInput) Rules() validation.Rules {
 	return validation.For(f,
 		rule.Field(&f.Slug,
-			rule.Required.Message(legacyweb.MessageText(f.lang, "SlugRequired")),
-			rule.Regex(workspaceSlugPattern).Message(fmt.Sprintf(legacyweb.MessageText(f.lang, "ErrSlugPattern"), workspaceSlugPattern)),
-			model.Unique[models.Workspace]().Message(legacyweb.MessageText(f.lang, "ErrSlugTaken")),
+			rule.Required.Message(uimessages.MessageText(f.lang, "SlugRequired")),
+			rule.Regex(workspaceSlugPattern).Message(fmt.Sprintf(uimessages.MessageText(f.lang, "ErrSlugPattern"), workspaceSlugPattern)),
+			model.Unique[models.Workspace]().Message(uimessages.MessageText(f.lang, "ErrSlugTaken")),
 		),
 		rule.Field(&f.Name,
-			rule.Max(inputlimits.MaxTitleRunes).Message(fmt.Sprintf(legacyweb.MessageText(f.lang, "ErrTooLong"), legacyweb.FieldLabel(f.lang, "name"), inputlimits.MaxTitleRunes)),
+			rule.Max(inputlimits.MaxTitleRunes).Message(fmt.Sprintf(uimessages.MessageText(f.lang, "ErrTooLong"), uimessages.FieldLabel(f.lang, "name"), inputlimits.MaxTitleRunes)),
 		),
 		rule.Field(&f.Description,
-			rule.Max(inputlimits.MaxBodyRunes).Message(fmt.Sprintf(legacyweb.MessageText(f.lang, "ErrTooLong"), legacyweb.FieldLabel(f.lang, "description"), inputlimits.MaxBodyRunes)),
+			rule.Max(inputlimits.MaxBodyRunes).Message(fmt.Sprintf(uimessages.MessageText(f.lang, "ErrTooLong"), uimessages.FieldLabel(f.lang, "description"), inputlimits.MaxBodyRunes)),
 		),
 	)
 }
@@ -123,7 +122,7 @@ func Store(r *lweb.Request) *lweb.Response {
 	in := actions.WorkspaceInput{Slug: form.Slug, Name: form.Name, Description: form.Description}
 	if _, err := actions.CreateWorkspace(r, in); err != nil {
 		if errors.Is(err, actions.ErrDuplicateSlug) {
-			return lweb.Invalid("slug", legacyweb.MessageText(lang, "ErrSlugTaken"))
+			return lweb.Invalid("slug", uimessages.MessageText(lang, "ErrSlugTaken"))
 		}
 
 		return lweb.Fail(err)

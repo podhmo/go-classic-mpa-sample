@@ -8,37 +8,24 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"net/url"
 	"strings"
 	"time"
 	"unicode/utf8"
 
 	"github.com/podhmo/go-classic-mpa-sample/internal/auth"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
+	"github.com/podhmo/go-classic-mpa-sample/support/authflow"
 )
 
 const (
-	// maxNameRunes caps the account name (login name = display name).
-	maxNameRunes = 100
-	// minPasswordRunes is the only password complexity rule — a local app
-	// needs no more (docs/sketch/ja/accounts.md).
-	minPasswordRunes = 8
-	// maxPasswordBytes is bcrypt's input limit. rule.Max counts characters,
-	// so this byte limit is checked separately.
-	maxPasswordBytes = 72
-	// failedLoginDelay slows online brute-forcing and reduces the timing
-	// gap between "no such user" and "wrong password". A real rate limit
-	// is out of scope.
-	failedLoginDelay = 200 * time.Millisecond
-	// FailedLoginDelay is exported for the Laravel auth slice so both
-	// implementations keep the same online brute-force slowdown.
-	FailedLoginDelay = failedLoginDelay
-	// MaxAuthNameRunes caps the account name in both auth implementations.
-	MaxAuthNameRunes = maxNameRunes
-	// MinAuthPasswordRunes is the minimum password length in both auth implementations.
-	MinAuthPasswordRunes = minPasswordRunes
-	// MaxAuthPasswordBytes is the maximum password size in both auth implementations.
-	MaxAuthPasswordBytes = maxPasswordBytes
+	maxNameRunes         = authflow.MaxNameRunes
+	minPasswordRunes     = authflow.MinPasswordRunes
+	maxPasswordBytes     = authflow.MaxPasswordBytes
+	failedLoginDelay     = authflow.FailedLoginDelay
+	FailedLoginDelay     = authflow.FailedLoginDelay
+	MaxAuthNameRunes     = authflow.MaxNameRunes
+	MinAuthPasswordRunes = authflow.MinPasswordRunes
+	MaxAuthPasswordBytes = authflow.MaxPasswordBytes
 )
 
 // authFormPage is the shared view model for the register and login forms.
@@ -67,17 +54,14 @@ func (p authFormPage) anyError() bool {
 // AuthURL carries the sanitized return target across the login/register
 // footer link so switching account modes does not lose it.
 func AuthURL(path, next string) string {
-	return path + "?next=" + url.QueryEscape(next)
+	return authflow.AuthURL(path, next)
 }
 
 // SafeNext limits the post-login redirect to same-site paths; anything
 // else falls back to /issues. Backslashes are rejected because browsers
 // normalize "/\host" to "//host", which again resolves off-site.
 func SafeNext(raw string) string {
-	if raw != "" && strings.HasPrefix(raw, "/") && !strings.HasPrefix(raw, "//") && !strings.ContainsRune(raw, '\\') {
-		return raw
-	}
-	return "/issues"
+	return authflow.SafeNext(raw)
 }
 
 func safeNext(raw string) string { return SafeNext(raw) }

@@ -35,10 +35,10 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/handlers/pullstatus"
 	"github.com/podhmo/go-classic-mpa-sample/handlers/shell"
 	"github.com/podhmo/go-classic-mpa-sample/handlers/workspaces"
-	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
 	"github.com/podhmo/go-classic-mpa-sample/models"
 	"github.com/podhmo/go-classic-mpa-sample/support/crossorigin"
 	"github.com/podhmo/go-classic-mpa-sample/support/i18n"
+	"github.com/podhmo/go-classic-mpa-sample/support/inputlimits"
 )
 
 // Web returns the web route registration callback. Compatibility handlers and
@@ -62,8 +62,8 @@ func Web(compat *compatibility.Handlers, legacy http.Handler, pullsOn bool) func
 		// submit a tokenless same-origin form and receive 403 without
 		// deleting the legacy session.
 		i18n.Localized(route.Post("/logout", auth.Logout).Middleware(lweb.MiddlewareFunc(crossorigin.Only)).Without(lmiddleware.ValidateCSRFToken{})).Name("logout")
-		i18n.Localized(route.Post("/preview", preview.Store).Middleware(lweb.MiddlewareFunc(crossorigin.Only)).Without(stateless(lmiddleware.StartSession{}, lmiddleware.ValidateCSRFToken{})...).Limits(lweb.Limits{Body: legacyweb.MaxFormBytes})).Name("preview.store")
-		i18n.Localized(route.Post("/w/{workspace}/preview", preview.Store).Middleware(lweb.MiddlewareFunc(crossorigin.Only)).Without(stateless(lmiddleware.StartSession{}, lmiddleware.ValidateCSRFToken{})...).Limits(lweb.Limits{Body: legacyweb.MaxFormBytes})).Name("preview.workspace.store")
+		i18n.Localized(route.Post("/preview", preview.Store).Middleware(lweb.MiddlewareFunc(crossorigin.Only)).Without(stateless(lmiddleware.StartSession{}, lmiddleware.ValidateCSRFToken{})...).Limits(lweb.Limits{Body: inputlimits.MaxFormBytes})).Name("preview.store")
+		i18n.Localized(route.Post("/w/{workspace}/preview", preview.Store).Middleware(lweb.MiddlewareFunc(crossorigin.Only)).Without(stateless(lmiddleware.StartSession{}, lmiddleware.ValidateCSRFToken{})...).Limits(lweb.Limits{Body: inputlimits.MaxFormBytes})).Name("preview.workspace.store")
 		i18n.Localized(route.Get("/workspaces", workspaces.Index)).Name("workspaces.index")
 		i18n.Localized(route.Get("/workspaces/new", workspaces.Create)).Name("workspaces.create")
 		i18n.Localized(route.Post("/workspaces", workspaces.Store)).Name("workspaces.store")

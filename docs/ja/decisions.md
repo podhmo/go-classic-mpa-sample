@@ -1361,3 +1361,15 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 
 - `internal/export` はproduction model projectionだけを受け取るpure rendererにする。store-shaped classic/API/CLI compatibility wrapperとlegacy→model conversionは `internal/legacyconv` へ移し、`internal/export -> internal/store` のpackage dependencyを切った。
 - `/api/v1`、`zatu` local backend、classic browser markdown endpointは引き続きfrozen `store` DTOを外部contractに使うが、呼び出し側で `legacyconv.IssueMarkdown` / `DiscussionMarkdown` / `PullRequestMarkdown` を明示する。production browser handlerは従来通りmodel projectionを `internal/export` へ直接渡す。
+
+## markdown/form/auth/security helper は production support 側を正にする（2026-12-09）
+
+- markdown renderer、cache、issue-ref linkifyは `support/markdown` が持つ。`internal/web` はclassic templateが使うthin wrapperだけを残し、production preview/viewfuncsは `support/markdown` を直接呼ぶ。workspace-aware cache keyやcode/link内をlinkifyしない挙動は移動時に変えない。
+- form body limitは `support/inputlimits.MaxFormBytes`、auth input bounds/delay/next URL helperは `support/authflow`、security response header policyは `support/securityheaders` が持つ。classic `internal/web` はfrozen compatibilityとして同じentry pointをwrapper/aliasで公開し、値やpolicyを別実装へforkさせない。
+- bootstrap/routes/handlersはこれらのhelper目的では `internal/web` をimportしない。security headerはLaravel middleware、static mount、legacy standard middlewareの3箇所で同じpolicyを適用するため、policy ownerをsupportへ置くことでdriftを防ぐ。
+
+## UI message catalog/locale resolution は support/uimessages を正にする（2026-12-09）
+
+- message catalog struct、en/ja catalog、message/field label lookup、dynamic template funcs、JS dictionary、locale resolution/cookie、Accept-Language判定は `support/uimessages` が持つ。`internal/web` はclassic rendererが必要とするstore-shaped `authorName` wrapper、frozen `store.FieldError` validation message conversion、薄いlocale wrapperだけを残す。
+- production handler/support/viewfuncsは `uimessages.MessageText` / `FieldLabel` / locale helpersを直接使う。`support/viewfuncs` の `authorName` はproduction modelを優先し、nil/unknownだけ `uimessages.AnonymousName` へ落とすため、`internal/legacyconv` を経由しない。
+- このsliceで `handlers/issues`、`handlers/auth`、`support/viewfuncs`、`support/i18n` から `internal/store` へのpackage dependencyは消えた。production root側に残るstore依存は styled fallback user shapeを持つ `handlers/compatibility` と、それを使う `bootstrap`/`routes` だけである。

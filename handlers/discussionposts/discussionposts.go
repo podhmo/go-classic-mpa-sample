@@ -14,12 +14,12 @@ import (
 	lweb "go.laravel.com/web"
 
 	"github.com/podhmo/go-classic-mpa-sample/actions"
-	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
 	"github.com/podhmo/go-classic-mpa-sample/models"
 	"github.com/podhmo/go-classic-mpa-sample/support/discussionload"
 	"github.com/podhmo/go-classic-mpa-sample/support/i18n"
 	"github.com/podhmo/go-classic-mpa-sample/support/inputlimits"
 	"github.com/podhmo/go-classic-mpa-sample/support/partial"
+	"github.com/podhmo/go-classic-mpa-sample/support/uimessages"
 	"github.com/podhmo/go-classic-mpa-sample/support/viewdata"
 	"github.com/podhmo/go-classic-mpa-sample/support/workspace"
 )
@@ -34,8 +34,8 @@ type input struct {
 func (f *input) Rules() validation.Rules {
 	return validation.For(f,
 		rule.Field(&f.Body,
-			rule.Required.Message(legacyweb.MessageText(f.lang, "BodyRequired")),
-			rule.Max(inputlimits.MaxBodyRunes).Message(fmt.Sprintf(legacyweb.MessageText(f.lang, "ErrTooLong"), legacyweb.FieldLabel(f.lang, "body"), inputlimits.MaxBodyRunes)),
+			rule.Required.Message(uimessages.MessageText(f.lang, "BodyRequired")),
+			rule.Max(inputlimits.MaxBodyRunes).Message(fmt.Sprintf(uimessages.MessageText(f.lang, "ErrTooLong"), uimessages.FieldLabel(f.lang, "body"), inputlimits.MaxBodyRunes)),
 		),
 	)
 }
@@ -105,7 +105,7 @@ func Store(r *lweb.Request) *lweb.Response {
 		return lweb.Redirect(target).WithErrors(invalid).WithInput()
 	}
 	if !validThreadID {
-		invalid := retargetError(partial.InputError("body", legacyweb.MessageText(lang, "ErrReplyTarget")))
+		invalid := retargetError(partial.InputError("body", uimessages.MessageText(lang, "ErrReplyTarget")))
 		if res := invalidPost(r, invalid, form, errorThreadID); res != nil {
 			return res
 		}
@@ -144,7 +144,7 @@ func Store(r *lweb.Request) *lweb.Response {
 		}
 	}
 	if errors.Is(err, actions.ErrInvalidThread) {
-		invalid := retargetError(partial.InputError("body", legacyweb.MessageText(lang, "ErrThreadOnly")))
+		invalid := retargetError(partial.InputError("body", uimessages.MessageText(lang, "ErrThreadOnly")))
 		if res := invalidPost(r, invalid, form, errorThreadID); res != nil {
 			return res
 		}
