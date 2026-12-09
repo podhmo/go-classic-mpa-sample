@@ -7,10 +7,14 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"time"
 
+	"go.laravel.com/db"
+	"go.laravel.com/model"
 	lweb "go.laravel.com/web"
 
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
+	"github.com/podhmo/go-classic-mpa-sample/models"
 	"github.com/podhmo/go-classic-mpa-sample/support/layout"
 	"github.com/podhmo/go-classic-mpa-sample/support/workspace"
 )
@@ -18,8 +22,222 @@ import (
 type Store interface {
 	WorkspaceBySlug(context.Context, string) (*store.Workspace, error)
 	WorkspaceByID(context.Context, int64) (*store.Workspace, error)
-	GetDiscussion(context.Context, int64) (*store.Discussion, error)
-	ListDiscussionThreads(context.Context, int64) ([]*store.DiscussionThread, error)
+}
+
+func discussionSummaryQuery() *model.Builder[models.Discussion] {
+	return model.Query[models.Discussion]().
+		With("category", "author").
+		WithExists("answer_threads").
+		WithQuery("labels", func(q *model.Builder[models.Label]) *model.Builder[models.Label] {
+			return q.OrderBy("name")
+		})
+}
+
+func discussionQuery() *model.Builder[models.Discussion] {
+	return discussionSummaryQuery().
+		WithQuery("threads", func(q *model.Builder[models.DiscussionThread]) *model.Builder[models.DiscussionThread] {
+			return q.OrderBy("created_at").OrderBy("id").
+				With("author").
+				WithQuery("comments", func(c *model.Builder[models.DiscussionComment]) *model.Builder[models.DiscussionComment] {
+					return c.OrderBy("created_at").OrderBy("id").With("author")
+				})
+		})
+}
+
+func legacyUser(user *models.User) *store.User {
+	if user == nil {
+		return nil
+	}
+	return &store.User{ID: user.ID, Name: user.Name, CreatedAt: user.CreatedAt}
+}
+
+func legacyModeration(editedAt, hiddenAt *time.Time, hiddenReason *string) store.Moderation {
+	var out store.Moderation
+	if editedAt != nil {
+		out.EditedAt = *editedAt
+	}
+	out.Hidden = hiddenAt != nil
+	if hiddenReason != nil {
+		out.HiddenReason = *hiddenReason
+	}
+	return out
+}
+
+func legacyCategory(category *models.DiscussionCategory) store.DiscussionCategory {
+	if category == nil {
+		return store.DiscussionCategory{}
+	}
+	return store.DiscussionCategory{
+		ID:          category.ID,
+		Name:        category.Name,
+		Slug:        category.Slug,
+		Description: category.Description,
+		Format:      category.Format,
+	}
+}
+
+func legacyLabel(label models.Label) store.Label {
+	workspaceID := int64(0)
+	if label.WorkspaceID != nil {
+		workspaceID = *label.WorkspaceID
+	}
+	return store.Label{
+		ID:          label.ID,
+		WorkspaceID: workspaceID,
+		Kind:        label.Kind,
+		Name:        label.Name,
+		Color:       label.Color,
+		Version:     label.Version,
+		Archived:    label.Archived,
+	}
+}
+
+// LegacyDiscussion converts the eager-loaded route model to the legacy view
+// DTO while templates remain unchanged.
+func LegacyDiscussion(discussion *models.Discussion) *store.Discussion {
+	out := &store.Discussion{
+		ID:          discussion.ID,
+		WorkspaceID: discussion.WorkspaceID,
+		Title:       discussion.Title,
+		Body:        discussion.Body,
+		CreatedAt:   discussion.CreatedAt,
+		Version:     discussion.Version,
+		UpdatedAt:   discussion.UpdatedAt,
+		Category:    legacyCategory(discussion.Category),
+		Author:      legacyUser(discussion.Author),
+	}
+	if discussion.Answered != nil {
+		out.Answered = *discussion.Answered
+	}
+	for _, label := range discussion.Labels {
+		out.Labels = append(out.Labels, legacyLabel(label))
+	}
+	return out
+}
+
+// LegacyThread converts an eager-loaded discussion thread and its replies.
+func LegacyThread(thread *models.DiscussionThread) *store.DiscussionThread {
+	out := &store.DiscussionThread{
+		ID:           thread.ID,
+		DiscussionID: thread.DiscussionID,
+		IsAnswer:     thread.IsAnswer,
+		Body:         thread.Body,
+		Version:      thread.Version,
+		CreatedAt:    thread.CreatedAt,
+		Author:       legacyUser(thread.Author),
+		Moderation:   legacyModeration(thread.EditedAt, thread.HiddenAt, thread.HiddenReason),
+	}
+	for i := range thread.Comments {
+		out.Comments = append(out.Comments, LegacyReply(&thread.Comments[i]))
+	}
+	return out
+}
+
+// LegacyReply converts an eager-loaded discussion reply.
+func LegacyReply(comment *models.DiscussionComment) *store.DiscussionComment {
+	return &store.DiscussionComment{
+		ID:         comment.ID,
+		ThreadID:   comment.ThreadID,
+		Body:       comment.Body,
+		Version:    comment.Version,
+		CreatedAt:  comment.CreatedAt,
+		Author:     legacyUser(comment.Author),
+		Moderation: legacyModeration(comment.EditedAt, comment.HiddenAt, comment.HiddenReason),
+	}
+}
+
+func filteredDiscussions(wsID int64, f store.DiscussionListFilter) *model.Builder[models.Discussion] {
+	query := discussionSummaryQuery().Where("workspace_id", "=", wsID)
+	if f.CategorySlug != "" {
+		query = query.WhereRelationEq("category", "slug", f.CategorySlug)
+	}
+	if f.Query != "" {
+		query = query.WhereRaw("(instr(lower(title), lower(?)) > 0 OR instr(lower(body), lower(?)) > 0)", f.Query, f.Query)
+	}
+	switch f.Answered {
+	case "yes":
+		query = query.Has("answer_threads")
+	case "no":
+		query = query.DoesntHave("answer_threads")
+	}
+	return query
+}
+
+// ListDiscussions reads one browser list page with category/author/labels and
+// the answer existence aggregate eager-loaded, plus the total before pagination.
+func ListDiscussions(r *lweb.Request, wsID int64, f store.DiscussionListFilter) ([]*store.Discussion, int, error) {
+	filtered := filteredDiscussions(wsID, f)
+	total, err := filtered.Count(r)
+	if err != nil {
+		return nil, 0, err
+	}
+	page := f.Page
+	if page < 1 || page > store.MaxListPage {
+		page = 1
+	}
+	perPage := f.PerPage
+	if perPage <= 0 {
+		perPage = store.DefaultListPerPage
+	} else if perPage > store.MaxListPerPage {
+		perPage = store.MaxListPerPage
+	}
+	query := filtered.Limit(perPage).Offset((page - 1) * perPage)
+	if f.Sort == "oldest" {
+		query = query.OrderBy("created_at").OrderBy("id")
+	} else {
+		query = query.OrderByDesc("created_at").OrderByDesc("id")
+	}
+	discussions, err := query.Get(r)
+	if err != nil {
+		return nil, 0, err
+	}
+	out := make([]*store.Discussion, 0, len(discussions))
+	for i := range discussions {
+		out = append(out, LegacyDiscussion(&discussions[i]))
+	}
+	return out, total, nil
+}
+
+// ListCategories reads seed-defined discussion categories in display order.
+func ListCategories(r *lweb.Request) ([]*store.DiscussionCategory, error) {
+	categories, err := model.Query[models.DiscussionCategory]().OrderBy("name").Get(r)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*store.DiscussionCategory, 0, len(categories))
+	for i := range categories {
+		category := legacyCategory(&categories[i])
+		out = append(out, &category)
+	}
+	return out, nil
+}
+
+// DiscussionInWorkspace resolves a summary projection only when the discussion
+// belongs to wsID; an id from another workspace is the same not-found as a
+// missing row.
+func DiscussionInWorkspace(r *lweb.Request, wsID, discussionID int64) (*store.Discussion, error) {
+	discussion, err := discussionSummaryQuery().
+		Where("id", "=", discussionID).
+		Where("workspace_id", "=", wsID).
+		First(r)
+	if db.IsNotFound(err) {
+		return nil, store.ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return LegacyDiscussion(&discussion), nil
+}
+
+func discussionByID(r *lweb.Request, id int64) (*models.Discussion, error) {
+	discussion, err := discussionQuery().Where("id", "=", id).First(r)
+	if db.IsNotFound(err) {
+		return nil, store.ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &discussion, nil
 }
 
 type Detail struct {
@@ -48,10 +266,11 @@ func Load(r *lweb.Request, st Store) (Detail, error) {
 	if err != nil || id <= 0 {
 		return Detail{}, store.ErrNotFound
 	}
-	discussion, err := st.GetDiscussion(r, id)
+	discussionModel, err := discussionByID(r, id)
 	if err != nil {
 		return Detail{}, err
 	}
+	discussion := LegacyDiscussion(discussionModel)
 	if discussion.WorkspaceID != ws.ID {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			return Detail{}, store.ErrNotFound
@@ -62,9 +281,9 @@ func Load(r *lweb.Request, st Store) (Detail, error) {
 		}
 		return Detail{}, &workspace.CanonicalRedirect{Target: workspace.RebasePath(r, "/w/"+real.Slug)}
 	}
-	threads, err := st.ListDiscussionThreads(r, discussion.ID)
-	if err != nil {
-		return Detail{}, err
+	threads := make([]*store.DiscussionThread, 0, len(discussionModel.Threads))
+	for i := range discussionModel.Threads {
+		threads = append(threads, LegacyThread(&discussionModel.Threads[i]))
 	}
 	return Detail{Base: base, Discussion: discussion, Threads: threads}, nil
 }

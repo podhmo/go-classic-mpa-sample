@@ -250,3 +250,8 @@ consumer側の迂回として、`internal/laravelstory` は app構築ごとに `
 ### issue read model化とlabel fixture（2026-12-09）
 
 issue list/detailがLaravel model readへ移ったことで、storybook SQL fixtureはissuesだけでなくlabelsと `issue_labels` linkも必要になった。fixture store側のlabel一覧とSQL側のlabel一覧を二重に持つ形はまだ残る。今後form/filterのlabel readもmodel化するなら、interface fixtureではなくfactory/seed APIを整える方が自然そうだ。
+
+
+### discussion read model化とthread fixture（2026-12-09）
+
+discussion list/detailもmodel readへ移ったため、storybook SQL fixtureは `discussion_labels`、 `discussion_threads`、 `discussion_comments` まで必要になった。interface fixture側には同じthread/replyデータが残っており、二重管理がさらに増えた。fixtureの正をSQL seedへ寄せるか、Laravel factoryへ移すかをそろそろ決めた方がよい。

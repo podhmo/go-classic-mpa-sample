@@ -18,6 +18,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
 	"github.com/podhmo/go-classic-mpa-sample/services"
+	"github.com/podhmo/go-classic-mpa-sample/support/discussionload"
 	"github.com/podhmo/go-classic-mpa-sample/support/i18n"
 	"github.com/podhmo/go-classic-mpa-sample/support/layout"
 	"github.com/podhmo/go-classic-mpa-sample/support/pager"
@@ -25,16 +26,13 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/support/workspace"
 )
 
-// Store is the read/write surface for the migrated discussion
-// list, detail, threaded posts, moderation, markdown export, and SSE slice.
+// Store is the remaining legacy surface around the migrated discussion
+// resource: workspace lookup and label options. Discussion projections and
+// writes now run through Laravel models/actions.
 type Persistence interface {
 	WorkspaceBySlug(context.Context, string) (*store.Workspace, error)
 	WorkspaceByID(context.Context, int64) (*store.Workspace, error)
-	ListDiscussions(context.Context, int64, store.DiscussionListFilter) ([]*store.Discussion, int, error)
-	ListDiscussionCategories(context.Context) ([]*store.DiscussionCategory, error)
-	GetDiscussion(context.Context, int64) (*store.Discussion, error)
 	ListLabels(context.Context, int64, string) ([]*store.Label, error)
-	ListDiscussionThreads(context.Context, int64) ([]*store.DiscussionThread, error)
 }
 
 type dependencies struct {
@@ -259,7 +257,7 @@ func (h *dependencies) listPage(r *lweb.Request) (discussionListPage, error) {
 	}
 	ws := base.Workspace
 	f := parseDiscussionListFilter(r)
-	discussions, total, err := h.store.ListDiscussions(r, ws.ID, f)
+	discussions, total, err := discussionload.ListDiscussions(r, ws.ID, f)
 	if err != nil {
 		return discussionListPage{}, err
 	}
@@ -267,12 +265,12 @@ func (h *dependencies) listPage(r *lweb.Request) (discussionListPage, error) {
 	totalPages := (total + perPage - 1) / perPage
 	if total > 0 && f.Page > totalPages {
 		f.Page = totalPages
-		discussions, total, err = h.store.ListDiscussions(r, ws.ID, f)
+		discussions, total, err = discussionload.ListDiscussions(r, ws.ID, f)
 		if err != nil {
 			return discussionListPage{}, err
 		}
 	}
-	categories, err := h.store.ListDiscussionCategories(r)
+	categories, err := discussionload.ListCategories(r)
 	if err != nil {
 		return discussionListPage{}, err
 	}
@@ -343,7 +341,7 @@ func (h *dependencies) formPage(r *lweb.Request, input store.DiscussionInput, he
 	if err != nil {
 		return discussionFormPage{}, err
 	}
-	categories, err := h.store.ListDiscussionCategories(r)
+	categories, err := discussionload.ListCategories(r)
 	if err != nil {
 		return discussionFormPage{}, err
 	}
@@ -449,12 +447,9 @@ func (h *dependencies) editPage(r *lweb.Request) (discussionFormPage, *store.Dis
 	if err != nil || id <= 0 {
 		return discussionFormPage{}, nil, store.ErrNotFound
 	}
-	discussion, err := h.store.GetDiscussion(r, id)
+	discussion, err := discussionload.DiscussionInWorkspace(r, base.Workspace.ID, id)
 	if err != nil {
 		return discussionFormPage{}, nil, err
-	}
-	if discussion.WorkspaceID != base.Workspace.ID {
-		return discussionFormPage{}, nil, store.ErrNotFound
 	}
 	input := store.DiscussionInput{
 		Title:           discussion.Title,
@@ -560,12 +555,9 @@ func (h *dependencies) deletePage(r *lweb.Request) (discussionDeletePage, error)
 	if err != nil || id <= 0 {
 		return discussionDeletePage{}, store.ErrNotFound
 	}
-	discussion, err := h.store.GetDiscussion(r, id)
+	discussion, err := discussionload.DiscussionInWorkspace(r, base.Workspace.ID, id)
 	if err != nil {
 		return discussionDeletePage{}, err
-	}
-	if discussion.WorkspaceID != base.Workspace.ID {
-		return discussionDeletePage{}, store.ErrNotFound
 	}
 	return discussionDeletePage{Base: base, Discussion: discussion}, nil
 }

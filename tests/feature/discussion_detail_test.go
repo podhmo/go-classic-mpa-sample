@@ -614,17 +614,18 @@ func TestDiscussionDetailRedirectsGETToCanonicalWorkspace(t *testing.T) {
 }
 
 func TestDiscussionMarkdownAndDetailEventsUseLaravelRoutes(t *testing.T) {
-	st, err := store.Open(t.TempDir() + "/test.db")
+	database, err := bootstrap.OpenDatabase("sqlite:" + t.TempDir() + "/test.db")
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer st.Close()
+	defer database.Close()
+	st := database.Store
 	if err := st.SeedMasterData(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	hub := events.NewHub()
 	legacy := legacyweb.New(st)
-	app, err := bootstrap.New(st, legacy, nil, hub)
+	app, err := bootstrap.NewWithDatabase(st, legacy, nil, hub, database)
 	if err != nil {
 		t.Fatal(err)
 	}

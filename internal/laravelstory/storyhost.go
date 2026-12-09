@@ -563,6 +563,34 @@ func seedStorybookWorkspaceModels(database *bootstrap.Database, fixtureName stri
 			return err
 		}
 	}
+	if _, err := tx.ExecContext(ctx, "INSERT INTO discussion_labels(discussion_id, label_id) VALUES(202, 13)"); err != nil {
+		return err
+	}
+	for _, thread := range fixtureDiscussionThreads {
+		isAnswer := 0
+		if thread.IsAnswer {
+			isAnswer = 1
+		}
+		createdAt := thread.CreatedAt.UTC().Format("2006-01-02 15:04:05")
+		if _, err := tx.ExecContext(ctx,
+			"INSERT INTO discussion_threads(id, discussion_id, is_answer, body, version, created_at) VALUES(?, ?, ?, ?, ?, ?)",
+			thread.ID, thread.DiscussionID, isAnswer, thread.Body, thread.Version, createdAt); err != nil {
+			return err
+		}
+		for _, reply := range thread.Comments {
+			replyCreatedAt := reply.CreatedAt.UTC().Format("2006-01-02 15:04:05")
+			var hiddenAt, hiddenReason any
+			if reply.Hidden {
+				hiddenAt = replyCreatedAt
+				hiddenReason = reply.HiddenReason
+			}
+			if _, err := tx.ExecContext(ctx,
+				"INSERT INTO discussion_comments(id, thread_id, body, version, created_at, hidden_at, hidden_reason) VALUES(?, ?, ?, ?, ?, ?, ?)",
+				reply.ID, reply.ThreadID, reply.Body, reply.Version, replyCreatedAt, hiddenAt, hiddenReason); err != nil {
+				return err
+			}
+		}
+	}
 	return tx.Commit()
 }
 

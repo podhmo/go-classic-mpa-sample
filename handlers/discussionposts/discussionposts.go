@@ -164,7 +164,7 @@ func Store(r *lweb.Request) *lweb.Response {
 		return lweb.Redirect(fmt.Sprintf("%s#%s-%d", detailURL, anchor, postID)).WithStatus(http.StatusSeeOther)
 	}
 
-	discussion, err := st.GetDiscussion(r, page.Discussion.ID)
+	discussion, err := discussionload.DiscussionInWorkspace(r, page.Workspace.ID, page.Discussion.ID)
 	if err != nil {
 		return workspace.Error(err)
 	}

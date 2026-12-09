@@ -385,3 +385,7 @@ discussion thread create、reply create、answer mark/unmarkを `actions` のtra
 ## 実装ログ: discussion moderation write（2026-12-09）
 
 discussion thread/reply edit/delete/hide/unhideを `actions` のtransactionへ移した。editはversion predicateつきconditional updateで、本文が変わった時だけ `edited_at` を進める。reply系のscopeは `(discussion, thread, reply)` chainを `EXISTS` で確認し、wrong-discussion/wrong-threadを404相当の `ErrNotFound` に保つ。thread deleteでanswerが消えた場合だけlist invalidationも追加するlegacy contractを保つ。これでbrowser discussion write側は一通りmodel/action境界へ揃い、残る中心はread projectionである。
+
+## 実装ログ: discussion read projection（2026-12-09）
+
+browser discussion list/detail/thread/reply loadをLaravel model readへ移した。`Discussion` はcategory/author/labels/threadsをrelationshipとして持ち、`answer_threads` filtered relationshipと `model:"exists=answer_threads"` aggregateでanswered状態を表す。detailではthreadsとreplies、それぞれのauthorまでnested eager loadし、template互換のlegacy DTOへは `support/discussionload` で変換する。listではcategory filterを `WhereRelationEq`、answered filterを `Has`/`DoesntHave` へ寄せた。storybook SQL fixtureにはdiscussion label link、threads、hidden replyを追加した。database未接続のmarkdown/detail-events testはissueと同じくshared database構築へ直した。

@@ -1,6 +1,10 @@
 package models
 
-import "time"
+import (
+	"time"
+
+	"go.laravel.com/model"
+)
 
 // DiscussionThread is an opening post inside a discussion.
 type DiscussionThread struct {
@@ -15,5 +19,11 @@ type DiscussionThread struct {
 	HiddenAt     *time.Time `json:"hidden_at"`
 	HiddenReason *string    `json:"hidden_reason"`
 
-	Author *User `json:"author,omitzero" model:"belongs_to,foreign_key=author_id"`
+	Author   *User               `json:"author,omitzero" model:"belongs_to,foreign_key=author_id"`
+	Comments []DiscussionComment `json:"comments,omitzero" model:"has_many,foreign_key=thread_id"`
+}
+
+// Answered is the relationship scope behind a discussion's answer aggregate.
+func (DiscussionThread) Answered(q *model.Builder[DiscussionThread]) *model.Builder[DiscussionThread] {
+	return q.WhereEq("is_answer", true)
 }
