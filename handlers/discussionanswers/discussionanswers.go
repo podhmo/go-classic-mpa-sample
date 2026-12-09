@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"net/http"
 
+	"go.laravel.com/db"
+	"go.laravel.com/model"
 	"go.laravel.com/validation/rule"
 	lweb "go.laravel.com/web"
 
@@ -24,10 +26,14 @@ func Store(r *lweb.Request) *lweb.Response {
 	if err != nil {
 		return workspace.Error(err)
 	}
-	threadID, err := r.PathInt("cid")
-	if err != nil || threadID <= 0 {
+	thread, err := model.Related[models.DiscussionThread](page.Discussion, "threads").FromRoute(r, "cid")
+	if db.IsNotFound(err) {
 		return lweb.Abort(http.StatusNotFound)
 	}
+	if err != nil {
+		return lweb.Fail(err)
+	}
+	threadID := thread.ID
 	var form struct {
 		Answer string `json:"answer"`
 	}

@@ -260,6 +260,16 @@ func TestDiscussionAnswerMarkUsesLaravelPartialSwap(t *testing.T) {
 		t.Errorf("answer state did not move to thread %d", threadB.ID)
 	}
 
+	otherDiscussion := client.Create(factories.Discussion.For("workspace", ws).For("category", qa), func(discussion *models.Discussion) {
+		discussion.Title = "other answer target"
+		discussion.Body = "body"
+	})
+	otherThread, err := actions.CreateDiscussionThread(client.Context(), otherDiscussion.ID, "other answer candidate", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.Post(fmt.Sprintf("%s/comments/%d/answer", detailURL, otherThread.ID), url.Values{"answer": {"1"}}).AssertNotFound()
+
 	client.Post(answerURL, url.Values{"answer": {"bogus"}}).AssertStatus(http.StatusBadRequest)
 }
 

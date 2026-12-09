@@ -1501,3 +1501,6 @@ label archive inputを `ValidateInto` へ移し、invalid enumがlabelを変更�
 ## 実装ログ: discussion nested route model binding（2026-12-10）
 
 thread/reply編集系の `{tid}`/`{cid}` 抽出をrelationship `FromRoute` へ移し、existing nested route regression testsを確認した。テンプレート/CSSの変更はないため `make test-storybook` は省略した。
+## 実装ログ: discussion answer target の relationship route binding 化（2026-12-10）
+
+answer endpointのmanual `PathInt` を削除し、対象threadをdiscussion relationship経由でroute bindingした。別discussionのthread idが404になるregression testを追加した。テンプレート/CSSの変更はないため `make test-storybook` は省略した。

@@ -1993,3 +1993,7 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 ## discussion nested resourcesもrelationship route binding（2026-12-10）
 
 - discussion thread/replyの編集・moderation系はrouting constraintで数値を絞ったうえで、`model.Related(...).FromRoute` が親子scopeとpath parameterの型変換を所有する。in-memoryの `FindReply` はloaded graphを再利用するだけのhelperとして残し、canonical routeの存在確認はframework bindingに寄せる。
+
+## answer endpointの `{cid}` はwire名だけを残す（2026-12-10）
+
+- `/comments/{cid}/answer` の `{cid}` は歴史的なwire名だが実体はdiscussion threadである。parameter名を変えるとroute generationの呼び出し面だけが広く変わるため、wire名は維持し、解決だけ `model.Related(discussion,"threads").FromRoute` に寄せる。別discussionのthread idはactionへ進む前に404になる。
