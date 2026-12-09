@@ -149,3 +149,5 @@
 - front controllerの外側でlegacy handlerへ直接回すwrapper（例: trailing slash保全）や、test/storybookのdirect mountではkernel contextを前提にできない。legacy package内部でmodel queryを使うなら `*db.DB` を依存として渡し、`database.Context(r.Context())` へ明示bindする。Laravel kernel経由とdirect mountの両方で同じpoolを使える。
 
 - Laravel templateで単一checkboxのunchecked状態をredirect-back後も保つには、同じnameのhidden `value="0"` inputをcheckboxの前に置く。unchecked browserはcheckbox自体をsubmitしないため、hiddenなしだとold inputが存在せずdefault/checked側へ戻ることがある。old input優先の `checked` helperと組み合わせる。（2026-12-09）
+
+- browser/API/CLIで共有するLaravel model read helperは `*web.Request` ではなく `context.Context` を受け取る設計にする。Laravelの `*web.Request` はcontext interfaceを満たすためbrowser側はそのまま渡せ、kernel外のAPI/CLIでは `database.Context(ctx)` を渡せる。helperがconcrete request型を要求するとkernel外へreuseできない。（2026-12-09）

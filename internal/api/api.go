@@ -25,6 +25,8 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/actions"
 	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
+	"github.com/podhmo/go-classic-mpa-sample/support/issueload"
+	"github.com/podhmo/go-classic-mpa-sample/support/labelload"
 	workspaceLookup "github.com/podhmo/go-classic-mpa-sample/support/workspace"
 )
 
@@ -310,6 +312,48 @@ func (h *handler) deleteWorkspaceWrite(r *http.Request, slug string) error {
 		return h.store.DeleteWorkspace(r.Context(), slug)
 	}
 	return actions.DeleteWorkspace(h.database.Context(r.Context()), slug)
+}
+
+func (h *handler) listIssuesRead(r *http.Request, wsID int64, f store.ListFilter) ([]*store.Issue, int, error) {
+	if h.database == nil {
+		return h.store.ListIssues(r.Context(), wsID, f)
+	}
+	return issueload.ListIssues(h.database.Context(r.Context()), wsID, f)
+}
+
+func (h *handler) issueInWorkspaceRead(r *http.Request, wsID, id int64) (*store.Issue, error) {
+	if h.database == nil {
+		issue, err := h.store.GetIssue(r.Context(), id)
+		if err != nil {
+			return nil, err
+		}
+		if issue.WorkspaceID != wsID {
+			return nil, store.ErrNotFound
+		}
+		return issue, nil
+	}
+	return issueload.IssueInWorkspace(h.database.Context(r.Context()), wsID, id)
+}
+
+func (h *handler) issueCommentsRead(r *http.Request, issueID int64) ([]*store.Comment, error) {
+	if h.database == nil {
+		return h.store.ListComments(r.Context(), issueID)
+	}
+	return issueload.ListComments(h.database.Context(r.Context()), issueID)
+}
+
+func (h *handler) labelByNameRead(r *http.Request, wsID int64, kind, name string) (*store.Label, error) {
+	if h.database == nil {
+		return h.store.LabelByName(r.Context(), wsID, kind, name)
+	}
+	return labelload.ByName(h.database.Context(r.Context()), wsID, kind, name)
+}
+
+func (h *handler) labelsRead(r *http.Request, wsID int64, kind string) ([]*store.Label, error) {
+	if h.database == nil {
+		return h.store.ListLabels(r.Context(), wsID, kind)
+	}
+	return labelload.Visible(h.database.Context(r.Context()), wsID, kind, false)
 }
 
 type User struct {

@@ -27,7 +27,7 @@ func (h *handler) listIssues(w http.ResponseWriter, r *http.Request, ws *store.W
 	if lid := q.Get("label_id"); lid != "" {
 		f.LabelID = int64(queryInt(r, "label_id", 0))
 	} else if name := q.Get("label"); name != "" {
-		label, err := h.store.LabelByName(r.Context(), ws.ID, store.KindLabelIssue, name)
+		label, err := h.labelByNameRead(r, ws.ID, store.KindLabelIssue, name)
 		if err == store.ErrNotFound {
 			writeError(w, http.StatusUnprocessableEntity, "Validation failed.", map[string]string{"label": "Unknown label: " + name})
 			return
@@ -38,7 +38,7 @@ func (h *handler) listIssues(w http.ResponseWriter, r *http.Request, ws *store.W
 		}
 		f.LabelID = label.ID
 	}
-	issues, total, err := h.store.ListIssues(r.Context(), ws.ID, f)
+	issues, total, err := h.listIssuesRead(r, ws.ID, f)
 	if err != nil {
 		h.storeError(w, err)
 		return
@@ -59,15 +59,12 @@ func (h *handler) getIssue(w http.ResponseWriter, r *http.Request, ws *store.Wor
 	if !ok {
 		return
 	}
-	issue, err := h.store.GetIssue(r.Context(), id)
+	issue, err := h.issueInWorkspaceRead(r, ws.ID, id)
 	if err != nil {
 		h.storeError(w, err)
 		return
 	}
-	if !h.requireScope(w, ws, issue.WorkspaceID) {
-		return
-	}
-	comments, err := h.store.ListComments(r.Context(), id)
+	comments, err := h.issueCommentsRead(r, id)
 	if err != nil {
 		h.storeError(w, err)
 		return
@@ -88,15 +85,12 @@ func (h *handler) issueMarkdown(w http.ResponseWriter, r *http.Request, ws *stor
 	if !ok {
 		return
 	}
-	issue, err := h.store.GetIssue(r.Context(), id)
+	issue, err := h.issueInWorkspaceRead(r, ws.ID, id)
 	if err != nil {
 		h.storeError(w, err)
 		return
 	}
-	if !h.requireScope(w, ws, issue.WorkspaceID) {
-		return
-	}
-	comments, err := h.store.ListComments(r.Context(), id)
+	comments, err := h.issueCommentsRead(r, id)
 	if err != nil {
 		h.storeError(w, err)
 		return
@@ -385,7 +379,7 @@ func (h *handler) resolveLabelIDs(r *http.Request, ws *store.Workspace, kind str
 		}
 	}
 	if len(unique) == 1 {
-		label, err := h.store.LabelByName(r.Context(), ws.ID, kind, unique[0])
+		label, err := h.labelByNameRead(r, ws.ID, kind, unique[0])
 		if err == store.ErrNotFound {
 			return nil, map[string]string{"labels": fmt.Sprintf("Unknown label: %s", unique[0])}, nil
 		}
@@ -398,7 +392,7 @@ func (h *handler) resolveLabelIDs(r *http.Request, ws *store.Workspace, kind str
 		return ids, nil, nil
 	}
 
-	all, err := h.store.ListLabels(r.Context(), ws.ID, kind)
+	all, err := h.labelsRead(r, ws.ID, kind)
 	if err != nil {
 		return nil, nil, err
 	}

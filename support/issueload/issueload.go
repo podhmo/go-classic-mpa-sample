@@ -3,6 +3,7 @@
 package issueload
 
 import (
+	"context"
 	"net/http"
 	"strconv"
 
@@ -87,8 +88,8 @@ func LegacyComment(comment *models.Comment) *store.Comment {
 	return out
 }
 
-func issueByID(r *lweb.Request, id int64) (*models.Issue, error) {
-	issue, err := issueQuery().Where("id", "=", id).First(r)
+func issueByID(ctx context.Context, id int64) (*models.Issue, error) {
+	issue, err := issueQuery().Where("id", "=", id).First(ctx)
 	if db.IsNotFound(err) {
 		return nil, store.ErrNotFound
 	}
@@ -137,9 +138,9 @@ func filteredIssues(wsID int64, f store.ListFilter) *model.Builder[models.Issue]
 // ListIssues reads one browser list page with authors and labels eager-loaded,
 // plus the total before pagination. The filter SQL keeps the legacy search
 // contract while the projection moves onto Laravel models.
-func ListIssues(r *lweb.Request, wsID int64, f store.ListFilter) ([]*store.Issue, int, error) {
+func ListIssues(ctx context.Context, wsID int64, f store.ListFilter) ([]*store.Issue, int, error) {
 	filtered := filteredIssues(wsID, f)
-	total, err := filtered.Count(r)
+	total, err := filtered.Count(ctx)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -166,7 +167,7 @@ func ListIssues(r *lweb.Request, wsID int64, f store.ListFilter) ([]*store.Issue
 	} else {
 		query = query.OrderByDesc("created_at").OrderByDesc("id")
 	}
-	issues, err := query.Get(r)
+	issues, err := query.Get(ctx)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -179,8 +180,8 @@ func ListIssues(r *lweb.Request, wsID int64, f store.ListFilter) ([]*store.Issue
 
 // IssueInWorkspace resolves an issue only when it belongs to wsID; an id from
 // another workspace is the same not-found as a missing row.
-func IssueInWorkspace(r *lweb.Request, wsID, issueID int64) (*store.Issue, error) {
-	issueModel, err := issueByID(r, issueID)
+func IssueInWorkspace(ctx context.Context, wsID, issueID int64) (*store.Issue, error) {
+	issueModel, err := issueByID(ctx, issueID)
 	if err != nil {
 		return nil, err
 	}
@@ -193,13 +194,13 @@ func IssueInWorkspace(r *lweb.Request, wsID, issueID int64) (*store.Issue, error
 
 // ListComments reads an issue's timeline with authors through Laravel model
 // relationships, returning the legacy DTOs the current templates expect.
-func ListComments(r *lweb.Request, issueID int64) ([]*store.Comment, error) {
+func ListComments(ctx context.Context, issueID int64) ([]*store.Comment, error) {
 	comments, err := model.Query[models.Comment]().
 		With("author").
 		Where("issue_id", "=", issueID).
 		OrderBy("created_at").
 		OrderBy("id").
-		Get(r)
+		Get(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -210,12 +211,12 @@ func ListComments(r *lweb.Request, issueID int64) ([]*store.Comment, error) {
 	return out, nil
 }
 
-func commentByID(r *lweb.Request, issueID, commentID int64) (*models.Comment, error) {
+func commentByID(ctx context.Context, issueID, commentID int64) (*models.Comment, error) {
 	comment, err := model.Query[models.Comment]().
 		With("author").
 		Where("id", "=", commentID).
 		Where("issue_id", "=", issueID).
-		First(r)
+		First(ctx)
 	if db.IsNotFound(err) {
 		return nil, store.ErrNotFound
 	}
@@ -226,8 +227,8 @@ func commentByID(r *lweb.Request, issueID, commentID int64) (*models.Comment, er
 }
 
 // CommentInIssue resolves one comment in an issue with its author.
-func CommentInIssue(r *lweb.Request, issueID, commentID int64) (*store.Comment, error) {
-	comment, err := commentByID(r, issueID, commentID)
+func CommentInIssue(ctx context.Context, issueID, commentID int64) (*store.Comment, error) {
+	comment, err := commentByID(ctx, issueID, commentID)
 	if err != nil {
 		return nil, err
 	}

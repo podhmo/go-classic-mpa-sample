@@ -3,9 +3,10 @@
 package labelload
 
 import (
+	"context"
+
 	"go.laravel.com/db"
 	"go.laravel.com/model"
-	lweb "go.laravel.com/web"
 
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	"github.com/podhmo/go-classic-mpa-sample/models"
@@ -31,7 +32,7 @@ func Legacy(label *models.Label) *store.Label {
 
 // Visible reads labels of one kind visible in a workspace: shared master rows
 // plus that workspace's own rows, ordered by name.
-func Visible(r *lweb.Request, wsID int64, kind string, archived bool) ([]*store.Label, error) {
+func Visible(ctx context.Context, wsID int64, kind string, archived bool) ([]*store.Label, error) {
 	labels, err := model.Query[models.Label]().
 		Where("kind", "=", kind).
 		Where("archived", "=", archived).
@@ -39,7 +40,7 @@ func Visible(r *lweb.Request, wsID int64, kind string, archived bool) ([]*store.
 			return q.WhereNull("workspace_id").OrWhere("workspace_id", "=", wsID)
 		}).
 		OrderBy("name").
-		Get(r)
+		Get(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -51,8 +52,29 @@ func Visible(r *lweb.Request, wsID int64, kind string, archived bool) ([]*store.
 }
 
 // ByID reads one label, archived included.
-func ByID(r *lweb.Request, id int64) (*store.Label, error) {
-	label, err := model.Find[models.Label](r, id)
+func ByID(ctx context.Context, id int64) (*store.Label, error) {
+	label, err := model.Find[models.Label](ctx, id)
+	if db.IsNotFound(err) {
+		return nil, store.ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return Legacy(&label), nil
+}
+
+// ByName reads one visible label by exact name, preferring the workspace's
+// own row over a shared master row as the legacy lookup did.
+func ByName(ctx context.Context, wsID int64, kind, name string) (*store.Label, error) {
+	label, err := model.Query[models.Label]().
+		Where("archived", "=", false).
+		Where("kind", "=", kind).
+		Where("name", "=", name).
+		WhereGroup(func(q *model.Builder[models.Label]) *model.Builder[models.Label] {
+			return q.WhereNull("workspace_id").OrWhere("workspace_id", "=", wsID)
+		}).
+		OrderByRaw("(workspace_id IS NULL), id").
+		First(ctx)
 	if db.IsNotFound(err) {
 		return nil, store.ErrNotFound
 	}

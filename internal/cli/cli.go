@@ -41,6 +41,8 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/internal/client"
 	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
+	"github.com/podhmo/go-classic-mpa-sample/support/issueload"
+	"github.com/podhmo/go-classic-mpa-sample/support/labelload"
 	workspaceLookup "github.com/podhmo/go-classic-mpa-sample/support/workspace"
 )
 
@@ -112,6 +114,26 @@ type Backend interface {
 type localBackend struct {
 	Backend
 	conn *laraveldb.DB
+	wsID int64
+}
+
+func (b localBackend) ListIssues(ctx context.Context, f store.ListFilter) ([]*store.Issue, int, error) {
+	return issueload.ListIssues(b.conn.Context(ctx), b.wsID, f)
+}
+
+func (b localBackend) GetIssue(ctx context.Context, id int64) (*store.Issue, error) {
+	return issueload.IssueInWorkspace(b.conn.Context(ctx), b.wsID, id)
+}
+
+func (b localBackend) ListComments(ctx context.Context, issueID int64) ([]*store.Comment, error) {
+	if _, err := b.GetIssue(ctx, issueID); err != nil {
+		return nil, err
+	}
+	return issueload.ListComments(b.conn.Context(ctx), issueID)
+}
+
+func (b localBackend) ListLabels(ctx context.Context, kind string) ([]*store.Label, error) {
+	return labelload.Visible(b.conn.Context(ctx), b.wsID, kind, false)
 }
 
 func (b localBackend) ListWorkspaces(ctx context.Context) ([]*store.Workspace, error) {
@@ -266,7 +288,7 @@ func (o Options) withDefaults() Options {
 				}
 				wsID = workspace.ID
 			}
-			be := localBackend{Backend: st.InID(wsID), conn: database}
+			be := localBackend{Backend: st.InID(wsID), conn: database, wsID: wsID}
 			return be, database, nil
 		}
 	}

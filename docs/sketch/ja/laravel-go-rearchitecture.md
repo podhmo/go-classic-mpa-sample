@@ -412,3 +412,9 @@ CLI local modeも `store.Open` ではなくLaravel sqlite driverでpoolを開き
 login formに `remember` checkboxを追加し、成功時は `auth.Login(..., form.Remember)` へ渡すようにした。checked browserはframework標準どおり400日のencrypted `remember_web` cookieを受け取り、session cookieがなくても次requestで再認証される。logout時のdevice-wide失効はframework guardがremember token rotation/forget cookieで担うため、アプリ側の追加実装はしない。
 
 単一checkboxはunchecked時にbrowserが何もsubmitしないため、Laravel template guideどおり `remember=0` hidden inputを前置し、redirect-back old inputでもuncheckedがcheckedへ戻らない形にした。validation失敗後のremember保持と、sessionなしでremember cookieだけを送った再認証をfeature testで固定した。login page自体のstorybook coverageがなかったため、Laravel laneにlogin print storyも追加した。
+
+## 実装ログ: issue/label read の API/CLI 共有（2026-12-09）
+
+`support/issueload` / `support/labelload` の read helperは `*web.Request` ではなく `context.Context` を受け取る形へ寄せた。Laravel handlerでは requestそのものがcontextを満たすため呼び出し側は変わらず、kernel外のJSON APIやCLI local modeでは `database.Context(ctx)` を渡せる。これにより issue list/detail/markdown/comment read、label name resolution/visible label readをbrowserと同じmodel projectionへ統一した。
+
+production APIはdatabase bindingがある限りlegacy issue/label readへ落ちないことをspy store testで固定した。CLI local modeも `localBackend` がworkspace idを保持し、issue list/view/comment/label readを同じhelperへ寄せた。write側はまだlegacy storeで、read modelとlegacy writeが同じSQLite poolを使う段階的移行である。
