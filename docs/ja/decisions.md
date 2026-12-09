@@ -1255,3 +1255,9 @@ store 側は create/delete だけでなく、list row に表示される title/c
 - issue/discussion list filterはread ownerである `support/issueload.ListFilter`/`support/discussionload.ListFilter` が持つ。issueの `is:`/`label:`/`author:` search parserもproduction `support/issueload` へ移し、legacy parserはclassic comparisonのfrozen copyとして残す。
 - issue statusは `models.IssueStatusOpen/Closed`、discussion category formatは既存の `models.DiscussionFormatOpen/QA`、label kindは `models.LabelKindIssue/Discussion` をproduction側の定数とする。list pagination boundsは `support/pager` に置き、legacy `store` の同名定数はclassic/API compatibility用のfrozen copyとする。
 - `/api/v1` と `zatu` local backendは引き続きlegacy `store` input/filter/patchを外部contractに使う。境界では `internal/legacyconv` のinput/filter conversionでproduction typeへ明示変換し、暗黙のstruct一致に依存しない。
+
+## upstream laravel/go v0.3.0 の skeleton/docs は現方針と一致する（2026-12-09）
+
+- `laravel/go` working tree `b112e2d`（2026-12-08）と bundled skills、projectが使う `go.laravel.com v0.3.0` のMarkdown docsを再確認した。root `bootstrap/`、`routes/`、`handlers/`、`models/`、`services/`、`database/factories/`、`resources/`、`tests/feature/`、resource-oriented CRUD handler、custom verbのsub-resource化、multi-step operationの `actions/` 化という今回の再配置方向はupstreamの推奨と一致する。
+- skeletonのdefault UIはInertia + Reactだが、`views.md` はserver-rendered HTML pagesとnamed block `Fragment` を公式機能として扱う。したがって固定軸の古典的SSR/MPA + modern browser featuresはLaravel Goのsupported subsetであり、Inertia/Reactへ寄せない判断はupstream contradictではない。
+- intentional divergenceは引き続き明示する。SQLite/legacy schema、versioned `/api/v1` compatibility、classic comparison corpus、embedded static assets、SSR向けX-Partial/SSE clientはupstream skeletonにはないapp固有のcontractなので、upstream patternをそのまま適用せず境界ごとにownerを分ける。

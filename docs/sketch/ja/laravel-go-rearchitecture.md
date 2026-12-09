@@ -620,3 +620,11 @@ issue write input/patchとdiscussion write inputをlegacy `store` typeから `ac
 list filterはread owner側へ移し、`support/issueload.ListFilter` と `support/discussionload.ListFilter` を導入した。issue search parserもproduction `support/issueload` へ移し、legacy `store.ParseIssueSearchQuery` はclassic comparison用のfrozen copyとして残す。pagination boundsはentityごとに複製せず `support/pager` に置いた。
 
 `/api/v1` と `zatu` local backendは外部contractとしてlegacy input/filter/patchを保持するため、`internal/legacyconv` に逆方向のinput/filter conversionを追加した。production pathがlegacy typeへstructurally一致するだけの状態にはせず、境界の変換点を明示した。残る大きなlegacy依存はvalidation helper/limits、pull input/filter、legacy store implementation本体である。
+
+## 実装ログ: upstream laravel/go の再確認（2026-12-09）
+
+`laravel/go` working tree `b112e2d` と bundled skills、projectが依存する `go.laravel.com v0.3.0` のMarkdown docsをcloneして確認した。skeleton本体は最小のwelcome appだが、docs/skillが示すcanonical layoutはroot `bootstrap/`、`routes/`、`handlers/`、`models/`、`services/`、`database/factories/`、`resources/`、`tests/feature/` であり、このrepositoryが進めている配置と一致する。custom verbをresource handlerへ足さずsub-resource packageへ分ける方針、multi-step domain operationを `actions/` のplain functionへ出す方針、`services.From` でrequest scopedにdependencyへアクセスする方針もupstreamの記述どおりだった。
+
+UI方向も確認した。skeleton defaultはInertia + Reactだが、`views.md` はserver-rendered HTML pagesを公式に扱い、named blockを `Response.Fragment` でrenderするpartial UI例もある。したがって古典的SSR/MPAとmodern browser featuresを固定軸にするこのrepositoryの方向は、Laravel Goのframework capabilityと矛盾しない。Inertia/Reactは採用しないが、それはupstream defaultではなくapp固有の選択として維持する。
+
+upstreamにない intentional divergenceは変えない。SQLite/legacy schema compatibility、versioned `/api/v1`、`zatu` CLIのlegacy backend contract、classic comparison corpus、embedded exact-path static assets、X-Partial/SSE clientはこのapp固有の境界である。upstream patternに合わせるのはproduction application codeの配置とownershipであって、これらの互換boundaryを削ることではない。
