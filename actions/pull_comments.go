@@ -126,7 +126,7 @@ func CreatePRComment(ctx context.Context, prID int64, in PullCommentInput, autho
 		if err := model.Create(ctx, comment); err != nil {
 			return nil, err
 		}
-		if _, err := db.Exec(ctx, "UPDATE pull_requests SET updated_at = ? WHERE id = ?", comment.CreatedAt, prID); err != nil {
+		if _, err := db.Table("pull_requests").Where("id", "=", prID).Update(ctx, db.Values{"updated_at": comment.CreatedAt}); err != nil {
 			return nil, err
 		}
 		if err := RecordChange(ctx, events.Change{Topic: events.PullRequestTopic(prID), Kind: events.KindComment, Target: comment.ID}); err != nil {
@@ -172,11 +172,7 @@ func UpdatePRComment(ctx context.Context, prID, commentID int64, body string, ex
 // DeletePRComment permanently removes a comment scoped to its pull.
 func DeletePRComment(ctx context.Context, prID, commentID int64) error {
 	return db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
-		result, err := db.Exec(ctx, "DELETE FROM pr_comments WHERE id = ? AND pr_id = ?", commentID, prID)
-		if err != nil {
-			return err
-		}
-		affected, err := result.RowsAffected()
+		affected, err := db.Table("pr_comments").Where("id", "=", commentID).Where("pr_id", "=", prID).Delete(ctx)
 		if err != nil {
 			return err
 		}
@@ -194,21 +190,12 @@ func SetPRCommentHidden(ctx context.Context, prID, commentID int64, reason strin
 		return ErrInvalidHideReason
 	}
 	return db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
-		var result sql.Result
-		var err error
-		if reason == "" {
-			result, err = db.Exec(ctx,
-				"UPDATE pr_comments SET hidden_at = NULL, hidden_reason = NULL WHERE id = ? AND pr_id = ?",
-				commentID, prID)
-		} else {
-			result, err = db.Exec(ctx,
-				"UPDATE pr_comments SET hidden_at = ?, hidden_reason = ? WHERE id = ? AND pr_id = ?",
-				time.Now().UTC(), reason, commentID, prID)
+		values := db.Values{"hidden_at": nil, "hidden_reason": nil}
+		if reason != "" {
+			values["hidden_at"] = time.Now().UTC()
+			values["hidden_reason"] = reason
 		}
-		if err != nil {
-			return err
-		}
-		affected, err := result.RowsAffected()
+		affected, err := db.Table("pr_comments").Where("id", "=", commentID).Where("pr_id", "=", prID).Update(ctx, values)
 		if err != nil {
 			return err
 		}

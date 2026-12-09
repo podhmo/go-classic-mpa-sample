@@ -1087,3 +1087,6 @@ canonical 404のstyled localized error pageとCSRF failureのstyled error page�
 ## 実装ログ: API token actions の query-builder 化（2026-12-10）
 
 `actions/api_tokens.go` のtoken lookup/list/revokeをraw SQLからLaravel query builderへ移した。token一覧のjoinも `api_tokens as t` + `Join` + explicit select aliasで組み、ordering contractは `created_at desc, id desc` のままにした。plaintext tokenのhash化とstored hashによるrevoke semanticsは変えない。`go test ./actions ./internal/api ./internal/cli -run 'Test.*Token' -count=1` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。
+## 実装ログ: pull comment actions の query-builder 化（2026-12-10）
+
+`actions/pull_comments.go` のpull activity bump、comment delete、hide/unhideをLaravel query builderへ移した。repo-dependentなgit anchor解決やdiff snippet取得はこのsliceの対象外で、DB writeの所有形だけをissue/commentと同じ`Where` + `Update`/`Delete`へ揃えた。`edited_at` conditionalとversion incrementはこれまでどおりatomic expressionの`db.Raw` valueである。`go test ./actions ./tests/feature -run 'TestPull(CommentEditAndDeleteModerationFlow|CommentHidePartialAndUnhideNoJS|CommentCreatePlainPartialNoJSAndCSRF)' -count=1` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。
