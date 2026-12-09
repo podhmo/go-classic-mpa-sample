@@ -183,7 +183,7 @@ func URL(ws *models.Workspace, discussion *models.Discussion) string {
 
 func Load(r *lweb.Request) (Detail, error) {
 	base := layout.Resolve(r)
-	ws, err := workspace.BySlug(r, r.PathValue("workspace"))
+	ws, err := workspace.FromRoute(r)
 	if err != nil {
 		return Detail{}, err
 	}

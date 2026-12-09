@@ -217,7 +217,7 @@ type Detail struct {
 
 func Load(r *lweb.Request) (Detail, error) {
 	base := layout.Resolve(r)
-	ws, err := workspace.BySlug(r, r.PathValue("workspace"))
+	ws, err := workspace.FromRoute(r)
 	if err != nil {
 		return Detail{}, err
 	}
@@ -252,7 +252,7 @@ type CommentDetail struct {
 // mutation routes are not idempotent GETs.
 func LoadComment(r *lweb.Request) (CommentDetail, error) {
 	base := layout.Resolve(r)
-	ws, err := workspace.BySlug(r, r.PathValue("workspace"))
+	ws, err := workspace.FromRoute(r)
 	if err != nil {
 		return CommentDetail{}, err
 	}

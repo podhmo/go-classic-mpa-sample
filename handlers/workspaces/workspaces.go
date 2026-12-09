@@ -136,7 +136,7 @@ func Delete(r *lweb.Request) *lweb.Response {
 	if err != nil {
 		return lweb.Fail(err)
 	}
-	ws, err := workspace.BySlug(r, r.PathValue("workspace"))
+	ws, err := workspace.FromRoute(r)
 	if err != nil {
 		return workspace.Error(err)
 	}

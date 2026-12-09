@@ -1567,3 +1567,8 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 
 - issue/discussion/pull detailとissue/pull nested comment lookupでは、path parameterの数値parseとmissing/invalid IDの404化をhandler側のmanual `strconv.ParseInt`で持たず、Laravel `model.FromRoute` / scoped builder `FromRoute`へ寄せる。canonical workspace redirectだけはwrong-workspace GETで実workspaceを調べる必要があるため、workspace scopeを付けないglobal lookupを先に行い、既存redirect contractを維持する。
 - discussion thread/replyはdetail graphへeager-load済みのnested collectionから選ぶ読み方がcontract上も効率上も適っているため、追加queryになるだけの `FromRoute` 化はしない。
+
+## workspace slugもmodel.FromRouteByで解決する（2026-12-10）
+
+- workspace-scoped browser routesの `{workspace}` はslug keyなので、各handler/load packageが `r.PathValue("workspace")` を取り出して `workspace.BySlug` へ渡す形をやめ、`workspace.FromRoute` がcounts付きbuilderの `FromRouteBy(..., "slug")` を呼ぶ。missing/invalid workspaceの404 contractは既存どおり `sql.ErrNoRows` へ正規化する。
+- `BySlug` / `RefBySlug` はroute contextを持たないlookupやCLI/test/API boundary用に残す。

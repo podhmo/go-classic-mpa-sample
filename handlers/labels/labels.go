@@ -70,7 +70,7 @@ func (f *labelInput) Rules() validation.Rules {
 
 func page(r *lweb.Request) (labelsPage, error) {
 	base := layout.Resolve(r)
-	ws, err := workspace.BySlug(r, r.PathValue("workspace"))
+	ws, err := workspace.FromRoute(r)
 	if err != nil {
 		return labelsPage{}, err
 	}
@@ -140,7 +140,7 @@ func Store(r *lweb.Request) *lweb.Response {
 		}
 		return lweb.Fail(err)
 	}
-	ws, err := workspace.BySlug(r, r.PathValue("workspace"))
+	ws, err := workspace.FromRoute(r)
 	if err != nil {
 		return workspace.Error(err)
 	}

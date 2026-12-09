@@ -165,7 +165,7 @@ func discussionPageURL(ws *models.Workspace, f discussionload.ListFilter, page i
 
 func workspacePage(r *lweb.Request) (layout.Base, error) {
 	base := layout.Resolve(r)
-	ws, err := workspace.BySlug(r, r.PathValue("workspace"))
+	ws, err := workspace.FromRoute(r)
 	if err != nil {
 		return layout.Base{}, err
 	}

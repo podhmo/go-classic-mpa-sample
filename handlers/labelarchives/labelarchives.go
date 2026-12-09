@@ -18,7 +18,7 @@ import (
 )
 
 func Store(r *lweb.Request) *lweb.Response {
-	ws, err := workspace.BySlug(r, r.PathValue("workspace"))
+	ws, err := workspace.FromRoute(r)
 	if err != nil {
 		return workspace.Error(err)
 	}

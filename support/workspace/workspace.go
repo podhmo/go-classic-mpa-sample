@@ -44,6 +44,20 @@ func find(ctx context.Context, column string, value any, counts bool) (*models.W
 	return &ws, nil
 }
 
+// FromRoute resolves the `{workspace}` slug with content counts populated.
+func FromRoute(r *lweb.Request) (*models.Workspace, error) {
+	ws, err := model.Query[models.Workspace]().
+		WithCount("issues", "discussions").
+		FromRouteBy(r, "workspace", "slug")
+	if db.IsNotFound(err) {
+		return nil, sql.ErrNoRows
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &ws, nil
+}
+
 // BySlug reads one workspace with counts populated.
 func BySlug(ctx context.Context, slug string) (*models.Workspace, error) {
 	return find(ctx, "slug", slug, true)

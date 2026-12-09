@@ -184,7 +184,7 @@ func LabelURL(ws *models.Workspace, f issueload.ListFilter, labelID int64) strin
 
 func workspacePage(r *lweb.Request) (layout.Base, error) {
 	base := layout.Resolve(r)
-	ws, err := workspace.BySlug(r, r.PathValue("workspace"))
+	ws, err := workspace.FromRoute(r)
 	if err != nil {
 		return layout.Base{}, err
 	}
