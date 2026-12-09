@@ -1,0 +1,142 @@
+# laravel-go らしい構成へのリアーキテクチャ計画
+
+作成日: 2026-12-09。PR #158 の strangler migration を「導入済みの第一段階」とみなし、次は Laravel Go で最初から書いていたなら自然に出てくる構成へ寄せるための計画。固定軸は **古典的 SSR の MPA** と **モダンブラウザ機能の利用** だけ。Inertia/React への移行は目的ではない。
+
+## 一次情報の再確認
+
+この計画では次を直接参照した。
+
+- `https://github.com/laravel/go` の v0.3.0 skeleton（clone して `AGENTS.md` / `.agents/skills/` / `bootstrap/` / `routes/` / `handlers/` / `services/` を確認）
+- `go.laravel.com v0.3.0` module 同梱 docs（`structure.md`, `routing.md`, `handlers.md`, `services.md`, `views.md`, `testing.md` など）
+- skeleton 同梱 skills（特に `writing-laravel-go-apps`）
+
+skeleton skill が明示する方向は、現行 PR #158 の実装よりかなり進んでいる。
+
+- application code は `internal/` ではなく repository root 側の `bootstrap/`, `routes/`, `handlers/`, `models/`, `services/`, `resources/` に置く。
+- route table は constructor の中に埋めず、`routes/web.go` などの route file に分ける。
+- handler は resource ごとの package に分け、基本は package-level function の `Index/Create/Store/Show/Edit/Update/Destroy` にする。
+- 1 resource の custom verb を増やすより、sub-resource handler package を作る。
+- handler は薄く保ち、複雑な domain operation は `actions/`、shared dependency は `services/` へ寄せる。
+- framework API は version-matched docs だけを見る。
+
+一方で現行コードは `internal/laravelapp` に routing, handler structs, validation, rendering, SSE, git operation orchestration, compatibility adapter が同居している。これは migration を安全に進めるためには有効だったが、Laravel Go アプリとしての自然な形ではない。
+
+## 現行構成のずれ
+
+| 領域 | 現行 | Laravel Go らしい方向 |
+| --- | --- | --- |
+| application wiring | `internal/laravelapp/app.go` が route 定義・依存注入・middleware・error render を全部持つ | `bootstrap/app.go` は options/wiring、`routes/web.go` は route 定義だけ |
+| handler | `Workspaces` / `Issues` / `Discussions` / `Pulls` などの struct method が巨大ファイルに集約 | `handlers/issues`, `handlers/discussions`, `handlers/pulls` のような resource package。状態は持たず薄い関数 |
+| 依存 | constructor で store/repo/hub を handler struct へ注入 | `services.From(r)` 経由で shared service を引く。domain operation は `actions/` へ分離 |
+| views | `internal/laravelapp/resources/views` | `resources/views` + `resources/resources.go` |
+| browser legacy | fallback がまだ shell/static/API/compatibility を担う | browser surface は Laravel ownership。legacy は API/static adapter か削除対象として明示 |
+| persistence/auth | 実験段階の判断として legacy store ownership | cost を外して再検討。model/auth/session migration を設計する |
+| tests | `internal/laravelapp` 内の大型 `httptest` 中心 | route/feature oracle は維持しつつ、`tests/` または resource 近傍の小さい feature test へ整理 |
+
+## 再検討する既存判断
+
+cost を考慮しない方針が明示されたため、次の決定は固定扱いしない。
+
+1. **Laravel ORM/model を使わない判断** — timestamp conversion と transaction ownership の課題は残るが、schema conversion plan を含めて再設計する。少なくとも read model / write model のどこが model に向くかを resource ごとに評価する。
+2. **users/sessions/password hash を legacy store に残す判断** — Laravel session/auth を authoritative にした場合の migration path を検討する。password hash conversion と既存 cookie/session compatibility は別々に扱う。
+3. **JSON API を Laravel へ移さない判断** — browser MPA のリアーキテクチャが先。ただし greenfield 相当を目指すなら `/api/v1` compatibility adapter の存続期間を明示し、長期的には `routes/api.go` へ寄せるかを再判断する。
+4. **`/static/` を stdlib ownership に残す判断** — embedded exact-path asset contract は価値があるので即時撤回はしない。Laravel 側で薄く route 化するか、static file server を framework の外に残すかは bootstrap 分離後に再評価する。
+
+## 目標構成
+
+即座に全てをこの形へ移すのではなく、移行後の北極星として置く。
+
+```text
+bootstrap/
+  app.go                  # laravel.Options の組み立て、middleware、views、errors、services
+routes/
+  web.go                  # browser SSR routes
+  api.go                  # 将来的な JSON API ownership の移行先候補
+handlers/
+  workspaces/             # resource CRUD + fragment/event endpoint
+  labels/
+  auth/
+  shell/
+  preview/
+  issues/
+  discussions/
+  pulls/
+actions/
+  issues.go               # handler/job/command から再利用する domain operation
+  discussions.go
+  pulls.go
+services/
+  services.go             # store/repo/hub/legacy compatibility 等の wiring と services.From
+resources/
+  resources.go
+  views/
+    layouts/...
+    issues/...
+    discussions/...
+    pulls/...
+tests/                    # 必要になったものから feature test を移す。機械的な全面移動はしない
+internal/
+  store/                  # 移行完了までは persistence implementation
+  api/                    # 移行完了までは JSON API implementation
+  gitrepo/                # git-backed pull request infrastructure
+  web/                    # legacy fallback/static/compat の残存部分
+```
+
+`internal/` を残すこと自体は問題ではない。problem は Laravel application code 全体が `internal/laravelapp` に閉じた monolith になっていることで、persistence/infrastructure を `internal` に残すこととは分けて考える。
+
+## 段階計画
+
+### Phase 1: skeleton layout への構造移行
+
+目的は behavior を変えずに見通しを変えること。
+
+1. `bootstrap` / `routes` / `handlers` / `resources` / `services` の受け皿を作る。
+2. `internal/laravelapp/app.go` から route table を `routes/web.go` へ移す。
+3. middleware/error rendering/view funcs/app construction を `bootstrap` へ移す。
+4. views を root `resources/views` へ移し、storybook の disk-backed base path を更新する。
+5. 既存テストが通ることを確認し、この段階では store/auth/static/API ownership を変えない。
+
+### Phase 2: resource-oriented handlers
+
+1. workspaces/auth/shell/preview/labels など小さい resource から `handlers/<resource>` へ分ける。
+2. issues/discussions/pulls は file 分割ではなく package 分割を行う。custom verb に見えるものは sub-resource 相当として意味を整理する。
+3. form input structs と validation rules は handler package 内へ集約する。
+4. shared response helper や partial form helper は domain から独立したものだけ support 的な package へ移し、何でも入る `helpers` は作らない。
+
+### Phase 3: services/actions
+
+1. store/repo/hub を `services` 経由で取得できるようにし、handler constructor struct を段階的に消す。
+2. issue/discussion comment mutation、moderation、pull merge/repair-pin/status transition の multi-step operation を `actions` へ切り出す。
+3. `services.New` が env/app だけで完結する形に近づける。cmd/zatudan の起動処理との責務分担もここで見直す。
+
+### Phase 4: legacy browser fallback の解体
+
+1. browser HTML の残存 ownership が static/API/compatibility redirect/error fallback だけか inventory する。
+2. workspaceless compatibility redirect は明示 route として残し、legacy wildcard の役割を縮小する。
+3. legacy renderer/template/story のうち browser production path で不要なものを削除する。
+4. static assets と styled fallback 404 の最終 owner を決める。
+
+### Phase 5: persistence/auth の本格再設計
+
+1. timestamp column を wall-clock datetime と lease token/monotonic value に分類し、schema conversion matrix を作る。
+2. optimistic concurrency、moderation state machine、merge reservation、changes table atomic write、CLI cross-process watch を Laravel model/query builder/transaction でどう表すか設計する。
+3. users/sessions/password hash/API tokens の authoritative owner を決める。
+4. migration は forward-only 方針に合わせ、既存 DB conversion と fresh DB schema の両方を検証する。
+
+### Phase 6: API/test/storybook の整理
+
+1. `/api/v1` compatibility を保つか、Laravel API routes へ移すかを CLI contract 込みで再判断する。
+2. 大型 `app_test.go` を resource ごとの feature test へ分割し、framework behavior 自体のテストは減らす。
+3. storybook の compiled host boundary がまだ必要か、resources/handlers 分離後の import graph で再評価する。
+4. minigo/x/storybook の不足や迂回は別ドキュメントへ継続記録する。
+
+## このリアーキテクチャで変えないもの
+
+- classic SSR / MPA。Inertia/React は導入しない。
+- no-JS で全 mutation が動く PRG。
+- `X-Partial` fragment、SSE invalidation hint、View Transitions、Speculation Rules などのモダンブラウザ機能を使った progressive enhancement。
+- CLI/API compatibility を無断で壊さないこと。移行する場合も wire contract の後方互換を先に固定する。
+
+## 進め方
+
+各 Phase は小さい commit に分け、少なくとも Phase 1/2 の構造移行では behavior unchanged を保つ。form validation、fragment、SSE、CSRF、error page、storybook の既存 oracle を壊した場合は構造移行ではなく behavior change として明示する。

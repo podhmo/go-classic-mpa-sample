@@ -1,5 +1,12 @@
 # 決定事項（Decisions）
 
+## Laravel Go らしいリアーキテクチャ方針（2026-12-09）
+
+- **PR #158 は Laravel Go 導入の第一段階として扱い、次は skeleton layout / resource-oriented handlers / services/actions へ寄せる**: 詳細な計画は `docs/sketch/ja/laravel-go-rearchitecture.md` を正とする。`internal/laravelapp` の monolith を behavior unchanged で `bootstrap/`、`routes/`、`handlers/`、root `resources/` へ分けてから、persistence/auth/API の ownership を再設計する。
+- **既存の cost-aware な判断は固定扱いしない**: Laravel ORM/model、users/sessions/password hash、JSON API、`/static/` の owner についての従来判断は再検討対象。ただし即時撤回ではなく、構造移行後に schema conversion matrix と compatibility contract を作って判断する。
+- **古典的 SSR とモダンブラウザ機能の利用だけは維持する**: Inertia/React へ寄せることは laravel-go らしさの目標に含めない。no-JS PRG、`X-Partial` fragment、SSE invalidation、View Transitions、Speculation Rules は保持する。
+- **application code は root package 側へ寄せ、infrastructure は必要な間 `internal/` に残せる**: upstream skeleton は root `bootstrap/routes/handlers/models/services/resources` を前提とする。persistence 実装や git infrastructure を `internal` に残すことと、Laravel application code 全体を `internal/laravelapp` に閉じ込めることは分けて考える。
+
 ## Laravel shell home/locale slice（2026-12-09、Laravel Go 移植実験）
 
 - **`/` と `/locale` の production ownership は Laravel front controller に移す**: root は default workspace → first workspace → `/workspaces` の redirect、`/locale` は normalized lang cookie + same-origin Referer への 303 を legacy と同じにする。legacy 側 implementation は direct mount/storybook 互換のためまだ残す。
