@@ -11,6 +11,7 @@
 - **application code は root package 側へ寄せ、infrastructure は必要な間 `internal/` に残せる**: upstream skeleton は root `bootstrap/routes/handlers/models/services/resources` を前提とする。persistence 実装や git infrastructure を `internal` に残すことと、Laravel application code 全体を `internal/laravelapp` に閉じ込めることは分けて考える。
 
 - **resource mutationと `changes` hintは Laravel transaction callback ctxでatomicに書く**: legacy storeの `commitTx` を写すのではなく、移行したresourceでは `model.Create/Delete` などと `changes` insertを同じ `db.TransactionWithAttempts` に入れる。最初の適用は browser workspace create/delete。`changes` はSSE invalidation hintのwrite-through logであり、framework eventへ分離しない。
+- **optimistic concurrencyは unconditional model writeへ退化させない**: versioned resourceをLaravelへ移すとき、`WHERE version = expected` を失う `model.Save` だけでは legacy contractを保てない。labelのようにconditional updateが必要な場所では Laravel query builderを使い、missing rowとversion conflictを区別する。
 
 ## Laravel shell home/locale slice（2026-12-09、Laravel Go 移植実験）
 

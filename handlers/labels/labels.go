@@ -12,6 +12,7 @@ import (
 	"go.laravel.com/validation/rule"
 	lweb "go.laravel.com/web"
 
+	"github.com/podhmo/go-classic-mpa-sample/actions"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
 	"github.com/podhmo/go-classic-mpa-sample/services"
@@ -26,9 +27,6 @@ type Persistence interface {
 	ListLabels(ctx context.Context, wsID int64, kind string) ([]*store.Label, error)
 	ListArchivedLabels(ctx context.Context, wsID int64, kind string) ([]*store.Label, error)
 	GetLabel(ctx context.Context, id int64) (*store.Label, error)
-	CreateLabel(ctx context.Context, wsID int64, kind string, in store.LabelInput) (int64, error)
-	UpdateLabel(ctx context.Context, id int64, in store.LabelInput) error
-	ArchiveLabel(ctx context.Context, id int64, archived bool) error
 }
 
 type labelsPage struct {
@@ -162,7 +160,7 @@ func Store(r *lweb.Request) *lweb.Response {
 	if form.Scope == "shared" {
 		createWsID = 0
 	}
-	_, err = st.CreateLabel(r, createWsID, form.Kind, store.LabelInput{Name: form.Name, Color: form.Color})
+	_, err = actions.CreateLabel(r, createWsID, form.Kind, store.LabelInput{Name: form.Name, Color: form.Color})
 	if errors.Is(err, store.ErrDuplicateLabel) {
 		message := legacyweb.MessageText(form.lang, "ErrLabelDup")
 		if partial.Wants(r) {
@@ -240,7 +238,7 @@ func Update(r *lweb.Request) *lweb.Response {
 	if res := partial.MissingVersionConflict(form.Version); res != nil {
 		return res
 	}
-	err = st.UpdateLabel(r, page.Label.ID, store.LabelInput{
+	err = actions.UpdateLabel(r, page.Label.ID, store.LabelInput{
 		Name:            form.Name,
 		Color:           form.Color,
 		ExpectedVersion: form.Version,

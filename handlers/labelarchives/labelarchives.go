@@ -8,6 +8,7 @@ import (
 
 	lweb "go.laravel.com/web"
 
+	"github.com/podhmo/go-classic-mpa-sample/actions"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	"github.com/podhmo/go-classic-mpa-sample/services"
 	"github.com/podhmo/go-classic-mpa-sample/support/apperror"
@@ -40,7 +41,7 @@ func Store(r *lweb.Request) *lweb.Response {
 	default:
 		return apperror.Failure(http.StatusBadRequest, "ErrBadRequestH", "ErrArchivedValue", nil)
 	}
-	if err := st.ArchiveLabel(r, label.ID, archived); err != nil {
+	if err := actions.ArchiveLabel(r, label.ID, archived); err != nil {
 		return workspace.Error(err)
 	}
 	return lweb.Redirect(fmt.Sprintf("/w/%s/labels", ws.Slug)).WithStatus(http.StatusSeeOther)

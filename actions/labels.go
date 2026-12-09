@@ -1,0 +1,119 @@
+package actions
+
+import (
+	"context"
+
+	"go.laravel.com/db"
+	"go.laravel.com/model"
+
+	"github.com/podhmo/go-classic-mpa-sample/internal/store"
+	"github.com/podhmo/go-classic-mpa-sample/models"
+)
+
+func labelWorkspaceID(wsID int64) *int64 {
+	if wsID == 0 {
+		return nil
+	}
+	return &wsID
+}
+
+// CreateLabel inserts a label, or restores an archived label in the same
+// kind/scope with the newly submitted color.
+func CreateLabel(ctx context.Context, wsID int64, kind string, input store.LabelInput) (*models.Label, error) {
+	return db.TransactionValueWithAttempts(ctx, 3, func(ctx context.Context) (*models.Label, error) {
+		query := model.Query[models.Label]().Where("kind", "=", kind).Where("name", "=", input.Name)
+		if wsID == 0 {
+			query = query.WhereNull("workspace_id")
+		} else {
+			query = query.Where("workspace_id", "=", wsID)
+		}
+		existing, err := query.First(ctx)
+		switch {
+		case db.IsNotFound(err):
+			label := &models.Label{WorkspaceID: labelWorkspaceID(wsID), Kind: kind, Name: input.Name, Color: input.Color}
+			if err := model.Create(ctx, label); err != nil {
+				if db.IsUniqueViolation(err) {
+					return nil, store.ErrDuplicateLabel
+				}
+				return nil, err
+			}
+			return label, nil
+		case err != nil:
+			return nil, err
+		case !existing.Archived:
+			return nil, store.ErrDuplicateLabel
+		}
+
+		if err := model.Update(ctx, &existing, db.Values{
+			"color":    input.Color,
+			"archived": false,
+			"version":  db.Raw("version + 1"),
+		}); err != nil {
+			if db.IsUniqueViolation(err) {
+				return nil, store.ErrDuplicateLabel
+			}
+			return nil, err
+		}
+		return &existing, nil
+	})
+}
+
+// UpdateLabel replaces a label's mutable fields. Positive ExpectedVersion
+// makes the write conditional, matching the legacy optimistic-concurrency
+// contract while the surrounding query executes through Laravel's context.
+func UpdateLabel(ctx context.Context, id int64, input store.LabelInput) error {
+	return db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
+		query := db.Table("labels").Where("id", "=", id)
+		if input.ExpectedVersion > 0 {
+			query = query.Where("version", "=", input.ExpectedVersion)
+		}
+		affected, err := query.Update(ctx, db.Values{
+			"name":    input.Name,
+			"color":   input.Color,
+			"version": db.Raw("version + 1"),
+		})
+		if db.IsUniqueViolation(err) {
+			return store.ErrDuplicateLabel
+		}
+		if err != nil {
+			return err
+		}
+		if affected != 0 {
+			return nil
+		}
+
+		_, err = model.Find[models.Label](ctx, id)
+		if db.IsNotFound(err) {
+			return store.ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if input.ExpectedVersion > 0 {
+			return store.ErrVersionConflict
+		}
+		return store.ErrNotFound
+	})
+}
+
+// ArchiveLabel changes whether a label appears in pickers while preserving
+// its existing issue/discussion attachments.
+func ArchiveLabel(ctx context.Context, id int64, archived bool) error {
+	label, err := model.Find[models.Label](ctx, id)
+	if db.IsNotFound(err) {
+		return store.ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	if err := model.Update(ctx, &label, db.Values{"archived": archived}); err != nil {
+		if db.IsUniqueViolation(err) {
+			return store.ErrDuplicateLabel
+		}
+		if db.IsNotFound(err) {
+			return store.ErrNotFound
+		}
+		return err
+	}
+	return nil
+}

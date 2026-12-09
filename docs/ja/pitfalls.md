@@ -132,3 +132,5 @@
 - **SQLite write transactionは `TransactionWithAttempts` を検討する**: SQLiteにはrow-level `LockForUpdate` がなく、contentionでは `LockTimeout`/busyになりうる。短いwrite transactionは `db.TransactionWithAttempts(ctx, 3, ...)` でretryできるが、外部副作用はcallback内に置かず `AfterCommit` などへ分ける。
 
 - **relationship count用fieldはdb columnではなく `model` tagで除外される**: `WithCount` を使うには `Issues []Issue 'model:"has_many"'` のようなrelation fieldと `IssuesCount int 'model:"count"'` を両方定義する。`model` tag付きfieldはdb column扱いされないので、既存tableに count columnは不要。relation fieldを省略するとcountの入れ先やrelation metadataを作れない。
+
+- **optimistic concurrencyのversion条件は `model.Update` だけでは書けない**: `model.Update` はmodel自身の変更列をUPDATEするAPIで、`WHERE version = expected` を保持しない。zatudanのlabelでは Laravel query builderで `Where("version", "=", expected)` 付きUPDATEを実行し、`version` incrementには `db.Raw("version + 1")` を使う。0件時はmissingとconflictを読み直して分ける。

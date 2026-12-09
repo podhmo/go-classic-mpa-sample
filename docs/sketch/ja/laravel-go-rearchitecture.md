@@ -347,3 +347,9 @@ validation の slug uniquenessも legacy store lookupではなく `model.Unique[
 workspace list/delete confirmationのreadも legacy store queryから外し、`models.Workspace` に `Issues`/`Discussions` relationshipと `model:"count"` fieldを持たせて `WithCount` で読むようにした。template/layoutはまだ strangler期間の `store.Workspace` projectionを使うため、handler boundaryでlegacy型へ詰め替える。これは最終形ではなく、layout全体を model型へ寄せるまでのadapterである。
 
 model readは `services.Store` interfaceを通らないため、storybookの interface fakeだけでは workspace pageをrenderできなくなった。storybook側は `sqlite::memory:` の Laravel/legacy shared poolを1つ作り、fixture workspace/issue/discussion rowsを実SQLとしてseedする。これは minigo/x/storybook 自体の欠陥ではなく、Laravel modelがinterface abstractionではなくcontextのDB connectionを読むことで生じる fixture boundaryの変更である。詳細は `docs/sketch/ja/storybook-with-minigo.md` に記録する。
+
+## 実装ログ: label mutation と optimistic concurrency（2026-12-09）
+
+label create/update/archive を `actions/labels.go` へ移した。createは同じ kind/scope/nameのarchived rowを復活させるlegacy semanticsを保ち、active duplicateだけを `ErrDuplicateLabel` にする。updateの `ExpectedVersion` は `model.Update` だけでは WHERE句へ残せないため、Laravel query builderの conditional update (`WHERE id AND version`) + `db.Raw("version + 1")` で実装し、0件時に row existenceを読み直して missingとversion conflictを分ける。
+
+label mutationには `changes` hintがないため transactionは create/restoreや conditional writeのatomicityだけに使う。read/list/edit lookupはまだlegacy storeで、templateも `store.Label` のまま。feature testでは archived label復活、stale versionの409、concurrent write側の保持を確認した。
