@@ -1827,3 +1827,7 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 ## workspace entry redirectもnamed routeから生成する（2026-12-10）
 
 - workspace作成後とhomeのdefault workspace redirectは `issues.index` / `workspaces.index` routeから生成する。 slug検証済み入力でもpath連結せず、workspace entry pointの所有をroute tableへ寄せる。
+
+## pull mutationのserver-side URLもnamed routeから生成する（2026-12-10）
+
+- pull create validation fallback、store redirect、edit form action/cancelは `routepath` 経由にする。repo-dependent validation errorのHTML/status contractは変えず、URL生成だけをroute tableへ寄せる。

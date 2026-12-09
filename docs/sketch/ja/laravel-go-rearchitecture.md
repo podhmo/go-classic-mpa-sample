@@ -1354,3 +1354,6 @@ label store/update/archive redirectとedit form actionを `routepath` へ移し�
 ## 実装ログ: workspace entry redirect の named route 化（2026-12-10）
 
 workspace create/home redirectを `routepath` へ移した。backend/internal変更で出力pathは不変のため `make test-storybook` は省略した。
+## 実装ログ: pull mutation URL の named route 化（2026-12-10）
+
+pull create/edit/updateのserver-side URLを `routepath` へ移した。backend/internal変更で出力pathは不変のため `make test-storybook` は省略した。

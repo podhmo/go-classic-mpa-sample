@@ -24,6 +24,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/support/partial"
 	"github.com/podhmo/go-classic-mpa-sample/support/pullerror"
 	"github.com/podhmo/go-classic-mpa-sample/support/pullload"
+	"github.com/podhmo/go-classic-mpa-sample/support/routepath"
 	"github.com/podhmo/go-classic-mpa-sample/support/uimessages"
 	"github.com/podhmo/go-classic-mpa-sample/support/workspace"
 )
@@ -247,7 +248,11 @@ func createRefsInvalid(r *lweb.Request, form pullInput) *lweb.Response {
 	if res := createFormInvalid(r, invalid, form); res != nil {
 		return res
 	}
-	return lweb.Redirect("/pulls/new").WithErrors(invalid).WithInput()
+	createURL, err := routepath.Path(r, "pulls.create")
+	if err != nil {
+		return lweb.Fail(err)
+	}
+	return lweb.Redirect(createURL).WithErrors(invalid).WithInput()
 }
 
 func Store(r *lweb.Request) *lweb.Response {
@@ -301,7 +306,10 @@ func Store(r *lweb.Request) *lweb.Response {
 		log.Printf("laravelapp: pulls: pin #%d on create: %v", id, err)
 	}
 
-	detailURL := fmt.Sprintf("/pulls/%d", id)
+	detailURL, err := routepath.Path(r, "pulls.show", "id", id)
+	if err != nil {
+		return lweb.Fail(err)
+	}
 	var res *lweb.Response
 	if partial.Wants(r) {
 		page, pageErr := createPage(r, in)
@@ -332,10 +340,17 @@ func editPage(r *lweb.Request) (pullFormPage, *models.PullRequest, error) {
 		ExpectedVersion: pr.Version,
 	}
 	lang := i18n.StateFrom(r.Context()).Lang
-	detailURL := fmt.Sprintf("/pulls/%d", pr.ID)
+	detailURL, err := routepath.Path(r, "pulls.show", "id", pr.ID)
+	if err != nil {
+		return pullFormPage{}, nil, err
+	}
+	editURL, err := routepath.Path(r, "pulls.update", "id", pr.ID)
+	if err != nil {
+		return pullFormPage{}, nil, err
+	}
 	page, err := formPage(r, input,
 		fmt.Sprintf(uimessages.MessageText(lang, "EditPull"), pr.ID),
-		detailURL+"/edit",
+		editURL,
 		uimessages.MessageText(lang, "BtnSavePR"),
 		detailURL,
 		pr,
