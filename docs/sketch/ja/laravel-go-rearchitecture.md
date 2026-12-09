@@ -1025,3 +1025,7 @@ legacy contract owner抽出後、classic storybookはminigo interpret時に `[]s
 
 `TestIssueCommentCreateUsesLaravelRouteAndAuthenticatedAuthor` をfactory user/issue、webtest login/form POSTへ移した。trim済みbody、authenticated author relation、initial version、production `actions.LatestChangeSeq` / `ListChanges` のissue comment hint、cross-site CSRF negativeを確認する。これで `tests/feature/issues_test.go` からlegacy password helper importは消えた。`go test ./tests/feature -run TestIssueCommentCreateUsesLaravelRouteAndAuthenticatedAuthor` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。
 
+## 実装ログ: issue comment partial write の laraveltest 移行（2026-12-09）
+
+`TestIssueCommentPartialPostUsesAppendAndValidationFragments` をfactory issue、`inputlimits.MaxBodyRunes`、`WithHeader("X-Partial", "1")`、model comment queryへ移した。422 comment form fragment、old input非残留、append fragment先頭swap node、anonymous comment persistenceをwebtest/model assertionで確認する。`go test ./tests/feature -run TestIssueCommentPartialPostUsesAppendAndValidationFragments` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。
+

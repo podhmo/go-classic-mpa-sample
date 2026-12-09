@@ -23,6 +23,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
 	"github.com/podhmo/go-classic-mpa-sample/models"
+	"github.com/podhmo/go-classic-mpa-sample/support/inputlimits"
 	"github.com/podhmo/go-classic-mpa-sample/tests"
 )
 
@@ -683,84 +684,50 @@ func TestIssueCommentCreateUsesLaravelRouteAndAuthenticatedAuthor(t *testing.T) 
 }
 
 func TestIssueCommentPartialPostUsesAppendAndValidationFragments(t *testing.T) {
-	srv, st := newExperimentServer(t)
-	defer srv.Close()
-	client := experimentClient(t)
+	client := tests.New(t)
+	ws, err := model.Query[models.Workspace]().Where("slug", "=", "default").First(client.Context())
+	if err != nil {
+		t.Fatalf("default workspace: %v", err)
+	}
+	issue := client.Create(factories.Issue.For("workspace", ws), func(issue *models.Issue) {
+		issue.Title = "partial comment target"
+		issue.Body = "body"
+	})
+	detailURL := fmt.Sprintf("/w/default/issues/%d", issue.ID)
+	client.Get(detailURL).AssertOK()
+	partialClient := client.WithHeader("X-Partial", "1")
 
-	issueID, err := st.CreateIssue(t.Context(), 1, store.IssueInput{Title: "partial comment target", Body: "body"}, 0)
+	tooLong := strings.Repeat("x", inputlimits.MaxBodyRunes+1)
+	res := partialClient.Post(detailURL+"/comments", url.Values{"body": {tooLong}})
+	res.AssertStatus(http.StatusUnprocessableEntity).
+		AssertSee("Body must be").
+		AssertSee(`aria-invalid="true"`).
+		AssertSee(strings.Repeat("x", 80)).
+		AssertDontSee("<!DOCTYPE").
+		AssertDontSee("site-header")
+	if !strings.HasPrefix(strings.TrimSpace(res.Body), `<form method="post"`) {
+		t.Fatalf("422 partial response must start with the comment form: %.160q", res.Body)
+	}
+
+	client.Get(detailURL).AssertOK().
+		AssertDontSee(strings.Repeat("x", 80))
+
+	res = partialClient.Post(detailURL+"/comments", url.Values{"body": {"partial **comment**"}})
+	res.AssertOK().
+		AssertSee(`<li class="card comment" id="comment-`).
+		AssertSee(`partial <strong>comment</strong>`).
+		AssertSee(fmt.Sprintf(`data-url="/w/default/issues/%d#comment-`, issue.ID)).
+		AssertDontSee("<!DOCTYPE").
+		AssertDontSee("site-header")
+	if !strings.HasPrefix(strings.TrimSpace(res.Body), `<p class="issue-meta" id="issue-meta" data-swap>`) {
+		t.Fatalf("partial append does not start with the issue meta swap node: %.160q", res.Body)
+	}
+
+	comments, err := model.Query[models.Comment]().Where("issue_id", "=", issue.ID).Get(client.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
-	detailPath := fmt.Sprintf("/w/default/issues/%d", issueID)
-	res, err := client.Get(srv.URL + detailPath)
-	if err != nil {
-		t.Fatalf("GET detail: %v", err)
-	}
-	token := csrfToken(t, readBody(t, res))
-
-	tooLong := strings.Repeat("x", store.MaxBodyRunes+1)
-	res = postPartialForm(t, client, srv.URL+detailPath+"/comments", url.Values{
-		"_token": {token},
-		"body":   {tooLong},
-	})
-	body := readBody(t, res)
-	if res.StatusCode != http.StatusUnprocessableEntity {
-		t.Fatalf("invalid partial status = %d, want 422", res.StatusCode)
-	}
-	if !strings.HasPrefix(strings.TrimSpace(body), `<form method="post"`) {
-		t.Fatalf("422 partial response must start with the comment form: %.160q", body)
-	}
-	if strings.Contains(body, "<!DOCTYPE") || strings.Contains(body, "site-header") {
-		t.Errorf("422 partial response includes the page layout")
-	}
-	for _, want := range []string{
-		"Body must be",
-		`aria-invalid="true"`,
-		strings.Repeat("x", 80),
-	} {
-		if !strings.Contains(body, want) {
-			t.Errorf("422 partial form missing %q", want)
-		}
-	}
-
-	res, err = client.Get(srv.URL + detailPath)
-	if err != nil {
-		t.Fatalf("GET detail after partial validation: %v", err)
-	}
-	body = readBody(t, res)
-	if strings.Contains(body, strings.Repeat("x", 80)) {
-		t.Errorf("partial validation input leaked into the next full-page GET")
-	}
-
-	res = postPartialForm(t, client, srv.URL+detailPath+"/comments", url.Values{
-		"_token": {token},
-		"body":   {"partial **comment**"},
-	})
-	fragment := readBody(t, res)
-	if res.StatusCode != http.StatusOK {
-		t.Fatalf("successful partial status = %d, want 200", res.StatusCode)
-	}
-	if !strings.HasPrefix(strings.TrimSpace(fragment), `<p class="issue-meta" id="issue-meta" data-swap>`) {
-		t.Fatalf("partial append does not start with the issue meta swap node: %.160q", fragment)
-	}
-	if strings.Contains(fragment, "<!DOCTYPE") || strings.Contains(fragment, "site-header") {
-		t.Errorf("partial append response includes the page layout")
-	}
-	for _, want := range []string{
-		`<li class="card comment" id="comment-`,
-		`partial <strong>comment</strong>`,
-		fmt.Sprintf(`data-url="/w/default/issues/%d#comment-`, issueID),
-	} {
-		if !strings.Contains(fragment, want) {
-			t.Errorf("partial append fragment missing %q", want)
-		}
-	}
-
-	comments, err := st.ListComments(t.Context(), issueID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(comments) != 1 || comments[0].Body != "partial **comment**" || comments[0].Author != nil {
+	if len(comments) != 1 || comments[0].Body != "partial **comment**" || comments[0].AuthorID != nil {
 		t.Errorf("comments = %+v, want one anonymous partial comment", comments)
 	}
 }
