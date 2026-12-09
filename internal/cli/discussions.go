@@ -9,7 +9,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/podhmo/go-classic-mpa-sample/internal/export"
+	"github.com/podhmo/go-classic-mpa-sample/internal/legacyconv"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 )
 
@@ -164,7 +164,7 @@ func discussionView(ctx context.Context, o Options, args []string) error {
 		}
 	}
 	if *markdown {
-		fmt.Fprint(o.Stdout, export.LegacyDiscussionMarkdown(d, ts, bf.wsSlug()))
+		fmt.Fprint(o.Stdout, legacyconv.DiscussionMarkdown(d, ts, bf.wsSlug()))
 		return nil
 	}
 	out := func(v any) error {

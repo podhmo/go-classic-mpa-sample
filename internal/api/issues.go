@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/podhmo/go-classic-mpa-sample/internal/export"
+	"github.com/podhmo/go-classic-mpa-sample/internal/legacyconv"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 )
 
@@ -95,7 +95,7 @@ func (h *handler) issueMarkdown(w http.ResponseWriter, r *http.Request, ws *stor
 		h.storeError(w, err)
 		return
 	}
-	writeMarkdown(w, fmt.Sprintf("issue-%d.md", id), export.LegacyIssueMarkdown(issue, comments, ws.Slug))
+	writeMarkdown(w, fmt.Sprintf("issue-%d.md", id), legacyconv.IssueMarkdown(issue, comments, ws.Slug))
 }
 
 type issueBody struct {

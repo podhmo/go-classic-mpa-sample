@@ -4,22 +4,22 @@ import (
 	"testing"
 	"time"
 
-	"github.com/podhmo/go-classic-mpa-sample/internal/store"
+	"github.com/podhmo/go-classic-mpa-sample/models"
 )
 
 func TestIssueMarkdown(t *testing.T) {
 	at := time.Date(2026, 11, 18, 10, 0, 0, 0, time.UTC)
-	i := &store.Issue{
+	issue := &models.Issue{
 		ID: 3, Title: "Layout broken\non mobile", Body: "Steps:\n\n1. open\n2. look",
-		Status: store.StatusOpen, CreatedAt: at, UpdatedAt: at.Add(time.Hour),
-		Labels: []store.Label{{Name: "Bug"}, {Name: "Feature"}},
-		Author: &store.User{Name: "alice"},
+		Status: models.IssueStatusOpen, CreatedAt: at, UpdatedAt: at.Add(time.Hour),
+		Labels: []models.Label{{Name: "Bug"}, {Name: "Feature"}},
+		Author: &models.User{Name: "alice"},
 	}
-	comments := []*store.Comment{
-		{ID: 1, Body: "confirmed", CreatedAt: at.Add(2 * time.Hour), Author: &store.User{Name: "bob"}},
+	comments := []*models.Comment{
+		{ID: 1, Body: "confirmed", CreatedAt: at.Add(2 * time.Hour), Author: &models.User{Name: "bob"}},
 		{ID: 2, Body: "no repro", CreatedAt: at.Add(3 * time.Hour)},
 	}
-	got := LegacyIssueMarkdown(i, comments, "default")
+	got := IssueMarkdown(issue, comments, "default")
 	want := `# Layout broken on mobile
 
 - **Issue**: #3
@@ -51,8 +51,8 @@ no repro
 }
 
 func TestIssueMarkdownMinimal(t *testing.T) {
-	i := &store.Issue{ID: 1, Title: "x", Status: store.StatusClosed}
-	got := LegacyIssueMarkdown(i, nil, "default")
+	issue := &models.Issue{ID: 1, Title: "x", Status: models.IssueStatusClosed}
+	got := IssueMarkdown(issue, nil, "default")
 	want := `# x
 
 - **Issue**: #1
@@ -69,22 +69,22 @@ func TestIssueMarkdownMinimal(t *testing.T) {
 
 func TestDiscussionMarkdown(t *testing.T) {
 	at := time.Date(2026, 11, 18, 10, 0, 0, 0, time.UTC)
-	d := &store.Discussion{
+	discussion := &models.Discussion{
 		ID: 2, Title: "How to X?", Body: "context",
-		Category:  store.DiscussionCategory{Name: "Q&A", Format: store.CategoryFormatQA},
+		Category:  &models.DiscussionCategory{Name: "Q&A", Format: models.DiscussionFormatQA},
 		Answered:  true,
 		CreatedAt: at, UpdatedAt: at.Add(time.Hour),
-		Author: &store.User{Name: "alice"},
+		Author: &models.User{Name: "alice"},
 	}
-	threads := []*store.DiscussionThread{
+	threads := []models.DiscussionThread{
 		{ID: 1, Body: "try Y", IsAnswer: true, CreatedAt: at.Add(time.Hour),
-			Author: &store.User{Name: "bob"},
-			Comments: []*store.DiscussionComment{
-				{ID: 9, Body: "worked!", CreatedAt: at.Add(2 * time.Hour), Author: &store.User{Name: "alice"}},
+			Author: &models.User{Name: "bob"},
+			Comments: []models.DiscussionComment{
+				{ID: 9, Body: "worked!", CreatedAt: at.Add(2 * time.Hour), Author: &models.User{Name: "alice"}},
 			}},
 		{ID: 2, Body: "or Z", CreatedAt: at.Add(3 * time.Hour)},
 	}
-	got := LegacyDiscussionMarkdown(d, threads, "default")
+	got := DiscussionMarkdown(discussion, threads, "default")
 	want := `# How to X?
 
 - **Discussion**: #2
@@ -117,11 +117,12 @@ or Z
 }
 
 func TestDiscussionMarkdownOpenCategoryHasNoAnsweredLine(t *testing.T) {
-	d := &store.Discussion{
-		ID: 1, Title: "idea",
-		Category: store.DiscussionCategory{Name: "Ideas", Format: store.CategoryFormatOpen},
+	discussion := &models.Discussion{
+		ID:       1,
+		Title:    "idea",
+		Category: &models.DiscussionCategory{Name: "Ideas", Format: models.DiscussionFormatOpen},
 	}
-	got := LegacyDiscussionMarkdown(d, nil, "default")
+	got := DiscussionMarkdown(discussion, nil, "default")
 	want := `# idea
 
 - **Discussion**: #1

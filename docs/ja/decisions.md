@@ -1356,3 +1356,8 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 - **`internal/store` に残す**: `store.Validate*` / `FieldError` / error codes、`IssueInput`/`IssuePatch`/`DiscussionInput`/`PRInput`/`PRListFilter`/`PRCommentInput`/`PRMergeInfo`、entity DTO、classic persistence implementation本体。これらは `/api/v1`、`zatu` local backend、classic comparison corpusのexternal compatibility contractであり、greenfield production ownershipへ移さない。
 - **`internal/api` / `internal/client` / `internal/cli` / `internal/web` のstore依存はintentional**: machine compatibilityとclassic standalone implementationなので narrowing対象外。ただしproduction handler/support/bootstrapがそれらを経由してstoreへ到達する経路は順次切る。
 - **database packageのstore参照はtest-only compatibility check**: schema migration後もclassic storeが開けることを確認するためのもので、production dependencyではない。必要ならtest helper側へ寄せるが、application dependency graphの分類には含めない。
+
+## markdown export の legacy wrapper は legacyconv が持つ（2026-12-09）
+
+- `internal/export` はproduction model projectionだけを受け取るpure rendererにする。store-shaped classic/API/CLI compatibility wrapperとlegacy→model conversionは `internal/legacyconv` へ移し、`internal/export -> internal/store` のpackage dependencyを切った。
+- `/api/v1`、`zatu` local backend、classic browser markdown endpointは引き続きfrozen `store` DTOを外部contractに使うが、呼び出し側で `legacyconv.IssueMarkdown` / `DiscussionMarkdown` / `PullRequestMarkdown` を明示する。production browser handlerは従来通りmodel projectionを `internal/export` へ直接渡す。

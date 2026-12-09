@@ -21,6 +21,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/internal/client"
 	"github.com/podhmo/go-classic-mpa-sample/internal/export"
 	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
+	"github.com/podhmo/go-classic-mpa-sample/internal/legacyconv"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 )
 
@@ -286,7 +287,7 @@ func prView(ctx context.Context, o Options, args []string) error {
 		return err
 	}
 	if *markdown {
-		fmt.Fprint(o.Stdout, export.LegacyPullRequestMarkdown(v.PR, v.Commits, v.Comments))
+		fmt.Fprint(o.Stdout, legacyconv.PullRequestMarkdown(v.PR, v.Commits, v.Comments))
 		return nil
 	}
 	out := func(x any) error {

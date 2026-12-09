@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/podhmo/go-classic-mpa-sample/internal/export"
+	"github.com/podhmo/go-classic-mpa-sample/internal/legacyconv"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 )
 
@@ -247,7 +247,7 @@ func (h *handler) issueMarkdown(w http.ResponseWriter, r *http.Request, ws *stor
 		h.internalError(w, r, err)
 		return
 	}
-	writeMarkdown(w, fmt.Sprintf("issue-%d.md", issue.ID), export.LegacyIssueMarkdown(issue, comments, ws.Slug))
+	writeMarkdown(w, fmt.Sprintf("issue-%d.md", issue.ID), legacyconv.IssueMarkdown(issue, comments, ws.Slug))
 }
 
 // editIssue renders the edit form populated with the current values.

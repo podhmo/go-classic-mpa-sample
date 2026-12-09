@@ -17,6 +17,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/actions"
 	"github.com/podhmo/go-classic-mpa-sample/internal/export"
 	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
+	"github.com/podhmo/go-classic-mpa-sample/internal/legacyconv"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 )
 
@@ -829,5 +830,5 @@ func (h *handler) pullMarkdown(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeMarkdown(w, fmt.Sprintf("pull-%d.md", pr.ID),
-		export.LegacyPullRequestMarkdown(pr, commits, comments))
+		legacyconv.PullRequestMarkdown(pr, commits, comments))
 }

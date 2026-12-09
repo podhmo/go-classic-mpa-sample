@@ -1,7 +1,6 @@
 // Package export renders Laravel model projections as standalone markdown
 // documents — the thread export served by GET .../{id}/markdown on the HTML
-// app (the "Copy as markdown" fetch target). Legacy wrappers keep the frozen
-// store-shaped classic/API/CLI boundary explicit.
+// app (the "Copy as markdown" fetch target).
 package export
 
 import (
@@ -9,7 +8,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	"github.com/podhmo/go-classic-mpa-sample/models"
 )
 
@@ -82,18 +80,6 @@ func DiscussionMarkdown(d *models.Discussion, threads []models.DiscussionThread,
 	return b.String()
 }
 
-// LegacyIssueMarkdown is the classic/API/CLI compatibility wrapper for the
-// frozen store-shaped export contract.
-func LegacyIssueMarkdown(i *store.Issue, comments []*store.Comment, wsSlug string) string {
-	return IssueMarkdown(issueModel(i), commentModels(comments), wsSlug)
-}
-
-// LegacyDiscussionMarkdown is the classic/API/CLI compatibility wrapper for
-// the frozen store-shaped export contract.
-func LegacyDiscussionMarkdown(d *store.Discussion, threads []*store.DiscussionThread, wsSlug string) string {
-	return DiscussionMarkdown(discussionModel(d), threadModels(threads), wsSlug)
-}
-
 // moderationSuffix renders the edited/hidden markers on a post heading
 // — "· edited" and "· hidden (spam)". A hidden post keeps its body in
 // the export (it is still the record); the marker says it is minimized.
@@ -164,163 +150,4 @@ func yesNo(b bool) string {
 		return "yes"
 	}
 	return "no"
-}
-
-func userModel(user *store.User) *models.User {
-	if user == nil {
-		return nil
-	}
-	return &models.User{ID: user.ID, Name: user.Name, CreatedAt: user.CreatedAt}
-}
-
-func labelModels(labels []store.Label) []models.Label {
-	out := make([]models.Label, 0, len(labels))
-	for _, label := range labels {
-		var workspaceID *int64
-		if label.WorkspaceID != 0 {
-			id := label.WorkspaceID
-			workspaceID = &id
-		}
-		out = append(out, models.Label{
-			ID:          label.ID,
-			WorkspaceID: workspaceID,
-			Kind:        label.Kind,
-			Name:        label.Name,
-			Color:       label.Color,
-			Version:     label.Version,
-			Archived:    label.Archived,
-		})
-	}
-	return out
-}
-
-func moderationModel(m store.Moderation) (editedAt, hiddenAt *time.Time, hiddenReason *string) {
-	if m.Edited() {
-		edited := m.EditedAt
-		editedAt = &edited
-	}
-	if m.Hidden {
-		hidden := time.Time{}
-		hiddenAt = &hidden
-	}
-	if m.HiddenReason != "" {
-		reason := m.HiddenReason
-		hiddenReason = &reason
-	}
-	return editedAt, hiddenAt, hiddenReason
-}
-
-func issueModel(issue *store.Issue) *models.Issue {
-	if issue == nil {
-		return nil
-	}
-	return &models.Issue{
-		ID:          issue.ID,
-		WorkspaceID: issue.WorkspaceID,
-		Title:       issue.Title,
-		Body:        issue.Body,
-		Status:      issue.Status,
-		Version:     issue.Version,
-		CreatedAt:   issue.CreatedAt,
-		UpdatedAt:   issue.UpdatedAt,
-		Author:      userModel(issue.Author),
-		Labels:      labelModels(issue.Labels),
-	}
-}
-
-func commentModel(comment *store.Comment) *models.Comment {
-	if comment == nil {
-		return nil
-	}
-	editedAt, hiddenAt, hiddenReason := moderationModel(comment.Moderation)
-	return &models.Comment{
-		ID:           comment.ID,
-		IssueID:      comment.IssueID,
-		Body:         comment.Body,
-		Version:      comment.Version,
-		CreatedAt:    comment.CreatedAt,
-		EditedAt:     editedAt,
-		HiddenAt:     hiddenAt,
-		HiddenReason: hiddenReason,
-		Author:       userModel(comment.Author),
-	}
-}
-
-func commentModels(comments []*store.Comment) []*models.Comment {
-	out := make([]*models.Comment, 0, len(comments))
-	for _, comment := range comments {
-		out = append(out, commentModel(comment))
-	}
-	return out
-}
-
-func discussionModel(discussion *store.Discussion) *models.Discussion {
-	if discussion == nil {
-		return nil
-	}
-	return &models.Discussion{
-		ID:          discussion.ID,
-		WorkspaceID: discussion.WorkspaceID,
-		CategoryID:  discussion.Category.ID,
-		Title:       discussion.Title,
-		Body:        discussion.Body,
-		Version:     discussion.Version,
-		CreatedAt:   discussion.CreatedAt,
-		UpdatedAt:   discussion.UpdatedAt,
-		Category: &models.DiscussionCategory{
-			ID:          discussion.Category.ID,
-			Name:        discussion.Category.Name,
-			Slug:        discussion.Category.Slug,
-			Description: discussion.Category.Description,
-			Format:      discussion.Category.Format,
-		},
-		Author:   userModel(discussion.Author),
-		Answered: discussion.Answered,
-		Labels:   labelModels(discussion.Labels),
-	}
-}
-
-func threadModel(thread *store.DiscussionThread) models.DiscussionThread {
-	if thread == nil {
-		return models.DiscussionThread{}
-	}
-	editedAt, hiddenAt, hiddenReason := moderationModel(thread.Moderation)
-	out := models.DiscussionThread{
-		ID:           thread.ID,
-		DiscussionID: thread.DiscussionID,
-		IsAnswer:     thread.IsAnswer,
-		Body:         thread.Body,
-		Version:      thread.Version,
-		CreatedAt:    thread.CreatedAt,
-		EditedAt:     editedAt,
-		HiddenAt:     hiddenAt,
-		HiddenReason: hiddenReason,
-		Author:       userModel(thread.Author),
-	}
-	for _, comment := range thread.Comments {
-		if comment == nil {
-			continue
-		}
-		editedAt, hiddenAt, hiddenReason := moderationModel(comment.Moderation)
-		out.Comments = append(out.Comments, models.DiscussionComment{
-			ID:           comment.ID,
-			ThreadID:     comment.ThreadID,
-			Body:         comment.Body,
-			Version:      comment.Version,
-			CreatedAt:    comment.CreatedAt,
-			EditedAt:     editedAt,
-			HiddenAt:     hiddenAt,
-			HiddenReason: hiddenReason,
-			Author:       userModel(comment.Author),
-		})
-	}
-	return out
-}
-
-func threadModels(threads []*store.DiscussionThread) []models.DiscussionThread {
-	out := make([]models.DiscussionThread, 0, len(threads))
-	for _, thread := range threads {
-		out = append(out, threadModel(thread))
-	}
-	return out
 }

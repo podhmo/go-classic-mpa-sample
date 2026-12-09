@@ -6,7 +6,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	"github.com/podhmo/go-classic-mpa-sample/models"
 )
 
@@ -76,12 +75,6 @@ func PullRequestMarkdown(d PRMarkdownData) string {
 	return b.String()
 }
 
-// LegacyPullRequestMarkdown is the classic/API/CLI compatibility wrapper for
-// the frozen store-shaped export contract.
-func LegacyPullRequestMarkdown(pr *store.PullRequest, commits []PRCommit, comments []*store.PRComment) string {
-	return PullRequestMarkdown(PRMarkdownData{PR: pullModel(pr), Commits: commits, Comments: pullCommentModels(comments)})
-}
-
 // writeReviewComment renders one anchored comment in the machine-readable
 // shape the sketch fixes: a `path:L<anchor>` (side) heading, a
 // `path` L<start>-<end> locator, the plain snippet (no line-number
@@ -101,77 +94,6 @@ func writeReviewComment(b *strings.Builder, c *models.PullComment) {
 		fmt.Fprintf(b, "```%s\n%s\n```\n", fenceLang(pathValue), strings.Join(lines, "\n"))
 	}
 	body(b, c.Body)
-}
-
-func pullModel(pr *store.PullRequest) *models.PullRequest {
-	if pr == nil {
-		return nil
-	}
-	nullable := func(value string) *string {
-		if value == "" {
-			return nil
-		}
-		return &value
-	}
-	return &models.PullRequest{
-		ID:           pr.ID,
-		BaseRef:      pr.BaseRef,
-		HeadRef:      pr.HeadRef,
-		Title:        pr.Title,
-		Body:         pr.Body,
-		Status:       pr.Status,
-		Author:       userModel(pr.Author),
-		BaseSHA:      nullable(pr.BaseSHA),
-		HeadSHA:      nullable(pr.HeadSHA),
-		MergeBaseSHA: nullable(pr.MergeBaseSHA),
-		MergeSHA:     nullable(pr.MergeSHA),
-		MergeMethod:  nullable(pr.MergeMethod),
-		CreatedAt:    pr.CreatedAt,
-		Version:      pr.Version,
-		UpdatedAt:    pr.UpdatedAt,
-		ClosedAt:     pr.ClosedAt,
-	}
-}
-
-func pullCommentModel(comment *store.PRComment) *models.PullComment {
-	if comment == nil {
-		return nil
-	}
-	nullable := func(value string) *string {
-		if value == "" {
-			return nil
-		}
-		return &value
-	}
-	editedAt, hiddenAt, hiddenReason := moderationModel(comment.Moderation)
-	out := &models.PullComment{
-		ID:           comment.ID,
-		PRID:         comment.PRID,
-		Side:         comment.Side,
-		Body:         comment.Body,
-		Version:      comment.Version,
-		CreatedAt:    comment.CreatedAt,
-		EditedAt:     editedAt,
-		HiddenAt:     hiddenAt,
-		HiddenReason: hiddenReason,
-		Author:       userModel(comment.Author),
-	}
-	if comment.Path != "" {
-		out.Path = nullable(comment.Path)
-		line := int64(comment.Line)
-		out.Line = &line
-		out.AnchorSHA = nullable(comment.AnchorSHA)
-		out.DiffSnippet = nullable(comment.DiffSnippet)
-	}
-	return out
-}
-
-func pullCommentModels(comments []*store.PRComment) []*models.PullComment {
-	out := make([]*models.PullComment, 0, len(comments))
-	for _, comment := range comments {
-		out = append(out, pullCommentModel(comment))
-	}
-	return out
 }
 
 // fenceLang picks a fenced-code language hint from the file extension;

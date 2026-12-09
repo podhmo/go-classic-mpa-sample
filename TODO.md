@@ -13,7 +13,7 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
 ## To Be Implemented
 
 - [-] **production legacy type dependency narrowing**: production handler/support/bootstrap から `internal/store` への残存依存を、type ownerごとにproduction support/model/actionsかexternal compatibility contractへ分ける。inventoryと分類は `docs/ja/decisions.md` の「production legacy type dependency」参照。
-  - [ ] **legacy export wrapper の boundary 分離**: production markdown export本体はmodel projection専用に保ち、store-shaped classic/API/CLI wrapperとconversionを `internal/legacyconv` 側へ移して `internal/export -> internal/store` を切る。
+  - [x] **legacy export wrapper の boundary 分離**: production markdown export本体はmodel projection専用に保ち、store-shaped classic/API/CLI wrapperとconversionを `internal/legacyconv` 側へ移して `internal/export -> internal/store` を切る。
   - [ ] **production i18n/message catalog ownership化**: locale catalog、message/field label、dynamic template funcs、JS dictionary、locale resolution/cookieの正をproduction supportへ移し、legacy `internal/web` はclassic wrapperとして使う。
   - [ ] **production markdown/form/auth/security helper ownership化**: markdown renderer、form body limit、auth validation/delay/next URL helper、security headersのproduction entry pointをsupport/bootstrap側へ移し、production handlerがhelper目的で `internal/web` をimportしないようにする。
   - [ ] **styled fallback の narrow production adapter化**: styled 404 fallbackがclassic `internal/web` handlerと `store.User` shapeを必要としない形へ縮小し、bootstrap/compatibilityからlegacy store型への依存を外す。

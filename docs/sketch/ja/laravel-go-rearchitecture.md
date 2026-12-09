@@ -714,3 +714,9 @@ production callerの公開contractは `ServerDependencies` + `NewServer` に寄�
 TODOが空になったため、次の対象としてproduction legacy type dependency narrowingを選び、upstream skeleton/skills/version-matched docsと `go list` dependency graphを再確認した。production `actions`/`services`/`models`/`database` は既に `internal/store` へ到達しない一方、markdown export compatibility wrapper、viewfuncsのauthor conversion、classic `internal/web` helper借用、styled fallback user shape、storybook fixture DTOの5系統が残っている。
 
 分類結果は `docs/ja/decisions.md` の「production legacy type dependency の inventory と owner 分類」を正とする。browser SSRの表示/validation policyはproduction support側へ移し、`store.Validate*`・input/filter/entity DTO・classic persistence implementationは `/api/v1`/`zatu`/classic comparisonのfrozen contractとして残す。TODOにはexport wrapper分離、i18n/message catalog、markdown/form/auth/security helper、styled fallback、storybook fixtureのsliceを追加した。
+
+## 実装ログ: legacy export wrapper の boundary 分離（2026-12-09）
+
+markdown exportのcompatibility wrapperを `internal/export` から `internal/legacyconv` へ移した。`internal/export` はmodel projection専用になり、`internal/export -> internal/store` dependencyは消えた。API/CLI/classic browserは `legacyconv.IssueMarkdown` / `DiscussionMarkdown` / `PullRequestMarkdown` を呼び、legacy DTOからmodelへの変換をboundary packageへ集約する。
+
+これで `handlers/{issues,discussions}` のexport経由のstore依存は切れ、残りはclassic helper借用による `internal/web` 経路だけになった。export側のtestはmodel fixtureを直接使い、legacy shapeのsmoke testは `internal/legacyconv` 側へ移した。
