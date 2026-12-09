@@ -1037,3 +1037,7 @@ legacy contract owner抽出後、classic storybookはminigo interpret時に `[]s
 
 `TestIssueCommentEditUsesLaravelRouteWithValidationConflictAndDraftCleanup` をfactory issueとproduction `actions.CreateComment` へ移した。edit form contract、too-long redirect-back/error re-render、trimmed update、Edited/version increment、draft cleanup cookie、stale version 409をwebtest/model assertionで確認する。draft keyはhard-coded legacy idではなくfixtureのissue/comment idから組み立てる。`go test ./tests/feature -run TestIssueCommentEditUsesLaravelRouteWithValidationConflictAndDraftCleanup` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。
 
+## 実装ログ: issue comment delete/moderation route の laraveltest 移行（2026-12-09）
+
+`TestIssueCommentDeleteUsesLaravelRouteAndRecordsRemoveHint` と `TestIssueCommentHideUnhideUseLaravelCSRFAndPartialFragments` をfactory issue、production `actions.CreateComment`、production moderation constantsへ移した。deleteでは303 redirect、model not-found、remove invalidation hintを確認する。hide/unhideではpartial fragment shape、nullable hidden reason、full redirect、invalid reason 400をwebtest/model assertionで確認する。`go test ./tests/feature -run 'TestIssueComment(DeleteUsesLaravelRouteAndRecordsRemoveHint|HideUnhideUseLaravelCSRFAndPartialFragments)'` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。
+

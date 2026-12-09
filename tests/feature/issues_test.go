@@ -2,7 +2,6 @@ package feature_test
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -24,6 +23,7 @@ import (
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
 	"github.com/podhmo/go-classic-mpa-sample/models"
 	"github.com/podhmo/go-classic-mpa-sample/support/inputlimits"
+	"github.com/podhmo/go-classic-mpa-sample/support/moderation"
 	"github.com/podhmo/go-classic-mpa-sample/tests"
 )
 
@@ -852,146 +852,89 @@ func TestIssueCommentEditUsesLaravelRouteWithValidationConflictAndDraftCleanup(t
 }
 
 func TestIssueCommentDeleteUsesLaravelRouteAndRecordsRemoveHint(t *testing.T) {
-	srv, st := newExperimentServer(t)
-	defer srv.Close()
-	client := experimentClient(t)
+	client := tests.New(t)
+	ws, err := model.Query[models.Workspace]().Where("slug", "=", "default").First(client.Context())
+	if err != nil {
+		t.Fatalf("default workspace: %v", err)
+	}
+	issue := client.Create(factories.Issue.For("workspace", ws), func(issue *models.Issue) {
+		issue.Title = "comment delete target"
+		issue.Body = "body"
+	})
+	comment, err := actions.CreateComment(client.Context(), issue.ID, "delete this comment", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	deleteURL := fmt.Sprintf("/w/default/issues/%d/comments/%d/delete", issue.ID, comment.ID)
+	client.Get(deleteURL).AssertOK().
+		AssertSee("delete this comment").
+		AssertSee(`name="_token"`)
 
-	issueID, err := st.CreateIssue(t.Context(), 1, store.IssueInput{Title: "comment delete target", Body: "body"}, 0)
+	before, err := actions.LatestChangeSeq(client.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
-	commentID, err := st.CreateComment(t.Context(), issueID, "delete this comment", 0)
+	client.WithoutRedirects().Post(deleteURL, url.Values{}).
+		AssertStatus(http.StatusSeeOther).
+		AssertRedirect(fmt.Sprintf("/w/default/issues/%d", issue.ID))
+	if _, err := model.Find[models.Comment](client.Context(), comment.ID); !db.IsNotFound(err) {
+		t.Errorf("find comment after delete error = %v, want not found", err)
+	}
+	changes, err := actions.ListChanges(client.Context(), before)
 	if err != nil {
 		t.Fatal(err)
 	}
-	deletePath := fmt.Sprintf("/w/default/issues/%d/comments/%d/delete", issueID, commentID)
-	res, err := client.Get(srv.URL + deletePath)
-	if err != nil {
-		t.Fatalf("GET comment delete: %v", err)
-	}
-	formHTML := readBody(t, res)
-	if res.StatusCode != http.StatusOK {
-		t.Fatalf("GET comment delete status = %d, want 200", res.StatusCode)
-	}
-	for _, want := range []string{"delete this comment", `name="_token"`} {
-		if !strings.Contains(formHTML, want) {
-			t.Errorf("comment delete confirmation missing %q", want)
-		}
-	}
-	token := csrfToken(t, formHTML)
-
-	before, err := st.LatestChangeSeq(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	res, err = client.PostForm(srv.URL+deletePath, url.Values{"_token": {token}})
-	if err != nil {
-		t.Fatalf("POST comment delete: %v", err)
-	}
-	_ = readBody(t, res)
-	if res.StatusCode != http.StatusSeeOther {
-		t.Fatalf("comment delete status = %d, want 303", res.StatusCode)
-	}
-	if got, want := res.Header.Get("Location"), fmt.Sprintf("/w/default/issues/%d", issueID); got != want {
-		t.Errorf("comment delete redirect = %q, want %q", got, want)
-	}
-	if _, err := st.GetComment(t.Context(), issueID, commentID); !errors.Is(err, store.ErrNotFound) {
-		t.Errorf("GetComment after delete error = %v, want ErrNotFound", err)
-	}
-	changes, err := st.ListChanges(t.Context(), before)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(changes) != 1 || changes[0].Topic != events.IssueTopic(issueID) || changes[0].Kind != events.KindRemove || changes[0].Target != commentID {
+	if len(changes) != 1 || changes[0].Topic != events.IssueTopic(issue.ID) || changes[0].Kind != events.KindRemove || changes[0].Target != comment.ID {
 		t.Errorf("changes = %+v, want one issue comment remove hint", changes)
 	}
 }
 
 func TestIssueCommentHideUnhideUseLaravelCSRFAndPartialFragments(t *testing.T) {
-	srv, st := newExperimentServer(t)
-	defer srv.Close()
-	client := experimentClient(t)
-
-	issueID, err := st.CreateIssue(t.Context(), 1, store.IssueInput{Title: "moderation target", Body: "body"}, 0)
+	client := tests.New(t)
+	ws, err := model.Query[models.Workspace]().Where("slug", "=", "default").First(client.Context())
+	if err != nil {
+		t.Fatalf("default workspace: %v", err)
+	}
+	issue := client.Create(factories.Issue.For("workspace", ws), func(issue *models.Issue) {
+		issue.Title = "moderation target"
+		issue.Body = "body"
+	})
+	comment, err := actions.CreateComment(client.Context(), issue.ID, "moderated **comment**", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	commentID, err := st.CreateComment(t.Context(), issueID, "moderated **comment**", 0)
+	detailURL := fmt.Sprintf("/w/default/issues/%d", issue.ID)
+	hideURL := fmt.Sprintf("%s/comments/%d/hide", detailURL, comment.ID)
+	unhideURL := fmt.Sprintf("%s/comments/%d/unhide", detailURL, comment.ID)
+	client.Get(detailURL).AssertOK().AssertSee(`action="` + hideURL + `"`)
+	partialClient := client.WithHeader("X-Partial", "1")
+
+	res := partialClient.Post(hideURL, url.Values{"reason": {moderation.HideReasonSpam}})
+	res.AssertOK().
+		AssertSee("marked as spam").
+		AssertSee(`action="` + unhideURL + `"`).
+		AssertSee(`name="_token"`)
+	if !strings.HasPrefix(strings.TrimSpace(res.Body), `<li class="card comment comment-hidden" id="comment-`) {
+		t.Fatalf("partial hide response is not the hidden comment fragment: %.160q", res.Body)
+	}
+	current, err := model.Find[models.Comment](client.Context(), comment.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	detailPath := fmt.Sprintf("/w/default/issues/%d", issueID)
-	res, err := client.Get(srv.URL + detailPath)
-	if err != nil {
-		t.Fatalf("GET detail: %v", err)
-	}
-	detail := readBody(t, res)
-	token := csrfToken(t, detail)
-	hidePath := fmt.Sprintf("%s/comments/%d/hide", detailPath, commentID)
-	unhidePath := fmt.Sprintf("%s/comments/%d/unhide", detailPath, commentID)
-	if !strings.Contains(detail, `action="`+hidePath+`"`) {
-		t.Errorf("detail does not render the comment hide action with a CSRF-bearing form")
+	if !current.Hidden() || current.HiddenReason == nil || *current.HiddenReason != moderation.HideReasonSpam {
+		t.Errorf("comment moderation = %+v, want hidden spam", current)
 	}
 
-	res = postPartialForm(t, client, srv.URL+hidePath, url.Values{
-		"_token": {token},
-		"reason": {store.HideReasonSpam},
-	})
-	fragment := readBody(t, res)
-	if res.StatusCode != http.StatusOK {
-		t.Fatalf("partial hide status = %d, want 200", res.StatusCode)
-	}
-	if !strings.HasPrefix(strings.TrimSpace(fragment), `<li class="card comment comment-hidden" id="comment-`) {
-		t.Fatalf("partial hide response is not the hidden comment fragment: %.160q", fragment)
-	}
-	for _, want := range []string{"marked as spam", `action="` + unhidePath + `"`, `name="_token"`} {
-		if !strings.Contains(fragment, want) {
-			t.Errorf("hidden comment fragment missing %q", want)
-		}
-	}
-	comment, err := st.GetComment(t.Context(), issueID, commentID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !comment.Hidden || comment.HiddenReason != store.HideReasonSpam {
-		t.Errorf("comment moderation = %+v, want hidden spam", comment.Moderation)
-	}
+	res = partialClient.Post(unhideURL, url.Values{})
+	res.AssertOK().
+		AssertSee("moderated <strong>comment</strong>").
+		AssertSee(`action="` + hideURL + `"`).
+		AssertDontSee("comment-hidden")
 
-	res = postPartialForm(t, client, srv.URL+unhidePath, url.Values{"_token": {token}})
-	fragment = readBody(t, res)
-	if res.StatusCode != http.StatusOK {
-		t.Fatalf("partial unhide status = %d, want 200", res.StatusCode)
-	}
-	if strings.Contains(fragment, "comment-hidden") || !strings.Contains(fragment, "moderated <strong>comment</strong>") || !strings.Contains(fragment, `action="`+hidePath+`"`) {
-		t.Errorf("unhidden comment fragment has unexpected shape: %.200q", fragment)
-	}
-
-	res, err = client.PostForm(srv.URL+hidePath, url.Values{
-		"_token": {token},
-		"reason": {store.HideReasonOutdated},
-	})
-	if err != nil {
-		t.Fatalf("POST full hide: %v", err)
-	}
-	_ = readBody(t, res)
-	if res.StatusCode != http.StatusSeeOther {
-		t.Fatalf("full hide status = %d, want 303", res.StatusCode)
-	}
-	if got, want := res.Header.Get("Location"), fmt.Sprintf("%s#comment-%d", detailPath, commentID); got != want {
-		t.Errorf("full hide redirect = %q, want %q", got, want)
-	}
-
-	res, err = client.PostForm(srv.URL+hidePath, url.Values{
-		"_token": {token},
-		"reason": {"bogus"},
-	})
-	if err != nil {
-		t.Fatalf("POST invalid hide reason: %v", err)
-	}
-	_ = readBody(t, res)
-	if res.StatusCode != http.StatusBadRequest {
-		t.Fatalf("invalid hide reason status = %d, want 400", res.StatusCode)
-	}
+	client.WithoutRedirects().Post(hideURL, url.Values{"reason": {moderation.HideReasonOutdated}}).
+		AssertStatus(http.StatusSeeOther).
+		AssertRedirect(fmt.Sprintf("%s#comment-%d", detailURL, comment.ID))
+	client.Post(hideURL, url.Values{"reason": {"bogus"}}).AssertStatus(http.StatusBadRequest)
 }
 
 func TestIssueMarkdownAndDetailEventsUseLaravelRoutes(t *testing.T) {
