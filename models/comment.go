@@ -14,5 +14,6 @@ type Comment struct {
 	HiddenAt     *time.Time `json:"hidden_at"`
 	HiddenReason *string    `json:"hidden_reason"`
 
-	Author *User `json:"author,omitzero" model:"belongs_to,foreign_key=author_id"`
+	Issue  *Issue `json:"issue,omitzero" model:"belongs_to"`
+	Author *User  `json:"author,omitzero" model:"belongs_to,foreign_key=author_id"`
 }

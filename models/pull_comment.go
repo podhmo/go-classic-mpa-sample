@@ -19,7 +19,8 @@ type PullComment struct {
 	HiddenReason *string    `json:"hidden_reason"`
 	CreatedAt    time.Time  `json:"created_at"`
 
-	Author *User `json:"author,omitzero" model:"belongs_to,foreign_key=author_id"`
+	PullRequest *PullRequest `json:"pull_request,omitzero" model:"belongs_to,foreign_key=pr_id"`
+	Author      *User        `json:"author,omitzero" model:"belongs_to,foreign_key=author_id"`
 }
 
 func (PullComment) TableName() string { return "pr_comments" }

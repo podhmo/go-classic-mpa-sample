@@ -1184,3 +1184,8 @@ store 側は create/delete だけでなく、list row に表示される title/c
 - demo issues/comments/discussions/demo user はmaster dataではないが、schema/store implementationでもない。plain-SQL corpusを `database/demoseed` へ移し、production entry pointは `database/seeders.EnsureDemoData` とする。
 - classic comparison corpusとの重複を避けるため、`Store.SeedDemoData`/`SeedCategories` はthin wrapperとして残す。production startup/initはlegacy store methodを通らず、Laravel database contextから `EnsureDemoData` を呼ぶ。
 - demo corpusは複雑なnested fixtureと固定された相対timestampを持つため、model factory化よりも明示的なSQL corpusを優先する。master dataは引き続き `EnsureMasterData`、demo dataはopt-in `EnsureDemoData` と責務を分ける。
+
+## database factories は test/future fixture の既定にし、fixed demo corpusとは分ける（2026-12-09）
+
+- upstream skeletonの `database/factories` を採用し、User/Workspace/Issue/Discussion/thread/reply/label/pull/pull commentのfactoryを置く。factoryの親子関係はmodelの `belongs_to` relationshipを正にし、必要なchild modelには対応するrelationship fieldを持たせる。
+- factoryは主にtestと将来の柔軟なfixture生成の既定である。deterministicなmaster data、fixed timestampを持つopt-in demo corpus、classic comparison corpusのlegacy contract fixtureまで一律に置き換えない。新規のLaravel側testでは生SQLやlegacy `Store` helperよりfactoryを優先する。

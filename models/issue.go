@@ -15,6 +15,7 @@ type Issue struct {
 	UpdatedAt   time.Time `json:"updated_at"`
 	AuthorID    *int64    `json:"author_id"`
 
-	Author *User   `json:"author,omitzero" model:"belongs_to,foreign_key=author_id"`
-	Labels []Label `json:"labels,omitzero" model:"belongs_to_many,table=issue_labels"`
+	Workspace *Workspace `json:"workspace,omitzero" model:"belongs_to"`
+	Author    *User      `json:"author,omitzero" model:"belongs_to,foreign_key=author_id"`
+	Labels    []Label    `json:"labels,omitzero" model:"belongs_to_many,table=issue_labels"`
 }

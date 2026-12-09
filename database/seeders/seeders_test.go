@@ -9,6 +9,7 @@ import (
 	"go.laravel.com/db/sqlite"
 	"go.laravel.com/model"
 
+	"github.com/podhmo/go-classic-mpa-sample/database/factories"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	"github.com/podhmo/go-classic-mpa-sample/models"
 )
@@ -105,8 +106,10 @@ func TestEnsureMasterDataDoesNotResurrectDefaultWorkspace(t *testing.T) {
 	if _, err := db.Exec(ctx, "DELETE FROM workspaces"); err != nil {
 		t.Fatalf("clear workspaces: %v", err)
 	}
-	other := &models.Workspace{Slug: "other", Name: "Other"}
-	if err := model.Create(ctx, other); err != nil {
+	if _, err := factories.Workspace.Create(ctx, func(workspace *models.Workspace) {
+		workspace.Slug = "other"
+		workspace.Name = "Other"
+	}); err != nil {
 		t.Fatalf("create other workspace: %v", err)
 	}
 	if err := EnsureMasterData(ctx); err != nil {

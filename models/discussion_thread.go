@@ -19,8 +19,9 @@ type DiscussionThread struct {
 	HiddenAt     *time.Time `json:"hidden_at"`
 	HiddenReason *string    `json:"hidden_reason"`
 
-	Author   *User               `json:"author,omitzero" model:"belongs_to,foreign_key=author_id"`
-	Comments []DiscussionComment `json:"comments,omitzero" model:"has_many,foreign_key=thread_id"`
+	Discussion *Discussion         `json:"discussion,omitzero" model:"belongs_to"`
+	Author     *User               `json:"author,omitzero" model:"belongs_to,foreign_key=author_id"`
+	Comments   []DiscussionComment `json:"comments,omitzero" model:"has_many,foreign_key=thread_id"`
 }
 
 // Answered is the relationship scope behind a discussion's answer aggregate.

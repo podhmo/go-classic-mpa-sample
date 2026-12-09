@@ -15,6 +15,7 @@ type Discussion struct {
 	CreatedAt   time.Time `json:"created_at"`
 	UpdatedAt   time.Time `json:"updated_at"`
 
+	Workspace     *Workspace          `json:"workspace,omitzero" model:"belongs_to"`
 	Category      *DiscussionCategory `json:"category,omitzero" model:"belongs_to"`
 	Author        *User               `json:"author,omitzero" model:"belongs_to,foreign_key=author_id"`
 	Labels        []Label             `json:"labels,omitzero" model:"belongs_to_many,table=discussion_labels"`

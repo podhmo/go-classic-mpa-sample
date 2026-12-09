@@ -534,3 +534,11 @@ opt-in demo corpusを `internal/store/seed.go` から root `database/demoseed` �
 demo corpusはissue/comment/discussion/thread/replyのnested fixtureと固定された相対timestampを持つ。Laravel factoryへ分解するとかえってseed dataの読みにくさが増すため、root database配下の明示的なSQL corpusとした。`database/seeders` のtestはLaravel context経由でdemo issue/discussion/demo userが入り、再実行しても件数が増えないことを確認する。feature test helperもproductionに合わせてlegacy `SeedMasterData` ではなく `EnsureMasterData` を使う。
 
 これでproduction persistence/authの主要なlegacy store依存はcomparison/test boundaryを除いて解消した。`internal/store` はclassic renderer/API compatibility/test fixtureのcorpusとして残るが、production runtimeのbrowser/API/CLI/master/demo seeding/auth/session/write transactionの正ではなくなった。
+
+## 実装ログ: database factories の導入（2026-12-09）
+
+upstream skeletonに合わせて `database/factories` を追加し、User/Workspace/Issue/Comment/DiscussionCategory/Discussion/DiscussionThread/DiscussionComment/Label/PullRequest/PullCommentのfactoryを実装した。`factory.For` がchild model側のrelationship fieldを要求するため、Issue→Workspace、Comment→Issue、Discussion→Workspace、DiscussionThread→Discussion、DiscussionComment→Thread、Label→Workspace、PullComment→PullRequestの `belongs_to` fieldをmodelへ追加した。これらは `omitzero` のため未load時のJSON/API挙動は変えない。
+
+factory testはworkspace/author/category/thread/pullの親graphが作られること、DB defaultのversionとtimestampが埋まることを確認する。zatudanはframeworkの `laraveltest` harnessではなくhttptest/bootstrap harnessを使っているため、direct test helperでは `factory.WithFaker` と `hash.MinRounds` でbcrypt costを落としたshared fakerをcontextへ入れる。seeder testの既存workspace作成もfactory経由へ変え、今後のLaravel側testでは生SQL/legacy store fixtureよりfactoryを優先する。
+
+fixed demo corpusはfactory化しない。demo dataは読み合わせたいnested fixtureと固定相対timestampを持つため、前回判断通り `database/demoseed` の明示SQLを正にする。factoriesはtestや将来の柔軟なfixture生成の既定であり、deterministic seed/master dataの置き換えではない。

@@ -10,4 +10,6 @@ type Label struct {
 	Color       string `json:"color"`
 	Version     int64  `json:"version" db:",default"`
 	Archived    bool   `json:"archived"`
+
+	Workspace *Workspace `json:"workspace,omitzero" model:"belongs_to"`
 }

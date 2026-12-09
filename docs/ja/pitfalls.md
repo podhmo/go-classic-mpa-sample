@@ -155,3 +155,5 @@
 - structへnarrow interfaceを埋め込むと、そのinterfaceに宣言されていないmethodはunderlying concrete typeに存在してもpromoteされない。移行用wrapperで `Backend` interfaceを埋め込みつつ、merge reservationのような拡張methodをtype assertionで探す設計は静かに失敗する。拡張methodもwrapperの明示methodとして実装するか、埋め込むinterface自体へ含める。（2026-12-09）
 
 - **Laravel migration の `Run` context依存DDLをapp construction前に実行してはいけない**: `session.CreateTable` はcontext内のapplication configからtable名を読む。`laravel.New` 前のbootstrapで全migrationを流すとconfig未反映のdefault `sessions` tableを作り、zatudanのlegacy `sessions` tableと衝突する。domain schema baselineだけを `OpenDatabase` で先に実行し、framework/config依存migrationは `laravel.New` 後に回す。
+
+- **Laravel factoryの `For` はchild model側の `belongs_to` relationship fieldを要求する**: FK columnだけでは足りず、`Issue.Workspace` のようなrelation fieldがないとfactory generation時にpanicする。factory化するmodel graphではFKとrelationship fieldをセットで見る。また `laraveltest` を通さず `factory.Create(ctx)` を直接呼ぶとcontextにshared fakerがなく、`fake.Password()` のbcrypt hashが呼び出しごとに再計算されてtestが遅くなる。zatudanのdirect database testでは `factory.WithFaker` で `hash.MinRounds` のfakerを共有する。
