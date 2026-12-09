@@ -1270,3 +1270,6 @@ pull update/delete/close/reopen/merge completionをtype-aware model builderへ�
 ## 実装ログ: demo seed pivot の relationship 化（2026-12-10）
 
 demo seedのissue-label pivot insertを `model.Attach` へ移した。backend-only変更のため `make test-storybook` は省略した。
+## 実装ログ: timeline read の relationship 化（2026-12-10）
+
+issue/pull commentとdiscussion threadのread loaderを `model.Related` 経由へ移し、Issue comments relationshipを追加した。backend-only変更のため `make test-storybook` は省略した。

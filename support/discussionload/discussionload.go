@@ -210,13 +210,12 @@ func Load(r *lweb.Request) (Detail, error) {
 
 // ThreadInDiscussion resolves one opening post with its replies and authors.
 func ThreadInDiscussion(ctx context.Context, discussionID, threadID int64) (*models.DiscussionThread, error) {
-	thread, err := model.Query[models.DiscussionThread]().
+	thread, err := model.Related[models.DiscussionThread](&models.Discussion{ID: discussionID}, "threads").
 		With("author").
 		WithQuery("comments", func(q *model.Builder[models.DiscussionComment]) *model.Builder[models.DiscussionComment] {
 			return q.OrderBy("created_at").OrderBy("id").With("author")
 		}).
 		Where("id", "=", threadID).
-		Where("discussion_id", "=", discussionID).
 		First(ctx)
 	if db.IsNotFound(err) {
 		return nil, sql.ErrNoRows

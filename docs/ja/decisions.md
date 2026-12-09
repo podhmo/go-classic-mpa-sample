@@ -1708,3 +1708,8 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 ## demo seedのissue-label pivotもrelationship attachに置く（2026-12-10）
 
 - demo seedはruntimeと同じく、label IDを検証済みのownerとして `model.Attach` でissue-label pivotへ挿入する。seed専用のtable insertを残さない。
+
+## timeline readはrelationship queryから始める（2026-12-10）
+
+- issue/pull commentとdiscussion threadのread loaderはparent foreign keyを手書きせず、parent placeholderから `model.Related` で始める。route bindingとdisplay order/eager loadは変えない。
+- write-sideのoptimistic concurrencyやdelete/update scopeはparent rowを読まないため、従来どおりforeign key predicateを持つtype-aware builderに残す。

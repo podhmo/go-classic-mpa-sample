@@ -93,10 +93,12 @@ func issueFromRoute(r *lweb.Request) (*models.Issue, error) {
 	return &issue, nil
 }
 
+func commentQuery(issueID int64) *model.Builder[models.Comment] {
+	return model.Related[models.Comment](&models.Issue{ID: issueID}, "comments").With("author")
+}
+
 func commentFromRoute(r *lweb.Request, issueID int64) (*models.Comment, error) {
-	comment, err := model.Query[models.Comment]().
-		With("author").
-		Where("issue_id", "=", issueID).
+	comment, err := commentQuery(issueID).
 		FromRoute(r, "cid")
 	if db.IsNotFound(err) {
 		return nil, sql.ErrNoRows
@@ -210,9 +212,7 @@ func IssueInWorkspace(ctx context.Context, wsID, issueID int64) (*models.Issue, 
 // ListComments reads an issue's timeline with authors through Laravel model
 // relationships, with authors eager-loaded.
 func ListComments(ctx context.Context, issueID int64) ([]*models.Comment, error) {
-	comments, err := model.Query[models.Comment]().
-		With("author").
-		Where("issue_id", "=", issueID).
+	comments, err := commentQuery(issueID).
 		OrderBy("created_at").
 		OrderBy("id").
 		Get(ctx)
@@ -227,10 +227,8 @@ func ListComments(ctx context.Context, issueID int64) ([]*models.Comment, error)
 }
 
 func commentByID(ctx context.Context, issueID, commentID int64) (*models.Comment, error) {
-	comment, err := model.Query[models.Comment]().
-		With("author").
+	comment, err := commentQuery(issueID).
 		Where("id", "=", commentID).
-		Where("issue_id", "=", issueID).
 		First(ctx)
 	if db.IsNotFound(err) {
 		return nil, sql.ErrNoRows

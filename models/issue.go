@@ -23,4 +23,5 @@ type Issue struct {
 	Workspace *Workspace `json:"workspace,omitzero" model:"belongs_to"`
 	Author    *User      `json:"author,omitzero" model:"belongs_to,foreign_key=author_id"`
 	Labels    []Label    `json:"labels,omitzero" model:"belongs_to_many,table=issue_labels"`
+	Comments  []Comment  `json:"comments,omitzero" model:"has_many"`
 }

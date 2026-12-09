@@ -80,14 +80,13 @@ func PullByID(ctx context.Context, id int64) (*models.PullRequest, error) {
 	return &pull, nil
 }
 
-func commentQuery() *model.Builder[models.PullComment] {
-	return model.Query[models.PullComment]().With("author")
+func commentQuery(prID int64) *model.Builder[models.PullComment] {
+	return model.Related[models.PullComment](&models.PullRequest{ID: prID}, "comments").With("author")
 }
 
 // ListComments reads a pull's conversation in display order.
 func ListComments(ctx context.Context, prID int64) ([]*models.PullComment, error) {
-	comments, err := commentQuery().
-		WhereEq("pr_id", prID).
+	comments, err := commentQuery(prID).
 		OrderBy("created_at").OrderBy("id").
 		Get(ctx)
 	if err != nil {
@@ -102,8 +101,7 @@ func ListComments(ctx context.Context, prID int64) ([]*models.PullComment, error
 
 // CommentInPull resolves one comment scoped to its pull.
 func CommentInPull(ctx context.Context, prID, commentID int64) (*models.PullComment, error) {
-	comment, err := commentQuery().
-		WhereEq("pr_id", prID).
+	comment, err := commentQuery(prID).
 		WhereEq("id", commentID).
 		First(ctx)
 	if db.IsNotFound(err) {
@@ -150,8 +148,7 @@ func PullFromRoute(r *lweb.Request) (*models.PullRequest, error) {
 }
 
 func commentFromRoute(r *lweb.Request, prID int64) (*models.PullComment, error) {
-	comment, err := commentQuery().
-		WhereEq("pr_id", prID).
+	comment, err := commentQuery(prID).
 		FromRoute(r, "cid")
 	if db.IsNotFound(err) {
 		return nil, sql.ErrNoRows
