@@ -106,7 +106,7 @@ func TestProductionMigrationDropsLegacySessionsButClassicStoreCanRecreate(t *tes
 	if err != nil {
 		t.Fatalf("OpenDatabase: %v", err)
 	}
-	app, err := NewWithDatabase(http.NotFoundHandler(), nil, database)
+	app, err := NewComparisonWithDatabase(http.NotFoundHandler(), nil, database)
 	if err != nil {
 		_ = database.Close()
 		t.Fatalf("NewWithDatabase: %v", err)

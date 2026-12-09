@@ -55,11 +55,10 @@ func NewServer(deps ServerDependencies) (*Server, error) {
 	// predates Laravel's slash normalization.
 	trailingInfrastructure := MountAPI(infrastructure, apiHandler, apiEnabled)
 	app, err := newWithStartupDependencies(startupDependencies{
-		Legacy:   infrastructure,
 		Repo:     deps.Repo,
 		Database: deps.Database,
 		API:      apiHandler,
-	}, constructorOverrides{})
+	}, constructorOverrides{}, infrastructure)
 	if err != nil {
 		return nil, err
 	}

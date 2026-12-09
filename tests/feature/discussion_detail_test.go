@@ -627,7 +627,7 @@ func TestDiscussionMarkdownAndDetailEventsUseLaravelRoutes(t *testing.T) {
 		t.Fatal(err)
 	}
 	legacy := legacyweb.New(st)
-	app, err := bootstrap.NewWithDatabase(legacy, nil, database)
+	app, err := bootstrap.NewComparisonWithDatabase(legacy, nil, database)
 	if err != nil {
 		t.Fatal(err)
 	}

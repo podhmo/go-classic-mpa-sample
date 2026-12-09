@@ -69,7 +69,7 @@ func TestMigratedServerErrorUsesStyledGenericPage(t *testing.T) {
 	}
 
 	legacy := legacyweb.New(classicStore(t, database), legacyweb.WithAPIToken("test-token"))
-	app, err := bootstrap.NewWithDatabase(legacy, nil, database)
+	app, err := bootstrap.NewComparisonWithDatabase(legacy, nil, database)
 	if err != nil {
 		t.Fatalf("NewWithDatabase: %v", err)
 	}

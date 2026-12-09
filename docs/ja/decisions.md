@@ -22,6 +22,13 @@
 - **`services.New` はupstreamと同じ2引数shapeへ戻し、variadic dependency hackを撤去する**: pull repoだけ必要なbootstrap closureが `services.New` の返り値へ `Pulls` を代入する。integration実装は `internal/gitrepo` ownerに残し、`services` がinterfaceを通して依存する方向は変えない。
 - **pull repo interfaceは `services` packageに置かずintegration owner側へ寄せる**: upstream `services.md` は `services/` をthin wiringに保ち、integration interfaceはintegration package側へ置く例を示す。zatudanでもpull workflowが必要とするgit operation集合は `internal/gitrepo.PullOperations` が持ち、`services` はfield typeとして参照するだけにする。construction境界を変えないまま、action/handlerが `services` をinterface定義のためだけにimportする依存は外す。
 
+## bootstrap constructor surface（2026-12-09）
+
+- **upstream skeleton の正は no-argument `bootstrap.Options()` であり、zatudan の constructor inventory を production composition / test-comparison / storybook に分ける**: production は `OpenDatabase` + `NewServer(ServerDependencies{Database, Repo, APIToken})`、test/comparison は caller-supplied fallbackを受け取る `NewComparison` / `NewComparisonWithDatabase`、storybook fixture は `NewStorybook` / `NewStorybookWithBasePath` を使う。generic な `New` / `NewWithDatabase` は production constructor に見えるため残さない。
+- **`startupDependencies` から `Legacy` を外す**: production の startup input は database、pull repo、API handlerだけに縮め、styled/static fallbackは `NewServer` のproduction compositionが組み立てる。comparison fallbackは routes wiringへ入る必要は残るが、bootstrap の production dependency struct ではなく comparison constructorの明示引数として扱う。
+- **`cmd/zatudan init` が `NewComparisonWithDatabase` を使っているのは未解決の残差**: 現状は Laravel-owned migrationとper-database app key生成のside effectを得るためだけにappを組み立てている。次sliceでmigration/key preparationをoperationとして分離し、comparison constructorをinitから外す。
+- **no-argument `bootstrap.Options` の残差は static/API/pull startup contractにある**: `/static/` exact embedded asset servingと `/api/v1` frozen stdlib compatibility adapterはproduction compositionに残り、pull repoは `-repo` flag/auto-detect/error policyを持つprocess startup inputなので `services.New(env,app)` だけでは解決できない。upstream shapeに乗せられるのは static route wiring/middleware/error renderingなどstartup independentな部分だけで、zatudan固有の残りはcmd/bootstrap境界に明示する。
+
 ## Laravel shell home/locale slice（2026-12-09、Laravel Go 移植実験）
 
 - **`/` と `/locale` の production ownership は Laravel front controller に移す**: root は default workspace → first workspace → `/workspaces` の redirect、`/locale` は normalized lang cookie + same-origin Referer への 303 を legacy と同じにする。legacy 側 implementation は direct mount/storybook 互換のためまだ残す。

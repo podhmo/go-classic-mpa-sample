@@ -222,7 +222,7 @@ func initDB(path string, seed bool) {
 			log.Fatalf("seed demo data in %q: %v", path, err)
 		}
 	}
-	laravelApp, err := bootstrap.NewWithDatabase(http.NotFoundHandler(), nil, database)
+	laravelApp, err := bootstrap.NewComparisonWithDatabase(http.NotFoundHandler(), nil, database)
 	if err != nil {
 		database.Close()
 		log.Fatalf("migrate Laravel tables in %q: %v", path, err)

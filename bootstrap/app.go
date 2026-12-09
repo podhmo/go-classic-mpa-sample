@@ -33,11 +33,10 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/support/viewfuncs"
 )
 
-// startupDependencies are the runtime startup inputs bootstrap wires into the
-// Laravel application. Legacy remains explicit only while the strangler
-// migration keeps test/comparison fallbacks outside production composition.
+// startupDependencies are the production runtime inputs bootstrap wires into
+// the Laravel application. Test/comparison fallback handlers stay outside this
+// struct and enter only through the comparison constructor boundary.
 type startupDependencies struct {
-	Legacy   http.Handler
 	Repo     gitrepo.PullOperations
 	Database *Database
 	API      http.Handler
@@ -57,8 +56,8 @@ type Database struct {
 }
 
 // OpenDatabase opens the application database through Laravel's sqlite driver.
-// The caller owns Close until the database is passed successfully to
-// NewWithDatabase or NewStorybook; after that the Laravel app owns the pool.
+// The caller owns Close until the database is passed successfully to an app
+// constructor; after that the Laravel app owns the pool.
 func OpenDatabase(databaseURL string) (*Database, error) {
 	ldb, err := db.Open(db.Config{URL: databaseURL}, sqlite.Driver)
 	if err != nil {
@@ -76,14 +75,17 @@ func (d *Database) Close() error {
 	return d.DB.Close()
 }
 
-func New(legacy http.Handler, repo gitrepo.PullOperations) (*laravel.App, error) {
+// NewComparison builds an app around a caller-supplied comparison fallback.
+// Production composition uses NewServer instead.
+func NewComparison(legacy http.Handler, repo gitrepo.PullOperations) (*laravel.App, error) {
 	return newWithConfigure(legacy, repo, nil, nil, nil)
 }
 
-// NewWithDatabase is New with Laravel's database connection set to the shared
-// application pool opened by OpenDatabase. A successful call transfers database
-// pool ownership to the returned app; close the app rather than the database.
-func NewWithDatabase(legacy http.Handler, repo gitrepo.PullOperations, database *Database) (*laravel.App, error) {
+// NewComparisonWithDatabase is NewComparison with Laravel's database connection
+// set to the shared application pool opened by OpenDatabase. A successful call
+// transfers database pool ownership to the returned app; close the app rather
+// than the database.
+func NewComparisonWithDatabase(legacy http.Handler, repo gitrepo.PullOperations, database *Database) (*laravel.App, error) {
 	return newWithConfigure(legacy, repo, database, nil, nil)
 }
 
@@ -141,16 +143,15 @@ func storybookBasePath() (string, error) {
 
 func newWithConfigure(legacy http.Handler, repo gitrepo.PullOperations, database *Database, logger *slog.Logger, configure func(*config.Config, *config.Env)) (*laravel.App, error) {
 	return newWithStartupDependencies(startupDependencies{
-		Legacy:   legacy,
 		Repo:     repo,
 		Database: database,
 	}, constructorOverrides{
 		logger:    logger,
 		configure: configure,
-	})
+	}, legacy)
 }
 
-func newWithStartupDependencies(deps startupDependencies, overrides constructorOverrides) (*laravel.App, error) {
+func newWithStartupDependencies(deps startupDependencies, overrides constructorOverrides, webFallback http.Handler) (*laravel.App, error) {
 	if concrete, ok := deps.Repo.(*gitrepo.Repo); ok && concrete == nil {
 		deps.Repo = nil
 	}
@@ -161,7 +162,7 @@ func newWithStartupDependencies(deps startupDependencies, overrides constructorO
 		}
 		overrides.appKey = key
 	}
-	app, err := laravel.New(options(deps, overrides))
+	app, err := laravel.New(options(deps, overrides, webFallback))
 	if err != nil {
 		return nil, err
 	}
@@ -236,7 +237,7 @@ func sqliteDatabasePath(databaseURL string) string {
 // options assembles Laravel's application options. Static application wiring
 // lives here; constructor-specific concerns such as storybook logging and
 // generated app keys arrive through constructorOverrides.
-func options(deps startupDependencies, overrides constructorOverrides) laravel.Options {
+func options(deps startupDependencies, overrides constructorOverrides, webFallback http.Handler) laravel.Options {
 	cfg := config.Default()
 	cfg.App.Name = "Zatudan"
 	cfg.App.Env = config.Local
@@ -281,7 +282,7 @@ func options(deps startupDependencies, overrides constructorOverrides) laravel.O
 			Render: apperror.Render(),
 		},
 		Routes: laravel.Routes{
-			Web: routes.Web(deps.Legacy),
+			Web: routes.Web(webFallback),
 		},
 		Views: resources.Views,
 		ViewFuncs: func(ctx context.Context) template.FuncMap {

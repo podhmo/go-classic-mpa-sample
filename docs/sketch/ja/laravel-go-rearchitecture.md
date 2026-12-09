@@ -865,3 +865,9 @@ templateのpull nav判定もbootstrapから渡すbooleanではなく `services.F
 
 bootstrap側では `compatibility.New` をconstructしなくなり、startup dependencyが1つ縮んだ。workspace-less GET redirect、POST 307/body non-parse、real workspace redirect、invalid resource fallbackのfeature testを通した。`go test ./...`、`go vet ./...`、gofmt を通した。UI surface自体は変えていないため `make test-storybook` はこのsliceでは省略した。
 
+## 実装ログ: production/test bootstrap constructor boundary の分離（2026-12-09）
+
+upstream skeletonの `bootstrap.Options()` inventoryに合わせ、genericな `bootstrap.New` / `NewWithDatabase` を `NewComparison` / `NewComparisonWithDatabase` へrenameし、caller-supplied fallbackを持つconstructorがtest/comparison専用であることを名前で明示した。production startup dependency structからは `Legacy` fieldを外し、`NewServer` が組み立てたstyled/static infrastructure fallbackだけがproduction wiringへ入る。
+
+この時点では内部実装の `options` がまだweb fallbackを受け取る。これはproduction infrastructure fallbackとclassic comparison fallbackを同じroute tableへ差し込むためで、production startup contractではなく内部compositionの残差として扱う。`cmd/zatudan init` はmigration/key side effectのためcomparison constructorを使う残差があり、次sliceで分離する。`go test ./bootstrap ./tests/feature ./internal/laravelstory ./cmd/zatudan` を通した。UI surfaceは触っていないため `make test-storybook` はこのsliceでは省略した。
+
