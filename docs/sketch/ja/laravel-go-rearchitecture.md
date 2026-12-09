@@ -1312,3 +1312,6 @@ discussion detail/edit/markdown/delete/answer/post create pathを `routePath` �
 ## 実装ログ: workspace view の named route 化（2026-12-10）
 
 workspace collection/create/events/fragment/issue/delete pathを `routePath` へ移した。template surfaceを触ったため `make test-storybook` を実行した。
+## 実装ログ: label view の named route 化（2026-12-10）
+
+label collection/store/edit/archive pathを `routePath` へ移した。template surfaceを触ったため `make test-storybook` を実行した。

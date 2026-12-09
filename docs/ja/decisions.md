@@ -1771,3 +1771,7 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 ## workspace viewもnamed routeから生成する（2026-12-10）
 
 - workspace collection/create/events/fragment/deleteおよびworkspaceからissue collectionへの遷移は `routePath` へ寄せる。workspaceの入り口がroute tableのcanonical nameへ揃い、slugから直接pathを組み立てるtemplate依存を減らす。
+
+## label viewもnamed routeから生成する（2026-12-10）
+
+- label collection/store/edit/archive pathは `routePath` へ寄せる。label edit formの`.Action`はhandler側のmodel dataなので、このsliceではtemplate literalのみを対象にする。

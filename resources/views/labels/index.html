@@ -31,8 +31,8 @@
     <li class="label-row">
       <span class="label-badge" style="--label-color: {{.Color}}">{{.Name}}</span>
       <span class="label-scope">{{labelScope .WorkspaceID}}</span>
-      <a class="btn btn-quiet" href="/w/{{$.Workspace.Slug}}/labels/{{.ID}}/edit">{{BtnEdit}}</a>
-      <form method="post" action="/w/{{$.Workspace.Slug}}/labels/{{.ID}}/archive" class="inline-form">
+      <a class="btn btn-quiet" href="{{routePath "labels.edit" "workspace" $.Workspace.Slug "id" .ID}}">{{BtnEdit}}</a>
+      <form method="post" action="{{routePath "labels.archive" "workspace" $.Workspace.Slug "id" .ID}}" class="inline-form">
         {{csrfField}}
         <input type="hidden" name="archived" value="1">
         <button type="submit" class="btn btn-quiet">{{BtnDelete}}</button>
@@ -53,8 +53,8 @@
     <li class="label-row">
       <span class="label-badge" style="--label-color: {{.Color}}">{{.Name}}</span>
       <span class="label-scope">{{labelScope .WorkspaceID}}</span>
-      <a class="btn btn-quiet" href="/w/{{$.Workspace.Slug}}/labels/{{.ID}}/edit">{{BtnEdit}}</a>
-      <form method="post" action="/w/{{$.Workspace.Slug}}/labels/{{.ID}}/archive" class="inline-form">
+      <a class="btn btn-quiet" href="{{routePath "labels.edit" "workspace" $.Workspace.Slug "id" .ID}}">{{BtnEdit}}</a>
+      <form method="post" action="{{routePath "labels.archive" "workspace" $.Workspace.Slug "id" .ID}}" class="inline-form">
         {{csrfField}}
         <input type="hidden" name="archived" value="1">
         <button type="submit" class="btn btn-quiet">{{BtnDelete}}</button>
@@ -76,8 +76,8 @@
     <li class="label-row">
       <span class="label-badge" style="--label-color: {{.Color}}">{{.Name}}</span>
       <span class="label-scope">{{labelScope .WorkspaceID}} · {{labelKind .Kind}}</span>
-      <a class="btn btn-quiet" href="/w/{{$.Workspace.Slug}}/labels/{{.ID}}/edit">{{BtnEdit}}</a>
-      <form method="post" action="/w/{{$.Workspace.Slug}}/labels/{{.ID}}/archive" class="inline-form">
+      <a class="btn btn-quiet" href="{{routePath "labels.edit" "workspace" $.Workspace.Slug "id" .ID}}">{{BtnEdit}}</a>
+      <form method="post" action="{{routePath "labels.archive" "workspace" $.Workspace.Slug "id" .ID}}" class="inline-form">
         {{csrfField}}
         <input type="hidden" name="archived" value="0">
         <button type="submit" class="btn btn-quiet">{{BtnRestore}}</button>
@@ -94,7 +94,7 @@
 {{$nameErr := error "name"}}
 {{$colorErr := error "color"}}
 {{$kindErr := error "kind"}}
-<form method="post" action="/w/{{.Workspace.Slug}}/labels" class="form form-inline" novalidate aria-labelledby="new-label-heading" data-partial data-partial-mode="replace" data-partial-target="#labels-content">
+<form method="post" action="{{routePath "labels.store" "workspace" .Workspace.Slug}}" class="form form-inline" novalidate aria-labelledby="new-label-heading" data-partial data-partial-mode="replace" data-partial-target="#labels-content">
   {{csrfField}}
   <div class="field">
     <label for="name">{{FieldName}}</label>

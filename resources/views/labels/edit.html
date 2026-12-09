@@ -27,7 +27,7 @@
     <p class="field-error{{if not $colorErr}} field-error-pending{{end}}" id="f-label-color-error">{{or $colorErr (ColorRequired)}}</p>
   </div>
   <div class="form-actions">
-    <a class="btn btn-quiet" href="/w/{{.Workspace.Slug}}/labels">{{BtnCancel}}</a>
+    <a class="btn btn-quiet" href="{{routePath "labels.index" "workspace" .Workspace.Slug}}">{{BtnCancel}}</a>
     <button type="submit" class="btn btn-primary">{{BtnSave}}</button>
   </div>
 </form>
