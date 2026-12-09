@@ -71,7 +71,7 @@ func CreateLabel(ctx context.Context, wsID int64, kind string, input LabelInput)
 // contract while the surrounding query executes through Laravel's context.
 func UpdateLabel(ctx context.Context, id int64, input LabelInput) error {
 	return db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
-		query := db.Table("labels").Where("id", "=", id)
+		query := model.Query[models.Label]().Where("id", "=", id)
 		if input.ExpectedVersion > 0 {
 			query = query.Where("version", "=", input.ExpectedVersion)
 		}

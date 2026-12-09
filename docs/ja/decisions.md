@@ -1690,3 +1690,7 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 
 - discussion thread/reply/answer/moderation writeはtable名文字列ではなく `model.Query[models.Discussion]` / `DiscussionThread` / `DiscussionComment` を使う。optimistic version predicate、answer move、edited_atのchanged-only CASE、affected-row not-found semanticsは変えない。
 - replyのdiscussion chainを保証するcorrelated EXISTSだけはaliased raw queryに残す。outer queryのownershipはmodel builderに置き、subqueryはrelationship constraintのSQL boundaryとして明示する。
+
+## workspace/label write queryもtype-aware model builderに置く（2026-12-10）
+
+- last workspace countとlabel optimistic updateはtable名文字列ではなく `model.Query[models.Workspace]` / `model.Query[models.Label]` を使う。labelのversion predicateとduplicate/not-found/conflict semanticsは変えない。

@@ -53,7 +53,7 @@ func DeleteWorkspace(ctx context.Context, slug string) error {
 			return err
 		}
 
-		count, err := db.Table("workspaces").Count(ctx)
+		count, err := model.Query[models.Workspace]().Count(ctx)
 		if err != nil {
 			return err
 		}

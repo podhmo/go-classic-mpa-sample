@@ -1258,3 +1258,6 @@ pull comment update/delete/hideとparent pull touchをtable queryからtype-awar
 ## 実装ログ: discussion post write の model builder 化（2026-12-10）
 
 thread/reply/answer/moderation writeをtable queryからtype-aware model builderへ移した。reply chainのcorrelated EXISTSだけaliased raw queryに残る。backend-only変更のため `make test-storybook` は省略した。
+## 実装ログ: workspace/label write の model builder 化（2026-12-10）
+
+workspace countとlabel optimistic updateをtable queryからtype-aware model builderへ移した。backend-only変更のため `make test-storybook` は省略した。
