@@ -1671,3 +1671,8 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 
 - `api_tokens` はmachine compatibility向けだがproduction actionsが直接所有する永続化なので、`models.APIToken` と `user` belongs_to relationshipを用意する。plaintext tokenはこれまでどおり保存せず、stored hashをprimary keyとして明示insertする。
 - token metadata listの手書きjoin projectionはrelationship eager loadへ寄せる。inner join相当のcontractを保つため、userを解決できないrowはlist/resolutionで欠損扱いにする。revoke no-op/not-found distinctionが必要な場所ではhookなしのbuilder deleteを使う。
+
+## label link insertionはrelationship attachへ寄せる（2026-12-10）
+
+- valid label IDのpivot insertは `model.Attach` を使い、issue/discussion relationship metadataにownershipを置く。入力dedupeとkind/workspace/archived validationは従来どおり先に行うため、Attachにduplicate inputやinvalid IDは渡さない。
+- `model.Sync` は使わない。zatudanはarchived label linkをreplace時にも保持する特殊contractがあり、exact syncすると既存のarchived linkまで外れるため、delete側は従来のcustom quiet retention logicに残す。

@@ -2,6 +2,7 @@ package actions
 
 import (
 	"context"
+	"fmt"
 
 	"go.laravel.com/db"
 	"go.laravel.com/model"
@@ -41,11 +42,14 @@ func replaceLabelLinks(ctx context.Context, table, ownerColumn string, ownerID, 
 		return nil
 	}
 
-	rows := make([]db.Values, 0, len(validIDs))
-	for _, labelID := range validIDs {
-		rows = append(rows, db.Values{ownerColumn: ownerID, "label_id": labelID})
+	switch table {
+	case "issue_labels":
+		return model.Attach(ctx, &models.Issue{ID: ownerID}, "labels", validIDs...)
+	case "discussion_labels":
+		return model.Attach(ctx, &models.Discussion{ID: ownerID}, "labels", validIDs...)
+	default:
+		return fmt.Errorf("unknown label link table %q", table)
 	}
-	return db.Table(table).Insert(ctx, rows...)
 }
 
 func uniqueLabelIDs(labelIDs []int64) []int64 {

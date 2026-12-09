@@ -1246,3 +1246,6 @@ classic store/web専用のbcrypt helperを `internal/legacybcrypt` へ移し、`
 ## 実装ログ: API token persistence の model 化（2026-12-10）
 
 `models.APIToken` を追加し、token create/resolve/list/deleteをmodel create・relationship eager load・model queryへ移した。plaintext非保持、hash primary key、missing token no-op/not-found semanticsは変えない。backend-only変更のため `make test-storybook` は省略した。
+## 実装ログ: label link attach の relationship 化（2026-12-10）
+
+検証済みlabel IDのpivot insertを `model.Attach` へ移した。archived-link retentionのためdelete側はcustom logicのままである。duplicate input toleranceとarchived link retentionのfeature testを確認し、backend-only変更のため `make test-storybook` は省略した。
