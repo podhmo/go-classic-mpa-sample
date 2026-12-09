@@ -1831,3 +1831,8 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 ## pull mutationのserver-side URLもnamed routeから生成する（2026-12-10）
 
 - pull create validation fallback、store redirect、edit form action/cancelは `routepath` 経由にする。repo-dependent validation errorのHTML/status contractは変えず、URL生成だけをroute tableへ寄せる。
+
+## filter query URLもnamed routeのextra paramsから生成する（2026-12-10）
+
+- `urls.Params` はroute parameterに一致しないkeyをquery string化し、`url.Values.Encode` と同じくkey順でencodeする。既存のfilter/pager URLも同じencoderなので、query orderingを変えずにnamed routeへ移せる。empty値は従来通りmapへ入れず省略する。
+- server-side list URL builderではmissing/invalid routeはuser inputではなくprogrammer/configuration errorなので `routepath.MustPath` を使う。request path由来の値はURL生成のparameter値であり、route存在やparameter名の正しさには依存しない。

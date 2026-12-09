@@ -39,14 +39,18 @@ func New(ctx context.Context) template.FuncMap {
 			}
 			return uimessages.LabelScopeText(lang(), *wsID)
 		},
-		"pullsOn":        func() bool { return services.From(ctx).Pulls != nil },
-		"authURL":        authflow.AuthURL,
-		"fmtTime":        func(t time.Time) string { return uimessages.FmtTimeFor(lang(), t) },
-		"maxTitleLen":    func() int { return inputlimits.MaxTitleRunes },
-		"issueStatusURL": issueload.StatusURL,
-		"issueLabelURL":  issueload.LabelURL,
-		"pullStatusURL":  pullload.StatusURL,
-		"shortRef":       pullgit.ShortRef,
+		"pullsOn":     func() bool { return services.From(ctx).Pulls != nil },
+		"authURL":     authflow.AuthURL,
+		"fmtTime":     func(t time.Time) string { return uimessages.FmtTimeFor(lang(), t) },
+		"maxTitleLen": func() int { return inputlimits.MaxTitleRunes },
+		"issueStatusURL": func(ws *models.Workspace, f issueload.ListFilter, status string) string {
+			return issueload.StatusURL(ctx, ws, f, status)
+		},
+		"issueLabelURL": func(ws *models.Workspace, f issueload.ListFilter, labelID int64) string {
+			return issueload.LabelURL(ctx, ws, f, labelID)
+		},
+		"pullStatusURL": pullload.StatusURL,
+		"shortRef":      pullgit.ShortRef,
 		"markdownWS": func(ws *models.Workspace, body string) template.HTML {
 			if ws == nil {
 				return markdown.RenderForWorkspaceSlug("", body)

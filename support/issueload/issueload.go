@@ -6,16 +6,16 @@ import (
 	"context"
 	"database/sql"
 	"net/http"
-	"net/url"
-	"strconv"
 
 	"go.laravel.com/db"
 	"go.laravel.com/model"
+	"go.laravel.com/urls"
 	lweb "go.laravel.com/web"
 
 	"github.com/podhmo/go-classic-mpa-sample/models"
 	"github.com/podhmo/go-classic-mpa-sample/support/layout"
 	"github.com/podhmo/go-classic-mpa-sample/support/pager"
+	"github.com/podhmo/go-classic-mpa-sample/support/routepath"
 	"github.com/podhmo/go-classic-mpa-sample/support/workspace"
 )
 
@@ -27,44 +27,41 @@ func issueQuery() *model.Builder[models.Issue] {
 		})
 }
 
-func ListURL(ws *models.Workspace, f ListFilter, explicitOpen bool) string {
-	v := url.Values{}
+func ListURL(ctx context.Context, ws *models.Workspace, f ListFilter, explicitOpen bool) string {
+	params := urls.Params{"workspace": ws.Slug}
 	if f.Status != "" && (f.Status != models.IssueStatusOpen || explicitOpen) {
-		v.Set("status", f.Status)
+		params["status"] = f.Status
 	}
 	if f.Query != "" {
-		v.Set("q", f.Query)
+		params["q"] = f.Query
 	}
 	if f.LabelID != 0 {
-		v.Set("label", strconv.FormatInt(f.LabelID, 10))
+		params["label"] = f.LabelID
 	}
 	if f.Sort != "" {
-		v.Set("sort", f.Sort)
+		params["sort"] = f.Sort
 	}
 	if f.Page > 1 {
-		v.Set("page", strconv.Itoa(f.Page))
+		params["page"] = f.Page
 	}
-	if enc := v.Encode(); enc != "" {
-		return "/w/" + ws.Slug + "/issues?" + enc
-	}
-	return "/w/" + ws.Slug + "/issues"
+	return routepath.MustPath(ctx, "issues.index", params)
 }
 
-func PageURL(ws *models.Workspace, f ListFilter, page int) string {
+func PageURL(ctx context.Context, ws *models.Workspace, f ListFilter, page int) string {
 	f.Page = page
-	return ListURL(ws, f, false)
+	return ListURL(ctx, ws, f, false)
 }
 
-func StatusURL(ws *models.Workspace, f ListFilter, status string) string {
+func StatusURL(ctx context.Context, ws *models.Workspace, f ListFilter, status string) string {
 	f.Status = status
 	f.Page = 1
-	return ListURL(ws, f, f.Query != "")
+	return ListURL(ctx, ws, f, f.Query != "")
 }
 
-func LabelURL(ws *models.Workspace, f ListFilter, labelID int64) string {
+func LabelURL(ctx context.Context, ws *models.Workspace, f ListFilter, labelID int64) string {
 	f.LabelID = labelID
 	f.Page = 1
-	return ListURL(ws, f, false)
+	return ListURL(ctx, ws, f, false)
 }
 
 // IssueFromRouteInWorkspace resolves the `{id}` issue route parameter only

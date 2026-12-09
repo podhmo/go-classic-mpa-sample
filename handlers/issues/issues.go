@@ -185,7 +185,7 @@ func listPage(r *lweb.Request) (issueListPage, error) {
 		Total:      total,
 		Page:       f.Page,
 		TotalPages: totalPages,
-		Pager:      pager.New(f.Page, totalPages, func(page int) string { return issueload.PageURL(ws, f, page) }),
+		Pager:      pager.New(f.Page, totalPages, func(page int) string { return issueload.PageURL(r, ws, f, page) }),
 		HasActiveFilter: f.Query != "" || f.LabelID != 0 ||
 			f.Status != models.IssueStatusOpen || f.Sort != "",
 		StatusExplicit: r.URL.Query().Get("status") != "",
@@ -195,10 +195,10 @@ func listPage(r *lweb.Request) (issueListPage, error) {
 		page.RangeEnd = min(f.Page*perPage, total)
 	}
 	fragmentQuery := ""
-	if idx := strings.Index(issueload.ListURL(ws, f, page.StatusExplicit), "?"); idx >= 0 {
-		fragmentQuery = issueload.ListURL(ws, f, page.StatusExplicit)[idx:]
+	if idx := strings.Index(issueload.ListURL(r, ws, f, page.StatusExplicit), "?"); idx >= 0 {
+		fragmentQuery = issueload.ListURL(r, ws, f, page.StatusExplicit)[idx:]
 	}
-	page.FragmentURL = "/w/" + ws.Slug + "/issues/fragments/list" + fragmentQuery
+	page.FragmentURL = routepath.MustPath(r, "issues.fragments.list", "workspace", ws.Slug) + fragmentQuery
 	return page, nil
 }
 

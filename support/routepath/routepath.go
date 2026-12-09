@@ -28,3 +28,13 @@ func Path(ctx context.Context, name string, params ...any) (string, error) {
 	}
 	return path, nil
 }
+
+// MustPath is Path for server-side URL builders where a missing or invalid
+// named route is a programmer/configuration error rather than user input.
+func MustPath(ctx context.Context, name string, params ...any) string {
+	path, err := Path(ctx, name, params...)
+	if err != nil {
+		panic(err)
+	}
+	return path
+}
