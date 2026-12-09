@@ -10,6 +10,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/bootstrap"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
+	"github.com/podhmo/go-classic-mpa-sample/tests"
 )
 
 func classicStore(t *testing.T, database *bootstrap.Database) *store.Store {
@@ -22,44 +23,19 @@ func classicStore(t *testing.T, database *bootstrap.Database) *store.Store {
 }
 
 func TestMigratedNotFoundUsesStyledLocalizedErrorPage(t *testing.T) {
-	srv, _ := newExperimentServer(t)
-	defer srv.Close()
-	client := experimentClient(t)
+	client := tests.New(t)
 
-	res, err := client.Get(srv.URL + "/w/default/issues/999")
-	if err != nil {
-		t.Fatal(err)
-	}
-	body := readBody(t, res)
-	if res.StatusCode != http.StatusNotFound {
-		t.Fatalf("missing issue status = %d, want 404", res.StatusCode)
-	}
-	for _, want := range []string{
-		`class="error-page card"`,
-		`<p class="error-code">404</p>`,
-		"Not found",
-		"The page or issue you are looking for does not exist or may have been deleted.",
-		"Back to issues",
-		`class="site-header"`,
-	} {
-		if !strings.Contains(body, want) {
-			t.Errorf("404 body missing %q", want)
-		}
-	}
+	client.Get("/w/default/issues/999").AssertNotFound().
+		AssertSee(`class="error-page card"`).
+		AssertSee(`<p class="error-code">404</p>`).
+		AssertSee("Not found").
+		AssertSee("The page or issue you are looking for does not exist or may have been deleted.").
+		AssertSee("Back to issues").
+		AssertSee(`class="site-header"`)
 
-	req, err := http.NewRequest(http.MethodGet, srv.URL+"/w/default/issues/999", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	req.Header.Set("Cookie", "lang=ja")
-	res, err = client.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	body = readBody(t, res)
-	if !strings.Contains(body, "見つかりません") || !strings.Contains(body, "お探しのページまたはイシューは存在しないか、削除された可能性があります。") {
-		t.Fatalf("Japanese 404 body did not use legacy localized copy:\n%s", body)
-	}
+	client.WithCookie("lang", "ja").Get("/w/default/issues/999").AssertNotFound().
+		AssertSee("見つかりません").
+		AssertSee("お探しのページまたはイシューは存在しないか、削除された可能性があります。")
 }
 
 func TestMigratedServerErrorUsesStyledGenericPage(t *testing.T) {
@@ -154,19 +130,12 @@ func TestPullErrorPagesKeepLegacyDomainCopy(t *testing.T) {
 }
 
 func TestCSRFFailureKeepsTokenMismatchHeaderOnStyledError(t *testing.T) {
-	srv, _ := newExperimentServer(t)
-	defer srv.Close()
+	client := tests.New(t)
 
-	res, err := experimentClient(t).PostForm(srv.URL+"/workspaces", url.Values{
+	client.WithHeader("Sec-Fetch-Site", "cross-site").Post("/workspaces", url.Values{
 		"slug": {"csrf"},
 		"name": {"csrf"},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	body := readBody(t, res)
-	assertCSRFMismatch(t, res)
-	if !strings.Contains(body, `class="error-page card"`) {
-		t.Error("CSRF failure did not use the styled error page")
-	}
+	}).AssertStatus(http.StatusForbidden).
+		AssertHeader("X-CSRF-Error", "token-mismatch").
+		AssertSee(`class="error-page card"`)
 }

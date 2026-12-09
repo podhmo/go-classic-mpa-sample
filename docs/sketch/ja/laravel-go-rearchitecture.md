@@ -1072,3 +1072,6 @@ layoutのauthenticated user表示、nav current、workspace一覧のi18n/auth li
 ## 実装ログ: auth session/error page test の laraveltest 移行（2026-12-10）
 
 `TestLaravelLogoutEndsLaravelSession` と `TestLaravelErrorPageResolvesCurrentUser` を `tests.New` へ移した。logoutはfactory userのbrowser-like login後にtokenless same-origin POSTを送り、error pageは `ActingAs` でauthenticated layoutだけを確認する。remember-me cookie、server restart、legacy session/password migration、fallback 404はreal server・cookie boundary・comparison fallbackの確認なのでcustom harnessに残す。`go test ./tests/feature -run 'Test(LaravelLogoutEndsLaravelSession|LaravelErrorPageResolvesCurrentUser)$' -count=1` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。
+## 実装ログ: styled error route test の laraveltest 移行（2026-12-10）
+
+canonical 404のstyled localized error pageとCSRF failureのstyled error pageを `tests.New` へ移した。localeは `WithCookie`、cross-site negativeは `Sec-Fetch-Site: cross-site` を明示し、status/header/bodyはwebtest assertionへ寄せた。broken databaseによる500強制とpull domain errorはproduction `Options` に乗らない境界またはrepo-dependent pullなのでcustom harnessに残す。`go test ./tests/feature -run 'Test(MigratedNotFoundUsesStyledLocalizedErrorPage|CSRFFailureKeepsTokenMismatchHeaderOnStyledError)$' -count=1` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。
