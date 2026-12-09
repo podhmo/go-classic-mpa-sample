@@ -187,7 +187,7 @@ func (h *Pulls) CommentsFragment(r *lweb.Request) *lweb.Response {
 	}
 	ids, err := parsePullCommentIDs(r)
 	if err != nil {
-		return lweb.Abort(http.StatusBadRequest)
+		return localizedFailure(http.StatusBadRequest, "ErrBadRequestH", "ErrInvalidIDs", nil)
 	}
 	comments, err := h.store.ListPRComments(r, pr.ID)
 	if err != nil {
@@ -350,12 +350,12 @@ func (h *Pulls) setCommentHidden(r *lweb.Request, hide bool) *lweb.Response {
 		}
 		reason = form.Reason
 		if !store.ValidHideReason(reason) {
-			return lweb.Abort(http.StatusBadRequest)
+			return localizedFailure(http.StatusBadRequest, "ErrBadRequestH", "ErrHideReason", nil)
 		}
 	}
 	if err := h.store.SetPRCommentHidden(r, page.PR.ID, page.Comment.ID, reason); err != nil {
 		if errors.Is(err, store.ErrInvalidHideReason) {
-			return lweb.Abort(http.StatusBadRequest)
+			return localizedFailure(http.StatusBadRequest, "ErrBadRequestH", "ErrHideReason", err)
 		}
 		return pullError(err)
 	}

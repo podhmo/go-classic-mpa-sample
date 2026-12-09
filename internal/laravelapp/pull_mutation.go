@@ -41,7 +41,7 @@ func (h *Pulls) UpdateStatus(r *lweb.Request) *lweb.Response {
 	switch r.PostFormValue("status") {
 	case "closed":
 		if !pr.Open() {
-			return lweb.Abort(http.StatusConflict)
+			return localizedFailure(http.StatusConflict, "ErrPRTransitionH", "ErrCloseOnlyM", nil)
 		}
 		headSHA, err := h.repo.RevParse(r.Context(), pr.HeadRef)
 		if err != nil {
@@ -61,7 +61,7 @@ func (h *Pulls) UpdateStatus(r *lweb.Request) *lweb.Response {
 			return pullError(err)
 		}
 	default:
-		return lweb.Abort(http.StatusBadRequest)
+		return localizedFailure(http.StatusBadRequest, "ErrBadRequestH", "ErrUnknownStatus", nil)
 	}
 	return lweb.Redirect(fmt.Sprintf("/pulls/%d", pr.ID)).WithStatus(http.StatusSeeOther)
 }
@@ -87,11 +87,11 @@ func (h *Pulls) RepairPin(r *lweb.Request) *lweb.Response {
 	}
 	target, err := h.pinRepairTarget(r, pr)
 	if err != nil || target == "" {
-		return lweb.Abort(http.StatusConflict)
+		return localizedFailure(http.StatusConflict, "ErrNotMergeableH", "ErrPinUnrepairable", nil)
 	}
 	if err := h.repo.RepairPin(r.Context(), pr.ID, target, current); err != nil {
 		if errors.Is(err, gitrepo.ErrConcurrentUpdate) {
-			return lweb.Abort(http.StatusConflict)
+			return localizedFailure(http.StatusConflict, "ErrNotMergeableH", "ErrPinConflict", err)
 		}
 		return pullError(err)
 	}
@@ -126,7 +126,7 @@ func (h *Pulls) MergeForm(r *lweb.Request) *lweb.Response {
 		return pullError(err)
 	}
 	if !page.PR.Open() {
-		return lweb.Abort(http.StatusConflict)
+		return localizedFailure(http.StatusConflict, "ErrNotMergeableH", "ErrMergeOnlyM", nil)
 	}
 	page.Check = h.mergeCheck(r, page.PR)
 	return lweb.View("pulls.merge", page)
@@ -142,11 +142,11 @@ func (h *Pulls) Merge(r *lweb.Request) *lweb.Response {
 	}
 	pr := page.PR
 	if !pr.Open() {
-		return lweb.Abort(http.StatusConflict)
+		return localizedFailure(http.StatusConflict, "ErrNotMergeableH", "ErrMergeOnlyM", nil)
 	}
 	method := gitrepo.MergeMethod(r.PostFormValue("method"))
 	if !method.Valid() {
-		return lweb.Abort(http.StatusBadRequest)
+		return localizedFailure(http.StatusBadRequest, "ErrBadRequestH", "ErrUnknownMethod", nil)
 	}
 	msg := ""
 	if method == gitrepo.MethodSquash {

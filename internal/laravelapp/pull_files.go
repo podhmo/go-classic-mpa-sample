@@ -195,7 +195,7 @@ func (h *Pulls) StoreComment(r *lweb.Request) *lweb.Response {
 		lineNo, _ := strconv.Atoi(form.Line)
 		if err := gitrepo.ValidatePath(form.Path); err != nil || lineNo < 1 ||
 			(form.Side != "" && form.Side != "right" && form.Side != "left") {
-			return lweb.Abort(http.StatusBadRequest)
+			return localizedFailure(http.StatusBadRequest, "ErrBadRequestH", "ErrAnchorInvalid", nil)
 		}
 		side := form.Side
 		if side == "" {
@@ -213,7 +213,7 @@ func (h *Pulls) StoreComment(r *lweb.Request) *lweb.Response {
 			}
 		}
 		if cherr != nil || !inDiff {
-			return lweb.Abort(http.StatusUnprocessableEntity)
+			return localizedFailure(http.StatusUnprocessableEntity, "ErrUnprocessableH", "ErrAnchorPath", nil)
 		}
 		in.Path, in.Line, in.Side = form.Path, lineNo, side
 		anchorSHA := page.PR.HeadSHA
@@ -246,7 +246,7 @@ func (h *Pulls) StoreComment(r *lweb.Request) *lweb.Response {
 	commentID, err := h.store.CreatePRComment(r, page.PR.ID, in, authorID)
 	if err != nil {
 		if errors.Is(err, store.ErrInvalidAnchor) {
-			return lweb.Abort(http.StatusBadRequest)
+			return localizedFailure(http.StatusBadRequest, "ErrBadRequestH", "ErrAnchorInvalid", err)
 		}
 		return pullError(err)
 	}

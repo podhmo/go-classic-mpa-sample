@@ -52,5 +52,5 @@ func missingVersionConflict(version int64) *lweb.Response {
 	if version > 0 {
 		return nil
 	}
-	return lweb.Abort(http.StatusConflict)
+	return localizedFailure(http.StatusConflict, "ErrVersionConflictH", "ErrVersionConflictM", nil)
 }

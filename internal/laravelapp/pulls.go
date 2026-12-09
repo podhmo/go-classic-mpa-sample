@@ -487,10 +487,16 @@ func pullError(err error) *lweb.Response {
 	switch {
 	case errors.Is(err, store.ErrNotFound):
 		return lweb.Abort(http.StatusNotFound)
-	case errors.Is(err, store.ErrVersionConflict), errors.Is(err, store.ErrInvalidPRTransition), errors.Is(err, store.ErrMergeInProgress), errors.Is(err, store.ErrDuplicatePR):
-		return lweb.Abort(http.StatusConflict)
+	case errors.Is(err, store.ErrVersionConflict):
+		return localizedFailure(http.StatusConflict, "ErrVersionConflictH", "ErrVersionConflictM", err)
+	case errors.Is(err, store.ErrInvalidPRTransition):
+		return localizedFailure(http.StatusConflict, "ErrPRTransitionH", "ErrPRTransitionM", err)
+	case errors.Is(err, store.ErrMergeInProgress):
+		return localizedFailure(http.StatusConflict, "ErrNotMergeableH", "ErrMergeInProgress", err)
+	case errors.Is(err, store.ErrDuplicatePR):
+		return localizedFailure(http.StatusConflict, "ErrDupPRH", "ErrDupPRM", err)
 	case errors.Is(err, store.ErrSameRef):
-		return lweb.Abort(http.StatusUnprocessableEntity)
+		return localizedFailure(http.StatusUnprocessableEntity, "ErrSameRefH", "ErrSameRefM", err)
 	default:
 		return lweb.Fail(err)
 	}

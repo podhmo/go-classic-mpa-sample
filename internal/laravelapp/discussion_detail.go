@@ -259,7 +259,7 @@ func (h *Discussions) ArticleFragment(r *lweb.Request) *lweb.Response {
 func (h *Discussions) ThreadsFragment(r *lweb.Request) *lweb.Response {
 	ids, err := parseLaravelIDSet(r)
 	if err != nil {
-		return lweb.Abort(http.StatusBadRequest)
+		return localizedFailure(http.StatusBadRequest, "ErrBadRequestH", "ErrInvalidIDs", nil)
 	}
 	page, err := h.detailPage(r)
 	if err != nil {
@@ -272,11 +272,11 @@ func (h *Discussions) ThreadsFragment(r *lweb.Request) *lweb.Response {
 func (h *Discussions) RepliesFragment(r *lweb.Request) *lweb.Response {
 	threadID, err := strconv.ParseInt(r.URL.Query().Get("thread"), 10, 64)
 	if err != nil || threadID < 1 {
-		return lweb.Abort(http.StatusBadRequest)
+		return localizedFailure(http.StatusBadRequest, "ErrBadRequestH", "ErrInvalidThreadID", nil)
 	}
 	ids, err := parseLaravelIDSet(r)
 	if err != nil {
-		return lweb.Abort(http.StatusBadRequest)
+		return localizedFailure(http.StatusBadRequest, "ErrBadRequestH", "ErrInvalidIDs", nil)
 	}
 	page, err := h.detailPage(r)
 	if err != nil {
@@ -448,7 +448,7 @@ func (h *Discussions) UpdateAnswer(r *lweb.Request) *lweb.Response {
 		answer = true
 	case "0":
 	default:
-		return lweb.Abort(http.StatusBadRequest)
+		return localizedFailure(http.StatusBadRequest, "ErrBadRequestH", "ErrAnswerValue", nil)
 	}
 
 	var prevID int64
@@ -464,7 +464,7 @@ func (h *Discussions) UpdateAnswer(r *lweb.Request) *lweb.Response {
 			return lweb.Abort(http.StatusNotFound)
 		}
 		if errors.Is(err, store.ErrNotAnswerable) {
-			return lweb.Abort(http.StatusUnprocessableEntity)
+			return localizedFailure(http.StatusUnprocessableEntity, "ErrAnswerQAH", "ErrAnswerQAM", err)
 		}
 		return workspaceError(err)
 	}
@@ -648,7 +648,7 @@ func bindHideReason(r *lweb.Request, hide bool) (string, *lweb.Response) {
 		return "", lweb.Fail(err)
 	}
 	if !store.ValidHideReason(form.Reason) {
-		return "", lweb.Abort(http.StatusBadRequest)
+		return "", localizedFailure(http.StatusBadRequest, "ErrBadRequestH", "ErrHideReason", nil)
 	}
 	return form.Reason, nil
 }
@@ -672,7 +672,7 @@ func (h *Discussions) setThreadHidden(r *lweb.Request, hide bool) *lweb.Response
 	}
 	if err := h.store.SetDiscussionThreadHidden(r, page.Discussion.ID, page.Thread.ID, reason); err != nil {
 		if errors.Is(err, store.ErrInvalidHideReason) {
-			return lweb.Abort(http.StatusBadRequest)
+			return localizedFailure(http.StatusBadRequest, "ErrBadRequestH", "ErrHideReason", err)
 		}
 		return workspaceError(err)
 	}
@@ -710,7 +710,7 @@ func (h *Discussions) setReplyHidden(r *lweb.Request, hide bool) *lweb.Response 
 	}
 	if err := h.store.SetDiscussionCommentHidden(r, page.Discussion.ID, page.Thread.ID, page.Comment.ID, reason); err != nil {
 		if errors.Is(err, store.ErrInvalidHideReason) {
-			return lweb.Abort(http.StatusBadRequest)
+			return localizedFailure(http.StatusBadRequest, "ErrBadRequestH", "ErrHideReason", err)
 		}
 		return workspaceError(err)
 	}

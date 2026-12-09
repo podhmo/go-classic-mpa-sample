@@ -266,7 +266,7 @@ func (h *Labels) Archive(r *lweb.Request) *lweb.Response {
 		archived = true
 	case "0":
 	default:
-		return lweb.Abort(http.StatusBadRequest)
+		return localizedFailure(http.StatusBadRequest, "ErrBadRequestH", "ErrArchivedValue", nil)
 	}
 	if err := h.store.ArchiveLabel(r, page.Label.ID, archived); err != nil {
 		return workspaceError(err)

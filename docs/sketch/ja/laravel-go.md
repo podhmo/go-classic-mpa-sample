@@ -517,3 +517,26 @@ shell boundary判断に従い、`GET /` と `GET /locale` を Laravel route へ�
 - `lang` は `EncryptCookies` exception に既に入っていたため、追加の cookie 例外は不要だった。`SameSite=Lax` と `Max-Age` も legacy `LangCookie` をそのまま返す。
 
 server-side feature test では root の default workspace redirect、default 削除後の first workspace fallback、stateless redirect に cookie が出ないこと、`/locale` の 303/Referer query 保持/plaintext lang cookie/cross-origin Referer fallback/invalid lang の default 化を固定した。full `go test ./...`、実サーバー curl、`make test-storybook` を通した。minigo/x/storybook 側の新しい不足や迂回は出ていない。
+
+## 31. Laravel error page parity slice（2026-12-09）
+
+migrated Laravel routes の error page を調査し、framework generic page のままだった browser HTML error を legacy styled error page へ寄せた。対象は fallback legacy handler が返すものではなく、Laravel handler 自身が `Abort`/`Fail` した response。
+
+調査結果:
+
+- 404 は missing issue/discussion/pull/comment などで legacy `ErrNotFoundH/M` を失い、framework reason phrase だけになっていた。
+- 409 は version conflict、PR transition、duplicate PR、merge reservation/pin conflict で heading/message が消えていた。特に pulls は同じ 409 でも update conflict・invalid transition・not mergeable の3系統に分かれる。
+- 422 は same ref、anchor path outside diff、answer不可、last workspace delete で別 copy を持つ。validation `InputError` の 422 とは別物で、後者は redirect-back contract がある。
+- 400 は invalid status/hide reason/archive value/ids/merge method/anchor/reply targetなど endpoint 固有 copy を持つ。500 は underlying error を出さず、localized generic copyだけを出すのが legacy contract。
+- automatic `errors/4xx.html`/`5xx.html` も使えるが、受け取るのは `web.ErrorPage` のみ。layout へ user を渡し、409/422 の domain copy を error identity から解決する必要があったため、今回は `web.Errors.Render` を選んだ。
+
+実装メモ:
+
+- `errors.error` view は legacy `error.html` と同じ構造で、`error-page card`、status code、heading、message、`/issues` への戻り link を持つ。workspace nav state は legacy error page と同じく持たせず、有効な legacy session user だけ header へ残す。
+- handler で localized string を焼かず、message key と cause を持つ `localizedError` を error chain に入れる。renderer が現在 locale で key を解決するため、日本語 cookie でも同じ error path が localized copy になる。
+- pulls の store sentinel mapping、missing optimistic-concurrency token、pin/merge/status/anchor errors、issues/discussions/labels の代表 400 errors を exact legacy copy へ寄せた。path だけでは判別できない invalid thread id と invalid ids は呼び出し側で分けた。
+- framework custom Render は validation redirect より先に呼ばれる。最初に全 error を styled view にしたところ、既存の form validation が redirect-back 302 ではなく styled 422 になり大量 regression になった。`InputError` は nil を返して framework 側へ戻すことで解消した。
+- custom Render が response を返すと default error renderer による `web.Error.Header` copy が走らない。CSRF test で `X-CSRF-Error` が落ち得ることが分かったため、custom responseへ header を引き継ぐ。これは framework docs の custom Render 例だけでは気づきにくい落とし穴だった。
+- `ExpectsJSON` は framework JSON error に任せる。browser parity と JSON API contract を混ぜない。
+
+server-side feature test では、styled/localized 404（英語・日本語）、500 で underlying error を隠すこと、same-ref 422、duplicate PR 409、CSRF mismatch header を固定した。storybook 側には missing issue を通る styled 404 render test を追加し、disk-backed view loaderでも error view が読めることを確認した。full `go test ./...` と `make test-storybook` は通過。実サーバーでは `/w/default/issues/999` の英語/日本語 404 が styled page であること、tokenless POST が 403 + `X-CSRF-Error: token-mismatch` を保つことを curl 相当の HTTP client で確認した。`make test-storybook` は upstream minigo を `e6282e1` から `ef153a0` へ fast-forward したが、storybook の挙動差や新しい回避策は観測しなかった。

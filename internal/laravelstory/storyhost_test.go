@@ -61,6 +61,20 @@ func TestRenderPageReadsViewsFromDisk(t *testing.T) {
 	}
 }
 
+func TestMissingIssueStoryRendersStyledErrorPage(t *testing.T) {
+	body := RenderPage("/w/default/issues/999", "default")
+	for _, want := range []string{
+		`class="error-page card"`,
+		`<p class="error-code">404</p>`,
+		"Not found",
+		"Back to issues",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("error story misses %q", want)
+		}
+	}
+}
+
 func TestEmptyWorkspaceStoryKeepsFixtureInLiveURLs(t *testing.T) {
 	body := RenderPage("/workspaces", "empty")
 	for _, want := range []string{

@@ -1124,3 +1124,11 @@ store 側は create/delete だけでなく、list row に表示される title/c
 - **comment actions は define block を複写しない**: Laravel view closure では別 view の `{{define}}` を借用できないため、issue/pull 共通の edit/hide/unhide/delete controls は `resources/views/shared/comment_actions.html` に置き、`shared.comment_actions` を URL パラメータ付き dict で呼ぶ。moderation form の CSRF/partial replace/announce contract は1ファイルに集約する。
 - **PR comment edit/delete の full page は issue用 view を再利用する**: title/version/body/cancel URL だけの同型 form で、対象 resource 名がテンプレートへ漏れない。PR 側は `/pulls/{id}/comments/{cid}` の Action/CancelURL を持つ page model を渡し、view 複製を避ける。
 - **detail の status/repair/merge はまだ legacy endpoint へ向ける**: この slice は read/comment moderation のみを移す。Laravel-rendered form には既に `csrfField` を埋めておくが、legacy endpoint は未知 field を無視するため移行途中の動作を変えない。git mutation slice で endpoint ごと Laravel へ移す。
+
+## Laravel error page parity slice（2026-12-09、Laravel Go 移植実験）
+
+- migrated Laravel route の browser HTML error は `web.Errors.Render` で legacy styled error page へ寄せる。`errors/4xx.html` などの automatic error view は `web.ErrorPage` だけを受け取り、legacy が持つ localized heading/message と login user header を application data として組み立てられないため採用しない。
+- error page data は legacy と同じく workspace nav state を持たず、site header は anonymous/error context 相当にする。ただし legacy `renderError` と同じく有効な legacy session user だけは header に保持する。locale は cookie/Accept-Language から解決し、404/409/422/413/500 の基準 copy を localized catalog から取る。
+- domain-specific error copy は handler で文字列化せず、message key と cause を持つ `localizedError` で error chain に運ぶ。pulls の duplicate/same-ref/version/transition/merge/pin/anchor errors と、shared optimistic-concurrency missing token、representative 400系（status/hide/archive/id/answer）を exact legacy copy へ寄せる。残りの 400/403 は status か public message の generic copy に留める。
+- validation `InputError` は custom error renderer へ回さず framework の redirect-back handling に任せる。form validation を styled 422 page にすると既存 no-JS PRG/flash contract を壊すため、error parity の対象は handler が明示的に abort/fail した page-level error に限る。
+- `ExpectsJSON` は framework default の JSON error に任せる。JSON API は引き続き legacy `/api/v1` ownership であり、この custom renderer は browser HTML surface の parity 用である。CSRF mismatch の `X-CSRF-Error` のような error header は custom render 側で保持する。

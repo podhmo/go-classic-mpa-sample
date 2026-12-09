@@ -137,6 +137,9 @@ func newWithConfigure(st appStore, legacy http.Handler, repo PullRepo, hub *even
 		Config:    cfg,
 		Configure: configure,
 		Logger:    logger,
+		Errors: lweb.Errors{
+			Render: renderError(st),
+		},
 		Routes: laravel.Routes{
 			Web: func(route *routing.Router, cfg *config.Config) {
 				localized(route.Get("/", shell.Home)).Without(lmiddleware.StartSession{}, lmiddleware.ValidateCSRFToken{}).Name("home")

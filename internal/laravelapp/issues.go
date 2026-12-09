@@ -472,7 +472,7 @@ func (h *Issues) UpdateStatus(r *lweb.Request) *lweb.Response {
 		return lweb.Fail(err)
 	}
 	if form.Status != store.StatusOpen && form.Status != store.StatusClosed {
-		return lweb.Abort(http.StatusBadRequest)
+		return localizedFailure(http.StatusBadRequest, "ErrBadRequestH", "ErrStatusValue", nil)
 	}
 	if err := h.store.SetIssueStatus(r, page.Issue.ID, form.Status); err != nil {
 		return workspaceError(err)
@@ -510,7 +510,7 @@ func (h *Issues) CommentsFragment(r *lweb.Request) *lweb.Response {
 			}
 			id, err := strconv.ParseInt(part, 10, 64)
 			if err != nil || id < 1 {
-				return lweb.Abort(http.StatusBadRequest)
+				return localizedFailure(http.StatusBadRequest, "ErrBadRequestH", "ErrInvalidIDs", nil)
 			}
 			ids[id] = true
 		}
@@ -717,12 +717,12 @@ func (h *Issues) setCommentHidden(r *lweb.Request, hide bool) *lweb.Response {
 		}
 		reason = form.Reason
 		if !store.ValidHideReason(reason) {
-			return lweb.Abort(http.StatusBadRequest)
+			return localizedFailure(http.StatusBadRequest, "ErrBadRequestH", "ErrHideReason", nil)
 		}
 	}
 	if err := h.store.SetCommentHidden(r, page.Issue.ID, page.Comment.ID, reason); err != nil {
 		if errors.Is(err, store.ErrInvalidHideReason) {
-			return lweb.Abort(http.StatusBadRequest)
+			return localizedFailure(http.StatusBadRequest, "ErrBadRequestH", "ErrHideReason", err)
 		}
 		return workspaceError(err)
 	}
