@@ -1207,3 +1207,6 @@ issues/discussions/labels/pullsのnested prefix routerへ `.Name("<resource>.")`
 ## 実装ログ: schema object listing の query-builder 化（2026-12-10）
 
 `SchemaObjects` のraw sqlite_master readをquery-builder `WhereNotLike` + `OrderBy` + `Pluck`へ置き換えた。`ANALYZE` 後の `sqlite_stat%` とinternal autoindexが漏れず、table/index出力がsort済みであることをactions testで固定した。backend-only変更のため `make test-storybook` は省略した。
+## 実装ログ: classic demo seed SQL の internal compatibility 化（2026-12-10）
+
+plain-SQL `Seed` / `SeedCategories` とclassic seed helpersを `database/demoseed` から `internal/store/seed_demo.go` へ移し、root側は `SeedModels`中心のproduction implementationだけにした。seed corpusはfrozen comparison copyとして意図的に重複させ、classic store testsとproduction seeders testsを通した。backend-only変更のため `make test-storybook` は省略した。

@@ -1,8 +1,8 @@
+// Package demoseed owns the production opt-in demo corpus.
 package demoseed
 
 import (
 	"context"
-	"database/sql"
 	"time"
 
 	"go.laravel.com/db"
@@ -20,16 +20,6 @@ const (
 	seedCategoryFormatQA   = "qa"
 )
 
-const seedSQLiteTimeLayout = "2006-01-02 15:04:05.999999999"
-
-func formatSeedSQLiteTime(t time.Time) string {
-	return t.UTC().Format(seedSQLiteTimeLayout)
-}
-
-func seedSQLiteNow() string {
-	return formatSeedSQLiteTime(time.Now().UTC())
-}
-
 type seedCategory struct {
 	Name        string
 	Slug        string
@@ -37,23 +27,9 @@ type seedCategory struct {
 	Format      string
 }
 
-// SeedCategories inserts the fixed discussion categories through a plain
-// SQLite pool when the table is empty.
-func SeedCategories(ctx context.Context, db *sql.DB) error {
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	if err := ensureCategories(ctx, tx); err != nil {
-		return err
-	}
-	return tx.Commit()
-}
-
-// SeedModels inserts the same demo corpus through Laravel models and the
-// query builder. The plain-SQL Seed remains for the frozen classic
-// compatibility path; production seeders use this model-owned implementation.
+// SeedModels inserts the demo corpus through Laravel models and the query
+// builder. The frozen classic store keeps its own plain-SQL compatibility copy
+// internally so this production corpus can remain model-owned.
 func SeedModels(ctx context.Context) error {
 	return db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
 		issues, err := model.Query[models.Issue]().Count(ctx)
@@ -334,133 +310,6 @@ Possible directions: an FTS5 virtual table, a trigram index, or simply capping t
 	},
 }
 
-// Seed inserts demo issues/comments through a plain SQLite pool,
-// but only when the issues table is empty; the issue part is a no-op
-// otherwise. The demo account is seeded independently so a database that
-// already has issues still gets a way to log in. Categories are ensured
-// first because the classic comparison path can call this without master
-// data seeding. Labels are not seeded here; master labels belong to
-// EnsureMasterData and the frozen legacy baseline.
-//
-// This is mock data, not master data: the server only calls it when the
-// -seed flag (ZATUDAN_SEED) is set, so a plain start leaves the tables empty.
-func Seed(ctx context.Context, db *sql.DB) error {
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-
-	var n int
-	if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM issues").Scan(&n); err != nil {
-		return err
-	}
-	if n == 0 {
-		if err := seedIssuesAndLabels(ctx, tx); err != nil {
-			return err
-		}
-	}
-
-	if err := ensureCategories(ctx, tx); err != nil {
-		return err
-	}
-	var dn int
-	if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM discussions").Scan(&dn); err != nil {
-		return err
-	}
-	if dn == 0 {
-		if err := seedDiscussions(ctx, tx); err != nil {
-			return err
-		}
-	}
-
-	// The demo account lets people try the login flow out of the box. The
-	// bcrypt hash is computed at runtime; no credential literal is stored
-	// in the source.
-	demoHash, err := passwordauth.HashBcryptPassword("demo")
-	if err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx,
-		`INSERT INTO users(name, password, created_at)
-			SELECT 'demo', ?, ?
-			WHERE NOT EXISTS (SELECT 1 FROM users WHERE name = 'demo')`,
-		demoHash, seedSQLiteNow()); err != nil {
-		return err
-	}
-
-	return tx.Commit()
-}
-
-// seedIssuesAndLabels inserts the demo issues/comments inside tx,
-// resolving label names against the master label rows the schema created.
-func seedIssuesAndLabels(ctx context.Context, tx *sql.Tx) error {
-	wsID, err := seedWorkspaceID(ctx, tx)
-	if err != nil {
-		return err
-	}
-	labelIDs := map[string]int64{}
-	rows, err := tx.QueryContext(ctx,
-		"SELECT id, name FROM labels WHERE kind = '"+seedKindLabelIssue+"' AND workspace_id IS NULL AND archived = 0")
-	if err != nil {
-		return err
-	}
-	for rows.Next() {
-		var id int64
-		var name string
-		if err := rows.Scan(&id, &name); err != nil {
-			rows.Close()
-			return err
-		}
-		labelIDs[name] = id
-	}
-	if err := rows.Close(); err != nil {
-		return err
-	}
-	if err := rows.Err(); err != nil {
-		return err
-	}
-
-	now := time.Now().UTC()
-	for _, si := range seedIssues {
-		created := now.Add(-si.age).Unix()
-		updated := created
-		if si.status == seedStatusClosed {
-			updated = now.Add(-si.age + 4*time.Hour).Unix()
-		}
-		res, err := tx.ExecContext(ctx,
-			"INSERT INTO issues(workspace_id, title, body, status, created_at, updated_at) VALUES(?, ?, ?, ?, ?, ?)",
-			wsID, si.title, si.body, si.status, formatSeedSQLiteTime(time.Unix(created, 0)), formatSeedSQLiteTime(time.Unix(updated, 0)))
-		if err != nil {
-			return err
-		}
-		id, err := res.LastInsertId()
-		if err != nil {
-			return err
-		}
-		for _, name := range si.labels {
-			// A master label an operator renamed or deleted is skipped —
-			// the demo issue still lands, just without that label.
-			lid, ok := labelIDs[name]
-			if !ok {
-				continue
-			}
-			if _, err := tx.ExecContext(ctx,
-				"INSERT INTO issue_labels(issue_id, label_id) VALUES(?, ?)", id, lid); err != nil {
-				return err
-			}
-		}
-		for _, c := range si.comments {
-			if _, err := tx.ExecContext(ctx,
-				"INSERT INTO comments(issue_id, body, created_at) VALUES(?, ?, ?)",
-				id, c.body, formatSeedSQLiteTime(now.Add(-c.age))); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
-}
-
 type seedDComment struct {
 	body string
 	age  time.Duration
@@ -540,122 +389,3 @@ var seedDiscussionRows = []seedDiscussion{
 }
 
 // ensureCategories seeds categories inside tx when the table is empty.
-func ensureCategories(ctx context.Context, tx *sql.Tx) error {
-	var cn int
-	if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM discussion_categories").Scan(&cn); err != nil {
-		return err
-	}
-	if cn == 0 {
-		return seedCategories(ctx, tx)
-	}
-	return nil
-}
-
-// seedCategories inserts the fixed discussion categories inside tx (called
-// only when the categories table is empty).
-func seedCategories(ctx context.Context, tx *sql.Tx) error {
-	for _, c := range seedCategoryRows {
-		if _, err := tx.ExecContext(ctx,
-			"INSERT INTO discussion_categories(name, slug, description, format) VALUES(?, ?, ?, ?)",
-			c.Name, c.Slug, c.Description, c.Format); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// seedWorkspaceID picks the workspace demo content lands in — 'default'
-// when it exists, the earliest workspace otherwise (a deleted default
-// stays deleted, but demo content still needs a home).
-func seedWorkspaceID(ctx context.Context, tx *sql.Tx) (int64, error) {
-	var id int64
-	err := tx.QueryRowContext(ctx,
-		"SELECT id FROM workspaces ORDER BY (slug = 'default') DESC, id LIMIT 1").Scan(&id)
-	return id, err
-}
-
-// seedDiscussions inserts demo discussions with threaded comments inside tx
-// (called only when the discussions table is empty). Category rows are
-// resolved by slug so this also works on a database that already had
-// categories.
-func seedDiscussions(ctx context.Context, tx *sql.Tx) error {
-	wsID, err := seedWorkspaceID(ctx, tx)
-	if err != nil {
-		return err
-	}
-	rows, err := tx.QueryContext(ctx, "SELECT id, slug FROM discussion_categories")
-	if err != nil {
-		return err
-	}
-	catIDs := map[string]int64{}
-	for rows.Next() {
-		var id int64
-		var slug string
-		if err := rows.Scan(&id, &slug); err != nil {
-			rows.Close()
-			return err
-		}
-		catIDs[slug] = id
-	}
-	if err := rows.Close(); err != nil {
-		return err
-	}
-	if err := rows.Err(); err != nil {
-		return err
-	}
-
-	now := time.Now().UTC()
-	for _, sd := range seedDiscussionRows {
-		created := now.Add(-sd.age).Unix()
-		res, err := tx.ExecContext(ctx,
-			"INSERT INTO discussions(workspace_id, category_id, title, body, created_at, updated_at) VALUES(?, ?, ?, ?, ?, ?)",
-			wsID, catIDs[sd.category], sd.title, sd.body, formatSeedSQLiteTime(time.Unix(created, 0)), formatSeedSQLiteTime(time.Unix(created, 0)))
-		if err != nil {
-			return err
-		}
-		did, err := res.LastInsertId()
-		if err != nil {
-			return err
-		}
-		updated := created
-		insertThread := func(t seedDThread) (int64, error) {
-			res, err := tx.ExecContext(ctx,
-				"INSERT INTO discussion_threads(discussion_id, is_answer, body, created_at) VALUES(?, ?, ?, ?)",
-				did, t.isAnswer, t.body, formatSeedSQLiteTime(now.Add(-t.age)))
-			if err != nil {
-				return 0, err
-			}
-			if ts := now.Add(-t.age).Unix(); ts > updated {
-				updated = ts
-			}
-			return res.LastInsertId()
-		}
-		insertComment := func(c seedDComment, threadID int64) error {
-			if _, err := tx.ExecContext(ctx,
-				"INSERT INTO discussion_comments(thread_id, body, created_at) VALUES(?, ?, ?)",
-				threadID, c.body, formatSeedSQLiteTime(now.Add(-c.age))); err != nil {
-				return err
-			}
-			if ts := now.Add(-c.age).Unix(); ts > updated {
-				updated = ts
-			}
-			return nil
-		}
-		for _, t := range sd.threads {
-			tid, err := insertThread(t)
-			if err != nil {
-				return err
-			}
-			for _, rc := range t.comments {
-				if err := insertComment(rc, tid); err != nil {
-					return err
-				}
-			}
-		}
-		if _, err := tx.ExecContext(ctx,
-			"UPDATE discussions SET updated_at = ? WHERE id = ?", formatSeedSQLiteTime(time.Unix(updated, 0)), did); err != nil {
-			return err
-		}
-	}
-	return nil
-}
