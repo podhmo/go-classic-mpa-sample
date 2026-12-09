@@ -103,6 +103,10 @@ func UpdateIssue(ctx context.Context, id int64, input IssueInput) error {
 	})
 }
 
+func workspaceIssueQuery(wsID int64) *model.Builder[models.Issue] {
+	return model.Related[models.Issue](&models.Workspace{ID: wsID}, "issues")
+}
+
 // PatchIssue applies a partial workspace-scoped update with the legacy API's
 // optimistic-concurrency and quiet label-filtering semantics.
 func PatchIssue(ctx context.Context, wsID, id int64, patch IssuePatch) error {
@@ -117,7 +121,7 @@ func PatchIssue(ctx context.Context, wsID, id int64, patch IssuePatch) error {
 		if patch.Body != nil {
 			values["body"] = *patch.Body
 		}
-		query := model.Query[models.Issue]().Where("id", "=", id).Where("workspace_id", "=", wsID)
+		query := workspaceIssueQuery(wsID).Where("id", "=", id)
 		if patch.ExpectedVersion > 0 {
 			query = query.Where("version", "=", patch.ExpectedVersion)
 		}
@@ -126,7 +130,7 @@ func PatchIssue(ctx context.Context, wsID, id int64, patch IssuePatch) error {
 			return err
 		}
 		if affected == 0 {
-			exists, err := model.Query[models.Issue]().Where("id", "=", id).Where("workspace_id", "=", wsID).Count(ctx)
+			exists, err := workspaceIssueQuery(wsID).Where("id", "=", id).Count(ctx)
 			if err != nil {
 				return err
 			}

@@ -19,12 +19,20 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/support/workspace"
 )
 
-func issueQuery() *model.Builder[models.Issue] {
-	return model.Query[models.Issue]().
+func withIssueBrowserRelations(query *model.Builder[models.Issue]) *model.Builder[models.Issue] {
+	return query.
 		With("author").
 		WithQuery("labels", func(q *model.Builder[models.Label]) *model.Builder[models.Label] {
 			return q.OrderBy("name")
 		})
+}
+
+func issueQuery() *model.Builder[models.Issue] {
+	return withIssueBrowserRelations(model.Query[models.Issue]())
+}
+
+func workspaceIssueQuery(wsID int64) *model.Builder[models.Issue] {
+	return withIssueBrowserRelations(model.Related[models.Issue](&models.Workspace{ID: wsID}, "issues"))
 }
 
 // ListParams owns the browser-visible issue list query vocabulary. It can be
@@ -74,8 +82,7 @@ func LabelURL(ctx context.Context, ws *models.Workspace, f ListFilter, labelID i
 // IssueFromRouteInWorkspace resolves the `{id}` issue route parameter only
 // inside wsID. Cross-workspace IDs are the same not-found as missing rows.
 func IssueFromRouteInWorkspace(r *lweb.Request, wsID int64) (*models.Issue, error) {
-	issue, err := issueQuery().
-		Where("workspace_id", "=", wsID).
+	issue, err := workspaceIssueQuery(wsID).
 		FromRoute(r, "id")
 	if db.IsNotFound(err) {
 		return nil, sql.ErrNoRows
@@ -125,7 +132,7 @@ func issueByID(ctx context.Context, id int64) (*models.Issue, error) {
 }
 
 func filteredIssues(wsID int64, f ListFilter) *model.Builder[models.Issue] {
-	query := model.Query[models.Issue]().Where("workspace_id", "=", wsID)
+	query := workspaceIssueQuery(wsID)
 	search := ParseSearchQuery(f.Query)
 	status := f.Status
 	if status == "" {
