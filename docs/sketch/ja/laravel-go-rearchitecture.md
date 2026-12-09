@@ -953,3 +953,9 @@ browserとの差を2つ確認した。`web.Back()` はsession PreviousURLよりR
 
 このtestはcanonical labels routeだけを使い、archived shared restoreや `X-Partial` fragmentを必要としないためproduction `Options` にそのまま乗る。kind constantsもlegacy store aliasではなくproduction `models` を使う。`go test ./tests/feature -run TestLabelCreateValidationAndDuplicateUseRedirectBack` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。
 
+## 実装ログ: label partial POST の laraveltest 移行（2026-12-09）
+
+`TestLabelCreatePartialPostUses422FormFragment` と `TestLabelCreatePartialPostReturnsReplacementContent` を `tests.New` へ移した。`X-Partial` は `client.WithHeader("X-Partial", "1")` で表し、CSRF token scrapingとcustom `postPartialForm` helperを外した。422ではform fragment先頭、layout非含有、errorとold input、successでは `labels-content` replacement、pristine form、duplicate partial 422を確認する。
+
+これでlabel createのno-JS redirect-backとJS progressive enhancementの両方が `laraveltest` harnessへ乗った。prefixだけはwebtest assertionにないため `strings.HasPrefix` を残し、意味のあるstatus/body/layout/old-inputはframework assertionへ寄せた。`go test ./tests/feature -run 'TestLabelCreatePartialPost(Uses422FormFragment|ReturnsReplacementContent)'` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。
+
