@@ -1656,3 +1656,8 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 
 - pull detail/edit/status/pin repairはmanual `PathInt` + `PullByID` を重複させず、`pullload.PullFromRoute` でmodel key parsing、author eager load、not-found normalizationを共有する。`PullByID` はCLI/APIなどroute parameterを持たないcontext向けのlookupとして残す。
 - numeric constraintが先に入っているためinvalid path parameterの公開contractは変わらず、zeroやunknown IDも引き続き404である。
+
+## workspace-scoped mutation routeはscoped route bindingで解決する（2026-12-10）
+
+- issue/discussion edit/deleteとissue detail eventsのmutation系lookupはmanual `PathInt` + `*InWorkspace` を重複させず、support loaderのworkspace-scoped `FromRoute` を使う。cross-workspace IDはこれまでどおりcanonical redirectではなくnot-foundである。
+- canonical redirectが必要なbrowser detail loaderと、CLI/APIなどroute parameterを持たないmachine lookupは従来どおり別helperに残す。route binding化はscoped mutationの重複を除く範囲に限定する。

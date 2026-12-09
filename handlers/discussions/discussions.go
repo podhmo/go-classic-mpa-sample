@@ -1,7 +1,6 @@
 package discussions
 
 import (
-	"database/sql"
 	"errors"
 	"fmt"
 	"net/http"
@@ -368,11 +367,7 @@ func editPage(r *lweb.Request) (discussionFormPage, *models.Discussion, error) {
 	if err != nil {
 		return discussionFormPage{}, nil, err
 	}
-	id, err := r.PathInt("id")
-	if err != nil || id <= 0 {
-		return discussionFormPage{}, nil, sql.ErrNoRows
-	}
-	discussion, err := discussionload.DiscussionInWorkspace(r, base.Workspace.ID, id)
+	discussion, err := discussionload.DiscussionFromRouteInWorkspace(r, base.Workspace.ID)
 	if err != nil {
 		return discussionFormPage{}, nil, err
 	}
@@ -476,11 +471,7 @@ func deletePage(r *lweb.Request) (discussionDeletePage, error) {
 	if err != nil {
 		return discussionDeletePage{}, err
 	}
-	id, err := r.PathInt("id")
-	if err != nil || id <= 0 {
-		return discussionDeletePage{}, sql.ErrNoRows
-	}
-	discussion, err := discussionload.DiscussionInWorkspace(r, base.Workspace.ID, id)
+	discussion, err := discussionload.DiscussionFromRouteInWorkspace(r, base.Workspace.ID)
 	if err != nil {
 		return discussionDeletePage{}, err
 	}

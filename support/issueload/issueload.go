@@ -67,6 +67,21 @@ func LabelURL(ws *models.Workspace, f ListFilter, labelID int64) string {
 	return ListURL(ws, f, false)
 }
 
+// IssueFromRouteInWorkspace resolves the `{id}` issue route parameter only
+// inside wsID. Cross-workspace IDs are the same not-found as missing rows.
+func IssueFromRouteInWorkspace(r *lweb.Request, wsID int64) (*models.Issue, error) {
+	issue, err := issueQuery().
+		Where("workspace_id", "=", wsID).
+		FromRoute(r, "id")
+	if db.IsNotFound(err) {
+		return nil, sql.ErrNoRows
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &issue, nil
+}
+
 func issueFromRoute(r *lweb.Request) (*models.Issue, error) {
 	issue, err := issueQuery().FromRoute(r, "id")
 	if db.IsNotFound(err) {

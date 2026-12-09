@@ -1,7 +1,6 @@
 package issues
 
 import (
-	"database/sql"
 	"errors"
 	"fmt"
 	"net/http"
@@ -279,11 +278,7 @@ func DetailEvents(r *lweb.Request) *lweb.Response {
 	if err != nil {
 		return workspace.Error(err)
 	}
-	id, err := r.PathInt("id")
-	if err != nil || id <= 0 {
-		return lweb.Abort(http.StatusNotFound)
-	}
-	issue, err := issueload.IssueInWorkspace(r, base.Workspace.ID, id)
+	issue, err := issueload.IssueFromRouteInWorkspace(r, base.Workspace.ID)
 	if err != nil {
 		return workspace.Error(err)
 	}
@@ -437,11 +432,7 @@ func editPage(r *lweb.Request) (issueFormPage, *models.Issue, error) {
 	if err != nil {
 		return issueFormPage{}, nil, err
 	}
-	id, err := r.PathInt("id")
-	if err != nil || id <= 0 {
-		return issueFormPage{}, nil, sql.ErrNoRows
-	}
-	issue, err := issueload.IssueInWorkspace(r, base.Workspace.ID, id)
+	issue, err := issueload.IssueFromRouteInWorkspace(r, base.Workspace.ID)
 	if err != nil {
 		return issueFormPage{}, nil, err
 	}
@@ -537,11 +528,7 @@ func deletePage(r *lweb.Request) (issueDeletePage, error) {
 	if err != nil {
 		return issueDeletePage{}, err
 	}
-	id, err := r.PathInt("id")
-	if err != nil || id <= 0 {
-		return issueDeletePage{}, sql.ErrNoRows
-	}
-	issue, err := issueload.IssueInWorkspace(r, base.Workspace.ID, id)
+	issue, err := issueload.IssueFromRouteInWorkspace(r, base.Workspace.ID)
 	if err != nil {
 		return issueDeletePage{}, err
 	}

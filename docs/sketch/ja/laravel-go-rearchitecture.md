@@ -1237,3 +1237,6 @@ classic store/web専用のbcrypt helperを `internal/legacybcrypt` へ移し、`
 ## 実装ログ: pull route model binding の直接利用（2026-12-10）
 
 `pullload.PullFromRoute` を公開し、pull detail/edit/status/pin repairのmanual path parse+ID lookupを置き換えた。routeを持たないCLI/API向けには `PullByID` を残す。backend-only変更のため `make test-storybook` は省略した。
+## 実装ログ: workspace-scoped mutation route binding（2026-12-10）
+
+`issueload.IssueFromRouteInWorkspace` / `discussionload.DiscussionFromRouteInWorkspace` を追加し、edit/delete/eventsのmanual path parse+workspace lookupを置き換えた。canonical redirect用loaderとCLI/API向けID lookupは残る。backend-only変更のため `make test-storybook` は省略した。

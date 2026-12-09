@@ -131,6 +131,22 @@ func DetailInWorkspace(ctx context.Context, wsID, discussionID int64) (*models.D
 	return discussionModel, discussionModel.Threads, nil
 }
 
+// DiscussionFromRouteInWorkspace resolves the `{id}` discussion route
+// parameter as a summary projection only inside wsID. Cross-workspace IDs are
+// the same not-found as missing rows.
+func DiscussionFromRouteInWorkspace(r *lweb.Request, wsID int64) (*models.Discussion, error) {
+	discussion, err := discussionSummaryQuery().
+		Where("workspace_id", "=", wsID).
+		FromRoute(r, "id")
+	if db.IsNotFound(err) {
+		return nil, sql.ErrNoRows
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &discussion, nil
+}
+
 func discussionFromRoute(r *lweb.Request) (*models.Discussion, error) {
 	discussion, err := discussionQuery().FromRoute(r, "id")
 	if db.IsNotFound(err) {
