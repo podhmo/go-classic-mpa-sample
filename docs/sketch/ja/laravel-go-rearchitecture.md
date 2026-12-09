@@ -253,3 +253,7 @@ pull comment 作成も `handlers/pullcomments.Store` へ移し、diff anchor val
 discussion の nested post lifecycleを parent `handlers/discussions` から分けた。thread edit/deleteは `handlers/discussionthreads`、reply edit/deleteは `handlers/discussionreplies`、hide/unhideはそれぞれ `discussionthreadhides` / `discussionreplyhides`、post/reply作成は `discussionposts`、answer markerは `discussionanswers` が持つ。canonical workspace解決と nested route model解決は `support/discussionload` に寄せ、parent detail側も同じ loaderを使う。
 
 answer endpointは既存wire contractが `/comments/{cid}/answer` で、`cid` 実体は thread idという命名の歪みを残している。互換性を断って `/threads/{tid}/answer` へ寄せるかは別判断にする。少なくともhandler ownershipは sub-resource化できた。
+
+## 実装ログ: pull files の read-only sub-resource 化（2026-12-09）
+
+`/pulls/{id}/files` を `handlers/pullfiles.Index` へ分けた。diff split/anchorの内部テストも同じ packageへ移動し、parent `handlers/pulls` は core CRUD/detail/fragments/eventsだけになった。filesは state mutationではないが独立した nested pageなので、upstreamの flat sub-resource 方針では parentに残さないほうが自然である。

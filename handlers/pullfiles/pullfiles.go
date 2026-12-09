@@ -1,4 +1,4 @@
-package pulls
+package pullfiles
 
 import (
 	"fmt"
@@ -13,10 +13,12 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
+	"github.com/podhmo/go-classic-mpa-sample/services"
 	"github.com/podhmo/go-classic-mpa-sample/support/i18n"
 	"github.com/podhmo/go-classic-mpa-sample/support/layout"
 	"github.com/podhmo/go-classic-mpa-sample/support/pullerror"
 	"github.com/podhmo/go-classic-mpa-sample/support/pullgit"
+	"github.com/podhmo/go-classic-mpa-sample/support/pullload"
 )
 
 type pullFilesPage struct {
@@ -58,16 +60,14 @@ type diffLine struct {
 	OpenComment  bool
 }
 
-func (h *Handlers) Files(r *lweb.Request) *lweb.Response {
-	base, err := h.page(r)
+func Index(r *lweb.Request) *lweb.Response {
+	svc := services.From(r)
+	loaded, err := pullload.Load(r, svc.Store)
 	if err != nil {
 		return pullerror.Error(err)
 	}
-	pr, err := h.requirePull(r)
-	if err != nil {
-		return pullerror.Error(err)
-	}
-	comments, err := h.store.ListPRComments(r, pr.ID)
+	base, pr := loaded.Base, loaded.PR
+	comments, err := svc.Store.ListPRComments(r, pr.ID)
 	if err != nil {
 		return pullerror.Error(err)
 	}
@@ -78,8 +78,8 @@ func (h *Handlers) Files(r *lweb.Request) *lweb.Response {
 		}
 	}
 	page := pullFilesPage{Base: base, PR: pr}
-	from, to := pullgit.FilesRange(r.Context(), h.repo, pr)
-	changed, err := h.repo.ChangedFiles(r.Context(), from, to)
+	from, to := pullgit.FilesRange(r.Context(), svc.Pulls, pr)
+	changed, err := svc.Pulls.ChangedFiles(r.Context(), from, to)
 	lang := i18n.StateFrom(r.Context()).Lang
 	if err != nil {
 		log.Printf("laravelapp: pulls: changed files #%d: %v", pr.ID, err)
@@ -88,7 +88,7 @@ func (h *Handlers) Files(r *lweb.Request) *lweb.Response {
 	}
 	open := parseOpenLineComment(r.URL.Query())
 	page.Open = open
-	patch, truncated, diffErr := h.repo.Diff(r.Context(), from, to)
+	patch, truncated, diffErr := svc.Pulls.Diff(r.Context(), from, to)
 	if diffErr != nil {
 		log.Printf("laravelapp: pulls: diff #%d: %v", pr.ID, diffErr)
 	}
@@ -103,7 +103,7 @@ func (h *Handlers) Files(r *lweb.Request) *lweb.Response {
 			if ch.OldPath != "" && ch.OldPath != path {
 				paths = append(paths, ch.OldPath)
 			}
-			diff, fileTruncated, err := h.repo.Diff(r.Context(), from, to, paths...)
+			diff, fileTruncated, err := svc.Pulls.Diff(r.Context(), from, to, paths...)
 			if err != nil {
 				log.Printf("laravelapp: pulls: diff #%d %s: %v", pr.ID, path, err)
 				continue

@@ -27,6 +27,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/handlers/preview"
 	"github.com/podhmo/go-classic-mpa-sample/handlers/pullcommenthides"
 	"github.com/podhmo/go-classic-mpa-sample/handlers/pullcomments"
+	"github.com/podhmo/go-classic-mpa-sample/handlers/pullfiles"
 	"github.com/podhmo/go-classic-mpa-sample/handlers/pullmerges"
 	"github.com/podhmo/go-classic-mpa-sample/handlers/pullpinrepairs"
 	"github.com/podhmo/go-classic-mpa-sample/handlers/pulls"
@@ -129,7 +130,7 @@ func Web(compat *compatibility.Handlers, legacy http.Handler, pullsOn bool) func
 			i18n.Localized(route.Get("/pulls/{id}/events", pulls.DetailEvents)).Name("pulls.events.detail")
 			i18n.Localized(route.Get("/pulls/{id}/fragments/article", pulls.ArticleFragment)).Name("pulls.fragments.article")
 			i18n.Localized(route.Get("/pulls/{id}/fragments/comments", pulls.CommentsFragment)).Name("pulls.fragments.comments")
-			i18n.Localized(route.Get("/pulls/{id}/files", pulls.Files)).Name("pulls.files")
+			i18n.Localized(route.Get("/pulls/{id}/files", pullfiles.Index)).Name("pulls.files")
 			i18n.Localized(route.Post("/pulls/{id}/comments", pullcomments.Store)).Name("pulls.comments.store")
 			i18n.Localized(route.Post("/pulls/{id}/status", pullstatus.Store)).Name("pulls.status")
 			i18n.Localized(route.Post("/pulls/{id}/repair-pin", pullpinrepairs.Store)).Name("pulls.repair-pin")

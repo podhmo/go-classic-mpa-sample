@@ -1,4 +1,4 @@
-package pulls
+package pullfiles
 
 import (
 	"strings"

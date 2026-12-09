@@ -88,10 +88,6 @@ func CommentsFragment(r *lweb.Request) *lweb.Response {
 	return handlersFrom(r).CommentsFragment(r)
 }
 
-func Files(r *lweb.Request) *lweb.Response {
-	return handlersFrom(r).Files(r)
-}
-
 func Edit(r *lweb.Request) *lweb.Response {
 	return handlersFrom(r).Edit(r)
 }
