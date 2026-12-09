@@ -15,7 +15,7 @@ import (
 // Links whose labels have since been archived are retained, while active
 // links are replaced by the current valid input set.
 func replaceLabelLinks(ctx context.Context, table, ownerColumn string, ownerID, wsID int64, kind string, labelIDs []int64) error {
-	archivedLabels := db.Table("labels").Select("id").Where("archived", "=", true)
+	archivedLabels := model.Query[models.Label]().Where("archived", "=", true).Select("id")
 	if _, err := db.Table(table).
 		Where(ownerColumn, "=", ownerID).
 		WhereNotIn("label_id", archivedLabels).

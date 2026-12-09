@@ -1285,3 +1285,6 @@ issue/pull commentとdiscussion thread/reply creationを `model.CreateRelated` �
 ## 実装ログ: discussion reply chain の relationship 化（2026-12-10）
 
 reply writeのcorrelated raw EXISTSを `WhereHas("thread")` へ移した。backend-only変更のため `make test-storybook` は省略した。
+## 実装ログ: label retention subquery の model 化（2026-12-10）
+
+archived label subqueryをmodel-generated selectへ移した。dynamic pivot deleteだけraw queryに残る。backend-only変更のため `make test-storybook` は省略した。

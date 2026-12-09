@@ -1732,3 +1732,7 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 ## discussion reply chainもWhereHasに置く（2026-12-10）
 
 - reply update/delete/hideのdiscussion/thread/comment integrityはaliased `discussion_threads` subqueryを手書きせず、DiscussionCommentのthread relationshipへ `WhereHas` で委ねる。thread id自体のpredicateは残し、cross-thread idとcross-discussion idは従来どおりnot-foundである。
+
+## label retention subqueryはmodelが生成する（2026-12-10）
+
+- archived label idのsubqueryは `model.Query[models.Label].Select("id")` を使う。pivot delete自体はissue/discussionでtable名が変わるdynamic writeであり、archived-link retentionのため `model.Detach` のexact relationship semanticsに乗らないのでraw query境界に残す。
