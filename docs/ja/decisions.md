@@ -1848,3 +1848,7 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 ## diff line open URLのbaseもnamed routeから生成する（2026-12-10）
 
 - pull filesのline comment open URLはpath/line/side queryとrow fragmentを持つ。query/fragmentはline annotationが組み立てるが、canonicalなfiles path baseは `pulls.files` routeから取る。
+
+## discussion category badgeもnamed routeのquery paramsから生成する（2026-12-10）
+
+- category badgeのfilter linkはsingle query parameterなのでorderingを変えず `routePath` へ寄せられる。issue label badgeは`status`/`label`の順序がwire contractで、`urls`のsorted queryと一致しないため手書きpathに残す。

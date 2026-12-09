@@ -1369,3 +1369,6 @@ discussion filter/page/fragment query URL生成を `routepath` へ移した。ba
 ## 実装ログ: pull file line URL の named route 化（2026-12-10）
 
 diff line comment open URLのbaseを `routepath` へ移した。backend/internal変更で出力path/query/fragmentは不変のため `make test-storybook` は省略した。
+## 実装ログ: discussion category filter URL の named route 化（2026-12-10）
+
+discussion category badge linkを `routePath` へ移した。template surfaceを触ったため `make test-storybook` を実行した。
