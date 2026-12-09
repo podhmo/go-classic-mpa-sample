@@ -792,3 +792,9 @@ API discussion/thread/reply conversionとerror mapping、client discussion conve
 PullRequest/PRComment、PRInput/PRCommentInput/PRListFilter/PRMergeInfo、status constants、merge timeout、ErrDuplicatePR/ErrInvalidPRTransition/ErrMergeInProgress/ErrPinFailed/ErrSameRef/ErrInvalidAnchor、ValidatePullRequestInputを `internal/legacycontract` へ移した。`internal/store` はtype alias、error variable alias、validation delegateを残し、classic persistence implementationとfrozen error文字列は変えない。PR entityの `Open` / `Anchored` methodもowner typeへ移ったため、conversion layerとclassic storeで同じsemantic helperを共有する。
 
 API pull conversion/error mapping/merge timeout、client pull conversion、CLI pull commands/output/backend interface、legacyconv conversionはowner packageを直接参照する。このsliceで `internal/api` / `internal/client` / `internal/legacyconv` はpackageとして `internal/store` をimportしなくなり、`go list -deps` でもstoreへ到達しないことを確認した。`internal/cli` だけがlocal modeでclassic storeを開くadapter責務のためstore依存を残す。`go test ./...`、`go vet ./...`、gofmt を通した。UI surfaceは触っていないため `make test-storybook` はこのsliceでは省略した。
+
+## 実装ログ: workspace production API adapter の抽出（2026-12-09）
+
+production adapter分離の最初のsliceとして、workspace list/show/create/deleteのLaravel implementationを `internal/laravelapi` へ移した。`internal/api` はworkspaceについて `database == nil` 分岐を持たず、narrow `workspaceBackend` interface経由でclassic backendまたはproduction adapterを呼ぶ。classic側は `*store.Store` がfrozen contractをそのまま満たすためwrapを増やさない。
+
+この時点でworkspace以外のresourceとbearer token lookupは `internal/api` 内にproduction/classic分岐が残る。`go list -deps ./internal/api` が `internal/store` へ到達しないことは変わらない。`go test ./...`、`go vet ./...`、gofmt を通した。UI surfaceは触っていないため `make test-storybook` はこのsliceでは省略した。

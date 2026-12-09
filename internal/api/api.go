@@ -27,6 +27,7 @@ import (
 
 	"github.com/podhmo/go-classic-mpa-sample/actions"
 	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
+	"github.com/podhmo/go-classic-mpa-sample/internal/laravelapi"
 	"github.com/podhmo/go-classic-mpa-sample/internal/legacycontract"
 	"github.com/podhmo/go-classic-mpa-sample/internal/legacyconv"
 	"github.com/podhmo/go-classic-mpa-sample/models"
@@ -34,7 +35,6 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/support/issueload"
 	"github.com/podhmo/go-classic-mpa-sample/support/labelload"
 	"github.com/podhmo/go-classic-mpa-sample/support/pullload"
-	workspaceLookup "github.com/podhmo/go-classic-mpa-sample/support/workspace"
 )
 
 // Store is the consumer-side persistence contract the classic standalone API
@@ -144,6 +144,11 @@ func newHandler(st Store, envToken string, repo gitrepo.PullOperations, database
 		repo = nil
 	}
 	h := &handler{store: st, repo: repo, database: database}
+	if database == nil {
+		h.workspaces = st
+	} else {
+		h.workspaces = laravelapi.NewWorkspaces(database)
+	}
 	mux := http.NewServeMux()
 
 	// Routes are registered methodless per path and dispatched on
@@ -319,86 +324,39 @@ func actorID(r *http.Request) int64 {
 	return id
 }
 
+type workspaceBackend interface {
+	ListWorkspaces(ctx context.Context) ([]*legacycontract.Workspace, error)
+	WorkspaceRefBySlug(ctx context.Context, slug string) (*legacycontract.Workspace, error)
+	WorkspaceBySlug(ctx context.Context, slug string) (*legacycontract.Workspace, error)
+	CreateWorkspace(ctx context.Context, in legacycontract.WorkspaceInput) (int64, error)
+	DeleteWorkspace(ctx context.Context, slug string) error
+}
+
 type handler struct {
-	store    Store
-	repo     gitrepo.PullOperations // nil → /api/v1/pulls* unmounted
-	database *db.DB
-}
-
-func legacyWorkspace(ws *models.Workspace) *legacycontract.Workspace {
-	if ws == nil {
-		return nil
-	}
-	return &legacycontract.Workspace{
-		ID:              ws.ID,
-		Slug:            ws.Slug,
-		Name:            ws.Name,
-		Description:     ws.Description,
-		CreatedAt:       ws.CreatedAt,
-		IssueCount:      ws.IssuesCount,
-		DiscussionCount: ws.DiscussionsCount,
-	}
-}
-
-func legacyWorkspaces(workspaces []*models.Workspace) []*legacycontract.Workspace {
-	out := make([]*legacycontract.Workspace, 0, len(workspaces))
-	for _, ws := range workspaces {
-		out = append(out, legacyWorkspace(ws))
-	}
-	return out
-}
-
-func legacyWorkspaceValue(ws *models.Workspace, err error) (*legacycontract.Workspace, error) {
-	if err != nil {
-		return nil, err
-	}
-	return legacyWorkspace(ws), nil
-}
-
-func legacyWorkspacesValue(workspaces []*models.Workspace, err error) ([]*legacycontract.Workspace, error) {
-	if err != nil {
-		return nil, err
-	}
-	return legacyWorkspaces(workspaces), nil
+	store      Store
+	repo       gitrepo.PullOperations // nil → /api/v1/pulls* unmounted
+	database   *db.DB
+	workspaces workspaceBackend
 }
 
 func (h *handler) listWorkspacesRead(r *http.Request) ([]*legacycontract.Workspace, error) {
-	if h.database == nil {
-		return h.store.ListWorkspaces(r.Context())
-	}
-	return legacyWorkspacesValue(workspaceLookup.List(h.database.Context(r.Context())))
+	return h.workspaces.ListWorkspaces(r.Context())
 }
 
 func (h *handler) workspaceBySlugRead(r *http.Request, slug string) (*legacycontract.Workspace, error) {
-	if h.database == nil {
-		return h.store.WorkspaceBySlug(r.Context(), slug)
-	}
-	return legacyWorkspaceValue(workspaceLookup.BySlug(h.database.Context(r.Context()), slug))
+	return h.workspaces.WorkspaceBySlug(r.Context(), slug)
 }
 
 func (h *handler) workspaceRefBySlugRead(r *http.Request, slug string) (*legacycontract.Workspace, error) {
-	if h.database == nil {
-		return h.store.WorkspaceRefBySlug(r.Context(), slug)
-	}
-	return legacyWorkspaceValue(workspaceLookup.RefBySlug(h.database.Context(r.Context()), slug))
+	return h.workspaces.WorkspaceRefBySlug(r.Context(), slug)
 }
 
 func (h *handler) createWorkspaceWrite(r *http.Request, input legacycontract.WorkspaceInput) (int64, error) {
-	if h.database == nil {
-		return h.store.CreateWorkspace(r.Context(), input)
-	}
-	workspace, err := actions.CreateWorkspace(h.database.Context(r.Context()), actions.WorkspaceInput{Slug: input.Slug, Name: input.Name, Description: input.Description})
-	if err != nil {
-		return 0, err
-	}
-	return workspace.ID, nil
+	return h.workspaces.CreateWorkspace(r.Context(), input)
 }
 
 func (h *handler) deleteWorkspaceWrite(r *http.Request, slug string) error {
-	if h.database == nil {
-		return h.store.DeleteWorkspace(r.Context(), slug)
-	}
-	return actions.DeleteWorkspace(h.database.Context(r.Context()), slug)
+	return h.workspaces.DeleteWorkspace(r.Context(), slug)
 }
 
 func (h *handler) listIssuesRead(r *http.Request, wsID int64, f legacycontract.ListFilter) ([]*legacycontract.Issue, int, error) {
