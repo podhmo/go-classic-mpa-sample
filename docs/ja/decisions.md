@@ -1317,3 +1317,10 @@ store 側は create/delete だけでなく、list row に表示される title/c
 
 - 通常のstorybook constructionではcallerがrepository rootを探索しない。`bootstrap.NewStorybook` がbootstrap source位置とworking directory ancestorsから `resources/views` を持つrootを推定し、disk-backed debug view loader用の `cfg.App.BasePath` へ入れる。production constructorにはBasePathを出さない。
 - viewをtemp dirへcopyして差分を確認するtestだけは例外的に `NewStorybookWithBasePath` を使う。これはroot探索をcallerへ戻すものではなく、test fixtureのoverride専用hookとして通常constructorと分ける。
+
+## production legacy/API/static adapter は bootstrap.NewServer が組み立てる（2026-12-09）
+
+- `cmd/zatudan` はstartup input（database、resolved git repo、API token）だけを `bootstrap.ServerDependencies` として渡す。styled 404 fallback、`/api/v1` compatibility mount、`/static` exact-path mount、front controller compositionは `bootstrap.NewServer` の内部に寄せ、cmdは `internal/web` / `internal/api` / `handlers/compatibility` をimportしない。
+- API mount判定に必要な `api_tokens` 存在確認はoperator inputではなくdatabaseから導ける状態なのでcomposition内部で行う。tokenをserver running中に発行してもremountしない従来契約は維持する。
+- browser pull serviceは `gitrepo.PullOperations`、JSON compatibility APIはまだ `*gitrepo.Repo` を要求する。productionでは同じresolved concrete repoを両方へ渡すことを `NewServer` 内で明示し、この mismatch は後続のbootstrap/API interface整理で解消する。
+- pull routeの通常feature testは `NewServer` 経由に寄せた。merge stubのようにbrowser serviceだけを差し替えるtestは低level constructorを残す。

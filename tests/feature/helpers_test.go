@@ -15,11 +15,8 @@ import (
 
 	"github.com/podhmo/go-classic-mpa-sample/bootstrap"
 	"github.com/podhmo/go-classic-mpa-sample/database/seeders"
-	"github.com/podhmo/go-classic-mpa-sample/handlers/compatibility"
-	"github.com/podhmo/go-classic-mpa-sample/internal/api"
 	"github.com/podhmo/go-classic-mpa-sample/internal/events"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
-	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
 	"github.com/podhmo/go-classic-mpa-sample/services"
 )
 
@@ -40,7 +37,11 @@ func newExperimentServerWithDatabase(t *testing.T, dbPath string) (*httptest.Ser
 	if err != nil {
 		t.Fatalf("bootstrap.OpenDatabase: %v", err)
 	}
+	databaseOwnedByApp := false
 	t.Cleanup(func() {
+		if databaseOwnedByApp {
+			return
+		}
 		if err := database.Close(); err != nil {
 			t.Errorf("database.Close: %v", err)
 		}
@@ -53,19 +54,21 @@ func newExperimentServerWithDatabase(t *testing.T, dbPath string) (*httptest.Ser
 		t.Fatalf("EnsureMasterData: %v", err)
 	}
 
-	legacy := legacyweb.NewFallback(nil, legacyweb.WithUserResolver(compatibility.CurrentUser))
-	infrastructure := bootstrap.MountStatic(bootstrap.MountAPI(legacy, api.NewLaravel("test-token", nil, database.DB), true))
-	app, err := bootstrap.NewWithDatabase(infrastructure, nil, database)
+	server, err := bootstrap.NewServer(bootstrap.ServerDependencies{
+		Database: database,
+		APIToken: "test-token",
+	})
 	if err != nil {
-		t.Fatalf("New: %v", err)
+		t.Fatalf("NewServer: %v", err)
 	}
+	databaseOwnedByApp = true
 	t.Cleanup(func() {
-		if err := app.Close(); err != nil {
+		if err := server.App.Close(); err != nil {
 			t.Errorf("app.Close: %v", err)
 		}
 	})
 
-	return httptest.NewServer(bootstrap.FrontController(app, infrastructure)), st, database
+	return httptest.NewServer(server.Handler), st, database
 }
 
 func applicationHub(t *testing.T, app *laravel.App) *events.Hub {

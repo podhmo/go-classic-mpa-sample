@@ -36,10 +36,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/actions"
 	"github.com/podhmo/go-classic-mpa-sample/bootstrap"
 	"github.com/podhmo/go-classic-mpa-sample/database/seeders"
-	"github.com/podhmo/go-classic-mpa-sample/handlers/compatibility"
-	"github.com/podhmo/go-classic-mpa-sample/internal/api"
 	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
-	"github.com/podhmo/go-classic-mpa-sample/internal/web"
 	"github.com/podhmo/go-classic-mpa-sample/services"
 )
 
@@ -95,15 +92,6 @@ func main() {
 		}
 	}
 
-	// /api/v1 mounts when either credential exists: the shared env token,
-	// or at least one per-user api_tokens row. With neither it stays
-	// fail-closed. A token issued while the server runs does not remount
-	// it — restarting re-evaluates.
-	hasAPITokens, err := actions.HasAPITokens(database.DB.Context(context.Background()))
-	if err != nil {
-		log.Fatalf("check api tokens: %v", err)
-	}
-
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
@@ -134,16 +122,15 @@ func main() {
 		log.Fatalf("read changes watermark: %v", err)
 	}
 
-	legacyHandler := web.NewFallback(nil, web.WithUserResolver(compatibility.CurrentUser))
-	infrastructure := bootstrap.MountStatic(bootstrap.MountAPI(legacyHandler, api.NewLaravel(*apiToken, repo, database.DB), *apiToken != "" || hasAPITokens))
-	var pullRepo gitrepo.PullOperations
-	if repo != nil {
-		pullRepo = repo
-	}
-	laravelApp, err := bootstrap.NewWithDatabase(infrastructure, pullRepo, database)
+	server, err := bootstrap.NewServer(bootstrap.ServerDependencies{
+		Database: database,
+		Repo:     repo,
+		APIToken: *apiToken,
+	})
 	if err != nil {
 		log.Fatalf("build Laravel Go experiment: %v", err)
 	}
+	laravelApp := server.App
 	hub := services.From(laravelApp.Context(ctx)).Hub
 	go actions.WatchChanges(database.DB.Context(ctx), watermark, hub.Publish)
 	defer func() {
@@ -154,7 +141,7 @@ func main() {
 
 	srv := &http.Server{
 		Addr:              *addr,
-		Handler:           bootstrap.FrontController(laravelApp, infrastructure),
+		Handler:           server.Handler,
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		// WriteTimeout covers SSE too, but the front controller lifts it for

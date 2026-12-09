@@ -74,7 +74,42 @@ func newPullExperimentServer(t *testing.T) (*httptest.Server, *store.Store, *git
 func newPullExperimentServerWithHub(t *testing.T) (*httptest.Server, *store.Store, *gitrepo.Repo, *events.Hub) {
 	t.Helper()
 	repo := initPullTestRepo(t)
-	return newPullExperimentServerForRepo(t, repo, repo)
+	database, err := bootstrap.OpenDatabase("sqlite:" + filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatalf("OpenDatabase: %v", err)
+	}
+	databaseOwnedByApp := false
+	t.Cleanup(func() {
+		if databaseOwnedByApp {
+			return
+		}
+		_ = database.Close()
+	})
+	st, err := store.FromMigratedDB(database.DB.Pool())
+	if err != nil {
+		t.Fatalf("store.FromMigratedDB: %v", err)
+	}
+	if err := st.SeedMasterData(t.Context()); err != nil {
+		t.Fatalf("SeedMasterData: %v", err)
+	}
+	server, err := bootstrap.NewServer(bootstrap.ServerDependencies{
+		Database: database,
+		Repo:     repo,
+		APIToken: "test-token",
+	})
+	if err != nil {
+		t.Fatalf("NewServer: %v", err)
+	}
+	databaseOwnedByApp = true
+	t.Cleanup(func() {
+		if err := server.App.Close(); err != nil {
+			t.Errorf("app.Close: %v", err)
+		}
+	})
+	hub := applicationHub(t, server.App)
+	srv := httptest.NewServer(server.Handler)
+	t.Cleanup(srv.Close)
+	return srv, st, repo, hub
 }
 
 func newPullExperimentServerForRepo(t *testing.T, repo *gitrepo.Repo, pullRepo gitrepo.PullOperations) (*httptest.Server, *store.Store, *gitrepo.Repo, *events.Hub) {

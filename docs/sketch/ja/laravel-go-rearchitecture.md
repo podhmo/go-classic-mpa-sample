@@ -690,3 +690,9 @@ ownershipはframework sourceに合わせてapp側へ寄せた。`NewWithDatabase
 repository root探索を `internal/laravelstory` から `bootstrap` へ移した。通常の `NewStorybook` はbase path引数を取らず、bootstrap source位置とworking directory ancestorsから `resources/views` を持つrootを推定してdebug view loaderへ渡す。`internal/laravelstory` は `os` / `filepath` / `runtime` をimportせず、RenderPageもroot探索を持たない。
 
 temp dirへcopyしたviewを読むdisk reload testだけは `NewStorybookWithBasePath` を使う。これは通常constructorとは別のtest overrideで、production startup contractにBasePathを復活させないための境界にする。
+
+## 実装ログ: production legacy/API/static adapter composition の内部化（2026-12-09）
+
+`bootstrap.NewServer` を追加し、production HTTP surfaceの組み立てをcmdからbootstrapへ移した。cmdは `ServerDependencies{Database, Repo, APIToken}` を渡すだけで、styled 404 fallback、`api.NewLaravel`、`MountAPI`、`MountStatic`、`FrontController` を個別にimport/configureしない。`api_tokens` 存在によるmount判定もdatabaseから導けるためcomposition内部へ移した。
+
+通常のfeature serverとpull feature serverも `NewServer` 経由に寄せ、production compositionを直接検証する。merge failure/concurrent update testのようにbrowser pull serviceだけをstubへ差し替えるものは、低levelな `NewWithDatabase` + manual adapter compositionを残す。JSON APIがconcrete `*gitrepo.Repo` を要求する mismatch はまだ残り、`NewServer` が同じrepoをAPIと `gitrepo.PullOperations` serviceへbridgingしている。
