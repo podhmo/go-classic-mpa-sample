@@ -180,7 +180,7 @@ func newPullExperimentServerForRepo(t *testing.T, repo *gitrepo.Repo, pullRepo g
 	}
 
 	legacy := fallback.NotFoundHandler(pullRepo != nil)
-	infrastructure := bootstrap.MountStatic(bootstrap.MountAPI(legacy, api.NewLaravel("test-token", repo, database.DB), true))
+	infrastructure := bootstrap.MountAPI(legacy, api.NewLaravel("test-token", repo, database.DB), true)
 	app, err := bootstrap.NewComparisonWithDatabase(infrastructure, pullRepo, database)
 	if err != nil {
 		t.Fatalf("New: %v", err)

@@ -36,6 +36,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/handlers/shell"
 	"github.com/podhmo/go-classic-mpa-sample/handlers/workspaces"
 	"github.com/podhmo/go-classic-mpa-sample/models"
+	"github.com/podhmo/go-classic-mpa-sample/resources"
 	"github.com/podhmo/go-classic-mpa-sample/support/crossorigin"
 	"github.com/podhmo/go-classic-mpa-sample/support/fallback"
 	"github.com/podhmo/go-classic-mpa-sample/support/i18n"
@@ -158,6 +159,14 @@ func WebWithFallback(legacy http.Handler) func(*routing.Router, *config.Config) 
 			i18n.Localized(route.Post("/pulls/{id}/comments/{cid}/hide", pullcommenthides.Store)).Name("pulls.comments.hide")
 			i18n.Localized(route.Post("/pulls/{id}/comments/{cid}/unhide", pullcommenthides.Destroy)).Name("pulls.comments.unhide")
 		})
+
+		// Public assets are exact Laravel routes rather than an outer stdlib
+		// mount. Unknown /static paths still fall through to the styled browser
+		// fallback, while the resources handler owns cache validators and stale
+		// version rejection for exact asset paths.
+		for _, path := range resources.StaticPaths() {
+			route.Handle(path, resources.StaticHandler()).Without(stateless(lmiddleware.EncryptCookies{}, lmiddleware.StartSession{}, lmiddleware.ValidateCSRFToken{})...)
+		}
 
 		// Workspace-less compatibility redirects keep the legacy method/body
 		// forwarding contract. Register them as standard handlers so Laravel

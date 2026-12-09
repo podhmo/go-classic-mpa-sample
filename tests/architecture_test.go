@@ -39,6 +39,7 @@ func TestProductionPackagesDoNotDependOnInternalCompatibility(t *testing.T) {
 		"./handlers/...",
 		"./liveupdates",
 		"./models",
+		"./resources",
 		"./routes",
 		"./services",
 		"./support/...",

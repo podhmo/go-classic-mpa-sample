@@ -268,6 +268,7 @@ func serveStatic(name, contentType string) http.HandlerFunc {
 }
 
 var staticRoutes = map[string]bool{}
+var staticRouteList []string
 var staticMux = http.NewServeMux()
 
 func registerStatic(route, name string, contentTypes ...string) {
@@ -276,6 +277,7 @@ func registerStatic(route, name string, contentTypes ...string) {
 		contentType = contentTypes[0]
 	}
 	staticRoutes[route] = true
+	staticRouteList = append(staticRouteList, route)
 	staticMux.HandleFunc("GET "+route, serveStatic(name, contentType))
 }
 
@@ -318,6 +320,9 @@ func init() {
 
 // IsStaticPath reports whether path is an exact public asset route.
 func IsStaticPath(path string) bool { return staticRoutes[path] }
+
+// StaticPaths returns the exact public asset routes in registration order.
+func StaticPaths() []string { return append([]string(nil), staticRouteList...) }
 
 // StaticHandler serves the embedded public asset routes.
 func StaticHandler() http.Handler { return staticMux }

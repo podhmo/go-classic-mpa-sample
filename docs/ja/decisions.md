@@ -1552,3 +1552,8 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 
 - Laravel storybook fixtureはfixed IDとnullable columnを正確に制御する必要があるため、production actionsの高level writeには乗せない。ただしfixture投入そのものをraw SQLで持つ必要はなく、transaction内でquery-builder `db.Values`を使い、fixture ownershipだけをframework側へ寄せる。
 - これはproduction write pathの変更ではなく、storybook/dev toolingのfixture boundary整理である。fixed URLに対応するexplicit ID、nullable path/line/anchor/hidden columnsは引き続きtest fixture contractとして保持する。
+
+## exact static assetsはLaravel route tableが所有する（2026-12-10）
+
+- `/static/` はbare file serverではなく、assetsごとのexact routeとしてproduction web route tableへ登録する。immutable query version、ETag、gzip、CSP、stale version 404は引き続き `resources` のhandlerがownし、unknown `/static/*` はrouteにマッチしないためstyled browser fallbackへ落ちる。
+- これによりproduction serverのouter stdlib infrastructureはtrailing slash API/page compatibilityとSSE write deadlineだけになり、static asset ownershipはbootstrap mountではなく `routes.Web` へ移る。classic frozen `internal/web` がassetをserveしないcontractは変えない。

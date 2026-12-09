@@ -2049,6 +2049,6 @@ func TestLegacyFallbackServesOnlyStyled404(t *testing.T) {
 	}
 	resp.Body.Close()
 	if resp.StatusCode != http.StatusNotFound {
-		t.Fatalf("static asset status = %d, want 404 outside bootstrap.MountStatic", resp.StatusCode)
+		t.Fatalf("static asset status = %d, want 404 in frozen classic fallback", resp.StatusCode)
 	}
 }

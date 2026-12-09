@@ -49,11 +49,10 @@ func NewServer(deps ServerDependencies) (*Server, error) {
 		apiHandler = api.NewLaravel(deps.APIToken, deps.Repo, deps.Database.DB)
 	}
 	legacy := fallback.NotFoundHandler(deps.Repo != nil)
-	infrastructure := MountStatic(legacy)
 	// Laravel owns canonical /api/v1 routing. The stdlib mount remains only
 	// on the outer trailing-slash compatibility path, whose frozen behavior
 	// predates Laravel's slash normalization.
-	trailingInfrastructure := MountAPI(infrastructure, apiHandler, apiEnabled)
+	trailingInfrastructure := MountAPI(legacy, apiHandler, apiEnabled)
 	app, err := newWithStartupDependencies(startupDependencies{
 		Repo:     deps.Repo,
 		Database: deps.Database,

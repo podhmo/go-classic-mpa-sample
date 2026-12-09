@@ -362,6 +362,15 @@ func TestProductionStaticAssetsUseResourcesHandler(t *testing.T) {
 	if res.StatusCode != http.StatusNotFound {
 		t.Fatalf("stale app.css status = %d, want 404", res.StatusCode)
 	}
+
+	res, err = srv.Client().Get(srv.URL + "/static/not-present.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body = readBody(t, res)
+	if res.StatusCode != http.StatusNotFound || !strings.Contains(body, "<h1>Not found</h1>") {
+		t.Fatalf("unknown static status/body = %d/%.80q, want styled 404", res.StatusCode, body)
+	}
 }
 
 func TestWorkspacesI18NAndAuthLinks(t *testing.T) {

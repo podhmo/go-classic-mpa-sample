@@ -5,8 +5,6 @@ import (
 	"net/http"
 	"strings"
 	"time"
-
-	"github.com/podhmo/go-classic-mpa-sample/support/fallback"
 )
 
 // PreserveLegacyTrailingSlash routes trailing-slash requests directly to the
@@ -21,12 +19,6 @@ func PreserveLegacyTrailingSlash(app, legacy http.Handler) http.Handler {
 
 		app.ServeHTTP(w, r)
 	})
-}
-
-// MountStatic routes exact public asset paths to the resources package before
-// the legacy browser fallback. The fallback itself no longer owns assets.
-func MountStatic(next http.Handler) http.Handler {
-	return fallback.WithStatic(next)
 }
 
 // MountAPI routes the JSON compatibility surface to its own owner before the

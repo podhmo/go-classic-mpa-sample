@@ -1165,3 +1165,6 @@ issue/discussion/workspace list SSEとissue/discussion detail SSEのcustom harne
 ## 実装ログ: storybook fixture DB write の query-builder 化（2026-12-10）
 
 `internal/laravelstory` のfixture投入をmanual transaction + raw SQL insertからquery-builder transaction + `db.Values` insertへ移した。fixed ID、nullable pull comment fields、hidden moderation fieldsはfixture contractとして残し、production actionへ無理に乗せない。`go test ./internal/laravelstory -count=1` と `cd cmd/storybook && go test ./...` を通した。storybook laneを触ったため `make test-storybook` も最終確認で実行する。
+## 実装ログ: static asset routing の Laravel route 化（2026-12-10）
+
+exact `/static/*` assetを `bootstrap.MountStatic` のouter mountから `routes.Web` のexact standard-handler routeへ移した。`resources.StaticPaths` が登録済みasset pathを供給し、unknown `/static/not-present.js` はstyled fallback 404、stale versionはresources handlerの404を保つ。production serverとpull custom harnessから `MountStatic` compositionを外し、bootstrapの関数自体も削除した。`resources` をproduction/internal dependency architecture testへ追加した。`go test ./tests/feature -run TestProductionStaticAssetsUseResourcesHandler -count=1` と `go test ./bootstrap ./routes ./resources ./internal/web -count=1` を通した。static routing ownershipを変えたため `make test-storybook` も最終確認で実行する。
