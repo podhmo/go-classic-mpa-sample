@@ -280,6 +280,7 @@ var messagesEN = messages{
 	AuthName:            "Name",
 	AuthPassword:        "Password",
 	AuthPasswordHint:    "At least 8 characters, up to 72 bytes.",
+	AuthRememberMe:      "Remember me",
 	AuthOtherLogin:      "Already have an account? Log in",
 	AuthOtherRegister:   "No account yet? Register",
 	AuthNameTooLong:     "Name must be %d characters or fewer.",

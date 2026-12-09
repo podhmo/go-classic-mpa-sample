@@ -20,6 +20,13 @@ func StoryLaravelRegister() {
 	fmt.Print(laravelstory.RenderPage("/register?next=%2Fw%2Fdefault%2Fissues", "default"))
 }
 
+// StoryLaravelLogin renders the migrated login form.
+//
+//storybook:group renderLaravelLogin
+func StoryLaravelLogin() {
+	fmt.Print(laravelstory.RenderPage("/login?next=%2Fw%2Fdefault%2Fissues", "default"))
+}
+
 // StoryLaravelLabelList renders migrated label management with workspace,
 // shared, and archived labels.
 //

@@ -305,6 +305,63 @@ func TestLaravelLoginIssuesLaravelSession(t *testing.T) {
 	}
 }
 
+func TestLaravelLoginRememberMeReauthenticatesAfterSessionEnds(t *testing.T) {
+	srv, st := newExperimentServer(t)
+	defer srv.Close()
+	client := experimentClient(t)
+
+	hash, err := auth.HashBcryptPassword("password")
+	if err != nil {
+		t.Fatalf("HashPassword: %v", err)
+	}
+	if _, err := st.CreateUser(t.Context(), "alice", hash); err != nil {
+		t.Fatalf("CreateUser: %v", err)
+	}
+
+	res, err := client.Get(srv.URL + "/login")
+	if err != nil {
+		t.Fatalf("GET login: %v", err)
+	}
+	token := csrfToken(t, readBody(t, res))
+	res, err = client.PostForm(srv.URL+"/login", url.Values{
+		"_token":   {token},
+		"name":     {"alice"},
+		"password": {"password"},
+		"next":     {"/workspaces"},
+		"remember": {"1"},
+	})
+	if err != nil {
+		t.Fatalf("POST login: %v", err)
+	}
+	_ = readBody(t, res)
+	var rememberCookie *http.Cookie
+	for _, cookie := range res.Cookies() {
+		if cookie.Name == "remember_web" {
+			rememberCookie = cookie
+		}
+	}
+	if rememberCookie == nil || rememberCookie.Value == "" || !rememberCookie.HttpOnly || rememberCookie.MaxAge <= 0 {
+		t.Fatalf("remember cookie = %#v, want persistent HttpOnly remember_web", rememberCookie)
+	}
+
+	withoutSession := &http.Client{CheckRedirect: func(req *http.Request, via []*http.Request) error {
+		return http.ErrUseLastResponse
+	}}
+	req, err := http.NewRequest(http.MethodGet, srv.URL+"/workspaces", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.AddCookie(rememberCookie)
+	res, err = withoutSession.Do(req)
+	if err != nil {
+		t.Fatalf("GET workspaces with remember cookie: %v", err)
+	}
+	body := readBody(t, res)
+	if !strings.Contains(body, "@alice") {
+		t.Errorf("remember cookie did not reauthenticate the user")
+	}
+}
+
 func TestLaravelLoginValidationAndFailureUseRedirectBack(t *testing.T) {
 	srv, st := newExperimentServer(t)
 	defer srv.Close()
@@ -328,6 +385,7 @@ func TestLaravelLoginValidationAndFailureUseRedirectBack(t *testing.T) {
 		"name":     {"alice"},
 		"password": {"wrong"},
 		"next":     {"https://evil.example/"},
+		"remember": {"1"},
 	})
 	if err != nil {
 		t.Fatalf("POST bad login: %v", err)
@@ -347,6 +405,9 @@ func TestLaravelLoginValidationAndFailureUseRedirectBack(t *testing.T) {
 	}
 	if !strings.Contains(body, `value="alice"`) {
 		t.Errorf("redirect-back login does not preserve old name input")
+	}
+	if !strings.Contains(body, `value="1" checked`) {
+		t.Errorf("redirect-back login does not preserve remember-me checkbox input")
 	}
 	if strings.Contains(body, `value="wrong"`) {
 		t.Errorf("password input was flashed back into the form")

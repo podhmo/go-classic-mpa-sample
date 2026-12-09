@@ -288,6 +288,7 @@ type messages struct {
 	AuthName            string
 	AuthPassword        string
 	AuthPasswordHint    string
+	AuthRememberMe      string
 	AuthOtherLogin      string
 	AuthOtherRegister   string
 	AuthNameTooLong     string // args: limit

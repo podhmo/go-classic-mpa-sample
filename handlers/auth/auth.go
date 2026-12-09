@@ -35,6 +35,7 @@ type authPage struct {
 	layout.Base
 	Next     string
 	Register bool
+	Remember bool
 }
 
 type registerInput struct {
@@ -76,6 +77,7 @@ type loginInput struct {
 	Name     string `json:"name"`
 	Password string `json:"password"`
 	Next     string `json:"next"`
+	Remember bool   `json:"remember"`
 
 	lang string
 }
@@ -157,7 +159,7 @@ func Login(r *lweb.Request) *lweb.Response {
 		return lweb.Fail(err)
 	}
 
-	if err := laravelauth.Login(r, user, false); err != nil {
+	if err := laravelauth.Login(r, user, form.Remember); err != nil {
 		return lweb.Fail(err)
 	}
 

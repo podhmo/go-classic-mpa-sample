@@ -280,6 +280,7 @@ var messagesJA = messages{
 	AuthName:            "名前",
 	AuthPassword:        "パスワード",
 	AuthPasswordHint:    "8文字以上・72バイト以内。",
+	AuthRememberMe:      "ログイン状態を保持する",
 	AuthOtherLogin:      "すでにアカウントをお持ちですか？ ログイン",
 	AuthOtherRegister:   "アカウントをお持ちでないですか？ 登録",
 	AuthNameTooLong:     "名前は %d 文字以内にしてください。",

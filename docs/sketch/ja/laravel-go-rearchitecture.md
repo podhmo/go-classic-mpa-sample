@@ -406,3 +406,9 @@ workspaceless compatibility redirectも `handlers/compatibility` 内で `model.F
 JSON APIのworkspace read/writeもproductionではLaravel model/actionへ移した。`internal/api` はkernel外からdirect mountされうるlegacy packageなので、`api.New` は `*db.DB` を明示依存として受け取り、workspace操作だけ `database.Context(r.Context())` へbindする。`web.WithDatabase` 経由でserver binaryのfallbackへ同じpoolを渡すため、trailing slash用outer wrapperがLaravel kernelを bypassしてもmodel queryがpanicしない。database未注入のstandalone classic fallbackだけは従来どおりlegacy storeへ落とす移行用分岐である。
 
 CLI local modeも `store.Open` ではなくLaravel sqlite driverでpoolを開き、`store.FromDB` でlegacy resource backendと共有する。workspace scope解決は `workspace.RefBySlug`、workspace list/create/deleteはmodel helper/actionを使う `localBackend` wrapperへ寄せた。issue/discussion/pullの本体操作はまだlegacy storeだが、workspaceそのもののsystem of recordはbrowser/API/CLIで揃った。API testではlegacy workspace methodsだけを失敗させるspy storeを入れ、bound databaseがある限りそれらへfall backしないことを固定した。
+
+## 実装ログ: remember-me login（2026-12-09）
+
+login formに `remember` checkboxを追加し、成功時は `auth.Login(..., form.Remember)` へ渡すようにした。checked browserはframework標準どおり400日のencrypted `remember_web` cookieを受け取り、session cookieがなくても次requestで再認証される。logout時のdevice-wide失効はframework guardがremember token rotation/forget cookieで担うため、アプリ側の追加実装はしない。
+
+単一checkboxはunchecked時にbrowserが何もsubmitしないため、Laravel template guideどおり `remember=0` hidden inputを前置し、redirect-back old inputでもuncheckedがcheckedへ戻らない形にした。validation失敗後のremember保持と、sessionなしでremember cookieだけを送った再認証をfeature testで固定した。login page自体のstorybook coverageがなかったため、Laravel laneにlogin print storyも追加した。

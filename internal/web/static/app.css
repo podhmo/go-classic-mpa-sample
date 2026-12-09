@@ -763,6 +763,21 @@ input[type="checkbox"] {
   margin-bottom: 6px;
 }
 
+.field-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.field-checkbox > label {
+  display: inline-flex;
+  align-items: center;
+  font-weight: 400;
+  min-block-size: 44px;
+  margin-block: -12px;
+  cursor: pointer;
+}
+
 .req {
   color: var(--danger);
 }

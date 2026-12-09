@@ -147,3 +147,5 @@
 - `route.Handle` のstandard handlerでも kernelがapplicationをrequest contextへ載せ、`web.WrapHandler` は同じ underlying requestを渡す。body未parseのcompatibility redirectのようなstandard handlerでも `r.Context()` をLaravel model queryへ渡せる。ただしfront controllerの外側にあるlegacy muxやCLIではそのcontextは来ない。
 
 - front controllerの外側でlegacy handlerへ直接回すwrapper（例: trailing slash保全）や、test/storybookのdirect mountではkernel contextを前提にできない。legacy package内部でmodel queryを使うなら `*db.DB` を依存として渡し、`database.Context(r.Context())` へ明示bindする。Laravel kernel経由とdirect mountの両方で同じpoolを使える。
+
+- Laravel templateで単一checkboxのunchecked状態をredirect-back後も保つには、同じnameのhidden `value="0"` inputをcheckboxの前に置く。unchecked browserはcheckbox自体をsubmitしないため、hiddenなしだとold inputが存在せずdefault/checked側へ戻ることがある。old input優先の `checked` helperと組み合わせる。（2026-12-09）
