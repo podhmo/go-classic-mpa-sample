@@ -114,8 +114,7 @@ func UpdateDiscussion(ctx context.Context, id int64, input DiscussionInput) erro
 			return err
 		}
 		if category.Format != models.DiscussionFormatQA {
-			cleared, err := model.Query[models.DiscussionThread]().
-				Where("discussion_id", "=", discussion.ID).
+			cleared, err := discussionThreadQuery(discussion.ID).
 				Where("is_answer", "=", true).
 				Update(ctx, db.Values{"is_answer": false})
 			if err != nil {

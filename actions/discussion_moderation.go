@@ -102,9 +102,8 @@ func SetDiscussionThreadHidden(ctx context.Context, discussionID, threadID int64
 }
 
 func discussionReplyQuery(discussionID, threadID, commentID int64) *model.Builder[models.DiscussionComment] {
-	return model.Query[models.DiscussionComment]().
+	return model.Related[models.DiscussionComment](&models.DiscussionThread{ID: threadID}, "comments").
 		Where("id", "=", commentID).
-		Where("thread_id", "=", threadID).
 		WhereHas("thread", func(q *model.Builder[models.DiscussionThread]) *model.Builder[models.DiscussionThread] {
 			return q.Where("discussion_id", "=", discussionID)
 		})
