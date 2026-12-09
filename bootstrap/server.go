@@ -9,10 +9,9 @@ import (
 	laravel "go.laravel.com"
 
 	"github.com/podhmo/go-classic-mpa-sample/actions"
-	"github.com/podhmo/go-classic-mpa-sample/handlers/compatibility"
 	"github.com/podhmo/go-classic-mpa-sample/internal/api"
 	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
-	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
+	"github.com/podhmo/go-classic-mpa-sample/support/fallback"
 )
 
 // ServerDependencies are the runtime startup inputs owned by the command
@@ -44,7 +43,7 @@ func NewServer(deps ServerDependencies) (*Server, error) {
 		return nil, fmt.Errorf("check api tokens: %w", err)
 	}
 
-	legacy := legacyweb.NewFallback(nil, legacyweb.WithUserResolver(compatibility.CurrentUser))
+	legacy := fallback.NotFoundHandler(deps.Repo != nil)
 	infrastructure := MountStatic(MountAPI(
 		legacy,
 		api.NewLaravel(deps.APIToken, deps.Repo, deps.Database.DB),

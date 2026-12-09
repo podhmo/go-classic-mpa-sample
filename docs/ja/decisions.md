@@ -1373,3 +1373,9 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 - message catalog struct、en/ja catalog、message/field label lookup、dynamic template funcs、JS dictionary、locale resolution/cookie、Accept-Language判定は `support/uimessages` が持つ。`internal/web` はclassic rendererが必要とするstore-shaped `authorName` wrapper、frozen `store.FieldError` validation message conversion、薄いlocale wrapperだけを残す。
 - production handler/support/viewfuncsは `uimessages.MessageText` / `FieldLabel` / locale helpersを直接使う。`support/viewfuncs` の `authorName` はproduction modelを優先し、nil/unknownだけ `uimessages.AnonymousName` へ落とすため、`internal/legacyconv` を経由しない。
 - このsliceで `handlers/issues`、`handlers/auth`、`support/viewfuncs`、`support/i18n` から `internal/store` へのpackage dependencyは消えた。production root側に残るstore依存は styled fallback user shapeを持つ `handlers/compatibility` と、それを使う `bootstrap`/`routes` だけである。
+
+## styled fallback は production narrow adapter が持つ（2026-12-09）
+
+- production styled 404 fallbackは `support/fallback.NotFoundHandler` が持ち、classic `internal/web.NewFallback` と `store.User` conversionをstartup compositionから外した。adapterは `resources/views/layout.html` と `resources/views/errors/error.html` を使い、locale/cookie、security headers、匿名/ログインheader、pulls nav状態をproduction model/helperだけでrenderする。
+- `handlers/compatibility` はworkspace-less redirectの失敗時fallbackとしてこのstandard handlerを受け取るだけにし、`store.User` adapterを削除した。これで `routes` と `handlers/compatibility` から `internal/store` へのpackage dependencyは消えた。
+- `bootstrap` はAPI compatibility mountのために `internal/api` 経由ではstoreへ到達するが、これは `/api/v1` machine contractのintentional dependencyであり、styled fallback user shapeとは分ける。classic `internal/web` 側の `WithUserResolver` はproduction adapter専用だったため削除した。

@@ -15,12 +15,11 @@ import (
 	"time"
 
 	"github.com/podhmo/go-classic-mpa-sample/bootstrap"
-	"github.com/podhmo/go-classic-mpa-sample/handlers/compatibility"
 	"github.com/podhmo/go-classic-mpa-sample/internal/api"
 	"github.com/podhmo/go-classic-mpa-sample/internal/events"
 	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
-	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
+	"github.com/podhmo/go-classic-mpa-sample/support/fallback"
 )
 
 func initPullTestRepo(t *testing.T) *gitrepo.Repo {
@@ -127,7 +126,7 @@ func newPullExperimentServerForRepo(t *testing.T, repo *gitrepo.Repo, pullRepo g
 		t.Fatalf("SeedMasterData: %v", err)
 	}
 
-	legacy := legacyweb.NewFallback(nil, legacyweb.WithUserResolver(compatibility.CurrentUser))
+	legacy := fallback.NotFoundHandler(pullRepo != nil)
 	infrastructure := bootstrap.MountStatic(bootstrap.MountAPI(legacy, api.NewLaravel("test-token", repo, database.DB), true))
 	app, err := bootstrap.NewWithDatabase(infrastructure, pullRepo, database)
 	if err != nil {

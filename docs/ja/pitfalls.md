@@ -177,3 +177,7 @@ Laravel Goの `exists=...` aggregateは `*bool` もboolも受けられる。`*bo
 ## classic web helperの移動ではstory build tag pairも一緒に動かす（2026-12-09）
 
 `internal/web` のmarkdown実装は通常buildのgoldmark AST linkifierと `//go:build story` のno-op stubがpairになっている。support側へ移すとき通常fileだけ動かすと、非story buildでは私有symbol参照が残り、storybook/minigo側だけ別挙動にもなりうる。build tag付きhelperを移動するときはreal/story両方とcache/internal testの置き場を同じsliceで確認し、`make test-storybook` まで回す。
+
+## Laravel standard handler fallbackでは web.View のrequest-bound helperを前提にできない（2026-12-09）
+
+`routing.Handle` / `web.WrapHandler` へ渡すstandard handlerが受け取るのは `*http.Request` で、Laravel handlerの `*web.Request` ではない。`csrfField` / `currentPath` / `old` のようなrequest-bound view helperが必要なpageをstandard fallback内で `web.View` 相当に描こうすると、request contextの扱いで詰まる。zatudanのstyled 404のようにstandard contract（body未parse、trailing slash保存）が必要なものは、必要なhelperだけを束ねた窄いrendererか、通常のLaravel handlerへ移せるかを先に判断する。

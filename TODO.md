@@ -16,7 +16,7 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
   - [x] **legacy export wrapper の boundary 分離**: production markdown export本体はmodel projection専用に保ち、store-shaped classic/API/CLI wrapperとconversionを `internal/legacyconv` 側へ移して `internal/export -> internal/store` を切る。
   - [x] **production i18n/message catalog ownership化**: locale catalog、message/field label、dynamic template funcs、JS dictionary、locale resolution/cookieの正をproduction supportへ移し、legacy `internal/web` はclassic wrapperとして使う。
   - [x] **production markdown/form/auth/security helper ownership化**: markdown renderer、form body limit、auth validation/delay/next URL helper、security headersのproduction entry pointをsupport/bootstrap側へ移し、production handlerがhelper目的で `internal/web` をimportしないようにする。
-  - [ ] **styled fallback の narrow production adapter化**: styled 404 fallbackがclassic `internal/web` handlerと `store.User` shapeを必要としない形へ縮小し、bootstrap/compatibilityからlegacy store型への依存を外す。
+  - [x] **styled fallback の narrow production adapter化**: styled 404 fallbackがclassic `internal/web` handlerと `store.User` shapeを必要としない形へ縮小し、bootstrap/compatibilityからlegacy store型への依存を外す。
   - [ ] **storybook fixture の production model ownership化**: Laravel storybook fixtureが便利さのためにlegacy store DTOを使わず、model/fixture専用shapeまたはfactoryへ寄せる。
 - [x] **production bootstrap dependency surface narrowing**: upstream `bootstrap.Options()` / `services.New` の形に近づけ、zatudan固有のstartup contractだけをcmd/bootstrap境界へ残す。分類と移動可否は `docs/ja/decisions.md` の「production bootstrap dependency surface」を参照。
   - [x] **logger injection の撤去**: production constructorから `Logger` / `NewWithLogger` を外し、storybookのsilent loggingはstorybook専用constructor内部へ寄せる。

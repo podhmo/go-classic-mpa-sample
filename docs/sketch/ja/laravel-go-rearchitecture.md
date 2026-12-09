@@ -732,3 +732,9 @@ markdown renderer/cache/issue-ref linkifyを `support/markdown` へ移し、clas
 message catalog、en/ja翻訳、message lookup、dynamic template funcs、JS dictionary、locale resolution/cookie、Accept-Language判定を `support/uimessages` へ移した。`internal/web` 側にはclassic renderer向けの薄いwrapper、store-shaped `authorName`、frozen `store.FieldError` のmessage conversionだけを残し、catalog本体は削除した。
 
 production handler/supportは `uimessages` を直接使い、`support/viewfuncs` の `authorName` はlegacy conversionを通らずproduction modelを読む。この時点で `handlers/{issues,auth}`、`support/{viewfuncs,i18n}` から `internal/store` へのdependencyは消え、残りはstyled fallback user shapeを持つ `handlers/compatibility` 経由だけになった。`go test ./...`、`go vet ./...`、gofmt、`make test-storybook` を通した。
+
+## 実装ログ: styled fallback の narrow production adapter化（2026-12-09）
+
+production fallbackを `support/fallback.NotFoundHandler` へ移し、`bootstrap.NewServer` は `internal/web.NewFallback` と `compatibility.CurrentUser` を使わなくなった。adapterはLaravel production view/layoutを窄いstandard rendererで実行し、locale resolution、security headers、anonymous/current user headerを保つ。`handlers/compatibility` からfrozen `store.User` conversionを削除し、classic側の `WithUserResolver` も撤去した。
+
+この時点で `routes` / `handlers/compatibility` / production `handlers` / `support` から `internal/store` へのdependencyは消えた。`bootstrap` に残るstore到達は `/api/v1` compatibility ownerである `internal/api` 経由だけで、styled fallbackやSSR helper由来ではない。残るTODOはstorybook fixtureのlegacy DTO利用である。対象test、compat/trailing slash/current user fallback test、`go test ./...`、`go vet ./...`、gofmt、`make test-storybook` を通した。

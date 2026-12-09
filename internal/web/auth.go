@@ -335,9 +335,7 @@ func authorIDFromContext(ctx context.Context) int64 {
 func withUser(h *handler, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var u *store.User
-		if h.userResolver != nil {
-			u = h.userResolver(r.Context())
-		} else if h.store != nil {
+		if h.store != nil {
 			var err error
 			u, err = ResolveSessionUser(r.Context(), h.store, r)
 			if err != nil {
