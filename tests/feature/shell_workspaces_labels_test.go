@@ -3,7 +3,6 @@ package feature_test
 import (
 	"context"
 	"fmt"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -18,7 +17,6 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/actions"
 	"github.com/podhmo/go-classic-mpa-sample/bootstrap"
 	"github.com/podhmo/go-classic-mpa-sample/database/factories"
-	"github.com/podhmo/go-classic-mpa-sample/internal/auth"
 	"github.com/podhmo/go-classic-mpa-sample/internal/events"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
@@ -131,37 +129,17 @@ func TestShellLocaleCookieAndRefererParity(t *testing.T) {
 }
 
 func TestWorkspaceLayoutShowsAuthenticatedUser(t *testing.T) {
-	srv, st := newExperimentServer(t)
-	defer srv.Close()
-	client := experimentClient(t)
+	client := tests.New(t)
+	user := client.Create(factories.User, func(user *models.User) {
+		user.Name = "alice"
+	})
 
-	hash, err := auth.HashBcryptPassword("password")
-	if err != nil {
-		t.Fatalf("HashPassword: %v", err)
-	}
-	if _, err := st.CreateUser(t.Context(), "alice", hash); err != nil {
-		t.Fatalf("CreateUser: %v", err)
-	}
-	loginLaravel(t, client, srv.URL, "alice", "password")
-
-	res, err := client.Get(srv.URL + "/workspaces")
-	if err != nil {
-		t.Fatalf("GET workspaces: %v", err)
-	}
-	body := readBody(t, res)
-	if !strings.Contains(body, "@alice") {
-		t.Errorf("workspace layout does not show the authenticated user")
-	}
-	if !strings.Contains(body, `action="/logout"`) {
-		t.Errorf("workspace layout does not link the logout action")
-	}
+	client.ActingAs(&user).Get("/workspaces").AssertOK().
+		AssertSee("@alice").
+		AssertSee(`action="/logout"`)
 }
 
 func TestLaravelNavMarksCurrentSection(t *testing.T) {
-	srv, _ := newExperimentServer(t)
-	defer srv.Close()
-	client := experimentClient(t)
-
 	for _, tt := range []struct {
 		path    string
 		current string
@@ -171,20 +149,12 @@ func TestLaravelNavMarksCurrentSection(t *testing.T) {
 		{"/w/default/issues", `href="/w/default/issues" aria-current="page"`, `href="/w/default/labels" aria-current="page"`},
 		{"/w/default/labels", `href="/w/default/labels" aria-current="page"`, `href="/workspaces" aria-current="page"`},
 	} {
-		res, err := client.Get(srv.URL + tt.path)
-		if err != nil {
-			t.Fatalf("GET %s: %v", tt.path, err)
-		}
-		body := readBody(t, res)
-		if res.StatusCode != http.StatusOK {
-			t.Fatalf("GET %s status = %d, want 200", tt.path, res.StatusCode)
-		}
-		if !strings.Contains(body, tt.current) {
-			t.Errorf("GET %s does not mark current nav %q", tt.path, tt.current)
-		}
-		if strings.Contains(body, tt.other) {
-			t.Errorf("GET %s also marks unrelated nav %q", tt.path, tt.other)
-		}
+		t.Run(tt.path, func(t *testing.T) {
+			client := tests.New(t)
+			client.Get(tt.path).AssertOK().
+				AssertSee(tt.current).
+				AssertDontSee(tt.other)
+		})
 	}
 }
 
@@ -397,102 +367,32 @@ func TestProductionStaticAssetsUseResourcesHandler(t *testing.T) {
 }
 
 func TestWorkspacesI18NAndAuthLinks(t *testing.T) {
-	srv, _ := newExperimentServer(t)
-	defer srv.Close()
-	client := experimentClient(t)
+	client := tests.New(t)
 
-	req, err := http.NewRequest(http.MethodGet, srv.URL+"/workspaces", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	req.Header.Set("Accept-Language", "ja,en;q=0.8")
-	res, err := client.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer res.Body.Close()
-	bodyBytes, err := io.ReadAll(res.Body)
-	if err != nil {
-		t.Fatal(err)
-	}
-	body := string(bodyBytes)
-	for _, want := range []string{`<html lang="ja"`, "ワークスペース", "/locale?lang=en", `/static/app.css?v=`} {
-		if !strings.Contains(body, want) {
-			t.Fatalf("Japanese response missing %q in body:\n%s", want, body)
-		}
-	}
+	client.WithHeader("Accept-Language", "ja,en;q=0.8").Get("/workspaces").AssertOK().
+		AssertSee(`<html lang="ja"`).
+		AssertSee("ワークスペース").
+		AssertSee("/locale?lang=en").
+		AssertSee(`/static/app.css?v=`)
 
-	res, err = client.Get(srv.URL + "/workspaces?lang=ja")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer res.Body.Close()
-	if res.StatusCode != http.StatusSeeOther {
-		t.Fatalf("lang switch status: got %d want %d", res.StatusCode, http.StatusSeeOther)
-	}
-	if location := res.Header.Get("Location"); location != "/workspaces" {
-		t.Fatalf("lang switch location: got %q want %q", location, "/workspaces")
-	}
-	var langCookie *http.Cookie
-	for _, c := range res.Cookies() {
-		if c.Name == "lang" {
-			langCookie = c
-		}
-	}
-	if langCookie == nil || langCookie.Value != "ja" {
-		t.Fatalf("lang cookie not persisted as plaintext legacy cookie: %#v", langCookie)
-	}
+	client.WithoutRedirects().Get("/workspaces?lang=ja").
+		AssertStatus(http.StatusSeeOther).
+		AssertRedirect("/workspaces").
+		AssertCookie("lang", "ja")
 
-	res, err = client.Get(srv.URL + "/workspaces/new")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer res.Body.Close()
-	bodyBytes, err = io.ReadAll(res.Body)
-	if err != nil {
-		t.Fatal(err)
-	}
-	body = string(bodyBytes)
-	for _, want := range []string{`/login?next=%2Fworkspaces%2Fnew`, `/register?next=%2Fworkspaces%2Fnew`} {
-		if !strings.Contains(body, want) {
-			t.Fatalf("auth link missing %q in body:\n%s", want, body)
-		}
-	}
+	client.Get("/workspaces/new").AssertOK().
+		AssertSee(`/login?next=%2Fworkspaces%2Fnew`).
+		AssertSee(`/register?next=%2Fworkspaces%2Fnew`)
 }
 
-func TestWorkspaceStoreValidationUsesLegacyLocale(t *testing.T) {
-	srv, _ := newExperimentServer(t)
-	defer srv.Close()
-	client := experimentClient(t)
+func TestWorkspaceStoreValidationUsesCookieLocale(t *testing.T) {
+	client := tests.New(t).WithCookie("lang", "ja")
+	client.Get("/workspaces/new").AssertOK()
 
-	serverURL, err := url.Parse(srv.URL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	client.Jar.SetCookies(serverURL, []*http.Cookie{{Name: "lang", Value: "ja", Path: "/"}})
-	res, err := client.Get(srv.URL + "/workspaces/new")
-	if err != nil {
-		t.Fatalf("GET new: %v", err)
-	}
-	form := readBody(t, res)
-	token := csrfToken(t, form)
-
-	res, err = client.PostForm(srv.URL+"/workspaces", url.Values{
-		"_token": {token},
-		"slug":   {"default"},
-	})
-	if err != nil {
-		t.Fatalf("POST duplicate workspace: %v", err)
-	}
-	_ = readBody(t, res)
-	res, err = client.Get(res.Header.Get("Location"))
-	if err != nil {
-		t.Fatalf("GET redirect-back form: %v", err)
-	}
-	body := readBody(t, res)
-	if !strings.Contains(body, "このスラッグはすでに使われています。") {
-		t.Errorf("redirect-back form does not include the Japanese slug error:\n%s", body)
-	}
+	client.From("/workspaces/new").Post("/workspaces", url.Values{
+		"slug": {"default"},
+	}).AssertRedirectBackWithErrors("slug").
+		AssertSee("このスラッグはすでに使われています。")
 }
 
 func TestWorkspaceListFragmentAndLiveWiring(t *testing.T) {
