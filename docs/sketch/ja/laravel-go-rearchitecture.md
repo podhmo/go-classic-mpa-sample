@@ -1240,3 +1240,6 @@ classic store/web専用のbcrypt helperを `internal/legacybcrypt` へ移し、`
 ## 実装ログ: workspace-scoped mutation route binding（2026-12-10）
 
 `issueload.IssueFromRouteInWorkspace` / `discussionload.DiscussionFromRouteInWorkspace` を追加し、edit/delete/eventsのmanual path parse+workspace lookupを置き換えた。canonical redirect用loaderとCLI/API向けID lookupは残る。backend-only変更のため `make test-storybook` は省略した。
+## 実装ログ: label route model binding の共有化（2026-12-10）
+
+`labelload.FromRouteVisible` を追加し、label edit/archiveのmanual path parse+scope checkを置き換えた。別workspace-owned labelのedit/archiveが404であることをfeature assertionへ追加した。backend-only変更のため `make test-storybook` は省略した。

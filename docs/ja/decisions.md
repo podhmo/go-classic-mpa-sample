@@ -1661,3 +1661,8 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 
 - issue/discussion edit/deleteとissue detail eventsのmutation系lookupはmanual `PathInt` + `*InWorkspace` を重複させず、support loaderのworkspace-scoped `FromRoute` を使う。cross-workspace IDはこれまでどおりcanonical redirectではなくnot-foundである。
 - canonical redirectが必要なbrowser detail loaderと、CLI/APIなどroute parameterを持たないmachine lookupは従来どおり別helperに残す。route binding化はscoped mutationの重複を除く範囲に限定する。
+
+## label route parameterはvisible-scope route bindingで解決する（2026-12-10）
+
+- label edit/archiveはmanual `PathInt`、ID lookup、shared/workspace scope checkを重複させず、`labelload.FromRouteVisible` に集約する。shared master labelはどのworkspace routeからも既存どおり操作でき、別workspace-owned labelはnot-foundである。
+- `labelload.ByID` はCLI/APIなどroute parameterを持たないmachine lookupとして残す。

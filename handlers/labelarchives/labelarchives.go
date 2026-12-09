@@ -2,17 +2,14 @@
 package labelarchives
 
 import (
-	"database/sql"
 	"fmt"
 	"net/http"
 
-	"go.laravel.com/db"
-	"go.laravel.com/model"
 	lweb "go.laravel.com/web"
 
 	"github.com/podhmo/go-classic-mpa-sample/actions"
-	"github.com/podhmo/go-classic-mpa-sample/models"
 	"github.com/podhmo/go-classic-mpa-sample/support/apperror"
+	"github.com/podhmo/go-classic-mpa-sample/support/labelload"
 	"github.com/podhmo/go-classic-mpa-sample/support/workspace"
 )
 
@@ -21,23 +18,9 @@ func Store(r *lweb.Request) *lweb.Response {
 	if err != nil {
 		return workspace.Error(err)
 	}
-	id, err := r.PathInt("id")
-	if err != nil || id <= 0 {
-		return workspace.Error(sql.ErrNoRows)
-	}
-	label, err := model.Find[models.Label](r, id)
-	if db.IsNotFound(err) {
-		return workspace.Error(sql.ErrNoRows)
-	}
+	label, err := labelload.FromRouteVisible(r, ws.ID)
 	if err != nil {
 		return workspace.Error(err)
-	}
-	workspaceID := int64(0)
-	if label.WorkspaceID != nil {
-		workspaceID = *label.WorkspaceID
-	}
-	if workspaceID != 0 && workspaceID != ws.ID {
-		return workspace.Error(sql.ErrNoRows)
 	}
 
 	var archived bool

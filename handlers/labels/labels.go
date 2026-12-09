@@ -1,7 +1,6 @@
 package labels
 
 import (
-	"database/sql"
 	"errors"
 	"fmt"
 	"net/http"
@@ -172,31 +171,16 @@ func Store(r *lweb.Request) *lweb.Response {
 	return lweb.Redirect("/w/" + ws.Slug + "/labels").WithStatus(http.StatusSeeOther)
 }
 
-func labelID(r *lweb.Request) (int64, bool) {
-	id, err := r.PathInt("id")
-	return id, err == nil && id > 0
-}
-
-func labelInScope(l *models.Label, ws *models.Workspace) bool {
-	return l.WorkspaceID == nil || *l.WorkspaceID == ws.ID
-}
-
 func editPage(r *lweb.Request) (labelEditPage, error) {
 	page, err := page(r)
 	if err != nil {
 		return labelEditPage{}, err
 	}
-	id, ok := labelID(r)
-	if !ok {
-		return labelEditPage{}, sql.ErrNoRows
-	}
-	label, err := labelload.ByID(r, id)
+	label, err := labelload.FromRouteVisible(r, page.Workspace.ID)
 	if err != nil {
 		return labelEditPage{}, err
 	}
-	if !labelInScope(label, page.Workspace) {
-		return labelEditPage{}, sql.ErrNoRows
-	}
+	id := label.ID
 	return labelEditPage{
 		Base:   page.Base,
 		Label:  label,

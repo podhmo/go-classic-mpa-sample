@@ -8,6 +8,7 @@ import (
 
 	"go.laravel.com/db"
 	"go.laravel.com/model"
+	lweb "go.laravel.com/web"
 
 	"github.com/podhmo/go-classic-mpa-sample/models"
 )
@@ -31,6 +32,24 @@ func Visible(ctx context.Context, wsID int64, kind string, archived bool) ([]*mo
 		out = append(out, &labels[i])
 	}
 	return out, nil
+}
+
+// FromRouteVisible resolves the `{id}` label route parameter when the label
+// is visible in wsID: shared master rows plus that workspace's own rows,
+// archived included.
+func FromRouteVisible(r *lweb.Request, wsID int64) (*models.Label, error) {
+	label, err := model.Query[models.Label]().
+		WhereGroup(func(q *model.Builder[models.Label]) *model.Builder[models.Label] {
+			return q.WhereNull("workspace_id").OrWhere("workspace_id", "=", wsID)
+		}).
+		FromRoute(r, "id")
+	if db.IsNotFound(err) {
+		return nil, sql.ErrNoRows
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &label, nil
 }
 
 // ByID reads one label, archived included.

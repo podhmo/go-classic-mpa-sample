@@ -520,6 +520,18 @@ func TestLabelManagementUsesLaravelRoutes(t *testing.T) {
 		t.Fatal("shared label was not archived")
 	}
 
+	otherWS := client.Create(factories.Workspace, func(workspace *models.Workspace) {
+		workspace.Slug = "other"
+		workspace.Name = "Other"
+	})
+	otherLabel := client.Create(factories.Label.For("workspace", otherWS), func(label *models.Label) {
+		label.Name = "other-only"
+	})
+	client.Get(fmt.Sprintf("/w/default/labels/%d/edit", otherLabel.ID)).AssertNotFound()
+	client.WithoutRedirects().Post(fmt.Sprintf("/w/default/labels/%d/archive", otherLabel.ID), url.Values{
+		"archived": {"1"},
+	}).AssertNotFound()
+
 	client.Get("/w/default/labels/abc/edit").AssertNotFound()
 	client.Get("/w/default/labels/999999/edit").AssertNotFound()
 }
