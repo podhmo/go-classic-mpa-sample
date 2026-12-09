@@ -1390,3 +1390,6 @@ pull create form action/cancelを `routepath` へ移した。backend/internal変
 ## 実装ログ: live fragment endpoint の named route 化（2026-12-10）
 
 detail live-updateのfragment URLをbase path連結から個別named routeへ移した。`node --check resources/static/live-updates.js` とfocused feature testsを確認し、template/static surfaceを触ったため `make test-storybook` を実行した。
+## 実装ログ: detail auxiliary link の route base 化（2026-12-10）
+
+issue label filter/login nextリンクのpath baseをnamed routeへ移した。template surfaceを触ったため `make test-storybook` を実行した。

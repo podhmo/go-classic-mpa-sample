@@ -234,7 +234,7 @@
     <label for="comment-body">{{StartThreadLabel}}</label>
     <textarea id="comment-body" name="body" rows="4" required data-error="comment-error" aria-keyshortcuts="Control+Enter Meta+Enter"{{if $threadErr}} aria-invalid="true" aria-describedby="comment-error comment-hint" autofocus{{else}} aria-invalid="false" aria-describedby="comment-hint"{{end}}>{{if $threadErr}}{{old "body"}}{{end}}</textarea>
     <p class="field-error{{if not $threadErr}} field-error-pending{{end}}" id="comment-error">{{if $threadErr}}{{$threadErr}}{{else}}{{BodyRequired}}{{end}}</p>
-    <p class="field-hint" id="comment-hint">{{MarkdownHint}}{{if .User}} {{PostingAs .User.Name}}{{else}} {{PostingAnonPre}} <a href="/login?next=/w/{{.Workspace.Slug}}/discussions/{{.Discussion.ID}}">{{LoginLink}}</a> {{PostingAnonTail}}{{end}}</p>
+    <p class="field-hint" id="comment-hint">{{MarkdownHint}}{{if .User}} {{PostingAs .User.Name}}{{else}} {{PostingAnonPre}} <a href="{{routePath "login"}}?next={{routePath "discussions.show" "workspace" .Workspace.Slug "id" .Discussion.ID}}">{{LoginLink}}</a> {{PostingAnonTail}}{{end}}</p>
   </div>
   <div class="form-actions">
     <button type="submit" class="btn btn-primary">{{BtnStartThread}}</button>

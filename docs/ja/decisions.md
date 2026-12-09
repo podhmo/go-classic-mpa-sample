@@ -1876,3 +1876,7 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 ## live fragment endpointはbase path連結ではなく個別named routeを渡す（2026-12-10）
 
 - detail live-updateが必要とするarticle/comments/threads/replies endpointはすべてroute tableへ存在する。HTMLへbase pathを渡してJSへsuffix形状を所有させるより、個別endpointをdata attributeで渡す方がLaravel route ownershipに近い。ids/thread queryは従来通りclient側のincremental fetch contractとして付ける。
+
+## detail auxiliary linkのbase pathもnamed routeから生成する（2026-12-10）
+
+- issue label filterは`status`/`label`の順序がwire contractなのでquery文字列自体はtemplateに残すが、collection path baseは `issues.index` から生成する。login nextも `/login` とdetail pathの両方をnamed routeから生成し、queryのraw-slash wireだけtemplateで連結する。

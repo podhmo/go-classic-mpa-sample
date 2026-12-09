@@ -156,7 +156,7 @@
     <label for="comment-body">{{CommentFormLabel}}</label>
     <textarea id="comment-body" name="body" rows="4" required data-error="comment-error" aria-keyshortcuts="Control+Enter Meta+Enter"{{if error "body"}} aria-invalid="true" aria-describedby="comment-error comment-hint" autofocus{{else}} aria-invalid="false" aria-describedby="comment-hint"{{end}}>{{old "body" .CommentDraft}}</textarea>
     <p class="field-error{{if not (error "body")}} field-error-pending{{end}}" id="comment-error">{{if error "body"}}{{error "body"}}{{else}}{{BodyRequired}}{{end}}</p>
-    <p class="field-hint" id="comment-hint">{{MarkdownHint}}{{if .User}} {{PostingAs .User.Name}}{{else}} {{PostingAnonPre}} <a href="/login?next=/pulls/{{.PR.ID}}">{{LoginLink}}</a> {{PostingAnonTail}}{{end}}</p>
+    <p class="field-hint" id="comment-hint">{{MarkdownHint}}{{if .User}} {{PostingAs .User.Name}}{{else}} {{PostingAnonPre}} <a href="{{routePath "login"}}?next={{routePath "pulls.show" "id" .PR.ID}}">{{LoginLink}}</a> {{PostingAnonTail}}{{end}}</p>
   </div>
   <div class="form-actions">
     <button type="submit" class="btn btn-primary">{{BtnComment}}</button>
