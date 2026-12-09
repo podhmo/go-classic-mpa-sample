@@ -1147,3 +1147,6 @@ repo-dependent pull custom harnessのmaster data準備をlegacy `Store.SeedMaste
 ## 実装ログ: legacy password auth fixture の model insert 化（2026-12-10）
 
 legacy password migration testsのuser fixtureをraw SQL insertからproduction model insertへ切り替えた。legacy hashカラム自体はcompat contractなので残し、fixtureの生成経路だけmodelに寄せた。migration後のpassword/password_hash確認はDB assertionとして残る。`go test ./tests/feature -run 'TestLaravelLoginMigratesLegacyArgonPasswordThroughModelAction|TestLaravelLoginSkipsMigrationForLegacyPasswordBeyondBcryptLimit' -count=1 -v` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。
+## 実装ログ: README architecture inventory の Laravel Go 更新（2026-12-10）
+
+READMEのarchitecture/test/account/stack記述を現行ownershipへ合わせた。productionはbootstrap/routes/handlers/actions/models/database/resources、frozen classicはinternal/store/internal/web、machine compatibilityはinternal/api/internal/laravelapi/internal/cli/internal/clientという境界を明記した。bcrypt/login-time migration、laravel_sessions、laraveltest feature testsの記述も更新した。docs-onlyのsliceだが、既定どおり `go test ./...`、`go vet ./...`、gofmtを確認する。UI surfaceは触っていないため `make test-storybook` は省略した。

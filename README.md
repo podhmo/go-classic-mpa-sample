@@ -19,13 +19,14 @@ GET (PRG) pattern everywhere. Two themes drive it:
 ## Tech stack
 
 - Go 1.27 (`net/http`, `html/template`, `embed`, `context`, …)
-- `http.ServeMux` with Go 1.22+ method+path patterns (`GET /issues/{id}`)
-- `database/sql` + SQLite via `modernc.org/sqlite` (no CGO)
+- Laravel Go v0.3.0 routing/middleware/model/query-builder/session support
+- SQLite via `modernc.org/sqlite` (no CGO)
 - `yuin/goldmark` for Markdown (GFM + GitHub-style `> [!NOTE]` alerts)
   rendering of issue/discussion bodies and comments
-- `x/crypto/argon2` (argon2id, PHC string form) for account passwords
+- bcrypt for current account passwords, with legacy argon2id hashes migrated
+  at login
 - Hand-written HTML/CSS and a few one-purpose ES modules under `/static/` —
-  no frameworks, no ORM, no build step
+  no SPA framework or build step
 
 ## Run
 
@@ -71,9 +72,11 @@ init`, not `go run ./cmd/zatudan init -db x.db`. `-addr` has no effect in init m
 `GET/POST /register`, `GET/POST /login`, `POST /logout`. Phase 1 is
 authentication only: posts and comments carry the author's name when
 signed in, anonymous use still works, and nothing is permission-gated.
-Passwords are argon2id hashes in PHC string form (parameters embedded, so
-re-tuning needs no migration); sessions are opaque tokens and only their
-SHA-256 is stored, so reading the table can't steal a live session.
+Current passwords are bcrypt hashes. Legacy argon2id hashes are verified for
+existing accounts and migrated to bcrypt after a successful login when the
+password fits bcrypt's input limit. Browser sessions are Laravel database
+sessions in `laravel_sessions`; cookies carry an encrypted session id rather
+than the session payload.
 
 ## CLI
 
@@ -114,8 +117,10 @@ go test ./...                                   # unit + store + web + api + cli
 go test -tags=e2e -v ./internal/e2etests/       # CLI end-to-end against a live server
 ```
 
-The web and API layers are tested with `httptest` against in-memory
-`Store` implementations; the CLI is tested against both backends.
+Production browser behavior is tested with `laraveltest`/`webtest` feature
+tests against real SQLite databases. SSE and compatibility boundaries use a
+small real-network harness where incremental streaming or frozen fallback
+behavior requires it; the CLI is tested against both backends.
 
 ## Storybook
 
@@ -167,7 +172,7 @@ All data — issues, comments, labels, discussions, users, sessions,
 SQLite file, `zatudan.db` by default
 (path from `-db`/`ZATUDAN_DB`), created in the working directory. `*.db`
 files are git-ignored. Deleting the file resets the app; the next start
-re-seeds demo data.
+recreates schema and master data, and demo data only when `-seed` is enabled.
 
 Pull requests are DB rows carrying `(base_ref, head_ref)` plus a real git
 repository (`-repo`/`ZATUDAN_REPO`, auto-detected by walking up from
@@ -187,27 +192,34 @@ SSE live updates, partial submits and more — lives in
 ## Architecture
 
 ```
-cmd/zatudan/       server binary: flags/env, store.Open, SeedMasterData
-                   (+ SeedDemoData under -seed), http.Server with
-                   timeouts, graceful shutdown
+cmd/zatudan/       server binary: flags/env, bootstrap composition, http.Server
+                   with timeouts, graceful shutdown
 cmd/zatu/          gh-style CLI binary (issue/comment/label/discussion/pr/auth/api/completion)
 cmd/storybook/     UI preview server (separate module, runs on minigo)
-internal/store/    persistence: sqlite schema, queries, ErrNotFound contract.
-                   Exposes *store.Store; no HTTP knowledge.
-internal/web/      HTML layer: consumer-side Store interface, handlers,
-                   html/template pages, embedded static assets. No SQL.
-internal/api/      /api/v1 JSON surface: wire DTOs, Bearer auth, method dispatch
-internal/cli/      command grammar over a Backend interface (store or HTTP)
-internal/client/   HTTP Backend implementation for remote-mode CLI
-export/   one markdown document per issue/discussion/pull request — shared by
+bootstrap/         Laravel application composition, database/session setup,
+                   compatibility mounting
+routes/            canonical web and /api/v1 route registration
+handlers/          production browser handlers grouped by resource
+actions/           production writes and cross-step orchestration
+models/            production database records and relationships
+services/          thin application service wiring (pull repo + live hub)
+support/           query loaders, validation, rendering, auth/password and UI helpers
+database/          Laravel migrations, seeders, factories, demo corpus and the
+                   frozen legacy schema baseline used for compatibility migration
+resources/views/   production html/template pages and fragments
+resources/static/  app.css + one-purpose ES modules
+export/            one markdown document per issue/discussion/pull request — shared by
                    the API, the web /markdown routes and `zatu view --markdown`
-gitrepo/  git operations for pull requests: repo resolution, log/diff/
+gitrepo/           git operations for pull requests: repo resolution, log/diff/
                    merge-base wrappers, merge execution (worktree + plumbing paths)
 liveupdates/       SSE invalidation hint contract + in-process fan-out hub
-support/passwordauth/  argon2id legacy verification, bcrypt hashes + opaque tokens
+internal/store/    frozen classic comparison implementation and schema corpus
+internal/web/      frozen classic HTML implementation retained for comparison
+internal/api/      frozen /api/v1 machine compatibility handler
+internal/laravelapi/ production-backed adapters behind that machine API
+internal/cli/      command grammar over a Backend interface (local production or HTTP)
+internal/client/   HTTP Backend implementation for remote-mode CLI
 internal/e2etests/ CLI end-to-end tests (build tag `e2e`)
-internal/web/templates/  layout.html + one file per page ({{define "content"}}) + fragments.html
-resources/static/          app.css + one-purpose ES modules
 tools/todo-gc/     TODO.md garbage collector
 tools/demo-history.sh / demo-pr-history.sh — replay demo content via `zatu` / `zatu pr`
 ```
@@ -220,14 +232,19 @@ Key design choices:
   `category`, `answered`, `sort`, `page`) are query parameters — every
   filtered view is linkable, and pagination/tab links preserve the active
   filters.
-- **One contract, three consumers**: `internal/web`, `internal/api` and
-  `internal/cli` each declare the narrow `Store`-shaped interface they
-  need; `*store.Store` satisfies all of them, tests substitute fakes, and
-  the CLI swaps in `internal/client`'s HTTP implementation for remote
-  mode — commands never learn which backend they are talking to.
-- **Per-page template sets**: each page file defines `{{define "content"}}`
-  and is parsed together with `layout.html`, keeping pages independent;
-  `fragments.html` shares comment/partial markup between full pages and
+- **Laravel Go owns production**: canonical routes live in `routes/`,
+  browser handlers in resource directories, writes in `actions/`, records in
+  `models/`, and schema/reference data in `database/`. The old `internal/web`
+  + `internal/store` implementation is a frozen comparison corpus, not the
+  production owner.
+- **Machine compatibility stays explicit**: `/api/v1` keeps its frozen wire
+  contract in `internal/api`; production-backed adapters live in
+  `internal/laravelapi`. `zatu` speaks one CLI backend contract, implemented
+  locally through production actions/models or remotely through
+  `internal/client` — commands never learn which backend they are talking to.
+- **Per-page template sets**: each page in `resources/views` defines
+  `{{define "content"}}` and is parsed together with `layout.html`, keeping
+  pages independent; shared partial templates serve both full pages and
   `X-Partial` responses.
 
 ## Intentionally not implemented
