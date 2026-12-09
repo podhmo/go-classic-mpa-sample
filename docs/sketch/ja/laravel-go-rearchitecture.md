@@ -798,3 +798,9 @@ API pull conversion/error mapping/merge timeout、client pull conversion、CLI p
 production adapter分離の最初のsliceとして、workspace list/show/create/deleteのLaravel implementationを `internal/laravelapi` へ移した。`internal/api` はworkspaceについて `database == nil` 分岐を持たず、narrow `workspaceBackend` interface経由でclassic backendまたはproduction adapterを呼ぶ。classic側は `*store.Store` がfrozen contractをそのまま満たすためwrapを増やさない。
 
 この時点でworkspace以外のresourceとbearer token lookupは `internal/api` 内にproduction/classic分岐が残る。`go list -deps ./internal/api` が `internal/store` へ到達しないことは変わらない。`go test ./...`、`go vet ./...`、gofmt を通した。UI surfaceは触っていないため `make test-storybook` はこのsliceでは省略した。
+
+## 実装ログ: issue/comment production API adapter の抽出（2026-12-09）
+
+issue/comment list/detail/create/update/status/delete/comment moderationのLaravel implementationを `internal/laravelapi.Issues` へ移した。backend interfaceはclassic storeの既存method名とsignatureに合わせたため、`internal/api` ではissue/commentの `database == nil` 分岐が消え、classic backendは引き続きstoreを直接使う。production側だけが `support/issueload` / `actions` / `legacyconv` によるmodel projectionとfrozen DTO conversionを持つ。
+
+scoped readはfrozen contractの `GetIssueInWorkspace` を使い、handler側のad-hocなworkspace comparisonを残さない。`go test ./...`、`go vet ./...`、gofmt を通した。UI surfaceは触っていないため `make test-storybook` はこのsliceでは省略した。

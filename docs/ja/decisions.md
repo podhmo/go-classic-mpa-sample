@@ -1407,3 +1407,9 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 - `routes/api.go` 化はこのtype owner抽出とは分けて判断する。version-matched docsでは `routes/api.go` がstatelessでJSON error、unknown API pathがJSON 404、`route.Handle` がbodyを読まないstandard handler mountであることを確認済みだが、bearer authのowner、wrong-method 405と `Allow`、custom error envelope、body limitを既存contractどおり保てるかはadapter分離後に個別検証する。
 - 2026-12-09時点で全resourceの抽出が完了し、`go list -deps` 上 `internal/api` / `internal/client` / `internal/legacyconv` は `internal/store` へ到達しない。残る直接依存は `internal/cli` がlocal modeでclassic storeを開くadapter責務、およびbootstrapがcompatibility mountを組み立てる部分に限定される。次sliceはこのadapter責務のpackage boundary化である。
 - production adapter分離は全resource一括で行わず、workspace/issue/label/discussion/pull/authのnarrow backendごとに行う。production implementationのownerは `internal/laravelapi` とし、classic backendはfrozen contractを満たす既存store interfaceを直接使える範囲ではwrapしない。pull close/mergeのようにclassic側にgit orchestrationが残るresourceだけ、後続sliceでclassic adapterの要否を個別判断する。
+
+## issue/comment production API adapter は laravelapi が持つ（2026-12-09）
+
+- issue/comment backend interfaceはclassic storeが既に持つmethod名とsignatureをそのまま使う。`internal/api` 側ではproduction/classic分岐を書かず、classic backendは `*store.Store` をinterfaceへ直接渡し、production backendだけ `internal/laravelapi.Issues` がmodel/action conversionを持つ。
+- workspace-scoped readはhandler内で `GetIssue` + workspace comparisonを再実装せず、frozen contractに既にある `GetIssueInWorkspace` を使う。production側もcross-workspace idを `sql.ErrNoRows` へ写像する点を同じbackend contractとして扱う。
+- comment updateはIf-Matchなしでもversioned methodを呼ぶ既存wire contractを維持するため、narrow interfaceには unconditional `UpdateComment` ではなく `UpdateCommentVersion` だけを置く。production adapterは `expectedVersion=0` をproduction actionのunconditional updateへそのまま渡す。

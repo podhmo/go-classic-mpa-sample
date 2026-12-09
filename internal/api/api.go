@@ -32,7 +32,6 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/internal/legacyconv"
 	"github.com/podhmo/go-classic-mpa-sample/models"
 	"github.com/podhmo/go-classic-mpa-sample/support/discussionload"
-	"github.com/podhmo/go-classic-mpa-sample/support/issueload"
 	"github.com/podhmo/go-classic-mpa-sample/support/labelload"
 	"github.com/podhmo/go-classic-mpa-sample/support/pullload"
 )
@@ -146,8 +145,10 @@ func newHandler(st Store, envToken string, repo gitrepo.PullOperations, database
 	h := &handler{store: st, repo: repo, database: database}
 	if database == nil {
 		h.workspaces = st
+		h.issues = st
 	} else {
 		h.workspaces = laravelapi.NewWorkspaces(database)
+		h.issues = laravelapi.NewIssues(database)
 	}
 	mux := http.NewServeMux()
 
@@ -332,11 +333,27 @@ type workspaceBackend interface {
 	DeleteWorkspace(ctx context.Context, slug string) error
 }
 
+type issueBackend interface {
+	ListIssues(ctx context.Context, wsID int64, f legacycontract.ListFilter) ([]*legacycontract.Issue, int, error)
+	GetIssueInWorkspace(ctx context.Context, wsID, id int64) (*legacycontract.Issue, error)
+	ListComments(ctx context.Context, issueID int64) ([]*legacycontract.Comment, error)
+	GetComment(ctx context.Context, issueID, commentID int64) (*legacycontract.Comment, error)
+	CreateIssue(ctx context.Context, wsID int64, input legacycontract.IssueInput, authorID int64) (int64, error)
+	PatchIssueInWorkspace(ctx context.Context, wsID, id int64, patch legacycontract.IssuePatch) error
+	SetIssueStatus(ctx context.Context, id int64, status string) error
+	DeleteIssue(ctx context.Context, id int64) error
+	CreateComment(ctx context.Context, issueID int64, body string, authorID int64) (int64, error)
+	UpdateCommentVersion(ctx context.Context, issueID, commentID int64, body string, expectedVersion int64) error
+	DeleteComment(ctx context.Context, issueID, commentID int64) error
+	SetCommentHidden(ctx context.Context, issueID, commentID int64, reason string) error
+}
+
 type handler struct {
 	store      Store
 	repo       gitrepo.PullOperations // nil → /api/v1/pulls* unmounted
 	database   *db.DB
 	workspaces workspaceBackend
+	issues     issueBackend
 }
 
 func (h *handler) listWorkspacesRead(r *http.Request) ([]*legacycontract.Workspace, error) {
@@ -360,34 +377,15 @@ func (h *handler) deleteWorkspaceWrite(r *http.Request, slug string) error {
 }
 
 func (h *handler) listIssuesRead(r *http.Request, wsID int64, f legacycontract.ListFilter) ([]*legacycontract.Issue, int, error) {
-	if h.database == nil {
-		return h.store.ListIssues(r.Context(), wsID, f)
-	}
-	issues, total, err := issueload.ListIssues(h.database.Context(r.Context()), wsID, legacyconv.IssueFilter(f))
-	return legacyconv.Issues(issues), total, err
+	return h.issues.ListIssues(r.Context(), wsID, f)
 }
 
 func (h *handler) issueInWorkspaceRead(r *http.Request, wsID, id int64) (*legacycontract.Issue, error) {
-	if h.database == nil {
-		issue, err := h.store.GetIssue(r.Context(), id)
-		if err != nil {
-			return nil, err
-		}
-		if issue.WorkspaceID != wsID {
-			return nil, legacycontract.ErrNotFound
-		}
-		return issue, nil
-	}
-	issue, err := issueload.IssueInWorkspace(h.database.Context(r.Context()), wsID, id)
-	return legacyconv.Issue(issue), err
+	return h.issues.GetIssueInWorkspace(r.Context(), wsID, id)
 }
 
 func (h *handler) issueCommentsRead(r *http.Request, issueID int64) ([]*legacycontract.Comment, error) {
-	if h.database == nil {
-		return h.store.ListComments(r.Context(), issueID)
-	}
-	comments, err := issueload.ListComments(h.database.Context(r.Context()), issueID)
-	return legacyconv.Comments(comments), err
+	return h.issues.ListComments(r.Context(), issueID)
 }
 
 func legacyLabelModel(label *models.Label) *legacycontract.Label {
@@ -787,75 +785,39 @@ func (h *handler) archiveLabelWrite(r *http.Request, id int64, archived bool) er
 }
 
 func (h *handler) issueCommentRead(r *http.Request, issueID, commentID int64) (*legacycontract.Comment, error) {
-	if h.database == nil {
-		return h.store.GetComment(r.Context(), issueID, commentID)
-	}
-	comment, err := issueload.CommentInIssue(h.database.Context(r.Context()), issueID, commentID)
-	return legacyconv.Comment(comment), err
+	return h.issues.GetComment(r.Context(), issueID, commentID)
 }
 
 func (h *handler) createIssueWrite(r *http.Request, wsID int64, input legacycontract.IssueInput, authorID int64) (int64, error) {
-	if h.database == nil {
-		return h.store.CreateIssue(r.Context(), wsID, input, authorID)
-	}
-	issue, err := actions.CreateIssue(h.database.Context(r.Context()), wsID, legacyconv.IssueInput(input), authorID)
-	if err != nil {
-		return 0, err
-	}
-	return issue.ID, nil
+	return h.issues.CreateIssue(r.Context(), wsID, input, authorID)
 }
 
 func (h *handler) patchIssueWrite(r *http.Request, wsID, id int64, patch legacycontract.IssuePatch) error {
-	if h.database == nil {
-		return h.store.PatchIssueInWorkspace(r.Context(), wsID, id, patch)
-	}
-	return actions.PatchIssue(h.database.Context(r.Context()), wsID, id, legacyconv.IssuePatch(patch))
+	return h.issues.PatchIssueInWorkspace(r.Context(), wsID, id, patch)
 }
 
 func (h *handler) setIssueStatusWrite(r *http.Request, id int64, status string) error {
-	if h.database == nil {
-		return h.store.SetIssueStatus(r.Context(), id, status)
-	}
-	return actions.SetIssueStatus(h.database.Context(r.Context()), id, status)
+	return h.issues.SetIssueStatus(r.Context(), id, status)
 }
 
 func (h *handler) deleteIssueWrite(r *http.Request, id int64) error {
-	if h.database == nil {
-		return h.store.DeleteIssue(r.Context(), id)
-	}
-	return actions.DeleteIssue(h.database.Context(r.Context()), id)
+	return h.issues.DeleteIssue(r.Context(), id)
 }
 
 func (h *handler) createCommentWrite(r *http.Request, issueID int64, body string, authorID int64) (int64, error) {
-	if h.database == nil {
-		return h.store.CreateComment(r.Context(), issueID, body, authorID)
-	}
-	comment, err := actions.CreateComment(h.database.Context(r.Context()), issueID, body, authorID)
-	if err != nil {
-		return 0, err
-	}
-	return comment.ID, nil
+	return h.issues.CreateComment(r.Context(), issueID, body, authorID)
 }
 
 func (h *handler) updateCommentWrite(r *http.Request, issueID, commentID int64, body string, expectedVersion int64) error {
-	if h.database == nil {
-		return h.store.UpdateCommentVersion(r.Context(), issueID, commentID, body, expectedVersion)
-	}
-	return actions.UpdateComment(h.database.Context(r.Context()), issueID, commentID, body, expectedVersion)
+	return h.issues.UpdateCommentVersion(r.Context(), issueID, commentID, body, expectedVersion)
 }
 
 func (h *handler) deleteCommentWrite(r *http.Request, issueID, commentID int64) error {
-	if h.database == nil {
-		return h.store.DeleteComment(r.Context(), issueID, commentID)
-	}
-	return actions.DeleteComment(h.database.Context(r.Context()), issueID, commentID)
+	return h.issues.DeleteComment(r.Context(), issueID, commentID)
 }
 
 func (h *handler) setCommentHiddenWrite(r *http.Request, issueID, commentID int64, reason string) error {
-	if h.database == nil {
-		return h.store.SetCommentHidden(r.Context(), issueID, commentID, reason)
-	}
-	return actions.SetCommentHidden(h.database.Context(r.Context()), issueID, commentID, reason)
+	return h.issues.SetCommentHidden(r.Context(), issueID, commentID, reason)
 }
 
 func userDTO(u *legacycontract.User) *User {

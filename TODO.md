@@ -23,7 +23,7 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
     - [x] **shared account/moderation/error vocabulary の抽出**: User/APIToken/Moderation、ErrNotFound/ErrVersionConflictなどcross-resource sentinel errorをowner packageへ移す。
   - [-] **production API implementation と classic store adapter の分離**: `internal/api` に混在する `NewLaravel` production read/write adapterと `NewClassic` legacy store backendをpackage boundaryへ分け、bootstrapがmachine compatibility以外のclassic persistenceへpackage-levelで到達しない形を検討する。
     - [x] **workspace production adapter の抽出**: workspace read/writeを `internal/laravelapi` へ移し、handlerのworkspace分岐をnarrow backend呼び出しへ置き換える。
-    - [ ] **issue/comment production adapter の抽出**: issue/comment read/writeを `internal/laravelapi` へ移し、handlerのissue/comment分岐をnarrow backend呼び出しへ置き換える。
+    - [x] **issue/comment production adapter の抽出**: issue/comment read/writeを `internal/laravelapi` へ移し、handlerのissue/comment分岐をnarrow backend呼び出しへ置き換える。
     - [ ] **label production adapter の抽出**: label read/writeを `internal/laravelapi` へ移し、handlerのlabel分岐をnarrow backend呼び出しへ置き換える。
     - [ ] **discussion production adapter の抽出**: discussion/thread/reply read/writeを `internal/laravelapi` へ移し、handlerのdiscussion分岐をnarrow backend呼び出しへ置き換える。
     - [ ] **pull production adapter の抽出**: pull/comment/merge read/writeを `internal/laravelapi` へ移し、handlerのpull分岐とgit pin/merge orchestration ownerを整理する。
