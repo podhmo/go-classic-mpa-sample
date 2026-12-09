@@ -72,135 +72,17 @@ var fixtureIssues = []*store.Issue{
 	{ID: 103, WorkspaceID: 1, Title: "Close the migration loop", Body: "Fixture.", Status: store.StatusClosed, Version: 1, CreatedAt: time.Date(2026, 12, 3, 9, 0, 0, 0, time.UTC), UpdatedAt: time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)},
 }
 
-func fixtureIssueList(wsID int64, f store.ListFilter) []*store.Issue {
-	search := store.ParseIssueSearchQuery(f.Query)
-	out := make([]*store.Issue, 0, len(fixtureIssues))
-	for _, issue := range fixtureIssues {
-		if issue.WorkspaceID != wsID {
-			continue
-		}
-		status := f.Status
-		if status == "" {
-			status = store.StatusOpen
-			if len(search.Statuses) > 0 {
-				status = "all"
-			}
-		}
-		if status != "all" && issue.Status != status {
-			continue
-		}
-		if len(search.Statuses) == 1 && issue.Status != search.Statuses[0] {
-			continue
-		}
-		matched := true
-		for _, term := range search.Terms {
-			if !strings.Contains(strings.ToLower(issue.Title), strings.ToLower(term)) && !strings.Contains(strings.ToLower(issue.Body), strings.ToLower(term)) {
-				matched = false
-				break
-			}
-		}
-		if !matched {
-			continue
-		}
-		copyIssue := *issue
-		for _, label := range fixtureLabels {
-			if issue.ID == 101 && label.ID == 11 {
-				copyIssue.Labels = append(copyIssue.Labels, *label)
-			}
-		}
-		if f.LabelID != 0 {
-			matched = false
-			for _, label := range copyIssue.Labels {
-				if label.ID == f.LabelID {
-					matched = true
-				}
-			}
-			if !matched {
-				continue
-			}
-		}
-		out = append(out, &copyIssue)
-	}
-	if f.Sort == "oldest" {
-		for i, j := 0, len(out)-1; i < j; i, j = i+1, j-1 {
-			out[i], out[j] = out[j], out[i]
-		}
-	}
-	return out
-}
-
 type fixtureStore struct {
 	workspaces []*store.Workspace
-	labels     []*store.Label
 }
 
-func (s fixtureStore) ListWorkspaces(context.Context) ([]*store.Workspace, error) {
-	return s.workspaces, nil
-}
-
-func (s fixtureStore) WorkspaceRefBySlug(_ context.Context, slug string) (*store.Workspace, error) {
+func (s fixtureStore) WorkspaceBySlug(_ context.Context, slug string) (*store.Workspace, error) {
 	for _, ws := range s.workspaces {
 		if ws.Slug == slug {
 			return ws, nil
 		}
 	}
 	return nil, store.ErrNotFound
-}
-
-func (s fixtureStore) WorkspaceBySlug(ctx context.Context, slug string) (*store.Workspace, error) {
-	return s.WorkspaceRefBySlug(ctx, slug)
-}
-
-func (s fixtureStore) WorkspaceByID(_ context.Context, id int64) (*store.Workspace, error) {
-	for _, ws := range s.workspaces {
-		if ws.ID == id {
-			return ws, nil
-		}
-	}
-	return nil, store.ErrNotFound
-}
-
-func (s fixtureStore) CreateWorkspace(context.Context, store.WorkspaceInput) (int64, error) {
-	panic("storybook: CreateWorkspace not implemented")
-}
-
-func (s fixtureStore) DeleteWorkspace(context.Context, string) error {
-	panic("storybook: DeleteWorkspace not implemented")
-}
-
-func (s fixtureStore) ListPullRequests(_ context.Context, f store.PRListFilter) ([]*store.PullRequest, int, error) {
-	out := make([]*store.PullRequest, 0, len(fixturePulls))
-	status := f.Status
-	if status == "" {
-		status = store.PRStatusOpen
-	}
-	query := strings.ToLower(f.Query)
-	for _, pr := range fixturePulls {
-		if status != "all" && pr.Status != status {
-			continue
-		}
-		if query != "" && !strings.Contains(strings.ToLower(pr.Title), query) && !strings.Contains(strings.ToLower(pr.Body), query) {
-			continue
-		}
-		out = append(out, pr)
-	}
-	if f.Sort == "oldest" {
-		for i, j := 0, len(out)-1; i < j; i, j = i+1, j-1 {
-			out[i], out[j] = out[j], out[i]
-		}
-	}
-	total := len(out)
-	page := max(f.Page, 1)
-	perPage := f.PerPage
-	if perPage <= 0 {
-		perPage = store.DefaultListPerPage
-	}
-	start := (page - 1) * perPage
-	if start >= len(out) {
-		return []*store.PullRequest{}, total, nil
-	}
-	end := min(start+perPage, len(out))
-	return out[start:end], total, nil
 }
 
 func (s fixtureStore) GetPullRequest(_ context.Context, id int64) (*store.PullRequest, error) {
@@ -212,114 +94,7 @@ func (s fixtureStore) GetPullRequest(_ context.Context, id int64) (*store.PullRe
 	return nil, store.ErrNotFound
 }
 
-func (s fixtureStore) CreatePullRequest(context.Context, store.PRInput, int64, func(int64) error) (int64, error) {
-	panic("storybook: CreatePullRequest not implemented")
-}
-
-func (s fixtureStore) UpdatePullRequest(context.Context, int64, store.PRInput) error {
-	panic("storybook: UpdatePullRequest not implemented")
-}
-
-func (s fixtureStore) CreatePRComment(context.Context, int64, store.PRCommentInput, int64) (int64, error) {
-	panic("storybook: CreatePRComment not implemented")
-}
-
-func (s fixtureStore) ClosePullRequest(context.Context, int64, string, string) error {
-	panic("storybook: ClosePullRequest not implemented")
-}
-
-func (s fixtureStore) ReopenPullRequest(context.Context, int64) error {
-	panic("storybook: ReopenPullRequest not implemented")
-}
-
-func (s fixtureStore) ReserveMerge(context.Context, int64) (int64, error) {
-	panic("storybook: ReserveMerge not implemented")
-}
-
-func (s fixtureStore) ReleaseMerge(context.Context, int64, int64) error {
-	panic("storybook: ReleaseMerge not implemented")
-}
-
-func (s fixtureStore) MarkMergedWithReservation(context.Context, int64, store.PRMergeInfo, int64) error {
-	panic("storybook: MarkMergedWithReservation not implemented")
-}
-
-func (s fixtureStore) ListPRComments(_ context.Context, prID int64) ([]*store.PRComment, error) {
-	out := make([]*store.PRComment, 0, len(fixturePRComments))
-	for _, comment := range fixturePRComments {
-		if comment.PRID == prID {
-			out = append(out, comment)
-		}
-	}
-	return out, nil
-}
-
-func (s fixtureStore) UpdatePRCommentVersion(context.Context, int64, int64, string, int64) error {
-	panic("storybook: UpdatePRCommentVersion not implemented")
-}
-
-func (s fixtureStore) DeletePRComment(context.Context, int64, int64) error {
-	panic("storybook: DeletePRComment not implemented")
-}
-
-func (s fixtureStore) SetPRCommentHidden(context.Context, int64, int64, string) error {
-	panic("storybook: SetPRCommentHidden not implemented")
-}
-
-var fixtureLabels = []*store.Label{
-	{ID: 11, WorkspaceID: 1, Kind: store.KindLabelIssue, Name: "bug", Color: "#d73a4a", Version: 1},
-	{ID: 12, WorkspaceID: 0, Kind: store.KindLabelIssue, Name: "documentation", Color: "#0075ca", Version: 1},
-	{ID: 13, WorkspaceID: 1, Kind: store.KindLabelDiscussion, Name: "question", Color: "#d4a72c", Version: 1},
-	{ID: 14, WorkspaceID: 1, Kind: store.KindLabelIssue, Name: "wontfix", Color: "#8250df", Version: 1, Archived: true},
-}
-
-func listFixtureLabels(labels []*store.Label, wsID int64, kind string, archived bool) []*store.Label {
-	out := make([]*store.Label, 0, len(labels))
-	for _, label := range labels {
-		if label.Kind == kind && label.Archived == archived && (label.WorkspaceID == 0 || label.WorkspaceID == wsID) {
-			out = append(out, label)
-		}
-	}
-	return out
-}
-
-func (s fixtureStore) ListLabels(_ context.Context, wsID int64, kind string) ([]*store.Label, error) {
-	return listFixtureLabels(s.labels, wsID, kind, false), nil
-}
-func (s fixtureStore) ListArchivedLabels(_ context.Context, wsID int64, kind string) ([]*store.Label, error) {
-	return listFixtureLabels(s.labels, wsID, kind, true), nil
-}
-func (s fixtureStore) GetLabel(_ context.Context, id int64) (*store.Label, error) {
-	for _, label := range s.labels {
-		if label.ID == id {
-			return label, nil
-		}
-	}
-	return nil, store.ErrNotFound
-}
-func (fixtureStore) CreateLabel(context.Context, int64, string, store.LabelInput) (int64, error) {
-	return 0, errors.New("storybook fixture is read-only")
-}
-func (fixtureStore) UpdateLabel(context.Context, int64, store.LabelInput) error {
-	return errors.New("storybook fixture is read-only")
-}
-func (fixtureStore) ArchiveLabel(context.Context, int64, bool) error {
-	return errors.New("storybook fixture is read-only")
-}
-
-func (fixtureStore) ListIssues(_ context.Context, wsID int64, f store.ListFilter) ([]*store.Issue, int, error) {
-	issues := fixtureIssueList(wsID, f)
-	return issues, len(issues), nil
-}
-func (fixtureStore) GetIssue(_ context.Context, id int64) (*store.Issue, error) {
-	for _, issue := range fixtureIssues {
-		if issue.ID == id {
-			return issue, nil
-		}
-	}
-	return nil, store.ErrNotFound
-}
-func (fixtureStore) GetIssueInWorkspace(_ context.Context, wsID, id int64) (*store.Issue, error) {
+func (s fixtureStore) GetIssueInWorkspace(_ context.Context, wsID, id int64) (*store.Issue, error) {
 	for _, issue := range fixtureIssues {
 		if issue.WorkspaceID == wsID && issue.ID == id {
 			return issue, nil
@@ -327,78 +102,8 @@ func (fixtureStore) GetIssueInWorkspace(_ context.Context, wsID, id int64) (*sto
 	}
 	return nil, store.ErrNotFound
 }
-func (fixtureStore) CreateIssue(context.Context, int64, store.IssueInput, int64) (int64, error) {
-	return 0, errors.New("storybook fixture is read-only")
-}
-func (fixtureStore) UpdateIssue(context.Context, int64, store.IssueInput) error {
-	return errors.New("storybook fixture is read-only")
-}
-func (fixtureStore) DeleteIssue(context.Context, int64) error {
-	return errors.New("storybook fixture is read-only")
-}
-func (fixtureStore) SetIssueStatus(context.Context, int64, string) error {
-	return errors.New("storybook fixture is read-only")
-}
-func (fixtureStore) ListComments(_ context.Context, issueID int64) ([]*store.Comment, error) {
-	out := make([]*store.Comment, 0, len(fixtureComments))
-	for _, comment := range fixtureComments {
-		if comment.IssueID == issueID {
-			out = append(out, comment)
-		}
-	}
-	return out, nil
-}
-func (fixtureStore) CreateComment(context.Context, int64, string, int64) (int64, error) {
-	return 0, errors.New("storybook fixture is read-only")
-}
-func (fixtureStore) GetComment(_ context.Context, issueID, commentID int64) (*store.Comment, error) {
-	for _, comment := range fixtureComments {
-		if comment.IssueID == issueID && comment.ID == commentID {
-			return comment, nil
-		}
-	}
-	return nil, store.ErrNotFound
-}
-func (fixtureStore) UpdateCommentVersion(context.Context, int64, int64, string, int64) error {
-	return errors.New("storybook fixture is read-only")
-}
-func (fixtureStore) DeleteComment(context.Context, int64, int64) error {
-	return errors.New("storybook fixture is read-only")
-}
-func (fixtureStore) SetCommentHidden(context.Context, int64, int64, string) error {
-	return errors.New("storybook fixture is read-only")
-}
 
-func (fixtureStore) ListDiscussionCategories(context.Context) ([]*store.DiscussionCategory, error) {
-	return fixtureDiscussionCategories, nil
-}
-func (fixtureStore) ListDiscussions(_ context.Context, wsID int64, f store.DiscussionListFilter) ([]*store.Discussion, int, error) {
-	out := make([]*store.Discussion, 0, len(fixtureDiscussions))
-	for _, discussion := range fixtureDiscussions {
-		if discussion.WorkspaceID != wsID || (f.CategorySlug != "" && discussion.Category.Slug != f.CategorySlug) ||
-			(f.Answered == "yes" && !discussion.Answered) || (f.Answered == "no" && discussion.Answered) {
-			continue
-		}
-		if f.Query != "" {
-			q := strings.ToLower(f.Query)
-			if !strings.Contains(strings.ToLower(discussion.Title), q) && !strings.Contains(strings.ToLower(discussion.Body), q) {
-				continue
-			}
-		}
-		copyDiscussion := *discussion
-		if discussion.ID == 202 {
-			copyDiscussion.Labels = []store.Label{*fixtureLabels[2]}
-		}
-		out = append(out, &copyDiscussion)
-	}
-	if f.Sort == "oldest" {
-		for i, j := 0, len(out)-1; i < j; i, j = i+1, j-1 {
-			out[i], out[j] = out[j], out[i]
-		}
-	}
-	return out, len(out), nil
-}
-func (fixtureStore) GetDiscussion(_ context.Context, id int64) (*store.Discussion, error) {
+func (s fixtureStore) GetDiscussion(_ context.Context, id int64) (*store.Discussion, error) {
 	for _, discussion := range fixtureDiscussions {
 		if discussion.ID == id {
 			return discussion, nil
@@ -406,67 +111,12 @@ func (fixtureStore) GetDiscussion(_ context.Context, id int64) (*store.Discussio
 	}
 	return nil, store.ErrNotFound
 }
-func (fixtureStore) DeleteDiscussion(context.Context, int64) error {
-	return errors.New("storybook fixture is read-only")
-}
-func (fixtureStore) CreateDiscussion(context.Context, int64, store.DiscussionInput, int64) (int64, error) {
-	return 0, errors.New("storybook fixture is read-only")
-}
-func (fixtureStore) UpdateDiscussion(context.Context, int64, store.DiscussionInput) error {
-	return errors.New("storybook fixture is read-only")
-}
-func (fixtureStore) ListDiscussionThreads(_ context.Context, discussionID int64) ([]*store.DiscussionThread, error) {
-	out := make([]*store.DiscussionThread, 0, len(fixtureDiscussionThreads))
-	for _, thread := range fixtureDiscussionThreads {
-		if thread.DiscussionID == discussionID {
-			out = append(out, thread)
-		}
-	}
-	return out, nil
-}
-func (fixtureStore) CreateDiscussionThread(context.Context, int64, string, int64) (int64, error) {
-	return 0, errors.New("storybook fixture is read-only")
-}
-func (fixtureStore) CreateDiscussionComment(context.Context, int64, int64, string, int64) (int64, error) {
-	return 0, errors.New("storybook fixture is read-only")
-}
-func (fixtureStore) SetThreadAnswer(context.Context, int64, int64, bool) error {
-	return errors.New("storybook fixture is read-only")
-}
-func (fixtureStore) UpdateDiscussionThreadVersion(context.Context, int64, int64, string, int64) error {
-	return errors.New("storybook fixture is read-only")
-}
-func (fixtureStore) DeleteDiscussionThread(context.Context, int64, int64) error {
-	return errors.New("storybook fixture is read-only")
-}
-func (fixtureStore) SetDiscussionThreadHidden(context.Context, int64, int64, string) error {
-	return errors.New("storybook fixture is read-only")
-}
-func (fixtureStore) UpdateDiscussionCommentVersion(context.Context, int64, int64, int64, string, int64) error {
-	return errors.New("storybook fixture is read-only")
-}
-func (fixtureStore) DeleteDiscussionComment(context.Context, int64, int64, int64) error {
-	return errors.New("storybook fixture is read-only")
-}
-func (fixtureStore) SetDiscussionCommentHidden(context.Context, int64, int64, int64, string) error {
-	return errors.New("storybook fixture is read-only")
-}
 
-func (s fixtureStore) SessionUser(context.Context, string, time.Duration) (*store.User, error) {
-	return nil, store.ErrNotFound
-}
-
-func (fixtureStore) AuthenticateUser(context.Context, string, string) (*store.User, error) {
-	return nil, store.ErrInvalidCredentials
-}
-func (fixtureStore) CreateUser(context.Context, string, string) (int64, error) {
-	return 0, errors.New("storybook fixture is read-only")
-}
-func (fixtureStore) CreateSession(context.Context, int64, time.Duration) (string, error) {
-	return "", errors.New("storybook fixture is read-only")
-}
-func (fixtureStore) DeleteSession(context.Context, string) error {
-	return errors.New("storybook fixture is read-only")
+var fixtureLabels = []*store.Label{
+	{ID: 11, WorkspaceID: 1, Kind: store.KindLabelIssue, Name: "bug", Color: "#d73a4a", Version: 1},
+	{ID: 12, WorkspaceID: 0, Kind: store.KindLabelIssue, Name: "documentation", Color: "#0075ca", Version: 1},
+	{ID: 13, WorkspaceID: 1, Kind: store.KindLabelDiscussion, Name: "question", Color: "#d4a72c", Version: 1},
+	{ID: 14, WorkspaceID: 1, Kind: store.KindLabelIssue, Name: "wontfix", Color: "#8250df", Version: 1, Archived: true},
 }
 
 func fixture(name string) []*store.Workspace {
@@ -881,7 +531,7 @@ func isLiveFixturePath(r *http.Request) bool {
 		if err != nil {
 			return false
 		}
-		st := fixtureStore{workspaces: fixture(requestFixtureName(r)), labels: fixtureLabels}
+		st := fixtureStore{workspaces: fixture(requestFixtureName(r))}
 		if _, err := st.GetPullRequest(r.Context(), id); err != nil {
 			return false
 		}
@@ -893,7 +543,7 @@ func isLiveFixturePath(r *http.Request) bool {
 	if len(parts) < 4 || parts[0] != "w" {
 		return false
 	}
-	st := fixtureStore{workspaces: fixture(requestFixtureName(r)), labels: fixtureLabels}
+	st := fixtureStore{workspaces: fixture(requestFixtureName(r))}
 	ws, err := st.WorkspaceBySlug(r.Context(), parts[1])
 	if err != nil {
 		return false

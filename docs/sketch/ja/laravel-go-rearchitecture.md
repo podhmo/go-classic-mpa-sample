@@ -478,3 +478,9 @@ feature testはlegacy sessionを作ってauthorを注入するのではなく、
 browser handlersのpersistenceがmodel/action/query-builderへ移った結果、`services.From(r).Store` を読むproduction handlerがなくなった。そこでapplication service boundaryから legacy Store union interface自体を削除し、`services` はpull git repositoryとSSE hubだけを持つ形へ寄せた。bootstrap constructorもstoreを受け取らず、legacy fallback/APIがstoreを必要とする場合はinfrastructure composition側で直接captureする。
 
 これはupstream skeletonの `services.New` に近い。serviceはframeworkへ登録する共有subsystemだけを持ち、persistenceはrequest contextのDB connectionとmodels/actionsが担う。server error page testもservice fakeでworkspaces listを失敗させる形をやめ、Laravel databaseを閉じた実際のpersistence failureで500 renderingを確認するようにした。storybookの大型fixtureStoreはSQL fixture移行後の残骸として残っているため、次のcleanup対象にする。
+
+## 実装ログ: storybook fixtureStore の narrowing（2026-12-09）
+
+`services.Store` union削除に追随し、storybook compiled hostに残っていた大型 in-memory fixture facadeを削った。storybookの表示データは既に `sqlite::memory:` へのSQL fixtureが正なので、fixtureStoreにはlive-update endpointをfixture IDへ限定するための4 lookup (`WorkspaceBySlug` / `GetPullRequest` / `GetIssueInWorkspace` / `GetDiscussion`) だけを残す。CRUD/filter/pagination/sessionのin-memory実装は重複かつ陳腐化していたため削除した。
+
+これでstorybookのfakeは「route proxy対象かを決める narrow lookup」と「browser renderingの正であるSQL fixture」に分かれた。minigo側がJS storyのstateful interactionをどこまで解釈できるかは別問題として残る。
