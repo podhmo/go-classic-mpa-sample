@@ -7,6 +7,7 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/model"
 
+	"github.com/podhmo/go-classic-mpa-sample/database/demoseed"
 	"github.com/podhmo/go-classic-mpa-sample/models"
 )
 
@@ -76,4 +77,11 @@ func EnsureMasterData(ctx context.Context) error {
 		}
 		return nil
 	})
+}
+
+// EnsureDemoData applies the opt-in demo corpus through Laravel's database
+// context. Production startup and init use this entry point; the plain-SQL
+// implementation remains shared with the classic store compatibility wrapper.
+func EnsureDemoData(ctx context.Context) error {
+	return demoseed.Seed(ctx, db.From(ctx).Pool())
 }

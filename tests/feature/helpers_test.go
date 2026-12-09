@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/podhmo/go-classic-mpa-sample/bootstrap"
+	"github.com/podhmo/go-classic-mpa-sample/database/seeders"
 	"github.com/podhmo/go-classic-mpa-sample/internal/api"
 	"github.com/podhmo/go-classic-mpa-sample/internal/events"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
@@ -41,8 +42,8 @@ func newExperimentServerWithDatabase(t *testing.T, dbPath string) (*httptest.Ser
 		}
 	})
 	st := database.Store
-	if err := st.SeedMasterData(t.Context()); err != nil {
-		t.Fatalf("SeedMasterData: %v", err)
+	if err := seeders.EnsureMasterData(database.DB.Context(t.Context())); err != nil {
+		t.Fatalf("EnsureMasterData: %v", err)
 	}
 
 	legacy := legacyweb.NewFallback(st)

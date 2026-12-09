@@ -96,7 +96,7 @@ func main() {
 		log.Fatalf("ensure master data: %v", err)
 	}
 	if *seed {
-		if err := st.SeedDemoData(context.Background()); err != nil {
+		if err := seeders.EnsureDemoData(database.DB.Context(context.Background())); err != nil {
 			log.Fatalf("seed demo data: %v", err)
 		}
 	}
@@ -232,7 +232,7 @@ func initDB(path string, seed bool) {
 		log.Fatalf("ensure master data in %q: %v", path, err)
 	}
 	if seed {
-		if err := st.SeedDemoData(ctx); err != nil {
+		if err := seeders.EnsureDemoData(database.DB.Context(ctx)); err != nil {
 			database.Close()
 			log.Fatalf("seed demo data in %q: %v", path, err)
 		}

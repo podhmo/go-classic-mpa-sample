@@ -1178,3 +1178,9 @@ store 側は create/delete だけでなく、list row に表示される title/c
 - legacy `user_version` migration chainとsquashed DDLを `internal/store` から root `database/legacyschema` へ移した。productionのLaravel baseline migrationとclassic comparison corpusの両方が同じ frozen baseline を呼ぶが、DDLのownerはpersistence implementationではなくdatabase packageである。
 - このchainは frozen baseline とし、今後のschema変更は `database/migrations` のforward-only Laravel migrationへ書く。migration内部testもlegacyschema packageへ移し、store testは公開済みschema versionだけを確認する。
 - legacy `sessions` repairだけはcomparison corpus用の別入口 `EnsureLegacySessions` に残す。production migrationはbaseline後にtableをdropし、このrepair pathを通らない。
+
+## opt-in demo data も root `database` 側へ移し、production は store seeding を呼ばない（2026-12-09）
+
+- demo issues/comments/discussions/demo user はmaster dataではないが、schema/store implementationでもない。plain-SQL corpusを `database/demoseed` へ移し、production entry pointは `database/seeders.EnsureDemoData` とする。
+- classic comparison corpusとの重複を避けるため、`Store.SeedDemoData`/`SeedCategories` はthin wrapperとして残す。production startup/initはlegacy store methodを通らず、Laravel database contextから `EnsureDemoData` を呼ぶ。
+- demo corpusは複雑なnested fixtureと固定された相対timestampを持つため、model factory化よりも明示的なSQL corpusを優先する。master dataは引き続き `EnsureMasterData`、demo dataはopt-in `EnsureDemoData` と責務を分ける。

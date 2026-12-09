@@ -526,3 +526,11 @@ transaction/optimistic concurrency inventoryもあわせて確認した。issues
 squashed DDLと `user_version` v1–v11 migration chainを `internal/store/store.go` から root `database/legacyschema` へ移した。production Laravel baselineとclassic comparison corpusは同じfrozen baselineを共有するが、schema implementationはstore packageの所有物ではなくなった。migration内部を直接組み立てていたtestもlegacyschema packageへ移し、store testは `SchemaVersion` だけを確認する。
 
 これによりdomain table DDLは `internal/store` の外へ出た。chain自体は互換baselineなので削除せず、今後のschema変更は `database/migrations` のforward-only Laravel migrationへ足す。`sessions` tableだけはproduction drop後もcomparison corpusが `EnsureLegacySessions` でrepairできる。残るpersistence寄りの大きなlegacy依存は、opt-in demo dataが `Store.SeedDemoData` に住んでいる点である。
+
+## 実装ログ: demo data seeding の root database 移動（2026-12-09）
+
+opt-in demo corpusを `internal/store/seed.go` から root `database/demoseed` へ移した。production startup/initは `database/seeders.EnsureDemoData` をLaravel database context経由で呼び、legacy storeの `SeedDemoData` methodを通らない。classic comparison corpusや既存store testのために `Store.SeedDemoData`/`SeedCategories` はthin wrapperとして残し、fixture SQLの複製は作らない。
+
+demo corpusはissue/comment/discussion/thread/replyのnested fixtureと固定された相対timestampを持つ。Laravel factoryへ分解するとかえってseed dataの読みにくさが増すため、root database配下の明示的なSQL corpusとした。`database/seeders` のtestはLaravel context経由でdemo issue/discussion/demo userが入り、再実行しても件数が増えないことを確認する。feature test helperもproductionに合わせてlegacy `SeedMasterData` ではなく `EnsureMasterData` を使う。
+
+これでproduction persistence/authの主要なlegacy store依存はcomparison/test boundaryを除いて解消した。`internal/store` はclassic renderer/API compatibility/test fixtureのcorpusとして残るが、production runtimeのbrowser/API/CLI/master/demo seeding/auth/session/write transactionの正ではなくなった。

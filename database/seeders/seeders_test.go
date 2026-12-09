@@ -120,3 +120,43 @@ func TestEnsureMasterDataDoesNotResurrectDefaultWorkspace(t *testing.T) {
 		t.Fatalf("workspaces = %d, want existing workspace only", count)
 	}
 }
+
+func TestEnsureDemoDataSeedsDemoCorpusIdempotently(t *testing.T) {
+	ctx := openTestDatabase(t)
+	if err := EnsureMasterData(ctx); err != nil {
+		t.Fatalf("EnsureMasterData: %v", err)
+	}
+	if err := EnsureDemoData(ctx); err != nil {
+		t.Fatalf("EnsureDemoData first: %v", err)
+	}
+	count := func(table string) int {
+		t.Helper()
+		n, err := db.Table(table).Count(ctx)
+		if err != nil {
+			t.Fatalf("count %s: %v", table, err)
+		}
+		return n
+	}
+	issues := count("issues")
+	discussions := count("discussions")
+	if issues == 0 || discussions == 0 {
+		t.Fatalf("demo corpus missing: issues=%d discussions=%d", issues, discussions)
+	}
+	demoUsers, err := db.Table("users").Where("name", "=", "demo").Count(ctx)
+	if err != nil {
+		t.Fatalf("count demo user: %v", err)
+	}
+	if demoUsers != 1 {
+		t.Fatalf("demo users = %d, want 1", demoUsers)
+	}
+
+	if err := EnsureDemoData(ctx); err != nil {
+		t.Fatalf("EnsureDemoData second: %v", err)
+	}
+	if got := count("issues"); got != issues {
+		t.Fatalf("issues changed after re-seed: %d -> %d", issues, got)
+	}
+	if got := count("discussions"); got != discussions {
+		t.Fatalf("discussions changed after re-seed: %d -> %d", discussions, got)
+	}
+}
