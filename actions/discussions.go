@@ -50,7 +50,7 @@ func CreateDiscussion(ctx context.Context, wsID int64, input DiscussionInput, au
 		if err := model.Create(ctx, discussion); err != nil {
 			return nil, err
 		}
-		if err := replaceDiscussionLabels(ctx, discussion.ID, wsID, input.LabelIDs); err != nil {
+		if err := replaceLabelLinks(ctx, "discussion_labels", "discussion_id", discussion.ID, wsID, models.LabelKindDiscussion, input.LabelIDs); err != nil {
 			return nil, err
 		}
 		if err := RecordChange(ctx, liveupdates.Change{Topic: liveupdates.DiscussionsTopic, Kind: liveupdates.KindNew, Target: discussion.ID}); err != nil {
@@ -104,7 +104,7 @@ func UpdateDiscussion(ctx context.Context, id int64, input DiscussionInput) erro
 		if err != nil {
 			return err
 		}
-		if err := replaceDiscussionLabels(ctx, discussion.ID, discussion.WorkspaceID, input.LabelIDs); err != nil {
+		if err := replaceLabelLinks(ctx, "discussion_labels", "discussion_id", discussion.ID, discussion.WorkspaceID, models.LabelKindDiscussion, input.LabelIDs); err != nil {
 			return err
 		}
 		if err := RecordChange(ctx, liveupdates.Change{Topic: liveupdates.DiscussionTopic(discussion.ID), Kind: liveupdates.KindEdit, Target: discussion.ID}); err != nil {
@@ -154,24 +154,4 @@ func DeleteDiscussion(ctx context.Context, id int64) error {
 		}
 		return RecordChange(ctx, liveupdates.Change{Topic: liveupdates.WorkspacesTopic, Kind: liveupdates.KindEdit, Target: discussion.WorkspaceID})
 	})
-}
-
-// replaceDiscussionLabels keeps the legacy quiet-filtering contract: missing,
-// archived, wrong-kind, or out-of-scope label ids are simply not linked.
-func replaceDiscussionLabels(ctx context.Context, discussionID, wsID int64, labelIDs []int64) error {
-	if _, err := db.Exec(ctx,
-		"DELETE FROM discussion_labels WHERE discussion_id = ? AND label_id NOT IN (SELECT id FROM labels WHERE archived = 1)",
-		discussionID); err != nil {
-		return err
-	}
-	for _, labelID := range labelIDs {
-		if _, err := db.Exec(ctx,
-			`INSERT OR IGNORE INTO discussion_labels(discussion_id, label_id)
-				SELECT ?, id FROM labels WHERE id = ? AND kind = 'discussion' AND archived = 0
-				AND (workspace_id IS NULL OR workspace_id = ?)`,
-			discussionID, labelID, wsID); err != nil {
-			return err
-		}
-	}
-	return nil
 }

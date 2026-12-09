@@ -45,7 +45,7 @@ func CreateIssue(ctx context.Context, wsID int64, input IssueInput, authorID int
 		if err := model.Create(ctx, issue); err != nil {
 			return nil, err
 		}
-		if err := replaceIssueLabels(ctx, issue.ID, wsID, input.LabelIDs); err != nil {
+		if err := replaceLabelLinks(ctx, "issue_labels", "issue_id", issue.ID, wsID, models.LabelKindIssue, input.LabelIDs); err != nil {
 			return nil, err
 		}
 		if err := RecordChange(ctx, liveupdates.Change{Topic: liveupdates.IssuesTopic, Kind: liveupdates.KindNew, Target: issue.ID}); err != nil {
@@ -93,7 +93,7 @@ func UpdateIssue(ctx context.Context, id int64, input IssueInput) error {
 		if err != nil {
 			return err
 		}
-		if err := replaceIssueLabels(ctx, issue.ID, issue.WorkspaceID, input.LabelIDs); err != nil {
+		if err := replaceLabelLinks(ctx, "issue_labels", "issue_id", issue.ID, issue.WorkspaceID, models.LabelKindIssue, input.LabelIDs); err != nil {
 			return err
 		}
 		if err := RecordChange(ctx, liveupdates.Change{Topic: liveupdates.IssueTopic(issue.ID), Kind: liveupdates.KindEdit, Target: issue.ID}); err != nil {
@@ -139,7 +139,7 @@ func PatchIssue(ctx context.Context, wsID, id int64, patch IssuePatch) error {
 			return sql.ErrNoRows
 		}
 		if patch.SetLabels {
-			if err := replaceIssueLabels(ctx, id, wsID, patch.LabelIDs); err != nil {
+			if err := replaceLabelLinks(ctx, "issue_labels", "issue_id", id, wsID, models.LabelKindIssue, patch.LabelIDs); err != nil {
 				return err
 			}
 		}
@@ -194,24 +194,4 @@ func SetIssueStatus(ctx context.Context, id int64, status string) error {
 		}
 		return RecordChange(ctx, liveupdates.Change{Topic: liveupdates.IssuesTopic, Kind: liveupdates.KindStatus, Target: id})
 	})
-}
-
-// replaceIssueLabels keeps the legacy quiet-filtering contract: missing,
-// archived, wrong-kind, or out-of-scope label ids are simply not linked.
-func replaceIssueLabels(ctx context.Context, issueID, wsID int64, labelIDs []int64) error {
-	if _, err := db.Exec(ctx,
-		"DELETE FROM issue_labels WHERE issue_id = ? AND label_id NOT IN (SELECT id FROM labels WHERE archived = 1)",
-		issueID); err != nil {
-		return err
-	}
-	for _, labelID := range labelIDs {
-		if _, err := db.Exec(ctx,
-			`INSERT OR IGNORE INTO issue_labels(issue_id, label_id)
-				SELECT ?, id FROM labels WHERE id = ? AND kind = 'issue' AND archived = 0
-				AND (workspace_id IS NULL OR workspace_id = ?)`,
-			issueID, labelID, wsID); err != nil {
-			return err
-		}
-	}
-	return nil
 }

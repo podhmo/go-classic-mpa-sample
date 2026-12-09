@@ -243,7 +243,7 @@ func TestIssueCreateUsesLaravelRoutesAndAuthenticatedAuthor(t *testing.T) {
 	res := client.WithoutRedirects().Post("/w/default/issues", url.Values{
 		"title":      {"  Laravel issue  "},
 		"body":       {"created **bold**"},
-		"label_id[]": {strconv.FormatInt(labelA.ID, 10), strconv.FormatInt(labelB.ID, 10), "bogus"},
+		"label_id[]": {strconv.FormatInt(labelA.ID, 10), strconv.FormatInt(labelA.ID, 10), strconv.FormatInt(labelB.ID, 10), "bogus"},
 		"draft_key":  {draftKey},
 	})
 	res.AssertStatus(http.StatusSeeOther).AssertCookie("zatudan_draft_posted", draftKey)
@@ -403,6 +403,43 @@ func TestIssueEditUsesLaravelRoutes(t *testing.T) {
 		t.Errorf("updated issue mismatch: %+v", updated)
 	}
 	client.AssertDatabaseMissing("issue_labels", db.Values{"issue_id": issue.ID})
+}
+
+func TestIssueEditRetainsArchivedLabelLinks(t *testing.T) {
+	client := tests.New(t)
+	ws, err := model.Query[models.Workspace]().Where("slug", "=", "default").First(client.Context())
+	if err != nil {
+		t.Fatalf("default workspace: %v", err)
+	}
+	activeLabel := client.Create(factories.Label.For("workspace", ws), func(label *models.Label) {
+		label.Name = "retained-active-label"
+		label.Color = "#123456"
+	})
+	archivedLabel := client.Create(factories.Label.For("workspace", ws), func(label *models.Label) {
+		label.Name = "retained-archived-label"
+		label.Color = "#654321"
+	})
+	issue, err := actions.CreateIssue(client.Context(), ws.ID, actions.IssueInput{
+		Title:    "label retention",
+		Body:     "before",
+		LabelIDs: []int64{activeLabel.ID, archivedLabel.ID},
+	}, 0)
+	if err != nil {
+		t.Fatalf("create issue: %v", err)
+	}
+	if err := actions.ArchiveLabel(client.Context(), archivedLabel.ID, true); err != nil {
+		t.Fatalf("archive label: %v", err)
+	}
+
+	editURL := fmt.Sprintf("/w/default/issues/%d/edit", issue.ID)
+	client.Post(editURL, url.Values{
+		"title":   {"label retention"},
+		"body":    {"after"},
+		"version": {"1"},
+	}).AssertRedirect(fmt.Sprintf("/w/default/issues/%d", issue.ID))
+
+	client.AssertDatabaseMissing("issue_labels", db.Values{"issue_id": issue.ID, "label_id": activeLabel.ID})
+	client.AssertDatabaseHas("issue_labels", db.Values{"issue_id": issue.ID, "label_id": archivedLabel.ID})
 }
 
 func TestIssueEditValidationRedirectsBackWithOldInput(t *testing.T) {

@@ -1602,3 +1602,8 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 ## workspace collection routesもprefix groupで登録する（2026-12-10）
 
 - `/workspaces` collectionはworkspace resourceのcollection routeなので、path/name repetitionを `route.Prefix("/workspaces").Name("workspaces.")` へ集約する。一方、scoped `/w/{workspace}/delete` はcollection path prefixを持たないため、このgroupへ入れず既存の scoped registration とroute nameを維持する。
+
+## issue/discussion label link syncはshared helperのbuilder/model queryで行う（2026-12-10）
+
+- issue/discussionのpivot syncは同じlegacy contractを持つ。raw `INSERT OR IGNORE ... SELECT` / correlated DELETEを残す代わりに、archived label subqueryを使うbuilder delete、valid labelのmodel query、dedup済みidsのbuilder insertへ寄せる。missing/wrong-kind/out-of-scope idのquiet filtering、archived化済みlinkの保持、duplicate inputの無害化は維持する。
+- このcontractはfeature testで固定する。archive済みlabel linkがedit時に残ることは素直には読めない挙動なので、legacy compatibilityとして明示的にassertする。

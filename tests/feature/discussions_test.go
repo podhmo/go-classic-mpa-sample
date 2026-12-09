@@ -218,7 +218,7 @@ func TestDiscussionCreateUsesLaravelRoutes(t *testing.T) {
 		"title":       {"  Laravel discussion  "},
 		"body":        {"created **bold**"},
 		"category_id": {strconv.FormatInt(category.ID, 10)},
-		"label_id[]":  {strconv.FormatInt(labelA.ID, 10), strconv.FormatInt(labelB.ID, 10), "bogus"},
+		"label_id[]":  {strconv.FormatInt(labelA.ID, 10), strconv.FormatInt(labelA.ID, 10), strconv.FormatInt(labelB.ID, 10), "bogus"},
 		"draft_key":   {draftKey},
 	})
 	res.AssertStatus(http.StatusSeeOther).AssertCookie("zatudan_draft_posted", draftKey)

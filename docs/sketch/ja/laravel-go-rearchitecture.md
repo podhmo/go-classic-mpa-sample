@@ -1201,3 +1201,6 @@ issues/discussions/labels/pullsのnested prefix routerへ `.Name("<resource>.")`
 ## 実装ログ: workspace collection route table の prefix group 化（2026-12-10）
 
 `/workspaces` collectionのindex/create/store/fragments/eventsをnested prefix+Name prefixへ移した。scoped delete/destroyはcollection pathに属さないためgroup化せず、URL/name contractを維持した。`routes` testにrepresentative workspace fragment name/URI assertionを追加し、workspace feature subsetを通した。route table構成を変えたため `make test-storybook` も最終確認で実行する。
+## 実装ログ: label link sync の model/query-builder 化（2026-12-10）
+
+`replaceIssueLabels` / `replaceDiscussionLabels` の重複したraw SQLをshared `replaceLabelLinks` へ集約し、builder subquery delete、model valid-label query、builder insertへ置き換えた。create testではvalid label idのduplicateとbogus idを送ってquiet filteringを確認し、issue edit testではactive link削除とarchived link保持をdatabase assertionで固定した。backend-only変更のため `make test-storybook` は省略した。
