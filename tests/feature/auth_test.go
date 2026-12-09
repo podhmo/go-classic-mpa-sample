@@ -609,3 +609,70 @@ func TestLaravelErrorPageResolvesCurrentUser(t *testing.T) {
 		t.Error("Laravel-rendered error page did not resolve the authenticated user")
 	}
 }
+
+func TestLaravelLoginMigratesLegacyArgonPasswordThroughModelAction(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "test.db")
+	srv, _, database := newExperimentServerWithDatabase(t, dbPath)
+	defer srv.Close()
+	client := experimentClient(t)
+
+	legacy, err := auth.HashPassword("correct horse")
+	if err != nil {
+		t.Fatalf("HashPassword: %v", err)
+	}
+	if _, err := database.DB.Pool().ExecContext(t.Context(),
+		"INSERT INTO users(name, password_hash, created_at) VALUES('legacy', ?, '2026-01-01 00:00:00')", legacy); err != nil {
+		t.Fatalf("insert legacy user: %v", err)
+	}
+
+	loginLaravel(t, client, srv.URL, "legacy", "correct horse")
+	res, err := client.Get(srv.URL + "/workspaces")
+	if err != nil {
+		t.Fatalf("GET workspaces: %v", err)
+	}
+	if body := readBody(t, res); !strings.Contains(body, "@legacy") {
+		t.Error("legacy user did not log in through the Laravel auth flow")
+	}
+
+	var migrated, old sql.NullString
+	if err := database.DB.Pool().QueryRowContext(t.Context(),
+		"SELECT password, password_hash FROM users WHERE name = 'legacy'").Scan(&migrated, &old); err != nil {
+		t.Fatalf("read migrated user: %v", err)
+	}
+	if !migrated.Valid || !strings.HasPrefix(migrated.String, "$2y$") {
+		t.Errorf("migrated bcrypt password = %#v, want $2y$ hash", migrated)
+	}
+	if old.Valid {
+		t.Errorf("legacy password hash remains after login migration: %q", old.String)
+	}
+}
+
+func TestLaravelLoginSkipsMigrationForLegacyPasswordBeyondBcryptLimit(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "test.db")
+	srv, _, database := newExperimentServerWithDatabase(t, dbPath)
+	defer srv.Close()
+	client := experimentClient(t)
+	password := strings.Repeat("x", 73)
+
+	legacy, err := auth.HashPassword(password)
+	if err != nil {
+		t.Fatalf("HashPassword: %v", err)
+	}
+	if _, err := database.DB.Pool().ExecContext(t.Context(),
+		"INSERT INTO users(name, password_hash, created_at) VALUES('long-legacy', ?, '2026-01-01 00:00:00')", legacy); err != nil {
+		t.Fatalf("insert legacy user: %v", err)
+	}
+
+	loginLaravel(t, client, srv.URL, "long-legacy", password)
+	var migrated, old sql.NullString
+	if err := database.DB.Pool().QueryRowContext(t.Context(),
+		"SELECT password, password_hash FROM users WHERE name = 'long-legacy'").Scan(&migrated, &old); err != nil {
+		t.Fatalf("read legacy user: %v", err)
+	}
+	if migrated.Valid {
+		t.Errorf("overlong legacy password was migrated to bcrypt: %q", migrated.String)
+	}
+	if !old.Valid {
+		t.Error("overlong legacy password hash was cleared")
+	}
+}

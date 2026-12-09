@@ -10,27 +10,24 @@ import (
 
 	laravelauth "go.laravel.com/auth"
 	"go.laravel.com/hash"
-	"go.laravel.com/model"
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
 	lweb "go.laravel.com/web"
 
+	"github.com/podhmo/go-classic-mpa-sample/actions"
 	passwordauth "github.com/podhmo/go-classic-mpa-sample/internal/auth"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
-	"github.com/podhmo/go-classic-mpa-sample/models"
 	"github.com/podhmo/go-classic-mpa-sample/services"
 	"github.com/podhmo/go-classic-mpa-sample/support/i18n"
 	"github.com/podhmo/go-classic-mpa-sample/support/layout"
 	"github.com/podhmo/go-classic-mpa-sample/support/partial"
 )
 
-// Store is the account surface consumed by the auth resource. The users
-// table is still store-owned while persistence migrates; browser session auth
-// itself is Laravel-owned, with legacy sessions only as a cleanup target.
+// Store is the legacy-session cleanup surface consumed by logout. Browser
+// account reads/writes are Laravel model actions; legacy sessions are only a
+// migration cleanup target.
 type Store interface {
-	AuthenticateUser(context.Context, string, string) (*store.User, error)
-	CreateUser(context.Context, string, string) (int64, error)
 	DeleteSession(context.Context, string) error
 }
 
@@ -94,14 +91,6 @@ func page(r *lweb.Request, next string) authPage {
 	return authPage{Base: layout.Resolve(r), Next: legacyweb.SafeNext(next)}
 }
 
-func findLaravelUser(r *lweb.Request, id int64) (*models.User, error) {
-	user, err := model.Find[models.User](r, id)
-	if err != nil {
-		return nil, err
-	}
-	return &user, nil
-}
-
 func RegisterForm(r *lweb.Request) *lweb.Response {
 	next := legacyweb.SafeNext(r.URL.Query().Get("next"))
 	page := page(r, next)
@@ -114,7 +103,6 @@ func RegisterForm(r *lweb.Request) *lweb.Response {
 }
 
 func Register(r *lweb.Request) *lweb.Response {
-	st := services.From(r).Store
 	form := registerInput{lang: i18n.StateFrom(r.Context()).Lang}
 	if err := r.ValidateInto(&form); err != nil {
 		if invalid := partial.ValidationInputError(err); invalid != nil {
@@ -128,16 +116,11 @@ func Register(r *lweb.Request) *lweb.Response {
 	if err != nil {
 		return lweb.Fail(err)
 	}
-	userID, err := st.CreateUser(r, form.Name, hash)
+	user, err := actions.CreateUser(r, form.Name, hash)
 	if errors.Is(err, store.ErrDuplicateName) {
 		invalid := &lweb.InputError{Fields: validation.Errors{{Field: "name", Messages: []string{legacyweb.MessageText(form.lang, "AuthNameTaken")}}}}
 		return redirectRegisterInvalid(r, invalid, form, next)
 	}
-	if err != nil {
-		return lweb.Fail(err)
-	}
-
-	user, err := findLaravelUser(r, userID)
 	if err != nil {
 		return lweb.Fail(err)
 	}
@@ -159,14 +142,13 @@ func LoginForm(r *lweb.Request) *lweb.Response {
 }
 
 func Login(r *lweb.Request) *lweb.Response {
-	st := services.From(r).Store
 	form := loginInput{lang: i18n.StateFrom(r.Context()).Lang}
 	if err := r.ValidateInto(&form); err != nil {
 		return lweb.Fail(err)
 	}
 	next := legacyweb.SafeNext(form.Next)
 
-	user, err := st.AuthenticateUser(r, form.Name, form.Password)
+	user, err := actions.AuthenticateUser(r, form.Name, form.Password)
 	if errors.Is(err, store.ErrInvalidCredentials) {
 		time.Sleep(legacyweb.FailedLoginDelay)
 		return lweb.Invalid("name", legacyweb.MessageText(form.lang, "AuthLoginFailed"))
@@ -175,11 +157,7 @@ func Login(r *lweb.Request) *lweb.Response {
 		return lweb.Fail(err)
 	}
 
-	laravelUser, err := findLaravelUser(r, user.ID)
-	if err != nil {
-		return lweb.Fail(err)
-	}
-	if err := laravelauth.Login(r, laravelUser, false); err != nil {
+	if err := laravelauth.Login(r, user, false); err != nil {
 		return lweb.Fail(err)
 	}
 

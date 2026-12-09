@@ -24,6 +24,12 @@ func newExperimentServer(t *testing.T) (*httptest.Server, *store.Store) {
 
 func newExperimentServerAt(t *testing.T, dbPath string) (*httptest.Server, *store.Store) {
 	t.Helper()
+	srv, st, _ := newExperimentServerWithDatabase(t, dbPath)
+	return srv, st
+}
+
+func newExperimentServerWithDatabase(t *testing.T, dbPath string) (*httptest.Server, *store.Store, *bootstrap.Database) {
+	t.Helper()
 	database, err := bootstrap.OpenDatabase("sqlite:" + dbPath)
 	if err != nil {
 		t.Fatalf("bootstrap.OpenDatabase: %v", err)
@@ -49,7 +55,7 @@ func newExperimentServerAt(t *testing.T, dbPath string) (*httptest.Server, *stor
 		}
 	})
 
-	return httptest.NewServer(bootstrap.FrontController(app, legacy)), st
+	return httptest.NewServer(bootstrap.FrontController(app, legacy)), st, database
 }
 
 func experimentClient(t *testing.T) *http.Client {

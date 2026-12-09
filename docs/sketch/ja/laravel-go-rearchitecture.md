@@ -329,3 +329,9 @@ login state を直接 Laravel session に移した後も、layout/error/pull cre
 これまで `store.Open` が modernc sqlite poolを開き、Laravel側は同じ fileへ別 poolを開いていた。readだけなら動くが、model write + `changes` hintを1 transactionに入れる段階で poolが別々では joinできない。`bootstrap.OpenDatabase` を導入し、Laravel sqlite driverの `*db.DB` を先に開いて、その `Pool()` へ legacy storeを `store.FromDB` で載せる構成に変えた。`laravel.Options.DB` へ同じ handleを渡すため、session/model/store raw SQLは少なくとも同じ poolを共有する。
 
 まだ transaction ownership自体は移っていない。legacy store methodsは `*sql.DB` から自分で `BeginTx` するため、Laravel `db.Transaction` のcallback ctxへ自動的には joinしない。次のresource migrationでは write methodごとに `db.Transaction` へ寄せ、mutationと `changes` insertを同じctxで完了させる必要がある。close ownershipは Laravel `App.Close` も同じ DBを閉じるため二重closeになりうるが、database/sqlの `Close` はidempotentであり、composition rootでは appを先に閉じる順にしている。
+
+## 実装ログ: users の browser read/write を Laravel model action へ移す（2026-12-09）
+
+`models.User` に `db:"password_hash"` 付きの legacy hash fieldを足し、register/login は `actions/accounts.go` を使うようにした。`CreateUser` は `model.Create`、login時の Argon2id→bcrypt移行は `model.Update` で `password` 設定と `password_hash` NULL化を行う。handlerが行っていた `model.Find` の読み直しは不要になり、`auth.Login` には actionが返す hash込みmodelをそのまま渡す。
+
+users tableには `changes` hintがなく、他resourceとのwrite transactionもないため、shared pool整備後の最初のmodel write対象としては最も小さい。legacy storeの同名methodsは seed/test/legacy direct surfaceに残るが、production browser authでは呼ばれない。feature testでは Argon2id rowを直接入れて login後に `$2y$` bcryptへ移行すること、72バイト超過passwordが移行されずlegacy hashを残すことを確認した。

@@ -86,7 +86,7 @@ integer timestamp と datetime text が混ざると SQLite の type ordering と
    - bcrypt保存後に `auth.Login` する。
 4. 長期的に legacy `password_hash` を残すかは運用判断。全員の再ログインを待てないなら残りアカウントは password reset対象にする。zatudan は local self-hosted appなので、強制再設定より login-time migration を優先する。
 
-`auth.ModelUsers` 自体には password verification algorithmを差し替える extension point がない。したがって移行期間の login handler では `auth.Attempt` に直接任せず、上記 custom verification後に `auth.Login` を使う。bcrypt移行完了後は `auth.Attempt` へ寄せられる。
+`auth.ModelUsers` 自体には password verification algorithmを差し替える extension point がない。したがって移行期間の login handler では `auth.Attempt` に直接任せず、上記 custom verification後に `auth.Login` を使う。bcrypt移行完了後は `auth.Attempt` へ寄せられる。現在は `actions.AuthenticateUser` が model query/updateを直接行い、legacy Argon2id hashの検証とbcrypt移行を担う。
 
 ### browser session
 
@@ -108,7 +108,7 @@ integer timestamp と datetime text が混ざると SQLite の type ordering と
 
 依存が少なく、写経ではなく価値がある順。
 
-1. `models/user.go` — auth providerとlayout user resolutionの基盤。
+1. `models/user.go` — auth providerとlayout user resolutionの基盤。**done**。browser register/loginのusers write/readも `actions/accounts.go` の Laravel model操作へ移し、legacy storeの `CreateUser`/`AuthenticateUser` は production browser authのsystem of recordではなくなった。
 2. `models/workspace.go` / `models/label.go` — 小さく、validation uniquenessを `model.Unique` へ寄せられる。
 3. `models/issue.go` / `models/comment.go` — `issueload` の手動 route model解決を `model.FromRoute`/nested route modelへ寄せられるか評価。
 4. `models/discussion.go` / thread/reply — nested関係とanswer constraintが複雑なので後回し。

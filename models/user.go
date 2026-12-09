@@ -12,11 +12,12 @@ import (
 // store. Password is nullable during the Argon2id-to-bcrypt migration; a nil
 // password simply cannot satisfy bcrypt verification.
 type User struct {
-	ID            int64     `json:"id"`
-	Name          string    `json:"name"`
-	Password      *string   `json:"-"`
-	RememberToken *string   `json:"-"`
-	CreatedAt     time.Time `json:"created_at"`
+	ID             int64     `json:"id"`
+	Name           string    `json:"name"`
+	Password       *string   `json:"-"`
+	LegacyPassword *string   `db:"password_hash" json:"-"`
+	RememberToken  *string   `json:"-"`
+	CreatedAt      time.Time `json:"created_at"`
 }
 
 func (u User) AuthIdentifier() string {
