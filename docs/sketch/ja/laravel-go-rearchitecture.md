@@ -841,3 +841,9 @@ kernelがtrailing slashを落とすため、trailing slash requestだけはouter
 
 これは大型resourceをupstream Laravel Goのpackage-level action形へ寄せる最初のsliceである。`go test ./...`、`go vet ./...`、gofmt を通した。UI surface自体は変えていないため `make test-storybook` はこのsliceでは省略した。
 
+## 実装ログ: discussions handler transitional dependencies の除去（2026-12-09）
+
+`handlers/discussions` からも `dependencies` / `handlersFrom` とexported actionの薄いforwarderを除いた。list/create/edit/delete側とdetail/fragment側の両方でpackage-level functionがimplementationを持ち、SSEのhubだけ `services.From(r).Hub` を直接参照する。detail fileはもともと `services` importを持たなかったため、detail SSE endpointのdependency取得に合わせて追加した。
+
+exported route actionの名前とURL contractは変えず、private helperの呼び出しだけを関数へ平坦化した。`go test ./...`、`go vet ./...`、gofmt を通した。UI surface自体は変えていないため `make test-storybook` はこのsliceでは省略した。
+

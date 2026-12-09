@@ -13,6 +13,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/internal/events"
 	"github.com/podhmo/go-classic-mpa-sample/internal/export"
 	"github.com/podhmo/go-classic-mpa-sample/models"
+	"github.com/podhmo/go-classic-mpa-sample/services"
 	"github.com/podhmo/go-classic-mpa-sample/support/apperror"
 	"github.com/podhmo/go-classic-mpa-sample/support/discussionload"
 	"github.com/podhmo/go-classic-mpa-sample/support/moderation"
@@ -25,7 +26,7 @@ func discussionDetailURL(ws *models.Workspace, discussion *models.Discussion) st
 	return discussionload.URL(ws, discussion)
 }
 
-func (h *dependencies) detailPage(r *lweb.Request) (discussionDetailPage, error) {
+func detailPage(r *lweb.Request) (discussionDetailPage, error) {
 	return discussionload.Load(r)
 }
 
@@ -37,24 +38,24 @@ func findDiscussionReply(thread *models.DiscussionThread, id int64) *models.Disc
 	return discussionload.FindReply(thread, id)
 }
 
-func (h *dependencies) threadPage(r *lweb.Request) (discussionDetailPage, error) {
+func threadPage(r *lweb.Request) (discussionDetailPage, error) {
 	return discussionload.LoadThread(r)
 }
 
-func (h *dependencies) replyPage(r *lweb.Request) (discussionDetailPage, error) {
+func replyPage(r *lweb.Request) (discussionDetailPage, error) {
 	return discussionload.LoadReply(r)
 }
 
-func (h *dependencies) Show(r *lweb.Request) *lweb.Response {
-	page, err := h.detailPage(r)
+func Show(r *lweb.Request) *lweb.Response {
+	page, err := detailPage(r)
 	if err != nil {
 		return workspace.Error(err)
 	}
 	return lweb.View("discussions.show", page)
 }
 
-func (h *dependencies) Markdown(r *lweb.Request) *lweb.Response {
-	page, err := h.detailPage(r)
+func Markdown(r *lweb.Request) *lweb.Response {
+	page, err := detailPage(r)
 	if err != nil {
 		return workspace.Error(err)
 	}
@@ -63,15 +64,16 @@ func (h *dependencies) Markdown(r *lweb.Request) *lweb.Response {
 		WithHeader("Content-Disposition", fmt.Sprintf("inline; filename=%q", fmt.Sprintf("discussion-%d.md", page.Discussion.ID)))
 }
 
-func (h *dependencies) DetailEvents(r *lweb.Request) *lweb.Response {
-	if h.hub == nil {
+func DetailEvents(r *lweb.Request) *lweb.Response {
+	hub := services.From(r).Hub
+	if hub == nil {
 		return lweb.Abort(http.StatusNotFound)
 	}
-	page, err := h.detailPage(r)
+	page, err := detailPage(r)
 	if err != nil {
 		return workspace.Error(err)
 	}
-	ch, unsub := h.hub.Subscribe(events.DiscussionTopic(page.Discussion.ID))
+	ch, unsub := hub.Subscribe(events.DiscussionTopic(page.Discussion.ID))
 	return lweb.EventStream{
 		KeepAlive: 25 * time.Second,
 		Stream: func(send func(lweb.Event) error) error {
@@ -135,20 +137,20 @@ func filterDiscussionReplies(comments []models.DiscussionComment, ids map[int64]
 	return out
 }
 
-func (h *dependencies) ArticleFragment(r *lweb.Request) *lweb.Response {
-	page, err := h.detailPage(r)
+func ArticleFragment(r *lweb.Request) *lweb.Response {
+	page, err := detailPage(r)
 	if err != nil {
 		return workspace.Error(err)
 	}
 	return lweb.View("discussions.show", page).Fragment("discussion_article")
 }
 
-func (h *dependencies) ThreadsFragment(r *lweb.Request) *lweb.Response {
+func ThreadsFragment(r *lweb.Request) *lweb.Response {
 	ids, err := parseLaravelIDSet(r)
 	if err != nil {
 		return apperror.Failure(http.StatusBadRequest, "ErrBadRequestH", "ErrInvalidIDs", nil)
 	}
-	page, err := h.detailPage(r)
+	page, err := detailPage(r)
 	if err != nil {
 		return workspace.Error(err)
 	}
@@ -156,7 +158,7 @@ func (h *dependencies) ThreadsFragment(r *lweb.Request) *lweb.Response {
 	return lweb.View("discussions.show", page).Fragment("discussion_threads_update")
 }
 
-func (h *dependencies) RepliesFragment(r *lweb.Request) *lweb.Response {
+func RepliesFragment(r *lweb.Request) *lweb.Response {
 	threadID, err := strconv.ParseInt(r.URL.Query().Get("thread"), 10, 64)
 	if err != nil || threadID < 1 {
 		return apperror.Failure(http.StatusBadRequest, "ErrBadRequestH", "ErrInvalidThreadID", nil)
@@ -165,7 +167,7 @@ func (h *dependencies) RepliesFragment(r *lweb.Request) *lweb.Response {
 	if err != nil {
 		return apperror.Failure(http.StatusBadRequest, "ErrBadRequestH", "ErrInvalidIDs", nil)
 	}
-	page, err := h.detailPage(r)
+	page, err := detailPage(r)
 	if err != nil {
 		return workspace.Error(err)
 	}

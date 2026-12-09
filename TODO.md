@@ -32,7 +32,7 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
 
 - [-] **large resource handler の transitional dependencies 除去**: issues/discussions/pullsに残るrequestごとのprivate struct assemblingを除き、upstream Laravel Goらしいpackage-level action + `services.From` の形へ寄せる。
   - [x] **issues handler dependencies の除去**: `handlers/issues` の `dependencies`/`handlersFrom` を除き、hub利用をevent endpoint内の `services.From` へ閉じ込める。
-  - [ ] **discussions handler dependencies の除去**: `handlers/discussions` の同種のtransitional shapeをissuesと同じ方針で除去する。
+  - [x] **discussions handler dependencies の除去**: `handlers/discussions` の同種のtransitional shapeをissuesと同じ方針で除去する。
   - [ ] **pulls handler dependencies の除去**: `handlers/pulls` の同種のtransitional shapeをissuesと同じ方針で除去する。
 
 - [x] **production legacy type dependency narrowing**: production handler/support/bootstrap から `internal/store` への残存依存を、type ownerごとにproduction support/model/actionsかexternal compatibility contractへ分ける。inventoryと分類は `docs/ja/decisions.md` の「production legacy type dependency」参照。
