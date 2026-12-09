@@ -62,7 +62,7 @@ func CreateIssue(ctx context.Context, wsID int64, input IssueInput, authorID int
 // semantics and records detail/list invalidation hints atomically.
 func UpdateIssue(ctx context.Context, id int64, input IssueInput) error {
 	return db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
-		query := db.Table("issues").Where("id", "=", id)
+		query := model.Query[models.Issue]().Where("id", "=", id)
 		if input.ExpectedVersion > 0 {
 			query = query.Where("version", "=", input.ExpectedVersion)
 		}
@@ -117,7 +117,7 @@ func PatchIssue(ctx context.Context, wsID, id int64, patch IssuePatch) error {
 		if patch.Body != nil {
 			values["body"] = *patch.Body
 		}
-		query := db.Table("issues").Where("id", "=", id).Where("workspace_id", "=", wsID)
+		query := model.Query[models.Issue]().Where("id", "=", id).Where("workspace_id", "=", wsID)
 		if patch.ExpectedVersion > 0 {
 			query = query.Where("version", "=", patch.ExpectedVersion)
 		}
@@ -126,7 +126,7 @@ func PatchIssue(ctx context.Context, wsID, id int64, patch IssuePatch) error {
 			return err
 		}
 		if affected == 0 {
-			exists, err := db.Table("issues").Where("id", "=", id).Where("workspace_id", "=", wsID).Count(ctx)
+			exists, err := model.Query[models.Issue]().Where("id", "=", id).Where("workspace_id", "=", wsID).Count(ctx)
 			if err != nil {
 				return err
 			}
@@ -179,7 +179,7 @@ func DeleteIssue(ctx context.Context, id int64) error {
 // status really changes, matching the legacy no-op-post contract.
 func SetIssueStatus(ctx context.Context, id int64, status string) error {
 	return db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
-		affected, err := db.Table("issues").Where("id", "=", id).Update(ctx, db.Values{
+		affected, err := model.Query[models.Issue]().Where("id", "=", id).Update(ctx, db.Values{
 			"status":     status,
 			"updated_at": db.Raw("CASE WHEN status != ? THEN ? ELSE updated_at END", status, time.Now().UTC()),
 		})

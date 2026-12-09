@@ -1694,3 +1694,8 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 ## workspace/label write queryもtype-aware model builderに置く（2026-12-10）
 
 - last workspace countとlabel optimistic updateはtable名文字列ではなく `model.Query[models.Workspace]` / `model.Query[models.Label]` を使う。labelのversion predicateとduplicate/not-found/conflict semanticsは変えない。
+
+## issue/discussion write queryはtype-aware model builderに置く（2026-12-10）
+
+- issue/discussion update/patch/statusとqa移行時のanswer clearはtable名文字列ではなくtype-aware model builderを使う。optimistic version predicate、workspace scoping、updated_atのexplicit/conditional writeはvaluesへ残し、builderのautomatic timestampに挙動を委ねない。
+- raw expressionが必要なのはversion incrementやno-op status更新時のupdated_at保持だけで、table/column ownershipはmodelへ寄せる。

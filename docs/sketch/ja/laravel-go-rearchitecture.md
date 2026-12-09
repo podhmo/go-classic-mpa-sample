@@ -1261,3 +1261,6 @@ thread/reply/answer/moderation writeをtable queryからtype-aware model builder
 ## 実装ログ: workspace/label write の model builder 化（2026-12-10）
 
 workspace countとlabel optimistic updateをtable queryからtype-aware model builderへ移した。backend-only変更のため `make test-storybook` は省略した。
+## 実装ログ: issue/discussion write の model builder 化（2026-12-10）
+
+issue/discussion update/patch/statusとanswer clearをtable queryからtype-aware model builderへ移した。conditional timestampとoptimistic concurrencyは変えない。backend-only変更のため `make test-storybook` は省略した。
