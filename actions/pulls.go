@@ -119,7 +119,9 @@ func DeletePull(ctx context.Context, id int64) error {
 		now := time.Now().UTC()
 		affected, err := db.Table("pull_requests").
 			Where("id", "=", id).
-			WhereRaw("(merge_expires_at IS NULL OR merge_expires_at <= ?)", now).
+			WhereGroup(func(q *db.Query) *db.Query {
+				return q.WhereNull("merge_expires_at").OrWhere("merge_expires_at", "<=", now)
+			}).
 			Delete(ctx)
 		if err != nil {
 			return err
@@ -167,7 +169,9 @@ func ClosePullRecord(ctx context.Context, id int64, headSHA, mergeBaseSHA string
 		affected, err := db.Table("pull_requests").
 			Where("id", "=", id).
 			Where("status", "=", models.PullStatusOpen).
-			WhereRaw("(merge_expires_at IS NULL OR merge_expires_at <= ?)", now).
+			WhereGroup(func(q *db.Query) *db.Query {
+				return q.WhereNull("merge_expires_at").OrWhere("merge_expires_at", "<=", now)
+			}).
 			Update(ctx, db.Values{
 				"status":         models.PullStatusClosed,
 				"head_sha":       nullableText(headSHA),
@@ -286,7 +290,9 @@ func reserveMerge(ctx context.Context, id int64) (int64, error) {
 	affected, err := db.Table("pull_requests").
 		Where("id", "=", id).
 		Where("status", "=", models.PullStatusOpen).
-		WhereRaw("(merge_expires_at IS NULL OR merge_expires_at <= ?)", now).
+		WhereGroup(func(q *db.Query) *db.Query {
+			return q.WhereNull("merge_expires_at").OrWhere("merge_expires_at", "<=", now)
+		}).
 		Update(ctx, db.Values{"merge_token": token, "merge_expires_at": now.Add(mergeLease)})
 	if err != nil {
 		return 0, err
@@ -322,7 +328,9 @@ func markMergedWithReservation(ctx context.Context, id int64, info PullMergeInfo
 		if token > 0 {
 			query = query.Where("merge_token", "=", token)
 		} else {
-			query = query.WhereRaw("(merge_expires_at IS NULL OR merge_expires_at <= ?)", now)
+			query = query.WhereGroup(func(q *db.Query) *db.Query {
+				return q.WhereNull("merge_expires_at").OrWhere("merge_expires_at", "<=", now)
+			})
 		}
 		affected, err := query.Update(ctx, db.Values{
 			"status":           models.PullStatusMerged,

@@ -1120,3 +1120,6 @@ pull request用git integrationを `internal/gitrepo` からroot `gitrepo` へ移
 ## 実装ログ: live update contract package の root ownership 化（2026-12-10）
 
 SSE invalidation hint/hubを `internal/events` からroot `liveupdates` へ移した。upstream structure.mdの `events/` はframework event/listenerの場所だが、zatudanのhubはSSE invalidation contractなので同名へは寄せず、domain名 `liveupdates` を選んだ。production actions、frozen classic store、SSE handlers、testsのimportを機械的に更新し、topic/kind/hub semanticsは変えていない。`go test ./liveupdates ./actions ./services ./internal/store ./internal/web -count=1` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。
+## 実装ログ: pull merge lease predicate の builder query 化（2026-12-10）
+
+pull delete/close/reserve/unowned-mergeのexpiry predicateを`WhereRaw`から`WhereGroup(WhereNull OR <=)`へ移した。OR条件の括弧はmerge lease correctnessなので`WhereGroup`で保持し、時間比較とtoken ownership semanticsは変えない。`go test ./actions ./tests/feature -run 'TestPull(Status|Merge|Delete|Close|Reopen)' -count=1` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。
