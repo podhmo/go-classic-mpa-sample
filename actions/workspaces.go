@@ -7,7 +7,7 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/model"
 
-	"github.com/podhmo/go-classic-mpa-sample/internal/events"
+	"github.com/podhmo/go-classic-mpa-sample/liveupdates"
 	"github.com/podhmo/go-classic-mpa-sample/models"
 )
 
@@ -34,7 +34,7 @@ func CreateWorkspace(ctx context.Context, input WorkspaceInput) (*models.Workspa
 			}
 			return nil, err
 		}
-		if err := RecordChange(ctx, events.Change{Topic: events.WorkspacesTopic, Kind: events.KindNew, Target: workspace.ID}); err != nil {
+		if err := RecordChange(ctx, liveupdates.Change{Topic: liveupdates.WorkspacesTopic, Kind: liveupdates.KindNew, Target: workspace.ID}); err != nil {
 			return nil, err
 		}
 		return workspace, nil
@@ -63,6 +63,6 @@ func DeleteWorkspace(ctx context.Context, slug string) error {
 		if err := model.Delete(ctx, &workspace); err != nil {
 			return err
 		}
-		return RecordChange(ctx, events.Change{Topic: events.WorkspacesTopic, Kind: events.KindDelete, Target: workspace.ID})
+		return RecordChange(ctx, liveupdates.Change{Topic: liveupdates.WorkspacesTopic, Kind: liveupdates.KindDelete, Target: workspace.ID})
 	})
 }

@@ -8,7 +8,7 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/model"
 
-	"github.com/podhmo/go-classic-mpa-sample/internal/events"
+	"github.com/podhmo/go-classic-mpa-sample/liveupdates"
 	"github.com/podhmo/go-classic-mpa-sample/models"
 )
 
@@ -48,10 +48,10 @@ func CreateIssue(ctx context.Context, wsID int64, input IssueInput, authorID int
 		if err := replaceIssueLabels(ctx, issue.ID, wsID, input.LabelIDs); err != nil {
 			return nil, err
 		}
-		if err := RecordChange(ctx, events.Change{Topic: events.IssuesTopic, Kind: events.KindNew, Target: issue.ID}); err != nil {
+		if err := RecordChange(ctx, liveupdates.Change{Topic: liveupdates.IssuesTopic, Kind: liveupdates.KindNew, Target: issue.ID}); err != nil {
 			return nil, err
 		}
-		if err := RecordChange(ctx, events.Change{Topic: events.WorkspacesTopic, Kind: events.KindEdit, Target: wsID}); err != nil {
+		if err := RecordChange(ctx, liveupdates.Change{Topic: liveupdates.WorkspacesTopic, Kind: liveupdates.KindEdit, Target: wsID}); err != nil {
 			return nil, err
 		}
 		return issue, nil
@@ -96,10 +96,10 @@ func UpdateIssue(ctx context.Context, id int64, input IssueInput) error {
 		if err := replaceIssueLabels(ctx, issue.ID, issue.WorkspaceID, input.LabelIDs); err != nil {
 			return err
 		}
-		if err := RecordChange(ctx, events.Change{Topic: events.IssueTopic(issue.ID), Kind: events.KindEdit, Target: issue.ID}); err != nil {
+		if err := RecordChange(ctx, liveupdates.Change{Topic: liveupdates.IssueTopic(issue.ID), Kind: liveupdates.KindEdit, Target: issue.ID}); err != nil {
 			return err
 		}
-		return RecordChange(ctx, events.Change{Topic: events.IssuesTopic, Kind: events.KindEdit, Target: issue.ID})
+		return RecordChange(ctx, liveupdates.Change{Topic: liveupdates.IssuesTopic, Kind: liveupdates.KindEdit, Target: issue.ID})
 	})
 }
 
@@ -143,10 +143,10 @@ func PatchIssue(ctx context.Context, wsID, id int64, patch IssuePatch) error {
 				return err
 			}
 		}
-		if err := RecordChange(ctx, events.Change{Topic: events.IssueTopic(id), Kind: events.KindEdit, Target: id}); err != nil {
+		if err := RecordChange(ctx, liveupdates.Change{Topic: liveupdates.IssueTopic(id), Kind: liveupdates.KindEdit, Target: id}); err != nil {
 			return err
 		}
-		return RecordChange(ctx, events.Change{Topic: events.IssuesTopic, Kind: events.KindEdit, Target: id})
+		return RecordChange(ctx, liveupdates.Change{Topic: liveupdates.IssuesTopic, Kind: liveupdates.KindEdit, Target: id})
 	})
 }
 
@@ -165,13 +165,13 @@ func DeleteIssue(ctx context.Context, id int64) error {
 		if err := model.Delete(ctx, &issue); err != nil {
 			return err
 		}
-		if err := RecordChange(ctx, events.Change{Topic: events.IssueTopic(issue.ID), Kind: events.KindDelete, Target: issue.ID}); err != nil {
+		if err := RecordChange(ctx, liveupdates.Change{Topic: liveupdates.IssueTopic(issue.ID), Kind: liveupdates.KindDelete, Target: issue.ID}); err != nil {
 			return err
 		}
-		if err := RecordChange(ctx, events.Change{Topic: events.IssuesTopic, Kind: events.KindDelete, Target: issue.ID}); err != nil {
+		if err := RecordChange(ctx, liveupdates.Change{Topic: liveupdates.IssuesTopic, Kind: liveupdates.KindDelete, Target: issue.ID}); err != nil {
 			return err
 		}
-		return RecordChange(ctx, events.Change{Topic: events.WorkspacesTopic, Kind: events.KindEdit, Target: issue.WorkspaceID})
+		return RecordChange(ctx, liveupdates.Change{Topic: liveupdates.WorkspacesTopic, Kind: liveupdates.KindEdit, Target: issue.WorkspaceID})
 	})
 }
 
@@ -189,10 +189,10 @@ func SetIssueStatus(ctx context.Context, id int64, status string) error {
 		if affected == 0 {
 			return sql.ErrNoRows
 		}
-		if err := RecordChange(ctx, events.Change{Topic: events.IssueTopic(id), Kind: events.KindStatus, Target: id}); err != nil {
+		if err := RecordChange(ctx, liveupdates.Change{Topic: liveupdates.IssueTopic(id), Kind: liveupdates.KindStatus, Target: id}); err != nil {
 			return err
 		}
-		return RecordChange(ctx, events.Change{Topic: events.IssuesTopic, Kind: events.KindStatus, Target: id})
+		return RecordChange(ctx, liveupdates.Change{Topic: liveupdates.IssuesTopic, Kind: liveupdates.KindStatus, Target: id})
 	})
 }
 

@@ -17,9 +17,9 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/actions"
 	"github.com/podhmo/go-classic-mpa-sample/bootstrap"
 	"github.com/podhmo/go-classic-mpa-sample/database/factories"
-	"github.com/podhmo/go-classic-mpa-sample/internal/events"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
+	"github.com/podhmo/go-classic-mpa-sample/liveupdates"
 	"github.com/podhmo/go-classic-mpa-sample/models"
 	"github.com/podhmo/go-classic-mpa-sample/support/inputlimits"
 	"github.com/podhmo/go-classic-mpa-sample/support/moderation"
@@ -184,7 +184,7 @@ func TestDiscussionThreadAndReplyPostsUseLaravelContracts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(changes) != 1 || changes[0].Topic != events.DiscussionTopic(discussion.ID) || changes[0].Kind != events.KindThread {
+	if len(changes) != 1 || changes[0].Topic != liveupdates.DiscussionTopic(discussion.ID) || changes[0].Kind != liveupdates.KindThread {
 		t.Errorf("changes = %+v, want one discussion thread hint", changes)
 	}
 
@@ -493,7 +493,7 @@ func TestDiscussionDetailEventsUseLaravelEventStream(t *testing.T) {
 		}
 		frames <- string(buf[:n])
 	}()
-	hub.Publish(events.Change{Topic: events.DiscussionTopic(discussionID), Kind: events.KindReply, Target: 77, Parent: threadID})
+	hub.Publish(liveupdates.Change{Topic: liveupdates.DiscussionTopic(discussionID), Kind: liveupdates.KindReply, Target: 77, Parent: threadID})
 	select {
 	case frame := <-frames:
 		for _, want := range []string{"event: reply\n", `"target":77`, `"parent":` + strconv.FormatInt(threadID, 10)} {

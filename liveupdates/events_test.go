@@ -1,4 +1,4 @@
-package events
+package liveupdates
 
 import (
 	"testing"

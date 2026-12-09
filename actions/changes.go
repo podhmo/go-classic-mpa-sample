@@ -7,13 +7,13 @@ import (
 
 	"go.laravel.com/db"
 
-	"github.com/podhmo/go-classic-mpa-sample/internal/events"
+	"github.com/podhmo/go-classic-mpa-sample/liveupdates"
 )
 
 // RecordChange writes one invalidation hint. Call it inside the same
 // transaction as the mutation it describes; watchers poll the changes table
 // after commit.
-func RecordChange(ctx context.Context, change events.Change) error {
+func RecordChange(ctx context.Context, change liveupdates.Change) error {
 	return db.Table("changes").Insert(ctx, db.Values{
 		"topic":      change.Topic,
 		"kind":       change.Kind,
@@ -46,7 +46,7 @@ type changeRow struct {
 // ListChanges returns the recorded changes with seq > after, in seq order.
 // The returned Seq is the table's position, distinct from the hub's
 // in-process sequence assigned on publish.
-func ListChanges(ctx context.Context, after int64) ([]events.Change, error) {
+func ListChanges(ctx context.Context, after int64) ([]liveupdates.Change, error) {
 	rows, err := db.Table("changes").
 		Select("seq", "topic", "kind", "target", "parent").
 		Where("seq", ">", after).
@@ -55,9 +55,9 @@ func ListChanges(ctx context.Context, after int64) ([]events.Change, error) {
 	if err != nil {
 		return nil, err
 	}
-	changes := make([]events.Change, len(rows))
+	changes := make([]liveupdates.Change, len(rows))
 	for i, row := range rows {
-		changes[i] = events.Change{Seq: row.Seq, Topic: row.Topic, Kind: row.Kind, Target: row.Target, Parent: row.Parent}
+		changes[i] = liveupdates.Change{Seq: row.Seq, Topic: row.Topic, Kind: row.Kind, Target: row.Target, Parent: row.Parent}
 	}
 	return changes, nil
 }
@@ -75,11 +75,11 @@ func PurgeChanges(ctx context.Context, before time.Time) error {
 // would let a commit slip between goroutine start and its first read.
 // Poll errors are logged and retried on the next tick; a dying database
 // makes the loop noisy but not dead.
-func WatchChanges(ctx context.Context, after int64, fn func(events.Change)) {
+func WatchChanges(ctx context.Context, after int64, fn func(liveupdates.Change)) {
 	watchChanges(ctx, watchInterval, after, fn)
 }
 
-func watchChanges(ctx context.Context, interval time.Duration, after int64, fn func(events.Change)) {
+func watchChanges(ctx context.Context, interval time.Duration, after int64, fn func(liveupdates.Change)) {
 	last := after
 	tick := time.NewTicker(interval)
 	defer tick.Stop()

@@ -18,9 +18,9 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/actions"
 	"github.com/podhmo/go-classic-mpa-sample/bootstrap"
 	"github.com/podhmo/go-classic-mpa-sample/database/factories"
-	"github.com/podhmo/go-classic-mpa-sample/internal/events"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
+	"github.com/podhmo/go-classic-mpa-sample/liveupdates"
 	"github.com/podhmo/go-classic-mpa-sample/models"
 	"github.com/podhmo/go-classic-mpa-sample/tests"
 )
@@ -101,7 +101,7 @@ func TestDiscussionEventsOutliveServerWriteTimeout(t *testing.T) {
 		}
 		frames <- string(buf[:n])
 	}()
-	hub.Publish(events.Change{Topic: events.DiscussionsTopic, Kind: events.KindNew, Target: 100})
+	hub.Publish(liveupdates.Change{Topic: liveupdates.DiscussionsTopic, Kind: liveupdates.KindNew, Target: 100})
 
 	select {
 	case frame := <-frames:
@@ -256,10 +256,10 @@ func TestDiscussionCreateUsesLaravelRoutes(t *testing.T) {
 	if len(changes) != 2 {
 		t.Fatalf("create changes = %#v, want discussions/new and workspaces/edit hints", changes)
 	}
-	if changes[0].Topic != events.DiscussionsTopic || changes[0].Kind != events.KindNew || changes[0].Target != id {
+	if changes[0].Topic != liveupdates.DiscussionsTopic || changes[0].Kind != liveupdates.KindNew || changes[0].Target != id {
 		t.Errorf("first create change = %#v, want discussions/new for %d", changes[0], id)
 	}
-	if changes[1].Topic != events.WorkspacesTopic || changes[1].Kind != events.KindEdit || changes[1].Target != created.WorkspaceID {
+	if changes[1].Topic != liveupdates.WorkspacesTopic || changes[1].Kind != liveupdates.KindEdit || changes[1].Target != created.WorkspaceID {
 		t.Errorf("second create change = %#v, want workspaces/edit for %d", changes[1], created.WorkspaceID)
 	}
 }
@@ -463,7 +463,7 @@ func TestDiscussionEditMovingToOpenClearsAnswerThroughModelAction(t *testing.T) 
 	}
 	var resync bool
 	for _, change := range changes {
-		if change.Topic == events.DiscussionTopic(discussion.ID) && change.Kind == events.KindResync && change.Target == discussion.ID {
+		if change.Topic == liveupdates.DiscussionTopic(discussion.ID) && change.Kind == liveupdates.KindResync && change.Target == discussion.ID {
 			resync = true
 		}
 	}
@@ -536,7 +536,7 @@ func TestDiscussionEventsUsesLaravelEventStream(t *testing.T) {
 		}
 		frames <- string(buf[:n])
 	}()
-	hub.Publish(events.Change{Topic: events.DiscussionsTopic, Kind: events.KindEdit, Target: 99})
+	hub.Publish(liveupdates.Change{Topic: liveupdates.DiscussionsTopic, Kind: liveupdates.KindEdit, Target: 99})
 
 	select {
 	case frame := <-frames:

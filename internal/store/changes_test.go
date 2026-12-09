@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/podhmo/go-classic-mpa-sample/internal/events"
+	"github.com/podhmo/go-classic-mpa-sample/liveupdates"
 )
 
 // The changes table is the live-updates channel: every committed mutation
@@ -33,13 +33,13 @@ func TestCommitTxRecordsChange(t *testing.T) {
 	if len(changes) != 3 {
 		t.Fatalf("want 3 changes, got %d: %+v", len(changes), changes)
 	}
-	if c := changes[0]; c.Topic != events.IssuesTopic || c.Kind != events.KindNew || c.Target != id {
+	if c := changes[0]; c.Topic != liveupdates.IssuesTopic || c.Kind != liveupdates.KindNew || c.Target != id {
 		t.Fatalf("got %+v", c)
 	}
-	if c := changes[1]; c.Topic != events.WorkspacesTopic || c.Kind != events.KindEdit || c.Target != 1 {
+	if c := changes[1]; c.Topic != liveupdates.WorkspacesTopic || c.Kind != liveupdates.KindEdit || c.Target != 1 {
 		t.Fatalf("got %+v", c)
 	}
-	if c := changes[2]; c.Topic != events.IssueTopic(id) || c.Kind != events.KindComment || c.Target != cid {
+	if c := changes[2]; c.Topic != liveupdates.IssueTopic(id) || c.Kind != liveupdates.KindComment || c.Target != cid {
 		t.Fatalf("got %+v", c)
 	}
 }
@@ -73,7 +73,7 @@ func TestListChangesOrdersAfterSeq(t *testing.T) {
 		t.Fatalf("want detail and list edit hints, got %+v", changes)
 	}
 	for _, c := range changes {
-		if c.Kind != events.KindEdit || (c.Topic != events.IssueTopic(id) && c.Topic != events.IssuesTopic) {
+		if c.Kind != liveupdates.KindEdit || (c.Topic != liveupdates.IssueTopic(id) && c.Topic != liveupdates.IssuesTopic) {
 			t.Fatalf("unexpected edit hint %+v", c)
 		}
 		if c.Seq <= last {
@@ -113,12 +113,12 @@ func TestAnswerChangeReportsPreviousMark(t *testing.T) {
 		t.Fatal(err)
 	}
 	answer := changes[len(changes)-2]
-	if answer.Topic != events.DiscussionTopic(did) || answer.Kind != events.KindAnswer ||
+	if answer.Topic != liveupdates.DiscussionTopic(did) || answer.Kind != liveupdates.KindAnswer ||
 		answer.Target != t2 || answer.Parent != t1 {
 		t.Fatalf("got %+v, want answer target=%d parent=%d", answer, t2, t1)
 	}
 	list := changes[len(changes)-1]
-	if list.Topic != events.DiscussionsTopic || list.Kind != events.KindEdit || list.Target != did {
+	if list.Topic != liveupdates.DiscussionsTopic || list.Kind != liveupdates.KindEdit || list.Target != did {
 		t.Fatalf("got %+v, want discussions-list edit hint for %d", list, did)
 	}
 }
@@ -159,7 +159,7 @@ func TestDiscussionListInvalidationHints(t *testing.T) {
 	}
 	var listEdits int
 	for _, c := range changes {
-		if c.Topic == events.DiscussionsTopic && c.Kind == events.KindEdit && c.Target == did {
+		if c.Topic == liveupdates.DiscussionsTopic && c.Kind == liveupdates.KindEdit && c.Target == did {
 			listEdits++
 		}
 	}
@@ -231,8 +231,8 @@ func TestWatchChangesAcrossStores(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := make(chan events.Change, 8)
-	go server.watchChanges(ctx, 10*time.Millisecond, after, func(c events.Change) { got <- c })
+	got := make(chan liveupdates.Change, 8)
+	go server.watchChanges(ctx, 10*time.Millisecond, after, func(c liveupdates.Change) { got <- c })
 
 	id, err := cli.CreateIssue(ctx, 1, IssueInput{Title: "from cli"}, 0)
 	if err != nil {
@@ -249,7 +249,7 @@ func TestWatchChangesAcrossStores(t *testing.T) {
 		select {
 		case c := <-got:
 			kinds = append(kinds, c.Kind)
-			if c.Kind == events.KindComment && c.Target != cid {
+			if c.Kind == liveupdates.KindComment && c.Target != cid {
 				t.Fatalf("got %+v", c)
 			}
 		case <-deadline:
@@ -273,8 +273,8 @@ func TestWatchChangesSkipsBacklog(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := make(chan events.Change, 8)
-	go s.watchChanges(ctx, 10*time.Millisecond, after, func(c events.Change) { got <- c })
+	got := make(chan liveupdates.Change, 8)
+	go s.watchChanges(ctx, 10*time.Millisecond, after, func(c liveupdates.Change) { got <- c })
 
 	select {
 	case c := <-got:
@@ -318,11 +318,11 @@ func TestIssueStatusRecordsListChange(t *testing.T) {
 	}
 	seen := map[string]bool{}
 	for _, c := range changes {
-		if c.Kind == events.KindStatus && c.Target == id {
+		if c.Kind == liveupdates.KindStatus && c.Target == id {
 			seen[c.Topic] = true
 		}
 	}
-	if !seen[events.IssueTopic(id)] || !seen[events.IssuesTopic] {
+	if !seen[liveupdates.IssueTopic(id)] || !seen[liveupdates.IssuesTopic] {
 		t.Fatalf("status changes = %+v, want detail and list topics", changes)
 	}
 }

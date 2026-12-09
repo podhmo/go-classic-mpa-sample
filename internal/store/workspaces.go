@@ -8,8 +8,8 @@ import (
 	"database/sql"
 	"errors"
 
-	"github.com/podhmo/go-classic-mpa-sample/internal/events"
 	"github.com/podhmo/go-classic-mpa-sample/internal/legacycontract"
+	"github.com/podhmo/go-classic-mpa-sample/liveupdates"
 	sqliteDriver "modernc.org/sqlite"
 	sqlite3 "modernc.org/sqlite/lib"
 )
@@ -116,7 +116,7 @@ func (s *Store) CreateWorkspace(ctx context.Context, in WorkspaceInput) (int64, 
 	if err != nil {
 		return 0, err
 	}
-	if err := s.commitTx(ctx, tx, events.Change{Topic: events.WorkspacesTopic, Kind: events.KindNew, Target: id}); err != nil {
+	if err := s.commitTx(ctx, tx, liveupdates.Change{Topic: liveupdates.WorkspacesTopic, Kind: liveupdates.KindNew, Target: id}); err != nil {
 		return 0, err
 	}
 	return id, nil
@@ -151,7 +151,7 @@ func (s *Store) DeleteWorkspace(ctx context.Context, slug string) error {
 	if _, err := tx.ExecContext(ctx, "DELETE FROM workspaces WHERE id = ?", id); err != nil {
 		return err
 	}
-	return s.commitTx(ctx, tx, events.Change{Topic: events.WorkspacesTopic, Kind: events.KindDelete, Target: id})
+	return s.commitTx(ctx, tx, liveupdates.Change{Topic: liveupdates.WorkspacesTopic, Kind: liveupdates.KindDelete, Target: id})
 }
 
 // EnsureDefaultWorkspace creates the 'default' workspace, but only when

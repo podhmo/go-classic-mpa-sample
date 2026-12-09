@@ -15,7 +15,7 @@ import (
 	lweb "go.laravel.com/web"
 
 	"github.com/podhmo/go-classic-mpa-sample/actions"
-	"github.com/podhmo/go-classic-mpa-sample/internal/events"
+	"github.com/podhmo/go-classic-mpa-sample/liveupdates"
 	"github.com/podhmo/go-classic-mpa-sample/resources"
 	"github.com/podhmo/go-classic-mpa-sample/services"
 	"github.com/podhmo/go-classic-mpa-sample/support/discussionload"
@@ -245,7 +245,7 @@ func Events(r *lweb.Request) *lweb.Response {
 	if hub == nil {
 		return lweb.Abort(http.StatusNotFound)
 	}
-	ch, unsub := hub.Subscribe(events.DiscussionsTopic)
+	ch, unsub := hub.Subscribe(liveupdates.DiscussionsTopic)
 	return lweb.StreamEvents(func(send func(lweb.Event) error) error {
 		defer unsub()
 		for {

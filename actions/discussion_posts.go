@@ -8,7 +8,7 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/model"
 
-	"github.com/podhmo/go-classic-mpa-sample/internal/events"
+	"github.com/podhmo/go-classic-mpa-sample/liveupdates"
 	"github.com/podhmo/go-classic-mpa-sample/models"
 )
 
@@ -28,7 +28,7 @@ func CreateDiscussionThread(ctx context.Context, discussionID int64, body string
 		if _, err := db.Table("discussions").Where("id", "=", discussionID).Update(ctx, db.Values{"updated_at": thread.CreatedAt}); err != nil {
 			return nil, err
 		}
-		if err := RecordChange(ctx, events.Change{Topic: events.DiscussionTopic(discussionID), Kind: events.KindThread, Target: thread.ID}); err != nil {
+		if err := RecordChange(ctx, liveupdates.Change{Topic: liveupdates.DiscussionTopic(discussionID), Kind: liveupdates.KindThread, Target: thread.ID}); err != nil {
 			return nil, err
 		}
 		return thread, nil
@@ -60,7 +60,7 @@ func CreateDiscussionReply(ctx context.Context, discussionID, threadID int64, bo
 		if _, err := db.Table("discussions").Where("id", "=", discussionID).Update(ctx, db.Values{"updated_at": reply.CreatedAt}); err != nil {
 			return nil, err
 		}
-		if err := RecordChange(ctx, events.Change{Topic: events.DiscussionTopic(discussionID), Kind: events.KindReply, Target: reply.ID, Parent: threadID}); err != nil {
+		if err := RecordChange(ctx, liveupdates.Change{Topic: liveupdates.DiscussionTopic(discussionID), Kind: liveupdates.KindReply, Target: reply.ID, Parent: threadID}); err != nil {
 			return nil, err
 		}
 		return reply, nil
@@ -122,9 +122,9 @@ func SetThreadAnswer(ctx context.Context, discussionID, threadID int64, answer b
 		if _, err := db.Table("discussions").Where("id", "=", discussionID).Update(ctx, db.Values{"updated_at": time.Now().UTC()}); err != nil {
 			return err
 		}
-		if err := RecordChange(ctx, events.Change{Topic: events.DiscussionTopic(discussionID), Kind: events.KindAnswer, Target: threadID, Parent: previous}); err != nil {
+		if err := RecordChange(ctx, liveupdates.Change{Topic: liveupdates.DiscussionTopic(discussionID), Kind: liveupdates.KindAnswer, Target: threadID, Parent: previous}); err != nil {
 			return err
 		}
-		return RecordChange(ctx, events.Change{Topic: events.DiscussionsTopic, Kind: events.KindEdit, Target: discussionID})
+		return RecordChange(ctx, liveupdates.Change{Topic: liveupdates.DiscussionsTopic, Kind: liveupdates.KindEdit, Target: discussionID})
 	})
 }

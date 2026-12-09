@@ -203,7 +203,8 @@ export/   one markdown document per issue/discussion/pull request — shared by
                    the API, the web /markdown routes and `zatu view --markdown`
 gitrepo/  git operations for pull requests: repo resolution, log/diff/
                    merge-base wrappers, merge execution (worktree + plumbing paths)
-internal/auth/     argon2id password hashes + opaque session tokens
+liveupdates/       SSE invalidation hint contract + in-process fan-out hub
+support/passwordauth/  argon2id legacy verification, bcrypt hashes + opaque tokens
 internal/e2etests/ CLI end-to-end tests (build tag `e2e`)
 internal/web/templates/  layout.html + one file per page ({{define "content"}}) + fragments.html
 resources/static/          app.css + one-purpose ES modules

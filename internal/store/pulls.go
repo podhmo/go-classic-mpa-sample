@@ -15,8 +15,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/podhmo/go-classic-mpa-sample/internal/events"
 	"github.com/podhmo/go-classic-mpa-sample/internal/legacycontract"
+	"github.com/podhmo/go-classic-mpa-sample/liveupdates"
 )
 
 const (
@@ -145,7 +145,7 @@ func (s *Store) CreatePullRequest(ctx context.Context, in PRInput, authorID int6
 		return 0, err
 	}
 	if err := s.commitTx(ctx, tx,
-		events.Change{Topic: events.PullsTopic, Kind: events.KindNew, Target: id}); err != nil {
+		liveupdates.Change{Topic: liveupdates.PullsTopic, Kind: liveupdates.KindNew, Target: id}); err != nil {
 		return 0, err
 	}
 	if pin != nil {
@@ -184,7 +184,7 @@ func (s *Store) UpdatePullRequest(ctx context.Context, id int64, in PRInput) err
 		return err
 	}
 	return s.commitTx(ctx, tx,
-		events.Change{Topic: events.PullRequestTopic(id), Kind: events.KindEdit, Target: id})
+		liveupdates.Change{Topic: liveupdates.PullRequestTopic(id), Kind: liveupdates.KindEdit, Target: id})
 }
 
 // DeletePullRequest removes the PR and its comments (CASCADE).
@@ -220,8 +220,8 @@ func (s *Store) DeletePullRequest(ctx context.Context, id int64) error {
 		return ErrInvalidPRTransition
 	}
 	return s.commitTx(ctx, tx,
-		events.Change{Topic: events.PullRequestTopic(id), Kind: events.KindDelete, Target: id},
-		events.Change{Topic: events.PullsTopic, Kind: events.KindDelete, Target: id})
+		liveupdates.Change{Topic: liveupdates.PullRequestTopic(id), Kind: liveupdates.KindDelete, Target: id},
+		liveupdates.Change{Topic: liveupdates.PullsTopic, Kind: liveupdates.KindDelete, Target: id})
 }
 
 // ClosePullRequest records the final head/merge-base resolution and moves
@@ -266,8 +266,8 @@ func (s *Store) ClosePullRequest(ctx context.Context, id int64, headSHA, mergeBa
 		return ErrInvalidPRTransition
 	}
 	return s.commitTx(ctx, tx,
-		events.Change{Topic: events.PullRequestTopic(id), Kind: events.KindStatus, Target: id},
-		events.Change{Topic: events.PullsTopic, Kind: events.KindStatus, Target: id})
+		liveupdates.Change{Topic: liveupdates.PullRequestTopic(id), Kind: liveupdates.KindStatus, Target: id},
+		liveupdates.Change{Topic: liveupdates.PullsTopic, Kind: liveupdates.KindStatus, Target: id})
 }
 
 // ReopenPullRequest moves closed → open, clearing closed_at. Merged is
@@ -307,8 +307,8 @@ func (s *Store) ReopenPullRequest(ctx context.Context, id int64) error {
 		return ErrInvalidPRTransition
 	}
 	return s.commitTx(ctx, tx,
-		events.Change{Topic: events.PullRequestTopic(id), Kind: events.KindStatus, Target: id},
-		events.Change{Topic: events.PullsTopic, Kind: events.KindStatus, Target: id})
+		liveupdates.Change{Topic: liveupdates.PullRequestTopic(id), Kind: liveupdates.KindStatus, Target: id},
+		liveupdates.Change{Topic: liveupdates.PullsTopic, Kind: liveupdates.KindStatus, Target: id})
 }
 
 // mergeLease bounds a merge reservation. Callers give the git operation a
@@ -431,8 +431,8 @@ func (s *Store) MarkMergedWithReservation(ctx context.Context, id int64, info PR
 		return ErrInvalidPRTransition
 	}
 	return s.commitTx(ctx, tx,
-		events.Change{Topic: events.PullRequestTopic(id), Kind: events.KindStatus, Target: id},
-		events.Change{Topic: events.PullsTopic, Kind: events.KindStatus, Target: id})
+		liveupdates.Change{Topic: liveupdates.PullRequestTopic(id), Kind: liveupdates.KindStatus, Target: id},
+		liveupdates.Change{Topic: liveupdates.PullsTopic, Kind: liveupdates.KindStatus, Target: id})
 }
 
 // prCommentColumns lists pr_comments in the order scanPRComment expects
@@ -517,7 +517,7 @@ func (s *Store) CreatePRComment(ctx context.Context, prID int64, in PRCommentInp
 		return 0, err
 	}
 	if err := s.commitTx(ctx, tx,
-		events.Change{Topic: events.PullRequestTopic(prID), Kind: events.KindComment, Target: id}); err != nil {
+		liveupdates.Change{Topic: liveupdates.PullRequestTopic(prID), Kind: liveupdates.KindComment, Target: id}); err != nil {
 		return 0, err
 	}
 	return id, nil
@@ -558,7 +558,7 @@ func (s *Store) UpdatePRCommentVersion(ctx context.Context, prID, commentID int6
 		return err
 	}
 	return s.commitTx(ctx, tx,
-		events.Change{Topic: events.PullRequestTopic(prID), Kind: events.KindComment, Target: commentID})
+		liveupdates.Change{Topic: liveupdates.PullRequestTopic(prID), Kind: liveupdates.KindComment, Target: commentID})
 }
 
 // DeletePRComment removes a comment permanently.
@@ -577,7 +577,7 @@ func (s *Store) DeletePRComment(ctx context.Context, prID, commentID int64) erro
 		return err
 	}
 	return s.commitTx(ctx, tx,
-		events.Change{Topic: events.PullRequestTopic(prID), Kind: events.KindRemove, Target: commentID})
+		liveupdates.Change{Topic: liveupdates.PullRequestTopic(prID), Kind: liveupdates.KindRemove, Target: commentID})
 }
 
 // SetPRCommentHidden minimizes a comment with a required reason, or
@@ -596,7 +596,7 @@ func (s *Store) SetPRCommentHidden(ctx context.Context, prID, commentID int64, r
 		return err
 	}
 	return s.commitTx(ctx, tx,
-		events.Change{Topic: events.PullRequestTopic(prID), Kind: events.KindComment, Target: commentID})
+		liveupdates.Change{Topic: liveupdates.PullRequestTopic(prID), Kind: liveupdates.KindComment, Target: commentID})
 }
 
 // nullStr maps "" to SQL NULL for the anchor fields whose CHECK needs

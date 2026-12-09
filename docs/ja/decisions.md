@@ -1496,3 +1496,8 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 
 - Argon2id legacy hash verification、bcrypt migration hash、opaque session/API token primitiveはclassic persistenceではなくproduction auth actionとfrozen classic storeが共有するcredential primitiveである。upstream structure.mdのroot package方針に合わせ、`internal/auth` から `support/passwordauth` へ移した。
 - `support/authflow` はbrowser form/input/next URL policyを持ち、`support/passwordauth` はcryptographic primitiveだけを持つ。両者をmergeせず、legacy Argon2id compatibilityもbcrypt migration contractも変えない。
+
+## SSE invalidation contract は root `liveupdates` package が持つ（2026-12-10）
+
+- `internal/events` の `Change`/`Hub` はupstream framework event/listenerではなく、changes tableをwrite-through logとするSSE invalidation hint配送である。root `events` へ移すとframework eventと誤認するため、root `liveupdates` というdomain名へ移した。
+- production actionsとfrozen classic storeは同じhint contractを参照するが、ownershipはpersistence implementationではなくlive-update contract packageにある。`services.Services` は引き続きshared `*liveupdates.Hub` をthin wiringとして持ち、framework `event.Dispatch` / `listeners.All` へは分離しない。

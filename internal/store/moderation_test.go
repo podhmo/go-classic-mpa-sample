@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/podhmo/go-classic-mpa-sample/internal/events"
+	"github.com/podhmo/go-classic-mpa-sample/liveupdates"
 )
 
 // findCommentID returns one comment of the issue by id, or nil.
@@ -392,23 +392,23 @@ func TestModerationEvents(t *testing.T) {
 		target, parent int64
 	}{
 		{"edit comment", func() error { return s.UpdateComment(ctx, issueID, cid, "c2") },
-			events.IssueTopic(issueID), "comment", cid, 0},
+			liveupdates.IssueTopic(issueID), "comment", cid, 0},
 		{"hide comment", func() error { return s.SetCommentHidden(ctx, issueID, cid, HideReasonSpam) },
-			events.IssueTopic(issueID), "comment", cid, 0},
+			liveupdates.IssueTopic(issueID), "comment", cid, 0},
 		{"delete comment", func() error { return s.DeleteComment(ctx, issueID, cid) },
-			events.IssueTopic(issueID), "remove", cid, 0},
+			liveupdates.IssueTopic(issueID), "remove", cid, 0},
 		{"edit thread", func() error { return s.UpdateDiscussionThread(ctx, did, tid, "t2") },
-			events.DiscussionTopic(did), "thread", tid, 0},
+			liveupdates.DiscussionTopic(did), "thread", tid, 0},
 		{"hide thread", func() error { return s.SetDiscussionThreadHidden(ctx, did, tid, HideReasonOutdated) },
-			events.DiscussionTopic(did), "thread", tid, 0},
+			liveupdates.DiscussionTopic(did), "thread", tid, 0},
 		{"edit reply", func() error { return s.UpdateDiscussionComment(ctx, did, tid, rid, "r2") },
-			events.DiscussionTopic(did), "reply", rid, tid},
+			liveupdates.DiscussionTopic(did), "reply", rid, tid},
 		{"hide reply", func() error { return s.SetDiscussionCommentHidden(ctx, did, tid, rid, HideReasonAbuse) },
-			events.DiscussionTopic(did), "reply", rid, tid},
+			liveupdates.DiscussionTopic(did), "reply", rid, tid},
 		{"delete reply", func() error { return s.DeleteDiscussionComment(ctx, did, tid, rid) },
-			events.DiscussionTopic(did), "remove", rid, tid},
+			liveupdates.DiscussionTopic(did), "remove", rid, tid},
 		{"delete thread", func() error { return s.DeleteDiscussionThread(ctx, did, tid) },
-			events.DiscussionTopic(did), "remove", tid, 0},
+			liveupdates.DiscussionTopic(did), "remove", tid, 0},
 	}
 	for _, st := range steps {
 		if err := st.run(); err != nil {

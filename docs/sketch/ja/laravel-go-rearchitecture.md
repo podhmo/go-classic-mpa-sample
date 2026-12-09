@@ -1117,3 +1117,6 @@ pull request用git integrationを `internal/gitrepo` からroot `gitrepo` へ移
 ## 実装ログ: password credential primitive の support ownership 化（2026-12-10）
 
 `internal/auth` のcredential primitiveを `support/passwordauth` へ移し、production actions/handlers/demoseedとfrozen classic store/webのimportを更新した。browser auth flow policyは既存 `support/authflow`、hash/token primitiveは `support/passwordauth` という責務分離にし、legacy Argon2id migrationとbcrypt 72-byte boundaryは変えない。`go test ./support/passwordauth ./actions ./handlers/auth ./internal/store -count=1` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。
+## 実装ログ: live update contract package の root ownership 化（2026-12-10）
+
+SSE invalidation hint/hubを `internal/events` からroot `liveupdates` へ移した。upstream structure.mdの `events/` はframework event/listenerの場所だが、zatudanのhubはSSE invalidation contractなので同名へは寄せず、domain名 `liveupdates` を選んだ。production actions、frozen classic store、SSE handlers、testsのimportを機械的に更新し、topic/kind/hub semanticsは変えていない。`go test ./liveupdates ./actions ./services ./internal/store ./internal/web -count=1` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。

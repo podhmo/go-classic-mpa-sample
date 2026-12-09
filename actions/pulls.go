@@ -13,7 +13,7 @@ import (
 	"go.laravel.com/model"
 
 	"github.com/podhmo/go-classic-mpa-sample/gitrepo"
-	"github.com/podhmo/go-classic-mpa-sample/internal/events"
+	"github.com/podhmo/go-classic-mpa-sample/liveupdates"
 	"github.com/podhmo/go-classic-mpa-sample/models"
 )
 
@@ -62,7 +62,7 @@ func CreatePull(ctx context.Context, in PullInput, authorID int64, pin func(prID
 			}
 			return nil, err
 		}
-		if err := RecordChange(ctx, events.Change{Topic: events.PullsTopic, Kind: events.KindNew, Target: pull.ID}); err != nil {
+		if err := RecordChange(ctx, liveupdates.Change{Topic: liveupdates.PullsTopic, Kind: liveupdates.KindNew, Target: pull.ID}); err != nil {
 			return nil, err
 		}
 		return pull, nil
@@ -108,7 +108,7 @@ func UpdatePull(ctx context.Context, id int64, in PullInput) error {
 			}
 			return sql.ErrNoRows
 		}
-		return RecordChange(ctx, events.Change{Topic: events.PullRequestTopic(id), Kind: events.KindEdit, Target: id})
+		return RecordChange(ctx, liveupdates.Change{Topic: liveupdates.PullRequestTopic(id), Kind: liveupdates.KindEdit, Target: id})
 	})
 }
 
@@ -137,10 +137,10 @@ func DeletePull(ctx context.Context, id int64) error {
 			}
 			return ErrInvalidPRTransition
 		}
-		if err := RecordChange(ctx, events.Change{Topic: events.PullRequestTopic(id), Kind: events.KindDelete, Target: id}); err != nil {
+		if err := RecordChange(ctx, liveupdates.Change{Topic: liveupdates.PullRequestTopic(id), Kind: liveupdates.KindDelete, Target: id}); err != nil {
 			return err
 		}
-		return RecordChange(ctx, events.Change{Topic: events.PullsTopic, Kind: events.KindDelete, Target: id})
+		return RecordChange(ctx, liveupdates.Change{Topic: liveupdates.PullsTopic, Kind: liveupdates.KindDelete, Target: id})
 	})
 }
 
@@ -191,10 +191,10 @@ func ClosePullRecord(ctx context.Context, id int64, headSHA, mergeBaseSHA string
 			}
 			return ErrInvalidPRTransition
 		}
-		if err := RecordChange(ctx, events.Change{Topic: events.PullRequestTopic(id), Kind: events.KindStatus, Target: id}); err != nil {
+		if err := RecordChange(ctx, liveupdates.Change{Topic: liveupdates.PullRequestTopic(id), Kind: liveupdates.KindStatus, Target: id}); err != nil {
 			return err
 		}
-		return RecordChange(ctx, events.Change{Topic: events.PullsTopic, Kind: events.KindStatus, Target: id})
+		return RecordChange(ctx, liveupdates.Change{Topic: liveupdates.PullsTopic, Kind: liveupdates.KindStatus, Target: id})
 	})
 }
 
@@ -224,10 +224,10 @@ func ReopenPull(ctx context.Context, id int64) error {
 			}
 			return ErrInvalidPRTransition
 		}
-		if err := RecordChange(ctx, events.Change{Topic: events.PullRequestTopic(id), Kind: events.KindStatus, Target: id}); err != nil {
+		if err := RecordChange(ctx, liveupdates.Change{Topic: liveupdates.PullRequestTopic(id), Kind: liveupdates.KindStatus, Target: id}); err != nil {
 			return err
 		}
-		return RecordChange(ctx, events.Change{Topic: events.PullsTopic, Kind: events.KindStatus, Target: id})
+		return RecordChange(ctx, liveupdates.Change{Topic: liveupdates.PullsTopic, Kind: liveupdates.KindStatus, Target: id})
 	})
 }
 
@@ -355,10 +355,10 @@ func markMergedWithReservation(ctx context.Context, id int64, info PullMergeInfo
 			}
 			return ErrInvalidPRTransition
 		}
-		if err := RecordChange(ctx, events.Change{Topic: events.PullRequestTopic(id), Kind: events.KindStatus, Target: id}); err != nil {
+		if err := RecordChange(ctx, liveupdates.Change{Topic: liveupdates.PullRequestTopic(id), Kind: liveupdates.KindStatus, Target: id}); err != nil {
 			return err
 		}
-		return RecordChange(ctx, events.Change{Topic: events.PullsTopic, Kind: events.KindStatus, Target: id})
+		return RecordChange(ctx, liveupdates.Change{Topic: liveupdates.PullsTopic, Kind: liveupdates.KindStatus, Target: id})
 	})
 }
 

@@ -17,9 +17,9 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/actions"
 	"github.com/podhmo/go-classic-mpa-sample/bootstrap"
 	"github.com/podhmo/go-classic-mpa-sample/database/factories"
-	"github.com/podhmo/go-classic-mpa-sample/internal/events"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
+	"github.com/podhmo/go-classic-mpa-sample/liveupdates"
 	"github.com/podhmo/go-classic-mpa-sample/models"
 	"github.com/podhmo/go-classic-mpa-sample/resources"
 	"github.com/podhmo/go-classic-mpa-sample/support/inputlimits"
@@ -47,7 +47,7 @@ func TestWorkspaceStoreUsesLaravelRouteAndRecordsChange(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(changes) != 1 || changes[0].Topic != events.WorkspacesTopic || changes[0].Kind != events.KindNew || changes[0].Target != created.ID {
+	if len(changes) != 1 || changes[0].Topic != liveupdates.WorkspacesTopic || changes[0].Kind != liveupdates.KindNew || changes[0].Target != created.ID {
 		t.Errorf("workspace creation changes = %#v, want one workspaces/new hint for %d", changes, created.ID)
 	}
 
@@ -206,7 +206,7 @@ func TestWorkspaceDestroyDeletesThroughModelActionAndRecordsChange(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(changes) != 1 || changes[0].Topic != events.WorkspacesTopic || changes[0].Kind != events.KindDelete || changes[0].Target != created.ID {
+	if len(changes) != 1 || changes[0].Topic != liveupdates.WorkspacesTopic || changes[0].Kind != liveupdates.KindDelete || changes[0].Target != created.ID {
 		t.Errorf("workspace deletion changes = %#v, want one workspaces/delete hint for %d", changes, created.ID)
 	}
 }
@@ -459,7 +459,7 @@ func TestWorkspaceEventsUsesLaravelEventStream(t *testing.T) {
 		}
 		frames <- string(buf[:n])
 	}()
-	hub.Publish(events.Change{Topic: events.WorkspacesTopic, Kind: events.KindNew, Target: 99})
+	hub.Publish(liveupdates.Change{Topic: liveupdates.WorkspacesTopic, Kind: liveupdates.KindNew, Target: 99})
 	select {
 	case frame := <-frames:
 		for _, want := range []string{"event: new\n", `data: {"seq":1,"kind":"new","target":99,"parent":0}`, "id: 1\n"} {

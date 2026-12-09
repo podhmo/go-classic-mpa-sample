@@ -17,8 +17,8 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/bootstrap"
 	"github.com/podhmo/go-classic-mpa-sample/gitrepo"
 	"github.com/podhmo/go-classic-mpa-sample/internal/api"
-	"github.com/podhmo/go-classic-mpa-sample/internal/events"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
+	"github.com/podhmo/go-classic-mpa-sample/liveupdates"
 	"github.com/podhmo/go-classic-mpa-sample/support/fallback"
 )
 
@@ -70,7 +70,7 @@ func newPullExperimentServer(t *testing.T) (*httptest.Server, *store.Store, *git
 	return srv, st, repo
 }
 
-func newPullExperimentServerWithHub(t *testing.T) (*httptest.Server, *store.Store, *gitrepo.Repo, *events.Hub) {
+func newPullExperimentServerWithHub(t *testing.T) (*httptest.Server, *store.Store, *gitrepo.Repo, *liveupdates.Hub) {
 	t.Helper()
 	repo := initPullTestRepo(t)
 	database, err := bootstrap.OpenDatabase("sqlite:" + filepath.Join(t.TempDir(), "test.db"))
@@ -111,7 +111,7 @@ func newPullExperimentServerWithHub(t *testing.T) (*httptest.Server, *store.Stor
 	return srv, st, repo, hub
 }
 
-func newPullExperimentServerForRepo(t *testing.T, repo *gitrepo.Repo, pullRepo gitrepo.PullOperations) (*httptest.Server, *store.Store, *gitrepo.Repo, *events.Hub) {
+func newPullExperimentServerForRepo(t *testing.T, repo *gitrepo.Repo, pullRepo gitrepo.PullOperations) (*httptest.Server, *store.Store, *gitrepo.Repo, *liveupdates.Hub) {
 	t.Helper()
 	database, err := bootstrap.OpenDatabase("sqlite:" + filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
@@ -236,7 +236,7 @@ func TestPullCreateNormalizesRefsAndPinsHead(t *testing.T) {
 		t.Fatalf("create changes = %+v, want one more than before %+v", changes, changesBefore)
 	}
 	last := changes[len(changes)-1]
-	if last.Topic != events.PullsTopic || last.Kind != events.KindNew || last.Target != pr.ID {
+	if last.Topic != liveupdates.PullsTopic || last.Kind != liveupdates.KindNew || last.Target != pr.ID {
 		t.Errorf("last create change = %+v, want pulls/new for %d", last, pr.ID)
 	}
 	pin, err := repo.RevParse(t.Context(), "refs/zatudan/pr/1/head")
@@ -798,7 +798,7 @@ func TestPullDetailEventsUsesLaravelEventStream(t *testing.T) {
 		}
 		frames <- string(buf[:n])
 	}()
-	hub.Publish(events.Change{Topic: events.PullRequestTopic(pr.ID), Kind: events.KindComment, Target: 99})
+	hub.Publish(liveupdates.Change{Topic: liveupdates.PullRequestTopic(pr.ID), Kind: liveupdates.KindComment, Target: 99})
 	select {
 	case frame := <-frames:
 		for _, want := range []string{"event: comment\n", `data: {"seq":1,"kind":"comment","target":99,"parent":0}`, "id: 1\n"} {

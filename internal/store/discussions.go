@@ -12,8 +12,8 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/podhmo/go-classic-mpa-sample/internal/events"
 	"github.com/podhmo/go-classic-mpa-sample/internal/legacycontract"
+	"github.com/podhmo/go-classic-mpa-sample/liveupdates"
 )
 
 var ErrInvalidCategory = legacycontract.ErrInvalidCategory
@@ -190,7 +190,7 @@ func (s *Store) CreateDiscussion(ctx context.Context, wsID int64, in DiscussionI
 		return 0, err
 	}
 	if err := s.commitTx(ctx, tx,
-		events.Change{Topic: events.DiscussionsTopic, Kind: events.KindNew, Target: id},
+		liveupdates.Change{Topic: liveupdates.DiscussionsTopic, Kind: liveupdates.KindNew, Target: id},
 		workspaceCountsChange(wsID)); err != nil {
 		return 0, err
 	}
@@ -240,9 +240,9 @@ func (s *Store) UpdateDiscussion(ctx context.Context, id int64, in DiscussionInp
 	if err := setDiscussionLabels(ctx, tx, id, wsID, in.LabelIDs); err != nil {
 		return err
 	}
-	changes := []events.Change{
-		{Topic: events.DiscussionTopic(id), Kind: events.KindEdit, Target: id},
-		{Topic: events.DiscussionsTopic, Kind: events.KindEdit, Target: id},
+	changes := []liveupdates.Change{
+		{Topic: liveupdates.DiscussionTopic(id), Kind: liveupdates.KindEdit, Target: id},
+		{Topic: liveupdates.DiscussionsTopic, Kind: liveupdates.KindEdit, Target: id},
 	}
 	var cleared int64
 	if format != CategoryFormatQA {
@@ -256,7 +256,7 @@ func (s *Store) UpdateDiscussion(ctx context.Context, id int64, in DiscussionInp
 		if cleared > 0 {
 			// Marks vanished from threads the article swap does not touch —
 			// tell watchers to rebuild the thread list, not just the card.
-			changes = append(changes, events.Change{Topic: events.DiscussionTopic(id), Kind: events.KindResync, Target: id})
+			changes = append(changes, liveupdates.Change{Topic: liveupdates.DiscussionTopic(id), Kind: liveupdates.KindResync, Target: id})
 		}
 	}
 	return s.commitTx(ctx, tx, changes...)
@@ -354,8 +354,8 @@ func (s *Store) DeleteDiscussion(ctx context.Context, id int64) error {
 		return err
 	}
 	return s.commitTx(ctx, tx,
-		events.Change{Topic: events.DiscussionTopic(id), Kind: events.KindDelete, Target: id},
-		events.Change{Topic: events.DiscussionsTopic, Kind: events.KindDelete, Target: id},
+		liveupdates.Change{Topic: liveupdates.DiscussionTopic(id), Kind: liveupdates.KindDelete, Target: id},
+		liveupdates.Change{Topic: liveupdates.DiscussionsTopic, Kind: liveupdates.KindDelete, Target: id},
 		workspaceCountsChange(wsID))
 }
 
@@ -450,7 +450,7 @@ func (s *Store) CreateDiscussionThread(ctx context.Context, discussionID int64, 
 	if err != nil {
 		return 0, err
 	}
-	if err := s.commitTx(ctx, tx, events.Change{Topic: events.DiscussionTopic(discussionID), Kind: events.KindThread, Target: id}); err != nil {
+	if err := s.commitTx(ctx, tx, liveupdates.Change{Topic: liveupdates.DiscussionTopic(discussionID), Kind: liveupdates.KindThread, Target: id}); err != nil {
 		return 0, err
 	}
 	return id, nil
@@ -502,7 +502,7 @@ func (s *Store) CreateDiscussionComment(ctx context.Context, discussionID, threa
 	if err != nil {
 		return 0, err
 	}
-	if err := s.commitTx(ctx, tx, events.Change{Topic: events.DiscussionTopic(discussionID), Kind: events.KindReply, Target: id, Parent: threadID}); err != nil {
+	if err := s.commitTx(ctx, tx, liveupdates.Change{Topic: liveupdates.DiscussionTopic(discussionID), Kind: liveupdates.KindReply, Target: id, Parent: threadID}); err != nil {
 		return 0, err
 	}
 	return id, nil
@@ -586,8 +586,8 @@ func (s *Store) SetThreadAnswer(ctx context.Context, discussionID, threadID int6
 		return err
 	}
 	return s.commitTx(ctx, tx,
-		events.Change{Topic: events.DiscussionTopic(discussionID), Kind: events.KindAnswer, Target: threadID, Parent: prev},
-		events.Change{Topic: events.DiscussionsTopic, Kind: events.KindEdit, Target: discussionID})
+		liveupdates.Change{Topic: liveupdates.DiscussionTopic(discussionID), Kind: liveupdates.KindAnswer, Target: threadID, Parent: prev},
+		liveupdates.Change{Topic: liveupdates.DiscussionsTopic, Kind: liveupdates.KindEdit, Target: discussionID})
 }
 
 func scanDiscussion(s scanner) (*Discussion, error) {

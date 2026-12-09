@@ -20,8 +20,8 @@ import (
 
 	"github.com/podhmo/go-classic-mpa-sample/gitrepo"
 	"github.com/podhmo/go-classic-mpa-sample/internal/api"
-	"github.com/podhmo/go-classic-mpa-sample/internal/events"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
+	"github.com/podhmo/go-classic-mpa-sample/liveupdates"
 	"github.com/podhmo/go-classic-mpa-sample/resources"
 	"github.com/podhmo/go-classic-mpa-sample/support/inputlimits"
 	"github.com/podhmo/go-classic-mpa-sample/support/securityheaders"
@@ -134,7 +134,7 @@ type Option func(*config)
 type config struct {
 	apiToken   string
 	apiEnabled bool
-	hub        *events.Hub
+	hub        *liveupdates.Hub
 	repo       *gitrepo.Repo
 	clock      func() time.Time
 }
@@ -167,7 +167,7 @@ func WithAPIEnabled(on bool) Option {
 // actions.WatchChanges(ctx, watermark, hub.Publish). Callers that skip the
 // option (tests, the storybook) get a private quiet hub: the endpoints
 // exist but never emit.
-func WithHub(hub *events.Hub) Option {
+func WithHub(hub *liveupdates.Hub) Option {
 	return func(c *config) { c.hub = hub }
 }
 
@@ -250,7 +250,7 @@ func newRoot(st Store, fallbackOnly bool, opts ...Option) http.Handler {
 		o(&cfg)
 	}
 	if cfg.hub == nil {
-		cfg.hub = events.NewHub()
+		cfg.hub = liveupdates.NewHub()
 	}
 	if cfg.clock == nil {
 		cfg.clock = time.Now
@@ -417,7 +417,7 @@ func securityHeaders(next http.Handler) http.Handler {
 type handler struct {
 	store Store
 	r     *Renderer
-	hub   *events.Hub
+	hub   *liveupdates.Hub
 	repo  *gitrepo.Repo
 	clock func() time.Time
 }

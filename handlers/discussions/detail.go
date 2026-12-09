@@ -11,7 +11,7 @@ import (
 	lweb "go.laravel.com/web"
 
 	"github.com/podhmo/go-classic-mpa-sample/export"
-	"github.com/podhmo/go-classic-mpa-sample/internal/events"
+	"github.com/podhmo/go-classic-mpa-sample/liveupdates"
 	"github.com/podhmo/go-classic-mpa-sample/models"
 	"github.com/podhmo/go-classic-mpa-sample/services"
 	"github.com/podhmo/go-classic-mpa-sample/support/apperror"
@@ -73,7 +73,7 @@ func DetailEvents(r *lweb.Request) *lweb.Response {
 	if err != nil {
 		return workspace.Error(err)
 	}
-	ch, unsub := hub.Subscribe(events.DiscussionTopic(page.Discussion.ID))
+	ch, unsub := hub.Subscribe(liveupdates.DiscussionTopic(page.Discussion.ID))
 	return lweb.EventStream{
 		KeepAlive: 25 * time.Second,
 		Stream: func(send func(lweb.Event) error) error {

@@ -17,8 +17,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/podhmo/go-classic-mpa-sample/internal/events"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
+	"github.com/podhmo/go-classic-mpa-sample/liveupdates"
 )
 
 // sseHeartbeat keeps connections alive through idle proxies and lets the
@@ -31,7 +31,7 @@ func (h *handler) issueEvents(w http.ResponseWriter, r *http.Request, ws *store.
 	if !ok {
 		return
 	}
-	h.streamEvents(w, r, events.IssueTopic(i.ID))
+	h.streamEvents(w, r, liveupdates.IssueTopic(i.ID))
 }
 
 // discussionEvents streams changes for one discussion.
@@ -40,7 +40,7 @@ func (h *handler) discussionEvents(w http.ResponseWriter, r *http.Request, ws *s
 	if !ok {
 		return
 	}
-	h.streamEvents(w, r, events.DiscussionTopic(d.ID))
+	h.streamEvents(w, r, liveupdates.DiscussionTopic(d.ID))
 }
 
 // streamEvents writes the SSE stream for topic until the client
@@ -95,7 +95,7 @@ func (h *handler) streamEvents(w http.ResponseWriter, r *http.Request, topic str
 
 // writeSSE formats one change as an SSE frame: id carries the hub sequence
 // (EventSource's Last-Event-ID), event the kind.
-func writeSSE(w http.ResponseWriter, c events.Change) (int, error) {
+func writeSSE(w http.ResponseWriter, c liveupdates.Change) (int, error) {
 	data, err := json.Marshal(c)
 	if err != nil {
 		return 0, err

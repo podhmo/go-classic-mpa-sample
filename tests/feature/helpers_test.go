@@ -15,8 +15,8 @@ import (
 
 	"github.com/podhmo/go-classic-mpa-sample/bootstrap"
 	"github.com/podhmo/go-classic-mpa-sample/database/seeders"
-	"github.com/podhmo/go-classic-mpa-sample/internal/events"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
+	"github.com/podhmo/go-classic-mpa-sample/liveupdates"
 	"github.com/podhmo/go-classic-mpa-sample/services"
 )
 
@@ -71,7 +71,7 @@ func newExperimentServerWithDatabase(t *testing.T, dbPath string) (*httptest.Ser
 	return httptest.NewServer(server.Handler), st, database
 }
 
-func applicationHub(t *testing.T, app *laravel.App) *events.Hub {
+func applicationHub(t *testing.T, app *laravel.App) *liveupdates.Hub {
 	t.Helper()
 	return services.From(app.Context(t.Context())).Hub
 }

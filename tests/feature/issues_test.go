@@ -18,9 +18,9 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/actions"
 	"github.com/podhmo/go-classic-mpa-sample/bootstrap"
 	"github.com/podhmo/go-classic-mpa-sample/database/factories"
-	"github.com/podhmo/go-classic-mpa-sample/internal/events"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
+	"github.com/podhmo/go-classic-mpa-sample/liveupdates"
 	"github.com/podhmo/go-classic-mpa-sample/models"
 	"github.com/podhmo/go-classic-mpa-sample/support/inputlimits"
 	"github.com/podhmo/go-classic-mpa-sample/support/moderation"
@@ -149,7 +149,7 @@ func TestIssueDeleteUsesLaravelRoutes(t *testing.T) {
 	}
 	var listDelete bool
 	for _, change := range changes {
-		if change.Topic == events.IssuesTopic && change.Kind == events.KindDelete && change.Target == issue.ID {
+		if change.Topic == liveupdates.IssuesTopic && change.Kind == liveupdates.KindDelete && change.Target == issue.ID {
 			listDelete = true
 		}
 	}
@@ -202,7 +202,7 @@ func TestIssueEventsUsesLaravelEventStream(t *testing.T) {
 		}
 		frames <- string(buf[:n])
 	}()
-	hub.Publish(events.Change{Topic: events.IssuesTopic, Kind: events.KindStatus, Target: 42})
+	hub.Publish(liveupdates.Change{Topic: liveupdates.IssuesTopic, Kind: liveupdates.KindStatus, Target: 42})
 	select {
 	case frame := <-frames:
 		for _, want := range []string{"event: status\n", `data: {"seq":1,"kind":"status","target":42,"parent":0}`, "id: 1\n"} {
@@ -285,10 +285,10 @@ func TestIssueCreateUsesLaravelRoutesAndAuthenticatedAuthor(t *testing.T) {
 	if len(changes) != 2 {
 		t.Fatalf("create changes = %#v, want issues/new and workspaces/edit hints", changes)
 	}
-	if changes[0].Topic != events.IssuesTopic || changes[0].Kind != events.KindNew || changes[0].Target != id {
+	if changes[0].Topic != liveupdates.IssuesTopic || changes[0].Kind != liveupdates.KindNew || changes[0].Target != id {
 		t.Errorf("first create change = %#v, want issues/new for %d", changes[0], id)
 	}
-	if changes[1].Topic != events.WorkspacesTopic || changes[1].Kind != events.KindEdit || changes[1].Target != created.WorkspaceID {
+	if changes[1].Topic != liveupdates.WorkspacesTopic || changes[1].Kind != liveupdates.KindEdit || changes[1].Target != created.WorkspaceID {
 		t.Errorf("second create change = %#v, want workspaces/edit for %d", changes[1], created.WorkspaceID)
 	}
 }
@@ -691,7 +691,7 @@ func TestIssueCommentCreateUsesLaravelRouteAndAuthenticatedAuthor(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(changes) != 1 || changes[0].Topic != events.IssueTopic(issue.ID) || changes[0].Kind != events.KindComment || changes[0].Target != comment.ID {
+	if len(changes) != 1 || changes[0].Topic != liveupdates.IssueTopic(issue.ID) || changes[0].Kind != liveupdates.KindComment || changes[0].Target != comment.ID {
 		t.Errorf("changes = %+v, want one issue comment hint", changes)
 	}
 
@@ -901,7 +901,7 @@ func TestIssueCommentDeleteUsesLaravelRouteAndRecordsRemoveHint(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(changes) != 1 || changes[0].Topic != events.IssueTopic(issue.ID) || changes[0].Kind != events.KindRemove || changes[0].Target != comment.ID {
+	if len(changes) != 1 || changes[0].Topic != liveupdates.IssueTopic(issue.ID) || changes[0].Kind != liveupdates.KindRemove || changes[0].Target != comment.ID {
 		t.Errorf("changes = %+v, want one issue comment remove hint", changes)
 	}
 }
@@ -1030,7 +1030,7 @@ func TestIssueDetailEventsUseLaravelEventStream(t *testing.T) {
 		}
 		frames <- string(buf[:n])
 	}()
-	hub.Publish(events.Change{Topic: events.IssueTopic(issueID), Kind: events.KindComment, Target: 77})
+	hub.Publish(liveupdates.Change{Topic: liveupdates.IssueTopic(issueID), Kind: liveupdates.KindComment, Target: 77})
 	select {
 	case frame := <-frames:
 		for _, want := range []string{"event: comment\n", `"target":77`, "id: 1\n"} {

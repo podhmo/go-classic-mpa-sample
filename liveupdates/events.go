@@ -1,9 +1,9 @@
-// Package events carries the live-update notification contract shared by
-// the store (publisher) and the web layer (SSE broadcaster):
+// Package liveupdates carries the live-update notification contract shared by
+// write actions (publishers) and web handlers (SSE broadcasters):
 // docs/sketch/ja/live-updates.md. Changes are volatile hints — "something
-// changed, re-fetch" — never the content itself; the store stays the only
+// changed, re-fetch" — never the content itself; the database stays the only
 // source of truth and missed hints are recovered by a client resync.
-package events
+package liveupdates
 
 import (
 	"strconv"

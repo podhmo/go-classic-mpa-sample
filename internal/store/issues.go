@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/podhmo/go-classic-mpa-sample/internal/events"
 	"github.com/podhmo/go-classic-mpa-sample/internal/legacycontract"
+	"github.com/podhmo/go-classic-mpa-sample/liveupdates"
 )
 
 const (
@@ -183,7 +183,7 @@ func (s *Store) CreateIssue(ctx context.Context, wsID int64, in IssueInput, auth
 		return 0, err
 	}
 	if err := s.commitTx(ctx, tx,
-		events.Change{Topic: events.IssuesTopic, Kind: events.KindNew, Target: id},
+		liveupdates.Change{Topic: liveupdates.IssuesTopic, Kind: liveupdates.KindNew, Target: id},
 		workspaceCountsChange(wsID)); err != nil {
 		return 0, err
 	}
@@ -227,8 +227,8 @@ func (s *Store) UpdateIssue(ctx context.Context, id int64, in IssueInput) error 
 		return err
 	}
 	if err := s.commitTx(ctx, tx,
-		events.Change{Topic: events.IssueTopic(id), Kind: events.KindEdit, Target: id},
-		events.Change{Topic: events.IssuesTopic, Kind: events.KindEdit, Target: id}); err != nil {
+		liveupdates.Change{Topic: liveupdates.IssueTopic(id), Kind: liveupdates.KindEdit, Target: id},
+		liveupdates.Change{Topic: liveupdates.IssuesTopic, Kind: liveupdates.KindEdit, Target: id}); err != nil {
 		return err
 	}
 	return nil
@@ -278,8 +278,8 @@ func (s *Store) PatchIssueInWorkspace(ctx context.Context, wsID, id int64, patch
 		}
 	}
 	if err := s.commitTx(ctx, tx,
-		events.Change{Topic: events.IssueTopic(id), Kind: events.KindEdit, Target: id},
-		events.Change{Topic: events.IssuesTopic, Kind: events.KindEdit, Target: id}); err != nil {
+		liveupdates.Change{Topic: liveupdates.IssueTopic(id), Kind: liveupdates.KindEdit, Target: id},
+		liveupdates.Change{Topic: liveupdates.IssuesTopic, Kind: liveupdates.KindEdit, Target: id}); err != nil {
 		return err
 	}
 	return nil
@@ -312,8 +312,8 @@ func (s *Store) SetIssueStatus(ctx context.Context, id int64, status string) err
 		return err
 	}
 	return s.commitTx(ctx, tx,
-		events.Change{Topic: events.IssueTopic(id), Kind: events.KindStatus, Target: id},
-		events.Change{Topic: events.IssuesTopic, Kind: events.KindStatus, Target: id})
+		liveupdates.Change{Topic: liveupdates.IssueTopic(id), Kind: liveupdates.KindStatus, Target: id},
+		liveupdates.Change{Topic: liveupdates.IssuesTopic, Kind: liveupdates.KindStatus, Target: id})
 }
 
 // DeleteIssue removes the issue along with its comments and label links.
@@ -339,8 +339,8 @@ func (s *Store) DeleteIssue(ctx context.Context, id int64) error {
 		return err
 	}
 	return s.commitTx(ctx, tx,
-		events.Change{Topic: events.IssueTopic(id), Kind: events.KindDelete, Target: id},
-		events.Change{Topic: events.IssuesTopic, Kind: events.KindDelete, Target: id},
+		liveupdates.Change{Topic: liveupdates.IssueTopic(id), Kind: liveupdates.KindDelete, Target: id},
+		liveupdates.Change{Topic: liveupdates.IssuesTopic, Kind: liveupdates.KindDelete, Target: id},
 		workspaceCountsChange(wsID))
 }
 
@@ -417,7 +417,7 @@ func (s *Store) CreateComment(ctx context.Context, issueID int64, body string, a
 	if err != nil {
 		return 0, err
 	}
-	if err := s.commitTx(ctx, tx, events.Change{Topic: events.IssueTopic(issueID), Kind: events.KindComment, Target: id}); err != nil {
+	if err := s.commitTx(ctx, tx, liveupdates.Change{Topic: liveupdates.IssueTopic(issueID), Kind: liveupdates.KindComment, Target: id}); err != nil {
 		return 0, err
 	}
 	return id, nil

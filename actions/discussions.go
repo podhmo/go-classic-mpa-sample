@@ -8,7 +8,7 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/model"
 
-	"github.com/podhmo/go-classic-mpa-sample/internal/events"
+	"github.com/podhmo/go-classic-mpa-sample/liveupdates"
 	"github.com/podhmo/go-classic-mpa-sample/models"
 )
 
@@ -53,10 +53,10 @@ func CreateDiscussion(ctx context.Context, wsID int64, input DiscussionInput, au
 		if err := replaceDiscussionLabels(ctx, discussion.ID, wsID, input.LabelIDs); err != nil {
 			return nil, err
 		}
-		if err := RecordChange(ctx, events.Change{Topic: events.DiscussionsTopic, Kind: events.KindNew, Target: discussion.ID}); err != nil {
+		if err := RecordChange(ctx, liveupdates.Change{Topic: liveupdates.DiscussionsTopic, Kind: liveupdates.KindNew, Target: discussion.ID}); err != nil {
 			return nil, err
 		}
-		if err := RecordChange(ctx, events.Change{Topic: events.WorkspacesTopic, Kind: events.KindEdit, Target: wsID}); err != nil {
+		if err := RecordChange(ctx, liveupdates.Change{Topic: liveupdates.WorkspacesTopic, Kind: liveupdates.KindEdit, Target: wsID}); err != nil {
 			return nil, err
 		}
 		return discussion, nil
@@ -107,10 +107,10 @@ func UpdateDiscussion(ctx context.Context, id int64, input DiscussionInput) erro
 		if err := replaceDiscussionLabels(ctx, discussion.ID, discussion.WorkspaceID, input.LabelIDs); err != nil {
 			return err
 		}
-		if err := RecordChange(ctx, events.Change{Topic: events.DiscussionTopic(discussion.ID), Kind: events.KindEdit, Target: discussion.ID}); err != nil {
+		if err := RecordChange(ctx, liveupdates.Change{Topic: liveupdates.DiscussionTopic(discussion.ID), Kind: liveupdates.KindEdit, Target: discussion.ID}); err != nil {
 			return err
 		}
-		if err := RecordChange(ctx, events.Change{Topic: events.DiscussionsTopic, Kind: events.KindEdit, Target: discussion.ID}); err != nil {
+		if err := RecordChange(ctx, liveupdates.Change{Topic: liveupdates.DiscussionsTopic, Kind: liveupdates.KindEdit, Target: discussion.ID}); err != nil {
 			return err
 		}
 		if category.Format != models.DiscussionFormatQA {
@@ -122,7 +122,7 @@ func UpdateDiscussion(ctx context.Context, id int64, input DiscussionInput) erro
 				return err
 			}
 			if cleared > 0 {
-				if err := RecordChange(ctx, events.Change{Topic: events.DiscussionTopic(discussion.ID), Kind: events.KindResync, Target: discussion.ID}); err != nil {
+				if err := RecordChange(ctx, liveupdates.Change{Topic: liveupdates.DiscussionTopic(discussion.ID), Kind: liveupdates.KindResync, Target: discussion.ID}); err != nil {
 					return err
 				}
 			}
@@ -146,13 +146,13 @@ func DeleteDiscussion(ctx context.Context, id int64) error {
 		if err := model.Delete(ctx, &discussion); err != nil {
 			return err
 		}
-		if err := RecordChange(ctx, events.Change{Topic: events.DiscussionTopic(discussion.ID), Kind: events.KindDelete, Target: discussion.ID}); err != nil {
+		if err := RecordChange(ctx, liveupdates.Change{Topic: liveupdates.DiscussionTopic(discussion.ID), Kind: liveupdates.KindDelete, Target: discussion.ID}); err != nil {
 			return err
 		}
-		if err := RecordChange(ctx, events.Change{Topic: events.DiscussionsTopic, Kind: events.KindDelete, Target: discussion.ID}); err != nil {
+		if err := RecordChange(ctx, liveupdates.Change{Topic: liveupdates.DiscussionsTopic, Kind: liveupdates.KindDelete, Target: discussion.ID}); err != nil {
 			return err
 		}
-		return RecordChange(ctx, events.Change{Topic: events.WorkspacesTopic, Kind: events.KindEdit, Target: discussion.WorkspaceID})
+		return RecordChange(ctx, liveupdates.Change{Topic: liveupdates.WorkspacesTopic, Kind: liveupdates.KindEdit, Target: discussion.WorkspaceID})
 	})
 }
 

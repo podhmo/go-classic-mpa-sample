@@ -8,7 +8,7 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/model"
 
-	"github.com/podhmo/go-classic-mpa-sample/internal/events"
+	"github.com/podhmo/go-classic-mpa-sample/liveupdates"
 	"github.com/podhmo/go-classic-mpa-sample/models"
 	"github.com/podhmo/go-classic-mpa-sample/support/moderation"
 )
@@ -42,7 +42,7 @@ func UpdateDiscussionThread(ctx context.Context, discussionID, threadID int64, b
 			}
 			return sql.ErrNoRows
 		}
-		return RecordChange(ctx, events.Change{Topic: events.DiscussionTopic(discussionID), Kind: events.KindThread, Target: threadID})
+		return RecordChange(ctx, liveupdates.Change{Topic: liveupdates.DiscussionTopic(discussionID), Kind: liveupdates.KindThread, Target: threadID})
 	})
 }
 
@@ -63,11 +63,11 @@ func DeleteDiscussionThread(ctx context.Context, discussionID, threadID int64) e
 		if err := model.Delete(ctx, &thread); err != nil {
 			return err
 		}
-		if err := RecordChange(ctx, events.Change{Topic: events.DiscussionTopic(discussionID), Kind: events.KindRemove, Target: threadID}); err != nil {
+		if err := RecordChange(ctx, liveupdates.Change{Topic: liveupdates.DiscussionTopic(discussionID), Kind: liveupdates.KindRemove, Target: threadID}); err != nil {
 			return err
 		}
 		if thread.IsAnswer {
-			return RecordChange(ctx, events.Change{Topic: events.DiscussionsTopic, Kind: events.KindEdit, Target: discussionID})
+			return RecordChange(ctx, liveupdates.Change{Topic: liveupdates.DiscussionsTopic, Kind: liveupdates.KindEdit, Target: discussionID})
 		}
 		return nil
 	})
@@ -95,7 +95,7 @@ func SetDiscussionThreadHidden(ctx context.Context, discussionID, threadID int64
 		if affected == 0 {
 			return sql.ErrNoRows
 		}
-		return RecordChange(ctx, events.Change{Topic: events.DiscussionTopic(discussionID), Kind: events.KindThread, Target: threadID})
+		return RecordChange(ctx, liveupdates.Change{Topic: liveupdates.DiscussionTopic(discussionID), Kind: liveupdates.KindThread, Target: threadID})
 	})
 }
 
@@ -139,7 +139,7 @@ func UpdateDiscussionReply(ctx context.Context, discussionID, threadID, commentI
 			}
 			return sql.ErrNoRows
 		}
-		return RecordChange(ctx, events.Change{Topic: events.DiscussionTopic(discussionID), Kind: events.KindReply, Target: commentID, Parent: threadID})
+		return RecordChange(ctx, liveupdates.Change{Topic: liveupdates.DiscussionTopic(discussionID), Kind: liveupdates.KindReply, Target: commentID, Parent: threadID})
 	})
 }
 
@@ -154,7 +154,7 @@ func DeleteDiscussionReply(ctx context.Context, discussionID, threadID, commentI
 		if affected == 0 {
 			return sql.ErrNoRows
 		}
-		return RecordChange(ctx, events.Change{Topic: events.DiscussionTopic(discussionID), Kind: events.KindRemove, Target: commentID, Parent: threadID})
+		return RecordChange(ctx, liveupdates.Change{Topic: liveupdates.DiscussionTopic(discussionID), Kind: liveupdates.KindRemove, Target: commentID, Parent: threadID})
 	})
 }
 
@@ -177,6 +177,6 @@ func SetDiscussionReplyHidden(ctx context.Context, discussionID, threadID, comme
 		if affected == 0 {
 			return sql.ErrNoRows
 		}
-		return RecordChange(ctx, events.Change{Topic: events.DiscussionTopic(discussionID), Kind: events.KindReply, Target: commentID, Parent: threadID})
+		return RecordChange(ctx, liveupdates.Change{Topic: liveupdates.DiscussionTopic(discussionID), Kind: liveupdates.KindReply, Target: commentID, Parent: threadID})
 	})
 }

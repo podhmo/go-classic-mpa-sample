@@ -5,7 +5,7 @@ import (
 
 	lweb "go.laravel.com/web"
 
-	"github.com/podhmo/go-classic-mpa-sample/internal/events"
+	"github.com/podhmo/go-classic-mpa-sample/liveupdates"
 	"github.com/podhmo/go-classic-mpa-sample/services"
 )
 
@@ -19,7 +19,7 @@ func Events(r *lweb.Request) *lweb.Response {
 		return lweb.Abort(404)
 	}
 
-	ch, unsub := hub.Subscribe(events.WorkspacesTopic)
+	ch, unsub := hub.Subscribe(liveupdates.WorkspacesTopic)
 	return lweb.StreamEvents(func(send func(lweb.Event) error) error {
 		defer unsub()
 		for {

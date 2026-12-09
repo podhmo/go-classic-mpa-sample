@@ -13,8 +13,8 @@ import (
 	"database/sql"
 	"errors"
 
-	"github.com/podhmo/go-classic-mpa-sample/internal/events"
 	"github.com/podhmo/go-classic-mpa-sample/internal/legacycontract"
+	"github.com/podhmo/go-classic-mpa-sample/liveupdates"
 )
 
 const (
@@ -83,7 +83,7 @@ func (s *Store) UpdateCommentVersion(ctx context.Context, issueID, commentID int
 		return err
 	}
 	return s.commitTx(ctx, tx,
-		events.Change{Topic: events.IssueTopic(issueID), Kind: events.KindComment, Target: commentID})
+		liveupdates.Change{Topic: liveupdates.IssueTopic(issueID), Kind: liveupdates.KindComment, Target: commentID})
 }
 
 // DeleteComment removes a comment permanently. ErrNotFound when missing
@@ -103,7 +103,7 @@ func (s *Store) DeleteComment(ctx context.Context, issueID, commentID int64) err
 		return err
 	}
 	return s.commitTx(ctx, tx,
-		events.Change{Topic: events.IssueTopic(issueID), Kind: events.KindRemove, Target: commentID})
+		liveupdates.Change{Topic: liveupdates.IssueTopic(issueID), Kind: liveupdates.KindRemove, Target: commentID})
 }
 
 // SetCommentHidden minimizes a comment with a required reason, or
@@ -123,7 +123,7 @@ func (s *Store) SetCommentHidden(ctx context.Context, issueID, commentID int64, 
 		return err
 	}
 	return s.commitTx(ctx, tx,
-		events.Change{Topic: events.IssueTopic(issueID), Kind: events.KindComment, Target: commentID})
+		liveupdates.Change{Topic: liveupdates.IssueTopic(issueID), Kind: liveupdates.KindComment, Target: commentID})
 }
 
 // UpdateDiscussionThread replaces a thread's body (the discussion's
@@ -162,7 +162,7 @@ func (s *Store) UpdateDiscussionThreadVersion(ctx context.Context, discussionID,
 		return err
 	}
 	return s.commitTx(ctx, tx,
-		events.Change{Topic: events.DiscussionTopic(discussionID), Kind: events.KindThread, Target: threadID})
+		liveupdates.Change{Topic: liveupdates.DiscussionTopic(discussionID), Kind: liveupdates.KindThread, Target: threadID})
 }
 
 // DeleteDiscussionThread removes a thread and its replies (CASCADE); a
@@ -189,9 +189,9 @@ func (s *Store) DeleteDiscussionThread(ctx context.Context, discussionID, thread
 	if err := checkAffected(res); err != nil {
 		return err
 	}
-	changes := []events.Change{{Topic: events.DiscussionTopic(discussionID), Kind: events.KindRemove, Target: threadID}}
+	changes := []liveupdates.Change{{Topic: liveupdates.DiscussionTopic(discussionID), Kind: liveupdates.KindRemove, Target: threadID}}
 	if wasAnswer {
-		changes = append(changes, events.Change{Topic: events.DiscussionsTopic, Kind: events.KindEdit, Target: discussionID})
+		changes = append(changes, liveupdates.Change{Topic: liveupdates.DiscussionsTopic, Kind: liveupdates.KindEdit, Target: discussionID})
 	}
 	return s.commitTx(ctx, tx, changes...)
 }
@@ -213,7 +213,7 @@ func (s *Store) SetDiscussionThreadHidden(ctx context.Context, discussionID, thr
 		return err
 	}
 	return s.commitTx(ctx, tx,
-		events.Change{Topic: events.DiscussionTopic(discussionID), Kind: events.KindThread, Target: threadID})
+		liveupdates.Change{Topic: liveupdates.DiscussionTopic(discussionID), Kind: liveupdates.KindThread, Target: threadID})
 }
 
 // UpdateDiscussionComment replaces a reply's body, stamping edited_at on
@@ -258,7 +258,7 @@ func (s *Store) UpdateDiscussionCommentVersion(ctx context.Context, discussionID
 		return err
 	}
 	return s.commitTx(ctx, tx,
-		events.Change{Topic: events.DiscussionTopic(discussionID), Kind: events.KindReply, Target: commentID, Parent: threadID})
+		liveupdates.Change{Topic: liveupdates.DiscussionTopic(discussionID), Kind: liveupdates.KindReply, Target: commentID, Parent: threadID})
 }
 
 // DeleteDiscussionComment removes a reply. ErrNotFound when the
@@ -282,7 +282,7 @@ func (s *Store) DeleteDiscussionComment(ctx context.Context, discussionID, threa
 		return err
 	}
 	return s.commitTx(ctx, tx,
-		events.Change{Topic: events.DiscussionTopic(discussionID), Kind: events.KindRemove, Target: commentID, Parent: threadID})
+		liveupdates.Change{Topic: liveupdates.DiscussionTopic(discussionID), Kind: liveupdates.KindRemove, Target: commentID, Parent: threadID})
 }
 
 // SetDiscussionCommentHidden minimizes a reply with a required reason,
@@ -301,7 +301,7 @@ func (s *Store) SetDiscussionCommentHidden(ctx context.Context, discussionID, th
 		return err
 	}
 	return s.commitTx(ctx, tx,
-		events.Change{Topic: events.DiscussionTopic(discussionID), Kind: events.KindReply, Target: commentID, Parent: threadID})
+		liveupdates.Change{Topic: liveupdates.DiscussionTopic(discussionID), Kind: liveupdates.KindReply, Target: commentID, Parent: threadID})
 }
 
 // setHidden writes the hidden_at/hidden_reason pair on one row of table

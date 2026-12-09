@@ -12,7 +12,7 @@ import (
 	"go.laravel.com/model"
 
 	"github.com/podhmo/go-classic-mpa-sample/gitrepo"
-	"github.com/podhmo/go-classic-mpa-sample/internal/events"
+	"github.com/podhmo/go-classic-mpa-sample/liveupdates"
 	"github.com/podhmo/go-classic-mpa-sample/models"
 	"github.com/podhmo/go-classic-mpa-sample/support/moderation"
 	"github.com/podhmo/go-classic-mpa-sample/support/pullgit"
@@ -129,7 +129,7 @@ func CreatePRComment(ctx context.Context, prID int64, in PullCommentInput, autho
 		if _, err := db.Table("pull_requests").Where("id", "=", prID).Update(ctx, db.Values{"updated_at": comment.CreatedAt}); err != nil {
 			return nil, err
 		}
-		if err := RecordChange(ctx, events.Change{Topic: events.PullRequestTopic(prID), Kind: events.KindComment, Target: comment.ID}); err != nil {
+		if err := RecordChange(ctx, liveupdates.Change{Topic: liveupdates.PullRequestTopic(prID), Kind: liveupdates.KindComment, Target: comment.ID}); err != nil {
 			return nil, err
 		}
 		return comment, nil
@@ -165,7 +165,7 @@ func UpdatePRComment(ctx context.Context, prID, commentID int64, body string, ex
 			}
 			return sql.ErrNoRows
 		}
-		return RecordChange(ctx, events.Change{Topic: events.PullRequestTopic(prID), Kind: events.KindComment, Target: commentID})
+		return RecordChange(ctx, liveupdates.Change{Topic: liveupdates.PullRequestTopic(prID), Kind: liveupdates.KindComment, Target: commentID})
 	})
 }
 
@@ -179,7 +179,7 @@ func DeletePRComment(ctx context.Context, prID, commentID int64) error {
 		if affected == 0 {
 			return sql.ErrNoRows
 		}
-		return RecordChange(ctx, events.Change{Topic: events.PullRequestTopic(prID), Kind: events.KindRemove, Target: commentID})
+		return RecordChange(ctx, liveupdates.Change{Topic: liveupdates.PullRequestTopic(prID), Kind: liveupdates.KindRemove, Target: commentID})
 	})
 }
 
@@ -202,6 +202,6 @@ func SetPRCommentHidden(ctx context.Context, prID, commentID int64, reason strin
 		if affected == 0 {
 			return sql.ErrNoRows
 		}
-		return RecordChange(ctx, events.Change{Topic: events.PullRequestTopic(prID), Kind: events.KindComment, Target: commentID})
+		return RecordChange(ctx, liveupdates.Change{Topic: liveupdates.PullRequestTopic(prID), Kind: liveupdates.KindComment, Target: commentID})
 	})
 }

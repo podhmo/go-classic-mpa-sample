@@ -17,7 +17,7 @@ import (
 
 	"github.com/podhmo/go-classic-mpa-sample/actions"
 	"github.com/podhmo/go-classic-mpa-sample/export"
-	"github.com/podhmo/go-classic-mpa-sample/internal/events"
+	"github.com/podhmo/go-classic-mpa-sample/liveupdates"
 	"github.com/podhmo/go-classic-mpa-sample/resources"
 	"github.com/podhmo/go-classic-mpa-sample/services"
 	"github.com/podhmo/go-classic-mpa-sample/support/apperror"
@@ -265,7 +265,7 @@ func Events(r *lweb.Request) *lweb.Response {
 	if hub == nil {
 		return lweb.Abort(http.StatusNotFound)
 	}
-	ch, unsub := hub.Subscribe(events.IssuesTopic)
+	ch, unsub := hub.Subscribe(liveupdates.IssuesTopic)
 	return lweb.StreamEvents(func(send func(lweb.Event) error) error {
 		defer unsub()
 		for {
@@ -328,7 +328,7 @@ func DetailEvents(r *lweb.Request) *lweb.Response {
 	if err != nil {
 		return workspace.Error(err)
 	}
-	ch, unsub := hub.Subscribe(events.IssueTopic(issue.ID))
+	ch, unsub := hub.Subscribe(liveupdates.IssueTopic(issue.ID))
 	return lweb.EventStream{
 		KeepAlive: 25 * time.Second,
 		Stream: func(send func(lweb.Event) error) error {

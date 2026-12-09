@@ -8,7 +8,7 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/model"
 
-	"github.com/podhmo/go-classic-mpa-sample/internal/events"
+	"github.com/podhmo/go-classic-mpa-sample/liveupdates"
 	"github.com/podhmo/go-classic-mpa-sample/models"
 	"github.com/podhmo/go-classic-mpa-sample/support/moderation"
 )
@@ -30,7 +30,7 @@ func CreateComment(ctx context.Context, issueID int64, body string, authorID int
 		if _, err := db.Table("issues").Where("id", "=", issueID).Update(ctx, db.Values{"updated_at": comment.CreatedAt}); err != nil {
 			return nil, err
 		}
-		if err := RecordChange(ctx, events.Change{Topic: events.IssueTopic(issueID), Kind: events.KindComment, Target: comment.ID}); err != nil {
+		if err := RecordChange(ctx, liveupdates.Change{Topic: liveupdates.IssueTopic(issueID), Kind: liveupdates.KindComment, Target: comment.ID}); err != nil {
 			return nil, err
 		}
 		return comment, nil
@@ -66,7 +66,7 @@ func UpdateComment(ctx context.Context, issueID, commentID int64, body string, e
 			}
 			return sql.ErrNoRows
 		}
-		return RecordChange(ctx, events.Change{Topic: events.IssueTopic(issueID), Kind: events.KindComment, Target: commentID})
+		return RecordChange(ctx, liveupdates.Change{Topic: liveupdates.IssueTopic(issueID), Kind: liveupdates.KindComment, Target: commentID})
 	})
 }
 
@@ -81,7 +81,7 @@ func DeleteComment(ctx context.Context, issueID, commentID int64) error {
 		if affected == 0 {
 			return sql.ErrNoRows
 		}
-		return RecordChange(ctx, events.Change{Topic: events.IssueTopic(issueID), Kind: events.KindRemove, Target: commentID})
+		return RecordChange(ctx, liveupdates.Change{Topic: liveupdates.IssueTopic(issueID), Kind: liveupdates.KindRemove, Target: commentID})
 	})
 }
 
@@ -105,6 +105,6 @@ func SetCommentHidden(ctx context.Context, issueID, commentID int64, reason stri
 		if affected == 0 {
 			return sql.ErrNoRows
 		}
-		return RecordChange(ctx, events.Change{Topic: events.IssueTopic(issueID), Kind: events.KindComment, Target: commentID})
+		return RecordChange(ctx, liveupdates.Change{Topic: liveupdates.IssueTopic(issueID), Kind: liveupdates.KindComment, Target: commentID})
 	})
 }

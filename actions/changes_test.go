@@ -10,7 +10,7 @@ import (
 	"go.laravel.com/db/sqlite"
 
 	"github.com/podhmo/go-classic-mpa-sample/database/migrations"
-	"github.com/podhmo/go-classic-mpa-sample/internal/events"
+	"github.com/podhmo/go-classic-mpa-sample/liveupdates"
 )
 
 func openChangesTestDatabase(t *testing.T) (*db.DB, context.Context) {
@@ -34,14 +34,14 @@ func openChangesTestDatabase(t *testing.T) (*db.DB, context.Context) {
 func TestChangeActionsListLatestAndPurge(t *testing.T) {
 	_, ctx := openChangesTestDatabase(t)
 
-	if err := RecordChange(ctx, events.Change{Topic: events.IssuesTopic, Kind: events.KindNew, Target: 1}); err != nil {
+	if err := RecordChange(ctx, liveupdates.Change{Topic: liveupdates.IssuesTopic, Kind: liveupdates.KindNew, Target: 1}); err != nil {
 		t.Fatalf("RecordChange first: %v", err)
 	}
 	first, err := LatestChangeSeq(ctx)
 	if err != nil {
 		t.Fatalf("LatestChangeSeq first: %v", err)
 	}
-	if err := RecordChange(ctx, events.Change{Topic: events.IssueTopic(1), Kind: events.KindComment, Target: 2, Parent: 3}); err != nil {
+	if err := RecordChange(ctx, liveupdates.Change{Topic: liveupdates.IssueTopic(1), Kind: liveupdates.KindComment, Target: 2, Parent: 3}); err != nil {
 		t.Fatalf("RecordChange second: %v", err)
 	}
 
@@ -52,7 +52,7 @@ func TestChangeActionsListLatestAndPurge(t *testing.T) {
 	if len(changes) != 1 {
 		t.Fatalf("len(changes) = %d, want 1: %+v", len(changes), changes)
 	}
-	if got := changes[0]; got.Topic != events.IssueTopic(1) || got.Kind != events.KindComment || got.Target != 2 || got.Parent != 3 || got.Seq <= first {
+	if got := changes[0]; got.Topic != liveupdates.IssueTopic(1) || got.Kind != liveupdates.KindComment || got.Target != 2 || got.Parent != 3 || got.Seq <= first {
 		t.Fatalf("change = %+v, first seq %d", got, first)
 	}
 
@@ -73,17 +73,17 @@ func TestWatchChangesPublishesCommittedRows(t *testing.T) {
 	ctx, cancel := context.WithCancel(base)
 	defer cancel()
 
-	got := make(chan events.Change, 1)
-	go watchChanges(ctx, time.Millisecond, 0, func(change events.Change) {
+	got := make(chan liveupdates.Change, 1)
+	go watchChanges(ctx, time.Millisecond, 0, func(change liveupdates.Change) {
 		got <- change
 	})
 
-	if err := RecordChange(database.Context(context.Background()), events.Change{Topic: events.PullsTopic, Kind: events.KindStatus, Target: 7}); err != nil {
+	if err := RecordChange(database.Context(context.Background()), liveupdates.Change{Topic: liveupdates.PullsTopic, Kind: liveupdates.KindStatus, Target: 7}); err != nil {
 		t.Fatalf("RecordChange: %v", err)
 	}
 	select {
 	case change := <-got:
-		if change.Topic != events.PullsTopic || change.Kind != events.KindStatus || change.Target != 7 {
+		if change.Topic != liveupdates.PullsTopic || change.Kind != liveupdates.KindStatus || change.Target != 7 {
 			t.Fatalf("watched change = %+v", change)
 		}
 	case <-time.After(time.Second):
