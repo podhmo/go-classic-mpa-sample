@@ -3,7 +3,6 @@ package pullpinrepairs
 
 import (
 	"errors"
-	"fmt"
 	"net/http"
 
 	lweb "go.laravel.com/web"
@@ -14,6 +13,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/support/apperror"
 	"github.com/podhmo/go-classic-mpa-sample/support/pullerror"
 	"github.com/podhmo/go-classic-mpa-sample/support/pullload"
+	"github.com/podhmo/go-classic-mpa-sample/support/routepath"
 )
 
 func Store(r *lweb.Request) *lweb.Response {
@@ -31,5 +31,9 @@ func Store(r *lweb.Request) *lweb.Response {
 		}
 		return pullerror.Error(err)
 	}
-	return lweb.Redirect(fmt.Sprintf("/pulls/%d", pr.ID)).WithStatus(http.StatusSeeOther)
+	detailURL, err := routepath.Path(r, "pulls.show", "id", pr.ID)
+	if err != nil {
+		return lweb.Fail(err)
+	}
+	return lweb.Redirect(detailURL).WithStatus(http.StatusSeeOther)
 }

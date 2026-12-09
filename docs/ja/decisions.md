@@ -1787,3 +1787,7 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 ## issue mutationのserver-side URLもnamed routeから生成する（2026-12-10）
 
 - issue create form action、store redirect、edit form action/cancel、destroy redirectは `routepath` 経由にする。list fragment URLはquery文字列を含むlive-update contractなのでこのsliceでは手書きpathに残す。
+
+## pull state mutation redirectもnamed routeから生成する（2026-12-10）
+
+- pull status/repair-pin/merge完了後のPRG redirectは `routepath` 経由にする。merge処理中のvalidation/error redirectはcontractごと別sliceで確認する。
