@@ -92,6 +92,14 @@ func migrateDatabase(ctx context.Context, handle *db.DB) error {
 	return err
 }
 
+// Options returns zatudan's static Laravel application wiring in the upstream
+// skeleton shape. It is the test/comparison baseline: production startup inputs
+// that cannot be derived from framework env alone (the shared SQLite pool,
+// pull repository, and conditional API adapter) remain in NewServer.
+func Options() laravel.Options {
+	return options(startupDependencies{}, constructorOverrides{}, routes.Web)
+}
+
 // NewComparison builds an app around a caller-supplied comparison fallback.
 // Production composition uses NewServer instead.
 func NewComparison(legacy http.Handler, repo gitrepo.PullOperations) (*laravel.App, error) {
@@ -336,9 +344,7 @@ func options(deps startupDependencies, overrides constructorOverrides, webRoutes
 		options.Routes.API = routes.API(deps.API)
 		options.Routes.APIPrefix = "/api/v1"
 	}
-	if deps.Database != nil {
-		options.Drivers = []db.Driver{sqlite.Driver}
-		options.Migrations = migrations.All
-	}
+	options.Drivers = []db.Driver{sqlite.Driver}
+	options.Migrations = migrations.All
 	return options
 }

@@ -889,3 +889,9 @@ production の `routes.Web` をupstreamと同じplain registration functionへ�
 
 `go test ./bootstrap ./internal/laravelstory` を通した。`make test-storybook` 相当の `cd cmd/storybook && go test ./...` も実行したが、classic laneがminigo runtimeのtype alias非互換 (`cannot use []store.Label as []Label`) で初期化失敗する既存問題に当たった。PR base `74ab361` のworktreeでも同じ失敗を再現したため、このconstructor sliceの退行ではない。詳細は `docs/ja/pitfalls.md` に記録した。
 
+## 実装ログ: static `bootstrap.Options` baseline の公開（2026-12-09）
+
+upstream skeletonと同じno-argument `bootstrap.Options()` を追加した。これはproduction server constructorではなく、routes/views/error rendering/middleware/services/sqlite driver/migrationsを束ねるstatic application wiring baselineである。`routes.Web`、styled/static fallback、error renderingは既に静的化できていたため、sqlite driverとmigrationsもdatabase injection有無でconditionalにせず `Options` 側へ置いた。memory sessionのbaseline appが `laravel.New(Options())` で構築できることをbootstrap testで固定した。
+
+productionでは引き続き `NewServer` がshared SQLite pool、pull repo startup resolution、conditional `/api/v1` adapterを合成する。これらはCLI flag/auto-detect/restart semantics/memory test doubleのownershipを持つため、env-onlyなupstream services/config shapeへ無理に移さない。`go test ./bootstrap ./tests/feature ./internal/laravelstory` を通した。UI surfaceは触っていないため `make test-storybook` はこのsliceでは省略した（既存のminigo alias問題は前sliceの記録参照）。
+

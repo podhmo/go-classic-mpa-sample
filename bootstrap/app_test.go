@@ -9,10 +9,42 @@ import (
 	"strings"
 	"testing"
 
+	laravel "go.laravel.com"
 	"go.laravel.com/db"
 
+	"github.com/podhmo/go-classic-mpa-sample/database/migrations"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 )
+
+func TestOptionsBuildsStaticBaselineApp(t *testing.T) {
+	options := Options()
+	if options.Routes.Web == nil {
+		t.Fatal("Options missing web routes")
+	}
+	if options.Views == nil {
+		t.Fatal("Options missing views")
+	}
+	if options.Services == nil {
+		t.Fatal("Options missing services factory")
+	}
+	if len(options.Drivers) != 1 {
+		t.Fatalf("drivers = %d, want sqlite driver", len(options.Drivers))
+	}
+	if len(options.Migrations) != len(migrations.All) {
+		t.Fatalf("migrations = %d, want %d", len(options.Migrations), len(migrations.All))
+	}
+	if options.Config == nil || options.Config.Session.Driver != "memory" {
+		t.Fatalf("baseline session driver = %+v, want memory without an injected database", options.Config)
+	}
+
+	app, err := laravel.New(options)
+	if err != nil {
+		t.Fatalf("laravel.New(Options()): %v", err)
+	}
+	if err := app.Close(); err != nil {
+		t.Fatalf("app.Close: %v", err)
+	}
+}
 
 func TestPersistentAppKeySurvivesReloads(t *testing.T) {
 	t.Setenv("APP_KEY", "")
