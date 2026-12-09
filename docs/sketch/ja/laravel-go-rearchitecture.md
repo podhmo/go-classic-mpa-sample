@@ -959,3 +959,9 @@ browserとの差を2つ確認した。`web.Back()` はsession PreviousURLよりR
 
 これでlabel createのno-JS redirect-backとJS progressive enhancementの両方が `laraveltest` harnessへ乗った。prefixだけはwebtest assertionにないため `strings.HasPrefix` を残し、意味のあるstatus/body/layout/old-inputはframework assertionへ寄せた。`go test ./tests/feature -run 'TestLabelCreatePartialPost(Uses422FormFragment|ReturnsReplacementContent)'` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。
 
+## 実装ログ: label restore/version conflict の laraveltest 移行（2026-12-09）
+
+`TestLabelCreateRestoresArchivedLabelThroughModelAction` と `TestLabelUpdateRejectsStaleVersionThroughModelAction` を `tests.New` へ移した。default workspaceはmodel queryで取得し、workspace-scoped labelは `factories.Label.For("workspace", ws)` で作る。archived fixtureにはfactory state、concurrent writeにはproduction `actions.UpdateLabel`、結果確認には `model.Find` を使い、legacy store setupは外した。
+
+restoreはarchived labelのactive化・color更新・version incrementを確認し、stale updateは409とconcurrent write保存を確認する。これでlabel management系のrepresentative write contractはproduction model/action/factoryだけで検証できる。`go test ./tests/feature -run 'TestLabel(CreateRestoresArchivedLabelThroughModelAction|UpdateRejectsStaleVersionThroughModelAction)'` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。
+

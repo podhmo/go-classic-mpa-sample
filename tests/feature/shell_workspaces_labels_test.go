@@ -14,7 +14,9 @@ import (
 
 	"go.laravel.com/model"
 
+	"github.com/podhmo/go-classic-mpa-sample/actions"
 	"github.com/podhmo/go-classic-mpa-sample/bootstrap"
+	"github.com/podhmo/go-classic-mpa-sample/database/factories"
 	"github.com/podhmo/go-classic-mpa-sample/internal/auth"
 	"github.com/podhmo/go-classic-mpa-sample/internal/events"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
@@ -995,41 +997,31 @@ func TestLabelCreatePartialPostReturnsReplacementContent(t *testing.T) {
 }
 
 func TestLabelCreateRestoresArchivedLabelThroughModelAction(t *testing.T) {
-	srv, st := newExperimentServer(t)
-	defer srv.Close()
-	client := experimentClient(t)
+	client := tests.New(t)
+	ws, err := model.Query[models.Workspace]().Where("slug", "=", "default").First(client.Context())
+	if err != nil {
+		t.Fatalf("default workspace: %v", err)
+	}
+	label := client.Create(
+		factories.Label.For("workspace", ws).State(factories.ArchivedLabel),
+		func(label *models.Label) {
+			label.Name = "restore-me"
+			label.Color = "#111111"
+		},
+	)
 
-	labelID, err := st.CreateLabel(t.Context(), 1, store.KindLabelIssue, store.LabelInput{Name: "restore-me", Color: "#111111"})
-	if err != nil {
-		t.Fatalf("CreateLabel: %v", err)
-	}
-	if err := st.ArchiveLabel(t.Context(), labelID, true); err != nil {
-		t.Fatalf("ArchiveLabel: %v", err)
-	}
+	labelsURL := "/w/default/labels"
+	client.Get(labelsURL).AssertOK()
+	client.From(labelsURL).Post(labelsURL, url.Values{
+		"name":  {"restore-me"},
+		"color": {"#222222"},
+		"kind":  {models.LabelKindIssue},
+		"scope": {"workspace"},
+	}).AssertRedirect(labelsURL)
 
-	res, err := client.Get(srv.URL + "/w/default/labels")
+	restored, err := model.Find[models.Label](client.Context(), label.ID)
 	if err != nil {
-		t.Fatalf("GET labels: %v", err)
-	}
-	token := csrfToken(t, readBody(t, res))
-	res, err = client.PostForm(srv.URL+"/w/default/labels", url.Values{
-		"_token": {token},
-		"name":   {"restore-me"},
-		"color":  {"#222222"},
-		"kind":   {store.KindLabelIssue},
-		"scope":  {"workspace"},
-	})
-	if err != nil {
-		t.Fatalf("POST labels: %v", err)
-	}
-	_ = readBody(t, res)
-	if res.StatusCode != http.StatusSeeOther {
-		t.Fatalf("restore create status = %d, want 303", res.StatusCode)
-	}
-
-	restored, err := st.GetLabel(t.Context(), labelID)
-	if err != nil {
-		t.Fatalf("GetLabel: %v", err)
+		t.Fatalf("find restored label: %v", err)
 	}
 	if restored.Archived || restored.Color != "#222222" || restored.Version != 2 {
 		t.Errorf("restored label = %+v, want active color #222222 version 2", restored)
@@ -1037,40 +1029,31 @@ func TestLabelCreateRestoresArchivedLabelThroughModelAction(t *testing.T) {
 }
 
 func TestLabelUpdateRejectsStaleVersionThroughModelAction(t *testing.T) {
-	srv, st := newExperimentServer(t)
-	defer srv.Close()
-	client := experimentClient(t)
+	client := tests.New(t)
+	ws, err := model.Query[models.Workspace]().Where("slug", "=", "default").First(client.Context())
+	if err != nil {
+		t.Fatalf("default workspace: %v", err)
+	}
+	label := client.Create(factories.Label.For("workspace", ws), func(label *models.Label) {
+		label.Name = "optimistic"
+		label.Color = "#111111"
+	})
 
-	labelID, err := st.CreateLabel(t.Context(), 1, store.KindLabelIssue, store.LabelInput{Name: "optimistic", Color: "#111111"})
-	if err != nil {
-		t.Fatalf("CreateLabel: %v", err)
-	}
-	res, err := client.Get(fmt.Sprintf("%s/w/default/labels/%d/edit", srv.URL, labelID))
-	if err != nil {
-		t.Fatalf("GET edit: %v", err)
-	}
-	token := csrfToken(t, readBody(t, res))
-	if err := st.UpdateLabel(t.Context(), labelID, store.LabelInput{Name: "optimistic", Color: "#333333"}); err != nil {
+	editURL := fmt.Sprintf("/w/default/labels/%d/edit", label.ID)
+	client.Get(editURL).AssertOK()
+	if err := actions.UpdateLabel(client.Context(), label.ID, actions.LabelInput{Name: "optimistic", Color: "#333333"}); err != nil {
 		t.Fatalf("concurrent UpdateLabel: %v", err)
 	}
 
-	res, err = client.PostForm(fmt.Sprintf("%s/w/default/labels/%d/edit", srv.URL, labelID), url.Values{
-		"_token":  {token},
+	client.From(editURL).Post(editURL, url.Values{
 		"name":    {"stale-write"},
 		"color":   {"#222222"},
-		"kind":    {store.KindLabelIssue},
+		"kind":    {models.LabelKindIssue},
 		"version": {"1"},
-	})
+	}).AssertStatus(http.StatusConflict)
+	current, err := model.Find[models.Label](client.Context(), label.ID)
 	if err != nil {
-		t.Fatalf("POST edit: %v", err)
-	}
-	_ = readBody(t, res)
-	if res.StatusCode != http.StatusConflict {
-		t.Fatalf("stale update status = %d, want 409", res.StatusCode)
-	}
-	current, err := st.GetLabel(t.Context(), labelID)
-	if err != nil {
-		t.Fatalf("GetLabel: %v", err)
+		t.Fatalf("find label after stale update: %v", err)
 	}
 	if current.Name != "optimistic" || current.Color != "#333333" || current.Version != 2 {
 		t.Errorf("label after stale update = %+v, want concurrent write preserved", current)
