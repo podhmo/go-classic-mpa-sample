@@ -141,7 +141,7 @@ func main() {
 
 	legacyHandler := web.NewFallback(nil, web.WithUserResolver(compatibility.CurrentUser))
 	infrastructure := bootstrap.MountStatic(bootstrap.MountAPI(legacyHandler, api.NewLaravel(*apiToken, repo, database.DB), *apiToken != "" || hasAPITokens))
-	var pullRepo services.PullRepo
+	var pullRepo gitrepo.PullOperations
 	if repo != nil {
 		pullRepo = repo
 	}

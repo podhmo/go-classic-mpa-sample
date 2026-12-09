@@ -659,4 +659,10 @@ upstream `laravel/go` clone、bundled skills、`go.laravel.com v0.3.0` の `serv
 
 実装では `services.New` をupstreamと同じ2引数shapeへ戻し、`events.NewHub()` をそこで構築するようにした。bootstrap constructorsと `services.Dependencies` のvariadic hackを外し、test/storybookも外部からhubを渡さずapp-owned hubを `services.From(app.Context(...)).Hub` から取得する。`cmd/zatudan` はchanges watermarkだけを先に読み、Laravel app構築後にapplication scope経由でhubを取り `actions.WatchChanges` へ渡す。watermark取得からwatcher開始までのcommitはseq比較で拾えるため欠損しない。
 
-pull git repoはこのsliceでservices.New constructionへ移さない判断を `docs/ja/decisions.md` に記録した。`-repo` flag、`-db`近傍auto-detect、`off`、explicit pathのstartup errorはzatudanのCLI startup contractで、errorを返せずenvだけを読むupstream `services.New` shapeへそのまま乗らない。accessは引き続き `services.From(r).Pulls` へ統一し、constructionだけcmd/bootstrap境界へ残す。events hub側のownership移行が完了したため、次はpull repo interfaceをservices packageに置き続けるかintegration owner側へ寄せるかを検討する。
+pull git repoはこのsliceでservices.New constructionへ移さない判断を `docs/ja/decisions.md` に記録した。`-repo` flag、`-db`近傍auto-detect、`off`、explicit pathのstartup errorはzatudanのCLI startup contractで、errorを返せずenvだけを読むupstream `services.New` shapeへそのまま乗らない。accessは引き続き `services.From(r).Pulls` へ統一し、constructionだけcmd/bootstrap境界へ残す。
+
+## 実装ログ: pull git repo interface ownership（2026-12-09）
+
+events hubに続くpull repo側の整理では、constructionを無理に `services.New` へ移さず、interface ownershipだけupstreamのthin services方針へ寄せた。pull workflowが必要とするgit操作集合は新しい `internal/gitrepo.PullOperations` が持ち、`*gitrepo.Repo` がcompile-time assertionで満たす。`services.Services` はfield typeとして参照するだけになり、大きなinterface定義を `services/services.go` に置かない。
+
+これに伴い、pull系actionsはgit operation interfaceのためだけに `services` をimportしなくなり、`actions -> internal/gitrepo` と `handlers -> services.From(r)` の依存方向が明確になった。`internal/api` はkernel外のcompatibility boundaryとして引き続きconcrete `*gitrepo.Repo` を受け取り、同じactionへinterface経由で渡す。constructionは `-repo`/`-db` のCLI startup contractを持つcmd/bootstrap境界に残り、このsliceでは `internal/gitrepo` の物理的なpackage位置は変えない。

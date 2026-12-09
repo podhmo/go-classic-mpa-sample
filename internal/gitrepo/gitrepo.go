@@ -156,6 +156,31 @@ type Repo struct {
 	pairCache pullPairCache
 }
 
+// PullOperations is the repository surface the pull-request workflow uses.
+// It lives with the git integration so services.Services remains thin wiring;
+// tests and the storybook can substitute a small fake implementation.
+type PullOperations interface {
+	Refs(context.Context) ([]RefName, error)
+	CurrentBranch(context.Context) (string, error)
+	NormalizeRef(context.Context, string) (string, error)
+	RevParse(context.Context, string) (string, error)
+	RevParsePair(context.Context, string, string) (string, string, error)
+	Log(context.Context, string, string) ([]Commit, error)
+	CheckMergeResolved(context.Context, string, string) (*MergeCheck, error)
+	MergeBase(context.Context, string, string) (string, error)
+	CheckMerge(context.Context, string, string) (*MergeCheck, error)
+	Merge(context.Context, string, string, MergeMethod, string) (*MergeResult, error)
+	UpdatePin(context.Context, int64, string) error
+	RepairPin(context.Context, int64, string, string) error
+	ChangedFiles(context.Context, string, string) ([]FileChange, error)
+	Diff(context.Context, string, string, ...string) (string, bool, error)
+	Snippet(context.Context, string, string, int, int) (string, int, error)
+	PinRepairState(context.Context, int64, string) (bool, string, error)
+	PinHead(context.Context, int64, string) error
+}
+
+var _ PullOperations = (*Repo)(nil)
+
 // HasMergeTree reports whether this git supports `merge-tree --write-tree`
 // (git >= 2.38), gating both the conflict badge and the plumbing merge path.
 func (r *Repo) HasMergeTree() bool { return r.Version.AtLeast(2, 38) }

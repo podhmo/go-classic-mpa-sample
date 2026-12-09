@@ -21,7 +21,6 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
-	"github.com/podhmo/go-classic-mpa-sample/services"
 )
 
 func initPullTestRepo(t *testing.T) *gitrepo.Repo {
@@ -78,7 +77,7 @@ func newPullExperimentServerWithHub(t *testing.T) (*httptest.Server, *store.Stor
 	return newPullExperimentServerForRepo(t, repo, repo)
 }
 
-func newPullExperimentServerForRepo(t *testing.T, repo *gitrepo.Repo, pullRepo services.PullRepo) (*httptest.Server, *store.Store, *gitrepo.Repo, *events.Hub) {
+func newPullExperimentServerForRepo(t *testing.T, repo *gitrepo.Repo, pullRepo gitrepo.PullOperations) (*httptest.Server, *store.Store, *gitrepo.Repo, *events.Hub) {
 	t.Helper()
 	database, err := bootstrap.OpenDatabase("sqlite:" + filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {

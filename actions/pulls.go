@@ -15,7 +15,6 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/internal/events"
 	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
 	"github.com/podhmo/go-classic-mpa-sample/models"
-	"github.com/podhmo/go-classic-mpa-sample/services"
 )
 
 func nullableText(value string) *string {
@@ -150,7 +149,7 @@ func DeletePull(ctx context.Context, id int64) error {
 
 var ErrPinUnrepairable = errors.New("pull pin is not repairable")
 
-func ClosePull(ctx context.Context, repo services.PullRepo, pr *models.PullRequest) error {
+func ClosePull(ctx context.Context, repo gitrepo.PullOperations, pr *models.PullRequest) error {
 	headSHA, err := repo.RevParse(ctx, pr.HeadRef)
 	if err != nil {
 		headSHA = ""
@@ -233,7 +232,7 @@ func ReopenPull(ctx context.Context, id int64) error {
 	})
 }
 
-func RepairPullPin(ctx context.Context, repo services.PullRepo, pr *models.PullRequest) (bool, error) {
+func RepairPullPin(ctx context.Context, repo gitrepo.PullOperations, pr *models.PullRequest) (bool, error) {
 	expected := ""
 	if !pr.Open() {
 		expected = pr.HeadSHAValue()
@@ -389,7 +388,7 @@ func MarkMerged(ctx context.Context, id int64, info PullMergeInfo) error {
 	return markMergedWithReservation(ctx, id, info, 0)
 }
 
-func MergePull(ctx context.Context, repo services.PullRepo, pr *models.PullRequest, method gitrepo.MergeMethod, message string) (*gitrepo.MergeResult, error) {
+func MergePull(ctx context.Context, repo gitrepo.PullOperations, pr *models.PullRequest, method gitrepo.MergeMethod, message string) (*gitrepo.MergeResult, error) {
 	token, err := reserveMerge(ctx, pr.ID)
 	if err != nil {
 		return nil, err

@@ -31,10 +31,8 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/support/workspace"
 )
 
-type PullRepo = services.PullRepo
-
 type dependencies struct {
-	repo PullRepo
+	repo gitrepo.PullOperations
 	hub  *events.Hub
 }
 

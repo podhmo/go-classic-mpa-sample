@@ -14,7 +14,6 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/internal/events"
 	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
 	"github.com/podhmo/go-classic-mpa-sample/models"
-	"github.com/podhmo/go-classic-mpa-sample/services"
 	"github.com/podhmo/go-classic-mpa-sample/support/moderation"
 	"github.com/podhmo/go-classic-mpa-sample/support/pullgit"
 )
@@ -33,7 +32,7 @@ type PullCommentInput struct {
 	DiffSnippet string
 }
 
-func BuildPRComment(ctx context.Context, repo services.PullRepo, pr *models.PullRequest, body, path, line, side string) (PullCommentInput, error) {
+func BuildPRComment(ctx context.Context, repo gitrepo.PullOperations, pr *models.PullRequest, body, path, line, side string) (PullCommentInput, error) {
 	in := PullCommentInput{Body: strings.TrimSpace(body)}
 	if path == "" {
 		return in, nil

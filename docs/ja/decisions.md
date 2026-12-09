@@ -20,6 +20,7 @@
 - **`internal/events` はupstreamのframework event/listenerと同一概念に寄せない**: zatudanのhubは `changes` tableをwrite-through logとするSSE invalidation hint配送で、upstream `events/` + `listeners.All` + `event.Dispatch` のdomain event機構ではない。古典的SSR + SSE invalidationを固定軸にする以上、このcontractはframework eventへ分離しない。
 - **pull git repoのconstructionはcmd/bootstrap境界に残す**: `-repo` flag、`-db`近傍auto-detect、`off`、explicit pathのstartup errorはprocess CLI contractで、`services.New`はerrorを返せずenvしか読まないupstream shapeに乗らない。accessは引き続き `services.From(r).Pulls` に統一するが、optionalな外部serviceとしてbootstrapが `Pulls` fieldへ注入する。
 - **`services.New` はupstreamと同じ2引数shapeへ戻し、variadic dependency hackを撤去する**: pull repoだけ必要なbootstrap closureが `services.New` の返り値へ `Pulls` を代入する。integration実装は `internal/gitrepo` ownerに残し、`services` がinterfaceを通して依存する方向は変えない。
+- **pull repo interfaceは `services` packageに置かずintegration owner側へ寄せる**: upstream `services.md` は `services/` をthin wiringに保ち、integration interfaceはintegration package側へ置く例を示す。zatudanでもpull workflowが必要とするgit operation集合は `internal/gitrepo.PullOperations` が持ち、`services` はfield typeとして参照するだけにする。construction境界を変えないまま、action/handlerが `services` をinterface定義のためだけにimportする依存は外す。
 
 ## Laravel shell home/locale slice（2026-12-09、Laravel Go 移植実験）
 

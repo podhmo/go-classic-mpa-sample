@@ -23,6 +23,7 @@ import (
 
 	"github.com/podhmo/go-classic-mpa-sample/database/migrations"
 	"github.com/podhmo/go-classic-mpa-sample/handlers/compatibility"
+	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
 	"github.com/podhmo/go-classic-mpa-sample/models"
 	"github.com/podhmo/go-classic-mpa-sample/resources"
 	"github.com/podhmo/go-classic-mpa-sample/routes"
@@ -36,7 +37,7 @@ import (
 // persistence, git, and the legacy API/static adapter move behind services.
 type Dependencies struct {
 	Legacy      http.Handler
-	Repo        services.PullRepo
+	Repo        gitrepo.PullOperations
 	Logger      *slog.Logger
 	DatabaseURL string
 	Database    *db.DB
@@ -70,17 +71,17 @@ func (d *Database) Close() error {
 	return d.DB.Close()
 }
 
-func New(legacy http.Handler, repo services.PullRepo) (*laravel.App, error) {
+func New(legacy http.Handler, repo gitrepo.PullOperations) (*laravel.App, error) {
 	return NewWithLogger(legacy, repo, nil)
 }
 
-func NewWithLogger(legacy http.Handler, repo services.PullRepo, logger *slog.Logger) (*laravel.App, error) {
+func NewWithLogger(legacy http.Handler, repo gitrepo.PullOperations, logger *slog.Logger) (*laravel.App, error) {
 	return newWithConfigure(legacy, repo, logger, "", nil, "", nil)
 }
 
 // NewWithDatabase is New with Laravel's database connection set to the shared
 // application pool opened by OpenDatabase.
-func NewWithDatabase(legacy http.Handler, repo services.PullRepo, database *Database) (*laravel.App, error) {
+func NewWithDatabase(legacy http.Handler, repo gitrepo.PullOperations, database *Database) (*laravel.App, error) {
 	key, err := persistentAppKey(database.URL)
 	if err != nil {
 		return nil, err
@@ -88,7 +89,7 @@ func NewWithDatabase(legacy http.Handler, repo services.PullRepo, database *Data
 	return newWithConfigure(legacy, repo, nil, database.URL, database.DB, key, nil)
 }
 
-func NewStorybook(legacy http.Handler, repo services.PullRepo, logger *slog.Logger, database *Database, basePath string) (*laravel.App, error) {
+func NewStorybook(legacy http.Handler, repo gitrepo.PullOperations, logger *slog.Logger, database *Database, basePath string) (*laravel.App, error) {
 	key, err := persistentAppKey(database.URL)
 	if err != nil {
 		return nil, err
@@ -99,7 +100,7 @@ func NewStorybook(legacy http.Handler, repo services.PullRepo, logger *slog.Logg
 	})
 }
 
-func newWithConfigure(legacy http.Handler, repo services.PullRepo, logger *slog.Logger, databaseURL string, database *db.DB, appKey string, configure func(*config.Config, *config.Env)) (*laravel.App, error) {
+func newWithConfigure(legacy http.Handler, repo gitrepo.PullOperations, logger *slog.Logger, databaseURL string, database *db.DB, appKey string, configure func(*config.Config, *config.Env)) (*laravel.App, error) {
 	app, err := laravel.New(Options(Dependencies{
 		Legacy:      legacy,
 		Repo:        repo,
