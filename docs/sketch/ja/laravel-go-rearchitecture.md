@@ -1013,3 +1013,7 @@ legacy contract owner抽出後、classic storybookはminigo interpret時に `[]s
 
 `TestIssueDeleteUsesLaravelRoutes` をfactory issue、webtest confirm/post、`db.IsNotFound`、production `actions.ListChanges` によるissues delete invalidation assertionへ移した。`go test ./tests/feature -run TestIssueDeleteUsesLaravelRoutes` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。
 
+## 実装ログ: issue list/filter route の laraveltest 移行（2026-12-09）
+
+`TestIssueListLaravelFiltersPaginationAndLiveWiring` をfactory labelとproduction `actions.CreateIssue` / `SetIssueStatus` の23件fixtureへ移し、pagination、open/closed/all、oldest sort、label filter、`is:closed` query precedence、live fragment URL、clamped page、partial fragment、Speculation-Rules headerをwebtest assertionへ寄せた。`go test ./tests/feature -run TestIssueListLaravelFiltersPaginationAndLiveWiring` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。
+

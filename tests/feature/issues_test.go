@@ -28,143 +28,81 @@ import (
 )
 
 func TestIssueListLaravelFiltersPaginationAndLiveWiring(t *testing.T) {
-	srv, st := newExperimentServer(t)
-	defer srv.Close()
-	client := experimentClient(t)
-
-	labelID, err := st.CreateLabel(t.Context(), 1, store.KindLabelIssue, store.LabelInput{Name: "migration", Color: "#123456"})
+	client := tests.New(t)
+	ws, err := model.Query[models.Workspace]().Where("slug", "=", "default").First(client.Context())
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("default workspace: %v", err)
 	}
+	label := client.Create(factories.Label.For("workspace", ws), func(label *models.Label) {
+		label.Name = "migration"
+		label.Color = "#123456"
+	})
 	var firstID int64
 	for i := 0; i < 21; i++ {
 		labels := []int64(nil)
 		if i == 20 {
-			labels = []int64{labelID}
+			labels = []int64{label.ID}
 		}
-		id, err := st.CreateIssue(t.Context(), 1, store.IssueInput{Title: fmt.Sprintf("filter-me issue-%02d", i), Body: "body", LabelIDs: labels}, 0)
+		issue, err := actions.CreateIssue(client.Context(), ws.ID, actions.IssueInput{
+			Title:    fmt.Sprintf("filter-me issue-%02d", i),
+			Body:     "body",
+			LabelIDs: labels,
+		}, 0)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if i == 0 {
-			firstID = id
+			firstID = issue.ID
 		}
 	}
 	for i := 0; i < 2; i++ {
-		id, err := st.CreateIssue(t.Context(), 1, store.IssueInput{Title: fmt.Sprintf("closed issue-%02d", i)}, 0)
+		issue, err := actions.CreateIssue(client.Context(), ws.ID, actions.IssueInput{Title: fmt.Sprintf("closed issue-%02d", i)}, 0)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := st.SetIssueStatus(t.Context(), id, store.StatusClosed); err != nil {
+		if err := actions.SetIssueStatus(client.Context(), issue.ID, models.IssueStatusClosed); err != nil {
 			t.Fatal(err)
 		}
 	}
 
-	res, err := client.Get(srv.URL + "/w/default/issues")
-	if err != nil {
-		t.Fatalf("GET issues: %v", err)
-	}
-	body := readBody(t, res)
-	if res.StatusCode != http.StatusOK {
-		t.Fatalf("issues status = %d, want 200", res.StatusCode)
-	}
-	for _, want := range []string{
-		"Showing 1–20 of 21 issues",
-		"Page 1 of 2",
-		`href="/w/default/issues?page=2"`,
-		`href="/w/default/issues?status=closed"`,
-		`data-live-issues`,
-		`/w/default/issues/events`,
-		`/w/default/issues/fragments/list`,
-		`live-issues.js`,
-		`search-highlight.js`,
-	} {
-		if !strings.Contains(body, want) {
-			t.Errorf("issue list missing %q", want)
-		}
-	}
-	if strings.Contains(body, "closed issue-00") {
-		t.Errorf("default open list leaks closed issues")
-	}
+	res := client.Get("/w/default/issues").AssertOK().
+		AssertSee("Showing 1–20 of 21 issues").
+		AssertSee("Page 1 of 2").
+		AssertSee(`href="/w/default/issues?page=2"`).
+		AssertSee(`href="/w/default/issues?status=closed"`).
+		AssertSee(`data-live-issues`).
+		AssertSee(`/w/default/issues/events`).
+		AssertSee(`/w/default/issues/fragments/list`).
+		AssertSee(`live-issues.js`).
+		AssertSee(`search-highlight.js`).
+		AssertDontSee("closed issue-00")
 	if got := res.Header.Get("Speculation-Rules"); !strings.HasPrefix(got, `"/static/speculation-rules.json?v=`) {
 		t.Errorf("Speculation-Rules = %q, want quoted static rules URL", got)
 	}
 
-	res, err = client.Get(srv.URL + "/w/default/issues?status=all&sort=oldest&page=2")
-	if err != nil {
-		t.Fatalf("GET page 2: %v", err)
-	}
-	body = readBody(t, res)
-	if !strings.Contains(body, "Showing 21–23 of 23 issues") || !strings.Contains(body, "Page 2 of 2") {
-		t.Errorf("all/oldest page 2 pagination mismatch:\n%s", body)
-	}
-	res, err = client.Get(srv.URL + "/w/default/issues?status=all&sort=oldest")
-	if err != nil {
-		t.Fatalf("GET oldest page 1: %v", err)
-	}
-	oldestFirst := readBody(t, res)
-	if !strings.Contains(oldestFirst, fmt.Sprintf("/w/default/issues/%d", firstID)) {
-		t.Errorf("oldest page 1 does not contain the first-created issue")
-	}
-
-	res, err = client.Get(srv.URL + fmt.Sprintf("/w/default/issues?status=all&label=%d", labelID))
-	if err != nil {
-		t.Fatalf("GET label filter: %v", err)
-	}
-	body = readBody(t, res)
-	if !strings.Contains(body, "Showing 1–1 of 1 issues") || !strings.Contains(body, "filter-me issue-20") {
-		t.Errorf("label filter mismatch:\n%s", body)
-	}
-
-	res, err = client.Get(srv.URL + "/w/default/issues?q=" + url.QueryEscape("is:closed"))
-	if err != nil {
-		t.Fatalf("GET query status filter: %v", err)
-	}
-	body = readBody(t, res)
-	if !strings.Contains(body, "Showing 1–2 of 2 issues") || !strings.Contains(body, "closed issue-00") {
-		t.Errorf("is:closed query filter mismatch:\n%s", body)
-	}
-
-	res, err = client.Get(srv.URL + "/w/default/issues?status=open&q=" + url.QueryEscape("is:closed"))
-	if err != nil {
-		t.Fatalf("GET explicit open tab with query status filter: %v", err)
-	}
-	body = readBody(t, res)
-	if !strings.Contains(body, `data-live-fragment="/w/default/issues/fragments/list?q=is%3Aclosed&amp;status=open"`) {
-		t.Errorf("explicit open live fragment URL does not preserve status=open")
-	}
-	res, err = client.Get(srv.URL + "/w/default/issues/fragments/list?status=open&q=" + url.QueryEscape("is:closed"))
-	if err != nil {
-		t.Fatalf("GET explicit open/query fragment: %v", err)
-	}
-	fragment := readBody(t, res)
-	if strings.Contains(fragment, "closed issue-00") {
-		t.Errorf("explicit open fragment leaks closed issues from is:closed query")
-	}
-
-	res, err = client.Get(srv.URL + "/w/default/issues?status=all&page=999")
-	if err != nil {
-		t.Fatalf("GET clamped page: %v", err)
-	}
-	body = readBody(t, res)
-	if !strings.Contains(body, "Showing 21–23 of 23 issues") || !strings.Contains(body, "Page 2 of 2") {
-		t.Errorf("page 999 was not clamped to the last page:\n%s", body)
-	}
-
-	res, err = client.Get(srv.URL + "/w/default/issues/fragments/list?status=closed")
-	if err != nil {
-		t.Fatalf("GET issue fragment: %v", err)
-	}
-	fragment = readBody(t, res)
-	if res.StatusCode != http.StatusOK {
-		t.Fatalf("fragment status = %d, want 200", res.StatusCode)
-	}
-	if !strings.Contains(fragment, `id="issue-list"`) || !strings.Contains(fragment, "closed issue-00") {
-		t.Errorf("closed fragment mismatch: %.160q", fragment)
-	}
-	if strings.Contains(fragment, "<!DOCTYPE") || strings.Contains(fragment, "site-header") {
-		t.Errorf("fragment should not include the page layout")
-	}
+	client.Get("/w/default/issues?status=all&sort=oldest&page=2").AssertOK().
+		AssertSee("Showing 21–23 of 23 issues").
+		AssertSee("Page 2 of 2")
+	client.Get("/w/default/issues?status=all&sort=oldest").AssertOK().
+		AssertSee(fmt.Sprintf("/w/default/issues/%d", firstID))
+	client.Get(fmt.Sprintf("/w/default/issues?status=all&label=%d", label.ID)).AssertOK().
+		AssertSee("Showing 1–1 of 1 issues").
+		AssertSee("filter-me issue-20")
+	client.Get("/w/default/issues?q=" + url.QueryEscape("is:closed")).AssertOK().
+		AssertSee("Showing 1–2 of 2 issues").
+		AssertSee("closed issue-00")
+	client.Get("/w/default/issues?status=open&q=" + url.QueryEscape("is:closed")).AssertOK().
+		AssertSee(`data-live-fragment="/w/default/issues/fragments/list?q=is%3Aclosed&amp;status=open"`)
+	client.Get("/w/default/issues/fragments/list?status=open&q=" + url.QueryEscape("is:closed")).AssertOK().
+		AssertDontSee("closed issue-00")
+	client.Get("/w/default/issues?status=all&page=999").AssertOK().
+		AssertSee("Showing 21–23 of 23 issues").
+		AssertSee("Page 2 of 2")
+	client.Get("/w/default/issues/fragments/list?status=closed").AssertOK().
+		AssertSee(`id="issue-list"`).
+		AssertSee("closed issue-00").
+		AssertDontSee("<!DOCTYPE").
+		AssertDontSee("site-header")
 }
 
 func TestIssueDeleteUsesLaravelRoutes(t *testing.T) {
