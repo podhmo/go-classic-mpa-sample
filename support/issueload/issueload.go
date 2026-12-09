@@ -26,69 +26,6 @@ func issueQuery() *model.Builder[models.Issue] {
 		})
 }
 
-func legacyUser(user *models.User) *store.User {
-	if user == nil {
-		return nil
-	}
-	return &store.User{ID: user.ID, Name: user.Name, CreatedAt: user.CreatedAt}
-}
-
-func legacyLabel(label models.Label) store.Label {
-	workspaceID := int64(0)
-	if label.WorkspaceID != nil {
-		workspaceID = *label.WorkspaceID
-	}
-	return store.Label{
-		ID:          label.ID,
-		WorkspaceID: workspaceID,
-		Kind:        label.Kind,
-		Name:        label.Name,
-		Color:       label.Color,
-		Version:     label.Version,
-		Archived:    label.Archived,
-	}
-}
-
-// LegacyIssue converts the route model to the legacy view DTO while handlers
-// still render through the original templates.
-func LegacyIssue(issue *models.Issue) *store.Issue {
-	out := &store.Issue{
-		ID:          issue.ID,
-		WorkspaceID: issue.WorkspaceID,
-		Title:       issue.Title,
-		Body:        issue.Body,
-		Status:      issue.Status,
-		Version:     issue.Version,
-		CreatedAt:   issue.CreatedAt,
-		UpdatedAt:   issue.UpdatedAt,
-		Author:      legacyUser(issue.Author),
-	}
-	for _, label := range issue.Labels {
-		out.Labels = append(out.Labels, legacyLabel(label))
-	}
-	return out
-}
-
-// LegacyComment converts a comment route model to the legacy view DTO.
-func LegacyComment(comment *models.Comment) *store.Comment {
-	out := &store.Comment{
-		ID:        comment.ID,
-		IssueID:   comment.IssueID,
-		Body:      comment.Body,
-		Version:   comment.Version,
-		CreatedAt: comment.CreatedAt,
-		Author:    legacyUser(comment.Author),
-	}
-	if comment.EditedAt != nil {
-		out.EditedAt = *comment.EditedAt
-	}
-	out.Hidden = comment.HiddenAt != nil
-	if comment.HiddenReason != nil {
-		out.HiddenReason = *comment.HiddenReason
-	}
-	return out
-}
-
 func issueByID(ctx context.Context, id int64) (*models.Issue, error) {
 	issue, err := issueQuery().Where("id", "=", id).First(ctx)
 	if db.IsNotFound(err) {
@@ -139,7 +76,7 @@ func filteredIssues(wsID int64, f store.ListFilter) *model.Builder[models.Issue]
 // ListIssues reads one browser list page with authors and labels eager-loaded,
 // plus the total before pagination. The filter SQL keeps the legacy search
 // contract while the projection moves onto Laravel models.
-func ListIssues(ctx context.Context, wsID int64, f store.ListFilter) ([]*store.Issue, int, error) {
+func ListIssues(ctx context.Context, wsID int64, f store.ListFilter) ([]*models.Issue, int, error) {
 	filtered := filteredIssues(wsID, f)
 	total, err := filtered.Count(ctx)
 	if err != nil {
@@ -172,30 +109,29 @@ func ListIssues(ctx context.Context, wsID int64, f store.ListFilter) ([]*store.I
 	if err != nil {
 		return nil, 0, err
 	}
-	out := make([]*store.Issue, 0, len(issues))
+	out := make([]*models.Issue, 0, len(issues))
 	for i := range issues {
-		out = append(out, LegacyIssue(&issues[i]))
+		out = append(out, &issues[i])
 	}
 	return out, total, nil
 }
 
 // IssueInWorkspace resolves an issue only when it belongs to wsID; an id from
 // another workspace is the same not-found as a missing row.
-func IssueInWorkspace(ctx context.Context, wsID, issueID int64) (*store.Issue, error) {
+func IssueInWorkspace(ctx context.Context, wsID, issueID int64) (*models.Issue, error) {
 	issueModel, err := issueByID(ctx, issueID)
 	if err != nil {
 		return nil, err
 	}
-	issue := LegacyIssue(issueModel)
-	if issue.WorkspaceID != wsID {
+	if issueModel.WorkspaceID != wsID {
 		return nil, sql.ErrNoRows
 	}
-	return issue, nil
+	return issueModel, nil
 }
 
 // ListComments reads an issue's timeline with authors through Laravel model
 // relationships, returning the legacy DTOs the current templates expect.
-func ListComments(ctx context.Context, issueID int64) ([]*store.Comment, error) {
+func ListComments(ctx context.Context, issueID int64) ([]*models.Comment, error) {
 	comments, err := model.Query[models.Comment]().
 		With("author").
 		Where("issue_id", "=", issueID).
@@ -205,9 +141,9 @@ func ListComments(ctx context.Context, issueID int64) ([]*store.Comment, error) 
 	if err != nil {
 		return nil, err
 	}
-	out := make([]*store.Comment, 0, len(comments))
+	out := make([]*models.Comment, 0, len(comments))
 	for i := range comments {
-		out = append(out, LegacyComment(&comments[i]))
+		out = append(out, &comments[i])
 	}
 	return out, nil
 }
@@ -228,17 +164,17 @@ func commentByID(ctx context.Context, issueID, commentID int64) (*models.Comment
 }
 
 // CommentInIssue resolves one comment in an issue with its author.
-func CommentInIssue(ctx context.Context, issueID, commentID int64) (*store.Comment, error) {
+func CommentInIssue(ctx context.Context, issueID, commentID int64) (*models.Comment, error) {
 	comment, err := commentByID(ctx, issueID, commentID)
 	if err != nil {
 		return nil, err
 	}
-	return LegacyComment(comment), nil
+	return comment, nil
 }
 
 type Detail struct {
 	layout.Base
-	Issue *store.Issue
+	Issue *models.Issue
 }
 
 func Load(r *lweb.Request) (Detail, error) {
@@ -258,24 +194,23 @@ func Load(r *lweb.Request) (Detail, error) {
 	if err != nil {
 		return Detail{}, err
 	}
-	issue := LegacyIssue(issueModel)
-	if issue.WorkspaceID != ws.ID {
+	if issueModel.WorkspaceID != ws.ID {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			return Detail{}, sql.ErrNoRows
 		}
-		real, err := workspace.ByID(r, issue.WorkspaceID)
+		real, err := workspace.ByID(r, issueModel.WorkspaceID)
 		if err != nil {
 			return Detail{}, err
 		}
 		return Detail{}, &workspace.CanonicalRedirect{Target: workspace.RebasePath(r, "/w/"+real.Slug)}
 	}
-	return Detail{Base: base, Issue: issue}, nil
+	return Detail{Base: base, Issue: issueModel}, nil
 }
 
 type CommentDetail struct {
 	layout.Base
-	Issue   *store.Issue
-	Comment *store.Comment
+	Issue   *models.Issue
+	Comment *models.Comment
 }
 
 // LoadComment resolves a comment inside the workspace-scoped issue. Unlike
@@ -302,13 +237,12 @@ func LoadComment(r *lweb.Request) (CommentDetail, error) {
 	if err != nil {
 		return CommentDetail{}, err
 	}
-	issue := LegacyIssue(issueModel)
-	if issue.WorkspaceID != ws.ID {
+	if issueModel.WorkspaceID != ws.ID {
 		return CommentDetail{}, sql.ErrNoRows
 	}
-	commentModel, err := commentByID(r, issue.ID, commentID)
+	commentModel, err := commentByID(r, issueModel.ID, commentID)
 	if err != nil {
 		return CommentDetail{}, err
 	}
-	return CommentDetail{Base: base, Issue: issue, Comment: LegacyComment(commentModel)}, nil
+	return CommentDetail{Base: base, Issue: issueModel, Comment: commentModel}, nil
 }

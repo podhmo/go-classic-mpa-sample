@@ -18,6 +18,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/actions"
 	"github.com/podhmo/go-classic-mpa-sample/internal/events"
 	"github.com/podhmo/go-classic-mpa-sample/internal/export"
+	"github.com/podhmo/go-classic-mpa-sample/internal/legacyconv"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
 	"github.com/podhmo/go-classic-mpa-sample/resources"
@@ -99,7 +100,7 @@ func Destroy(r *lweb.Request) *lweb.Response {
 
 type issueListPage struct {
 	layout.Base
-	Issues          []*store.Issue
+	Issues          []*models.Issue
 	Labels          []*models.Label
 	Filter          store.ListFilter
 	Total           int
@@ -115,7 +116,7 @@ type issueListPage struct {
 
 type issueDeletePage struct {
 	layout.Base
-	Issue *store.Issue
+	Issue *models.Issue
 }
 
 type issueFormPage struct {
@@ -130,9 +131,9 @@ type issueFormPage struct {
 
 type issueDetailPage struct {
 	layout.Base
-	Issue        *store.Issue
-	Comments     []*store.Comment
-	Comment      *store.Comment
+	Issue        *models.Issue
+	Comments     []*models.Comment
+	Comment      *models.Comment
 	CommentDraft string
 }
 
@@ -370,7 +371,7 @@ func (h *dependencies) Markdown(r *lweb.Request) *lweb.Response {
 	if err != nil {
 		return workspace.Error(err)
 	}
-	return lweb.Text(export.IssueMarkdown(page.Issue, page.Comments, page.Workspace.Slug)).
+	return lweb.Text(export.IssueMarkdown(legacyconv.Issue(page.Issue), legacyconv.Comments(page.Comments), page.Workspace.Slug)).
 		WithHeader("Content-Type", "text/markdown; charset=utf-8").
 		WithHeader("Content-Disposition", fmt.Sprintf("inline; filename=%q", fmt.Sprintf("issue-%d.md", page.Issue.ID)))
 }
@@ -536,7 +537,7 @@ func (h *dependencies) Store(r *lweb.Request) *lweb.Response {
 	return res
 }
 
-func (h *dependencies) editPage(r *lweb.Request) (issueFormPage, *store.Issue, error) {
+func (h *dependencies) editPage(r *lweb.Request) (issueFormPage, *models.Issue, error) {
 	base, err := h.workspacePage(r)
 	if err != nil {
 		return issueFormPage{}, nil, err

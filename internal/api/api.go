@@ -27,6 +27,7 @@ import (
 
 	"github.com/podhmo/go-classic-mpa-sample/actions"
 	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
+	"github.com/podhmo/go-classic-mpa-sample/internal/legacyconv"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	"github.com/podhmo/go-classic-mpa-sample/models"
 	"github.com/podhmo/go-classic-mpa-sample/support/discussionload"
@@ -401,7 +402,8 @@ func (h *handler) listIssuesRead(r *http.Request, wsID int64, f store.ListFilter
 	if h.database == nil {
 		return h.store.ListIssues(r.Context(), wsID, f)
 	}
-	return issueload.ListIssues(h.database.Context(r.Context()), wsID, f)
+	issues, total, err := issueload.ListIssues(h.database.Context(r.Context()), wsID, f)
+	return legacyconv.Issues(issues), total, err
 }
 
 func (h *handler) issueInWorkspaceRead(r *http.Request, wsID, id int64) (*store.Issue, error) {
@@ -415,14 +417,16 @@ func (h *handler) issueInWorkspaceRead(r *http.Request, wsID, id int64) (*store.
 		}
 		return issue, nil
 	}
-	return issueload.IssueInWorkspace(h.database.Context(r.Context()), wsID, id)
+	issue, err := issueload.IssueInWorkspace(h.database.Context(r.Context()), wsID, id)
+	return legacyconv.Issue(issue), err
 }
 
 func (h *handler) issueCommentsRead(r *http.Request, issueID int64) ([]*store.Comment, error) {
 	if h.database == nil {
 		return h.store.ListComments(r.Context(), issueID)
 	}
-	return issueload.ListComments(h.database.Context(r.Context()), issueID)
+	comments, err := issueload.ListComments(h.database.Context(r.Context()), issueID)
+	return legacyconv.Comments(comments), err
 }
 
 func legacyLabelModel(label *models.Label) *store.Label {
@@ -810,7 +814,8 @@ func (h *handler) issueCommentRead(r *http.Request, issueID, commentID int64) (*
 	if h.database == nil {
 		return h.store.GetComment(r.Context(), issueID, commentID)
 	}
-	return issueload.CommentInIssue(h.database.Context(r.Context()), issueID, commentID)
+	comment, err := issueload.CommentInIssue(h.database.Context(r.Context()), issueID, commentID)
+	return legacyconv.Comment(comment), err
 }
 
 func (h *handler) createIssueWrite(r *http.Request, wsID int64, input store.IssueInput, authorID int64) (int64, error) {

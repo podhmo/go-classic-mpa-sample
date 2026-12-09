@@ -1225,3 +1225,9 @@ store 側は create/delete だけでなく、list row に表示される title/c
 
 - layout/error pageのcurrent userはlegacy `store.User` projectionへ変換せず、`models.CurrentUser` で得た `models.User` を直接使う。未移行のcomment/discussion projectionへ埋め込む箇所だけ `handlers/compatibility.LegacyUser` で明示変換する。
 - token administrationの `APITokenUser` / `UserByName` / `ListAPITokens` はproduction actionsが `models.User` またはactions-owned metadata projectionを返す。`/api/v1` bearer authと `zatu` local backendはlegacy shapeを外部contract/interfaceに使うため、boundaryで変換する。
+
+## issue list/detail/comment read は production で models.Issue/Comment を直接使う（2026-12-09）
+
+- issue browser projectionはlegacy `store.Issue`/`store.Comment` DTOへ変換せず、author/labels eager-load済みの `models.Issue` と `models.Comment` を使う。comment作成直後のpartial appendもaction返却modelへcurrent userを載せてrenderする。
+- moderationのDB表現（`edited_at`/`hidden_at` nullable timestamp）はtemplate向けに `Hidden()`/`Edited()` methodで読み替える。`hidden_reason` pointerはproduction template helperが吸収し、legacy embedded `store.Moderation` をmodelへ持ち込まない。
+- `/api/v1`、`zatu` local backend、既存markdown exporterはlegacy wire/domain shapeを要求するため、`internal/legacyconv` で境界変換する。production read自体にlegacy conversionを混ぜない。

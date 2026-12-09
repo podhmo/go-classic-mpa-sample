@@ -40,6 +40,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/actions"
 	"github.com/podhmo/go-classic-mpa-sample/internal/client"
 	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
+	"github.com/podhmo/go-classic-mpa-sample/internal/legacyconv"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	"github.com/podhmo/go-classic-mpa-sample/models"
 	"github.com/podhmo/go-classic-mpa-sample/support/discussionload"
@@ -121,18 +122,21 @@ type localBackend struct {
 }
 
 func (b localBackend) ListIssues(ctx context.Context, f store.ListFilter) ([]*store.Issue, int, error) {
-	return issueload.ListIssues(b.conn.Context(ctx), b.wsID, f)
+	issues, total, err := issueload.ListIssues(b.conn.Context(ctx), b.wsID, f)
+	return legacyconv.Issues(issues), total, err
 }
 
 func (b localBackend) GetIssue(ctx context.Context, id int64) (*store.Issue, error) {
-	return issueload.IssueInWorkspace(b.conn.Context(ctx), b.wsID, id)
+	issue, err := issueload.IssueInWorkspace(b.conn.Context(ctx), b.wsID, id)
+	return legacyconv.Issue(issue), err
 }
 
 func (b localBackend) ListComments(ctx context.Context, issueID int64) ([]*store.Comment, error) {
 	if _, err := b.GetIssue(ctx, issueID); err != nil {
 		return nil, err
 	}
-	return issueload.ListComments(b.conn.Context(ctx), issueID)
+	comments, err := issueload.ListComments(b.conn.Context(ctx), issueID)
+	return legacyconv.Comments(comments), err
 }
 
 func (b localBackend) ListLabels(ctx context.Context, kind string) ([]*store.Label, error) {

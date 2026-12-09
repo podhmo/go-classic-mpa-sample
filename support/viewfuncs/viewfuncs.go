@@ -44,10 +44,32 @@ func New(ctx context.Context, pullsOn bool) template.FuncMap {
 			}
 			return legacyweb.RenderMarkdownForWorkspaceSlug(ws.Slug, body)
 		},
-		"authorName":  func(u *store.User) string { return legacyweb.AuthorNameFor(lang(), u) },
+		"authorName": func(u any) string {
+			switch user := u.(type) {
+			case *models.User:
+				if user == nil {
+					return legacyweb.AuthorNameFor(lang(), nil)
+				}
+				return legacyweb.AuthorNameFor(lang(), &store.User{ID: user.ID, Name: user.Name, CreatedAt: user.CreatedAt})
+			case *store.User:
+				return legacyweb.AuthorNameFor(lang(), user)
+			default:
+				return legacyweb.AuthorNameFor(lang(), nil)
+			}
+		},
 		"hideReasons": func() []string { return store.HideReasons },
-		"hideReasonLabel": func(code string) string {
-			return legacyweb.HideReasonLabelFor(lang(), code)
+		"hideReasonLabel": func(code any) string {
+			switch reason := code.(type) {
+			case string:
+				return legacyweb.HideReasonLabelFor(lang(), reason)
+			case *string:
+				if reason == nil {
+					return legacyweb.HideReasonLabelFor(lang(), "")
+				}
+				return legacyweb.HideReasonLabelFor(lang(), *reason)
+			default:
+				return legacyweb.HideReasonLabelFor(lang(), "")
+			}
 		},
 		"repliesClause": func(n int) string { return legacyweb.RepliesClauseText(lang(), n) },
 		"noun":          func(key string) string { return legacyweb.NounFor(lang(), key) },

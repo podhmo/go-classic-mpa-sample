@@ -9,8 +9,6 @@ import (
 	lweb "go.laravel.com/web"
 
 	"github.com/podhmo/go-classic-mpa-sample/actions"
-	"github.com/podhmo/go-classic-mpa-sample/handlers/compatibility"
-	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
 	"github.com/podhmo/go-classic-mpa-sample/models"
 	"github.com/podhmo/go-classic-mpa-sample/support/comments"
@@ -24,9 +22,9 @@ import (
 
 type detailPage struct {
 	layout.Base
-	Issue        *store.Issue
-	Comments     []*store.Comment
-	Comment      *store.Comment
+	Issue        *models.Issue
+	Comments     []*models.Comment
+	Comment      *models.Comment
 	CommentDraft string
 }
 
@@ -40,25 +38,6 @@ func loadDetail(r *lweb.Request) (detailPage, error) {
 		return detailPage{}, err
 	}
 	return detailPage{Base: detail.Base, Issue: detail.Issue, Comments: comments}, nil
-}
-
-func legacyComment(comment *models.Comment, author *store.User) *store.Comment {
-	out := &store.Comment{
-		ID:        comment.ID,
-		IssueID:   comment.IssueID,
-		Body:      comment.Body,
-		Version:   comment.Version,
-		CreatedAt: comment.CreatedAt,
-		Author:    author,
-	}
-	if comment.EditedAt != nil {
-		out.EditedAt = *comment.EditedAt
-	}
-	out.Hidden = comment.HiddenAt != nil
-	if comment.HiddenReason != nil {
-		out.HiddenReason = *comment.HiddenReason
-	}
-	return out
 }
 
 func Store(r *lweb.Request) *lweb.Response {
@@ -100,7 +79,8 @@ func Store(r *lweb.Request) *lweb.Response {
 		return workspace.Error(err)
 	}
 	page.Issue = issue
-	page.Comment = legacyComment(comment, compatibility.LegacyUser(page.User))
+	comment.Author = page.User
+	page.Comment = comment
 	return lweb.View("issues.show", page).Fragment("issue_comment_append")
 }
 

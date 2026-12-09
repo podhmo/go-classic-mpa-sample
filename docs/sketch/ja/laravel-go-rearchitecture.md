@@ -586,3 +586,9 @@ label managementとform picker縦切りで `support/labelload` のlegacy convers
 workspace/labelに続き、layout/error pageのcurrent userとtoken administrationをlegacy user projectionから外した。`layout.Resolve` は `models.CurrentUser` をそのまま保持し、error pageも同じ型を使う。未移行のentity projectionへauthorを埋める部分だけ `handlers/compatibility.LegacyUser` で変換するため、production layoutがlegacy user DTOに引きずられなくなった。
 
 `actions/api_tokens` も `store.User` / `store.APIToken` へ依存しない。token lookupとuser lookupは `models.User`、token listingはactions-ownedのmetadata structを返す。`/api/v1` はactor idしか使わないためdatabase modeではlegacy conversionを増やさず、`zatu` のlocal backend interfaceがlegacy DTOを要求する部分だけadapterを置いた。次はIssue/Discussion entity projection本体か、CLI/APIのwire DTO分離のどちらか大きめの境界になる。
+
+## 実装ログ: Issue entity projection の production model 化（2026-12-09）
+
+Issue縦切りで `support/issueload` のlegacy conversionを外し、list/detail/comment readを `models.Issue` / `models.Comment` のまま返すようにした。template互換が必要だったmoderationだけ、modelのnullable timestampを `Hidden()`/`Edited()` methodへ翻訳し、`hidden_reason` pointerはview helperが処理する。comment作成後のpartial appendもlegacy DTOを組み立てず、action返却modelへcurrent userを載せる。
+
+`/api/v1`・`zatu` local backend・既存markdown exporterはまだlegacy shapeを外部contractに持つため、新しい `internal/legacyconv` で明示変換する。これでsupport/handlersのproduction read pathから `store.Issue`/`store.Comment` が外れた。残っているissue周辺のlegacy依存はfilter/input/patch/status定数とexportのlegacy ownershipで、次はdiscussion entity projectionかinput/filter ownershipの分離になる。

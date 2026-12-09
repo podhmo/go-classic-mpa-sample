@@ -12,6 +12,7 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
 
 ## To Be Implemented
 
+- [x] **Issue entity projection の production model 化**: issue list/detail/comment readはlegacy `store.Issue`/`store.Comment`ではなく `models.Issue`/`models.Comment` を使い、markdown export/API/CLIなどlegacy wire boundaryだけ変換する。
 - [x] **user/API token の production model 化**: layout/error pageとtoken administrationのproduction readはlegacy `store.User`/`store.APIToken` projectionではなく `models.User` ベースを使い、API/CLI compatibility boundaryだけlegacy DTOへ変換する。
 - [x] **label model の production 直利用**: label management/resource form pickerはlegacy `store.Label` ではなく `models.Label` を使い、shared scopeのnil workspaceをproduction template/validationで扱う。API/CLI compatibilityだけlegacy DTO変換に留め、label inputはactions所有へ寄せる。
 - [x] **workspace model の production 直利用**: layout/nav/browser handlersはlegacy `store.Workspace` DTOではなく `models.Workspace` を使い、count aggregateはmodel methodでtemplate互換にする。API compatibilityだけwire DTO変換に留め、workspace inputもactions所有へ寄せる。
