@@ -11,6 +11,7 @@ import (
 
 	"github.com/podhmo/go-classic-mpa-sample/actions"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
+	"github.com/podhmo/go-classic-mpa-sample/models"
 	"github.com/podhmo/go-classic-mpa-sample/support/apperror"
 	"github.com/podhmo/go-classic-mpa-sample/support/partial"
 	"github.com/podhmo/go-classic-mpa-sample/support/pullerror"
@@ -20,7 +21,7 @@ import (
 type fragmentData struct {
 	C         *store.PRComment
 	PR        *store.PullRequest
-	Workspace *store.Workspace
+	Workspace *models.Workspace
 }
 
 func Store(r *lweb.Request) *lweb.Response {

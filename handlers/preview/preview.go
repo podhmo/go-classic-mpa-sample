@@ -7,12 +7,12 @@ import (
 
 	lweb "go.laravel.com/web"
 
-	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
+	"github.com/podhmo/go-classic-mpa-sample/models"
 	"github.com/podhmo/go-classic-mpa-sample/support/workspace"
 )
 
-func workspaceForRequest(r *lweb.Request) (*store.Workspace, error) {
+func workspaceForRequest(r *lweb.Request) (*models.Workspace, error) {
 	if slug := r.PathValue("workspace"); slug != "" {
 		return workspace.RefBySlug(r, slug)
 	}
@@ -43,5 +43,12 @@ func Store(r *lweb.Request) *lweb.Response {
 		return lweb.Fail(err)
 	}
 
-	return lweb.HTML(`<div class="markdown-body">` + string(legacyweb.RenderMarkdownForWorkspace(ws, r.PostFormValue("body"))) + `</div>`)
+	return lweb.HTML(`<div class="markdown-body">` + string(legacyweb.RenderMarkdownForWorkspaceSlug(workspaceSlug(ws), r.PostFormValue("body"))) + `</div>`)
+}
+
+func workspaceSlug(ws *models.Workspace) string {
+	if ws == nil {
+		return ""
+	}
+	return ws.Slug
 }

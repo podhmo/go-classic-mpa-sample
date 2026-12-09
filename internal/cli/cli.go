@@ -41,6 +41,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/internal/client"
 	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
+	"github.com/podhmo/go-classic-mpa-sample/models"
 	"github.com/podhmo/go-classic-mpa-sample/support/discussionload"
 	"github.com/podhmo/go-classic-mpa-sample/support/issueload"
 	"github.com/podhmo/go-classic-mpa-sample/support/labelload"
@@ -436,11 +437,31 @@ func (b localBackend) SetPRCommentHidden(ctx context.Context, prID, commentID in
 }
 
 func (b localBackend) ListWorkspaces(ctx context.Context) ([]*store.Workspace, error) {
-	return workspaceLookup.List(b.conn.Context(ctx))
+	workspaces, err := workspaceLookup.List(b.conn.Context(ctx))
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*store.Workspace, 0, len(workspaces))
+	for _, ws := range workspaces {
+		out = append(out, cliLegacyWorkspace(ws))
+	}
+	return out, nil
+}
+
+func cliLegacyWorkspace(ws *models.Workspace) *store.Workspace {
+	return &store.Workspace{
+		ID:              ws.ID,
+		Slug:            ws.Slug,
+		Name:            ws.Name,
+		Description:     ws.Description,
+		CreatedAt:       ws.CreatedAt,
+		IssueCount:      ws.IssuesCount,
+		DiscussionCount: ws.DiscussionsCount,
+	}
 }
 
 func (b localBackend) CreateWorkspace(ctx context.Context, in store.WorkspaceInput) (int64, error) {
-	workspace, err := actions.CreateWorkspace(b.conn.Context(ctx), in)
+	workspace, err := actions.CreateWorkspace(b.conn.Context(ctx), actions.WorkspaceInput{Slug: in.Slug, Name: in.Name, Description: in.Description})
 	if err != nil {
 		return 0, err
 	}

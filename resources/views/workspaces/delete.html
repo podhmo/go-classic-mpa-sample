@@ -4,7 +4,7 @@
 
 {{define "content"}}
 <h1>{{DeleteWorkspaceH .Workspace.Slug}}</h1>
-<p>{{DeleteWorkspaceDHTML .Workspace.Slug .Workspace.IssueCount .Workspace.DiscussionCount}}</p>
+<p>{{DeleteWorkspaceDHTML .Workspace.Slug .Workspace.IssuesCount .Workspace.DiscussionsCount}}</p>
 {{if .LastWorkspaceError}}<p class="field-error">{{DeleteLastWorkspace}}</p>{{else}}<p>{{DeleteLastWorkspace}}</p>{{end}}
 <form method="post" action="/w/{{.Workspace.Slug}}/delete" class="form-actions">
   {{csrfField}}

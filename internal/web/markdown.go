@@ -119,11 +119,22 @@ func RenderMarkdownForWorkspace(ws *store.Workspace, s string) template.HTML {
 	return renderMarkdownForWorkspace(ws, s)
 }
 
+// RenderMarkdownForWorkspaceSlug is the workspace-scoped markdown entry point
+// for renderers that already use Laravel workspace models rather than the
+// legacy store DTO.
+func RenderMarkdownForWorkspaceSlug(workspace, s string) template.HTML {
+	return renderMarkdownForWorkspaceSlug(workspace, s)
+}
+
 func renderMarkdownForWorkspace(ws *store.Workspace, s string) template.HTML {
 	workspace := ""
 	if ws != nil {
 		workspace = ws.Slug
 	}
+	return renderMarkdownForWorkspaceSlug(workspace, s)
+}
+
+func renderMarkdownForWorkspaceSlug(workspace, s string) template.HTML {
 	cacheable := len(s)+len(workspace) <= markdownCacheMaxSource
 	src := []byte(s)
 	var key [32]byte

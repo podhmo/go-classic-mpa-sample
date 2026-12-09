@@ -568,3 +568,9 @@ production actions/support handlersが返すmissing resource errorをlegacy `sto
 `sql.ErrNoRows` に続き、version conflict、duplicate label/slug/name/PR、invalid category/thread/hide reason/anchor/credentials、last workspace、pull transition/pin/merge-in-progressのsentinel errorをproduction `actions` 側へ移した。browser handlersとsupport/pullerrorはlegacy store errorではなくaction errorを見る。legacy `store.Err...` はclassic comparison implementationのfrozen contractとして残し、productionとのaliasは張らない。
 
 `/api/v1` はproductionとclassic standaloneの両方をserveするため、HTTP status/field errorへのmappingだけdual checkにした。production pathsが誤ってlegacy storeへfallthroughした場合はerror mappingが外れるため、constructor分離と合わせて事故を検出しやすい。残る大きなlegacy依存はsentinel errorではなく、input/projection/wire-adjacentな `store` 型である。
+
+## 実装ログ: workspace model の production 直利用（2026-12-09）
+
+workspace縦切りでlegacy `store.Workspace` DTOをproduction browser/layout/supportから外した。`support/workspace` は `WithCount("issues", "discussions")` 付きの `models.Workspace` を返し、templateも `IssuesCount` / `DiscussionsCount` を直接参照する。`Legacy` conversion functionは消え、create inputは `actions.WorkspaceInput`、default slugは `models.DefaultWorkspaceSlug`、slug regexはhandler側validation所有になった。
+
+`/api/v1` と `zatu` のbackend interfaceはまだlegacy wire/domain shapeなので、そこだけ明示的なadapterで `store.Workspace` へ戻す。これはproduction domainがlegacy typeに引きずられないための境界で、最終的にはAPI/CLI DTO側も別途分解する。markdown preview/viewfuncsもstore DTOではなくworkspace slugを受ける入口へ寄せた。

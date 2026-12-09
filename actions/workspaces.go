@@ -8,12 +8,19 @@ import (
 	"go.laravel.com/model"
 
 	"github.com/podhmo/go-classic-mpa-sample/internal/events"
-	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	"github.com/podhmo/go-classic-mpa-sample/models"
 )
 
+// WorkspaceInput carries validated form values for creation. An empty Name
+// falls back to the slug.
+type WorkspaceInput struct {
+	Slug        string
+	Name        string
+	Description string
+}
+
 // CreateWorkspace creates a workspace and its invalidation hint atomically.
-func CreateWorkspace(ctx context.Context, input store.WorkspaceInput) (*models.Workspace, error) {
+func CreateWorkspace(ctx context.Context, input WorkspaceInput) (*models.Workspace, error) {
 	name := input.Name
 	if name == "" {
 		name = input.Slug

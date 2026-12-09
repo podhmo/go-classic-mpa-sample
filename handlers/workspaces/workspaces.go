@@ -19,6 +19,8 @@ import (
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
 )
 
+const workspaceSlugPattern = `^[a-z0-9][a-z0-9_-]{0,62}$`
+
 type workspacePage struct {
 	layout.Base
 	LastWorkspaceError bool
@@ -36,7 +38,7 @@ func (f *workspaceInput) Rules() validation.Rules {
 	return validation.For(f,
 		rule.Field(&f.Slug,
 			rule.Required.Message(legacyweb.MessageText(f.lang, "SlugRequired")),
-			rule.Regex(store.WorkspaceSlugPattern()).Message(fmt.Sprintf(legacyweb.MessageText(f.lang, "ErrSlugPattern"), store.WorkspaceSlugPattern())),
+			rule.Regex(workspaceSlugPattern).Message(fmt.Sprintf(legacyweb.MessageText(f.lang, "ErrSlugPattern"), workspaceSlugPattern)),
 			model.Unique[models.Workspace]().Message(legacyweb.MessageText(f.lang, "ErrSlugTaken")),
 		),
 		rule.Field(&f.Name,
@@ -64,9 +66,9 @@ func listPage(r *lweb.Request) (workspacePage, error) {
 		return workspacePage{}, err
 	}
 
-	var nav *store.Workspace
+	var nav *models.Workspace
 	for _, ws := range workspaces {
-		if ws.Slug == store.DefaultWorkspaceSlug {
+		if ws.Slug == models.DefaultWorkspaceSlug {
 			nav = ws
 		}
 	}
@@ -118,7 +120,7 @@ func Store(r *lweb.Request) *lweb.Response {
 		return lweb.Fail(err)
 	}
 
-	in := store.WorkspaceInput{Slug: form.Slug, Name: form.Name, Description: form.Description}
+	in := actions.WorkspaceInput{Slug: form.Slug, Name: form.Name, Description: form.Description}
 	if _, err := actions.CreateWorkspace(r, in); err != nil {
 		if errors.Is(err, actions.ErrDuplicateSlug) {
 			return lweb.Invalid("slug", legacyweb.MessageText(lang, "ErrSlugTaken"))

@@ -1210,3 +1210,8 @@ store 側は create/delete だけでなく、list row に表示される title/c
 
 - version conflict、duplicate系、moderation、discussion category/thread、pull transition/anchor/pinのsentinel errorはproduction `actions` が返すerrorとし、browser handlers/supportは `actions.Err...` を見る。legacy `store.Err...` はclassic comparison implementation側のfrozen contractとして残し、両者をaliasで結ばない。
 - これは一時的な重複だが、productionがclassic storeへ逆向きに依存するよりstrangler boundaryとして明快である。`/api/v1` は両implementationをserveするcompatibility layerなので、mappingだけ `actions.Err...` と `store.Err...` のdual checkに留める。legacy corpus削除時にはstore側が消え、重複も解消する。
+
+## workspace は production で models.Workspace を直接使う（2026-12-09）
+
+- browser handlers/layout/workspace lookupはlegacy `store.Workspace` DTOへ変換せず、count aggregate付きの `models.Workspace` を直接使う。production templateもLaravel relation aggregate名 `IssuesCount` / `DiscussionsCount` を参照し、legacy singular field名へは寄せない。
+- workspace create inputは `actions.WorkspaceInput` が所有し、default slugは `models.DefaultWorkspaceSlug`、slug regexはworkspace handlerのvalidationルールとして持つ。`/api/v1` と `zatu` local backendは外部wire contractがlegacy shapeのままなので、boundaryで明示的にlegacy DTOへ変換する。

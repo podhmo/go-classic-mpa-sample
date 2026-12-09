@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/podhmo/go-classic-mpa-sample/models"
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
 	lweb "go.laravel.com/web"
@@ -203,7 +204,7 @@ func parseDiscussionListFilter(r *lweb.Request) store.DiscussionListFilter {
 	return f
 }
 
-func discussionListURL(ws *store.Workspace, f store.DiscussionListFilter) string {
+func discussionListURL(ws *models.Workspace, f store.DiscussionListFilter) string {
 	v := url.Values{}
 	if f.CategorySlug != "" {
 		v.Set("category", f.CategorySlug)
@@ -226,7 +227,7 @@ func discussionListURL(ws *store.Workspace, f store.DiscussionListFilter) string
 	return "/w/" + ws.Slug + "/discussions"
 }
 
-func discussionPageURL(ws *store.Workspace, f store.DiscussionListFilter, page int) string {
+func discussionPageURL(ws *models.Workspace, f store.DiscussionListFilter, page int) string {
 	f.Page = page
 	return discussionListURL(ws, f)
 }

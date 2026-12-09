@@ -11,8 +11,8 @@ import (
 
 type Base struct {
 	Section    string
-	Workspace  *store.Workspace
-	Workspaces []*store.Workspace
+	Workspace  *models.Workspace
+	Workspaces []*models.Workspace
 	User       *store.User
 }
 

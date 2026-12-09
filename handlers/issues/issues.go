@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/podhmo/go-classic-mpa-sample/models"
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
 	lweb "go.laravel.com/web"
@@ -206,7 +207,7 @@ func parseIssueListFilter(r *lweb.Request) store.ListFilter {
 	return f
 }
 
-func issueListURL(ws *store.Workspace, f store.ListFilter, explicitOpen bool) string {
+func issueListURL(ws *models.Workspace, f store.ListFilter, explicitOpen bool) string {
 	v := url.Values{}
 	if f.Status != "" && (f.Status != store.StatusOpen || explicitOpen) {
 		v.Set("status", f.Status)
@@ -229,18 +230,18 @@ func issueListURL(ws *store.Workspace, f store.ListFilter, explicitOpen bool) st
 	return "/w/" + ws.Slug + "/issues"
 }
 
-func issuePageURL(ws *store.Workspace, f store.ListFilter, page int) string {
+func issuePageURL(ws *models.Workspace, f store.ListFilter, page int) string {
 	f.Page = page
 	return issueListURL(ws, f, false)
 }
 
-func StatusURL(ws *store.Workspace, f store.ListFilter, status string) string {
+func StatusURL(ws *models.Workspace, f store.ListFilter, status string) string {
 	f.Status = status
 	f.Page = 1
 	return issueListURL(ws, f, f.Query != "")
 }
 
-func LabelURL(ws *store.Workspace, f store.ListFilter, labelID int64) string {
+func LabelURL(ws *models.Workspace, f store.ListFilter, labelID int64) string {
 	f.LabelID = labelID
 	f.Page = 1
 	return issueListURL(ws, f, false)

@@ -9,6 +9,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/handlers/pulls"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
+	"github.com/podhmo/go-classic-mpa-sample/models"
 	"github.com/podhmo/go-classic-mpa-sample/resources"
 	"github.com/podhmo/go-classic-mpa-sample/support/i18n"
 	"github.com/podhmo/go-classic-mpa-sample/support/viewdata"
@@ -32,9 +33,14 @@ func New(ctx context.Context, pullsOn bool) template.FuncMap {
 		"issueLabelURL":  issues.LabelURL,
 		"pullStatusURL":  pulls.StatusURL,
 		"shortRef":       pulls.ShortRef,
-		"markdownWS":     legacyweb.RenderMarkdownForWorkspace,
-		"authorName":     func(u *store.User) string { return legacyweb.AuthorNameFor(lang(), u) },
-		"hideReasons":    func() []string { return store.HideReasons },
+		"markdownWS": func(ws *models.Workspace, body string) template.HTML {
+			if ws == nil {
+				return legacyweb.RenderMarkdownForWorkspaceSlug("", body)
+			}
+			return legacyweb.RenderMarkdownForWorkspaceSlug(ws.Slug, body)
+		},
+		"authorName":  func(u *store.User) string { return legacyweb.AuthorNameFor(lang(), u) },
+		"hideReasons": func() []string { return store.HideReasons },
 		"hideReasonLabel": func(code string) string {
 			return legacyweb.HideReasonLabelFor(lang(), code)
 		},

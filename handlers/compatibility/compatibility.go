@@ -77,11 +77,11 @@ func (h *Handlers) Sub(kind string) http.Handler {
 	}))
 }
 
-func (h *Handlers) defaultWorkspace(r *http.Request) (*store.Workspace, error) {
+func (h *Handlers) defaultWorkspace(r *http.Request) (*models.Workspace, error) {
 	return workspace.LookupDefault(r.Context())
 }
 
-func (h *Handlers) resourceWorkspace(r *http.Request, kind string, id int64) (*store.Workspace, error) {
+func (h *Handlers) resourceWorkspace(r *http.Request, kind string, id int64) (*models.Workspace, error) {
 	var wsID int64
 	if kind == "issues" {
 		issue, err := model.Find[models.Issue](r.Context(), id)

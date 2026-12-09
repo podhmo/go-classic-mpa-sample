@@ -2,6 +2,10 @@ package models
 
 import "time"
 
+// DefaultWorkspaceSlug is the slug of the bootstrap workspace created by
+// database seeders when no workspace exists.
+const DefaultWorkspaceSlug = "default"
+
 // Workspace is a container of issues and discussions. Issue/discussion
 // counts are relationship aggregates rather than workspace columns.
 type Workspace struct {

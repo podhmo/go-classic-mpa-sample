@@ -38,7 +38,7 @@ func EnsureMasterData(ctx context.Context) error {
 			return err
 		}
 		if workspaces == 0 {
-			workspace := &models.Workspace{Slug: "default", Name: "default", Description: "Default workspace."}
+			workspace := &models.Workspace{Slug: models.DefaultWorkspaceSlug, Name: models.DefaultWorkspaceSlug, Description: "Default workspace."}
 			if err := model.Create(ctx, workspace); err != nil {
 				return err
 			}

@@ -28,6 +28,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/actions"
 	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
+	"github.com/podhmo/go-classic-mpa-sample/models"
 	"github.com/podhmo/go-classic-mpa-sample/support/discussionload"
 	"github.com/podhmo/go-classic-mpa-sample/support/issueload"
 	"github.com/podhmo/go-classic-mpa-sample/support/labelload"
@@ -314,32 +315,69 @@ type handler struct {
 	database *db.DB
 }
 
+func legacyWorkspace(ws *models.Workspace) *store.Workspace {
+	if ws == nil {
+		return nil
+	}
+	return &store.Workspace{
+		ID:              ws.ID,
+		Slug:            ws.Slug,
+		Name:            ws.Name,
+		Description:     ws.Description,
+		CreatedAt:       ws.CreatedAt,
+		IssueCount:      ws.IssuesCount,
+		DiscussionCount: ws.DiscussionsCount,
+	}
+}
+
+func legacyWorkspaces(workspaces []*models.Workspace) []*store.Workspace {
+	out := make([]*store.Workspace, 0, len(workspaces))
+	for _, ws := range workspaces {
+		out = append(out, legacyWorkspace(ws))
+	}
+	return out
+}
+
+func legacyWorkspaceValue(ws *models.Workspace, err error) (*store.Workspace, error) {
+	if err != nil {
+		return nil, err
+	}
+	return legacyWorkspace(ws), nil
+}
+
+func legacyWorkspacesValue(workspaces []*models.Workspace, err error) ([]*store.Workspace, error) {
+	if err != nil {
+		return nil, err
+	}
+	return legacyWorkspaces(workspaces), nil
+}
+
 func (h *handler) listWorkspacesRead(r *http.Request) ([]*store.Workspace, error) {
 	if h.database == nil {
 		return h.store.ListWorkspaces(r.Context())
 	}
-	return workspaceLookup.List(h.database.Context(r.Context()))
+	return legacyWorkspacesValue(workspaceLookup.List(h.database.Context(r.Context())))
 }
 
 func (h *handler) workspaceBySlugRead(r *http.Request, slug string) (*store.Workspace, error) {
 	if h.database == nil {
 		return h.store.WorkspaceBySlug(r.Context(), slug)
 	}
-	return workspaceLookup.BySlug(h.database.Context(r.Context()), slug)
+	return legacyWorkspaceValue(workspaceLookup.BySlug(h.database.Context(r.Context()), slug))
 }
 
 func (h *handler) workspaceRefBySlugRead(r *http.Request, slug string) (*store.Workspace, error) {
 	if h.database == nil {
 		return h.store.WorkspaceRefBySlug(r.Context(), slug)
 	}
-	return workspaceLookup.RefBySlug(h.database.Context(r.Context()), slug)
+	return legacyWorkspaceValue(workspaceLookup.RefBySlug(h.database.Context(r.Context()), slug))
 }
 
 func (h *handler) createWorkspaceWrite(r *http.Request, input store.WorkspaceInput) (int64, error) {
 	if h.database == nil {
 		return h.store.CreateWorkspace(r.Context(), input)
 	}
-	workspace, err := actions.CreateWorkspace(h.database.Context(r.Context()), input)
+	workspace, err := actions.CreateWorkspace(h.database.Context(r.Context()), actions.WorkspaceInput{Slug: input.Slug, Name: input.Name, Description: input.Description})
 	if err != nil {
 		return 0, err
 	}

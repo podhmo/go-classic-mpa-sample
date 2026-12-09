@@ -264,7 +264,7 @@ type Detail struct {
 	Comments   []*store.DiscussionComment
 }
 
-func URL(ws *store.Workspace, discussion *store.Discussion) string {
+func URL(ws *models.Workspace, discussion *store.Discussion) string {
 	return fmt.Sprintf("/w/%s/discussions/%d", ws.Slug, discussion.ID)
 }
 

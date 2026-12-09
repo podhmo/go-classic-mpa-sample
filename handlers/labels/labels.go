@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/podhmo/go-classic-mpa-sample/models"
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
 	lweb "go.laravel.com/web"
@@ -177,7 +178,7 @@ func labelID(r *lweb.Request) (int64, bool) {
 	return id, err == nil && id > 0
 }
 
-func labelInScope(l *store.Label, ws *store.Workspace) bool {
+func labelInScope(l *store.Label, ws *models.Workspace) bool {
 	return l.WorkspaceID == 0 || l.WorkspaceID == ws.ID
 }
 

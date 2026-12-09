@@ -13,6 +13,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/internal/events"
 	"github.com/podhmo/go-classic-mpa-sample/internal/export"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
+	"github.com/podhmo/go-classic-mpa-sample/models"
 	"github.com/podhmo/go-classic-mpa-sample/support/apperror"
 	"github.com/podhmo/go-classic-mpa-sample/support/discussionload"
 	"github.com/podhmo/go-classic-mpa-sample/support/workspace"
@@ -20,7 +21,7 @@ import (
 
 type discussionDetailPage = discussionload.Detail
 
-func discussionDetailURL(ws *store.Workspace, discussion *store.Discussion) string {
+func discussionDetailURL(ws *models.Workspace, discussion *store.Discussion) string {
 	return discussionload.URL(ws, discussion)
 }
 
