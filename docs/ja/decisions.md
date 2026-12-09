@@ -1965,3 +1965,7 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 ## required query parameterもvalidation errorをwire固有の400へ写像する（2026-12-10）
 
 - discussion replies fragmentの `thread` はoptional filterではなくrequired route inputなので、`QueryInto` のforgiving fallbackには乗らずmissing/invalidはerrorになる。browser wireはgeneric validation pageではなく従来の `ErrInvalidThreadID` 400なので、handlerはframework validation errorを受けてcanonical application errorへ写像する。これによりparse/min check自体はdeclarative ruleへ移しつつ応答語彙を変えない。
+
+## child model write scopeもrelationship metadataから始める（2026-12-10）
+
+- issue commentのupdate/delete/hideでは `issue_id` foreign keyを毎回手書きせず、`model.Related(&models.Issue{ID: ...}, "comments")` からqueryを始める。createの `CreateRelated` と同じownership境界になり、foreign key名の知識がactions内に散らばらない。楽観lock用のid/version条件とupdated_at/versionのatomic expressionは従来通りqueryへ追加する。

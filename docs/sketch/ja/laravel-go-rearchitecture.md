@@ -1456,3 +1456,6 @@ issue/discussionのfragment URL生成をindex URL文字列の切り出しから�
 ## 実装ログ: discussion replies thread query の declarative validation 化（2026-12-10）
 
 replies fragmentのrequired `thread` idを `QueryInto` + `rule.Required/rule.Min` へ移し、missing/bogus/zeroの400 regression assertionsを追加した。backend query validationのみのため `make test-storybook` は省略した。
+## 実装ログ: issue comment write scope の relationship query 化（2026-12-10）
+
+issue comment update/delete/hideのparent scopeを `model.Related` へ移し、comment CRUD/moderation feature testsを確認した。backend-only変更のため `make test-storybook` は省略した。

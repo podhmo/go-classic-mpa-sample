@@ -13,6 +13,10 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/support/moderation"
 )
 
+func issueCommentQuery(issueID int64) *model.Builder[models.Comment] {
+	return model.Related[models.Comment](&models.Issue{ID: issueID}, "comments")
+}
+
 // CreateComment appends a comment, bumps the issue's activity timestamp, and
 // records the detail invalidation hint atomically.
 func CreateComment(ctx context.Context, issueID int64, body string, authorID int64) (*models.Comment, error) {
@@ -43,7 +47,7 @@ func CreateComment(ctx context.Context, issueID int64, body string, authorID int
 // text changed, with legacy optimistic-concurrency semantics.
 func UpdateComment(ctx context.Context, issueID, commentID int64, body string, expectedVersion int64) error {
 	return db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
-		query := model.Query[models.Comment]().Where("id", "=", commentID).Where("issue_id", "=", issueID)
+		query := issueCommentQuery(issueID).Where("id", "=", commentID)
 		if expectedVersion > 0 {
 			query = query.Where("version", "=", expectedVersion)
 		}
@@ -56,7 +60,7 @@ func UpdateComment(ctx context.Context, issueID, commentID int64, body string, e
 			return err
 		}
 		if affected == 0 {
-			exists, err := model.Query[models.Comment]().Where("id", "=", commentID).Where("issue_id", "=", issueID).Count(ctx)
+			exists, err := issueCommentQuery(issueID).Where("id", "=", commentID).Count(ctx)
 			if err != nil {
 				return err
 			}
@@ -76,7 +80,7 @@ func UpdateComment(ctx context.Context, issueID, commentID int64, body string, e
 // the same transaction.
 func DeleteComment(ctx context.Context, issueID, commentID int64) error {
 	return db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
-		affected, err := model.Query[models.Comment]().Where("id", "=", commentID).Where("issue_id", "=", issueID).Delete(ctx)
+		affected, err := issueCommentQuery(issueID).Where("id", "=", commentID).Delete(ctx)
 		if err != nil {
 			return err
 		}
@@ -100,7 +104,7 @@ func SetCommentHidden(ctx context.Context, issueID, commentID int64, reason stri
 			values["hidden_at"] = time.Now().UTC()
 			values["hidden_reason"] = reason
 		}
-		affected, err := model.Query[models.Comment]().Where("id", "=", commentID).Where("issue_id", "=", issueID).Update(ctx, values)
+		affected, err := issueCommentQuery(issueID).Where("id", "=", commentID).Update(ctx, values)
 		if err != nil {
 			return err
 		}
