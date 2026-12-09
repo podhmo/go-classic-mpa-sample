@@ -1953,3 +1953,7 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 ## issue status queryのfallbackはsearch syntaxより先にraw presenceを見る（2026-12-10）
 
 - legacy semanticsでは `status=bogus` のようなexplicitだがinvalidなstatusはopenへ落ち、`status` 未指定で `q=is:closed` のようなsearch tokenがある時だけstatus filterを追加しない。framework bindingではinvalid optional statusがzeroへ戻るため、binding後にraw query presenceだけを見てopen fallbackを復元する。これはURL解釈の二重所有ではなく、forgiving validationとlegacy search優先順位を繋ぐadapterである。
+
+## pull unknown statusだけはbinding後のraw presenceで404へ戻す（2026-12-10）
+
+- pull listのinvalid statusはissue/discussionと違いlegacy 404である。`QueryInto` はinvalid optional valueをzeroへ落とすため、raw queryにstatusが存在しbinding後zeroならunknown statusとして従来通りnot-foundへ写像する。`sort` のcanonical default `newest` はaccepted explicit vocabularyに入れず、validation後にzeroから復元する。

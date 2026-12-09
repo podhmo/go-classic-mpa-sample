@@ -220,3 +220,7 @@ production fallbackはLaravelのview rendererではなく `support/fallback` が
 ## global input transformはroute Withoutでは外せない
 
 Laravel Go v0.3.0の `TrimStrings` / `ConvertEmptyStrings` はglobal middlewareとしてrouting前に構成される。routeやgroupの `Without` はweb/route middlewareには効くが、global transformをroute単位で除去できない。whitespace sensitiveなendpointだけ例外にしたいとき、安易にframework bindingへ寄せると入力がtrimされてcontractが変わる。
+
+## QueryIntoのpre-populated defaultもvalidationされる（2026-12-10）
+
+`QueryInto` はmissing/invalid optional fieldをstarting valueへ戻すが、そのstarting value自体もvalidation対象である。例えばcanonical defaultが `newest` でaccepted explicit valueが `oldest` だけのsortでは、`Sort:"newest"` を初期値にすると `rule.In("oldest")` がdefaultへ失敗して400になる。zero defaultでbindingし、canonical defaultへの正規化はvalidation後に行う。

@@ -88,26 +88,42 @@ func pullOldInput(form pullInput) map[string]any {
 	}
 }
 
-func parsePullListFilter(r *lweb.Request) (pullload.ListFilter, bool) {
-	q := r.URL.Query()
-	f := pullload.ListFilter{
-		Status:  q.Get("status"),
-		Query:   strings.TrimSpace(q.Get("q")),
-		Sort:    q.Get("sort"),
-		Page:    pager.ParsePage(q.Get("page")),
+type pullListQuery struct {
+	Status string `json:"status"`
+	Query  string `json:"q"`
+	Sort   string `json:"sort"`
+	Page   int    `json:"page"`
+}
+
+func (q *pullListQuery) Rules() validation.Rules {
+	return validation.For(q,
+		rule.Field(&q.Status, rule.In(models.PullStatusOpen, models.PullStatusClosed, models.PullStatusMerged, "all")),
+		rule.Field(&q.Sort, rule.In("oldest")),
+		rule.Field(&q.Page, rule.Min(1), rule.Max(pager.MaxListPage)),
+	)
+}
+
+func parsePullListFilter(r *lweb.Request) (pullload.ListFilter, bool, error) {
+	query := pullListQuery{Page: 1}
+	if err := r.QueryInto(&query); err != nil {
+		return pullload.ListFilter{}, false, err
+	}
+	if rawStatus := r.URL.Query().Get("status"); rawStatus != "" && query.Status == "" {
+		return pullload.ListFilter{}, false, nil
+	}
+	if query.Status == "" {
+		query.Status = models.PullStatusOpen
+	}
+	if query.Sort == "" {
+		query.Sort = "newest"
+	}
+	return pullload.ListFilter{
+		Status:  query.Status,
+		Query:   strings.TrimSpace(query.Query),
+		Sort:    query.Sort,
+		Page:    query.Page,
 		PerPage: pager.DefaultListPerPage,
-	}
-	switch f.Status {
-	case "":
-		f.Status = models.PullStatusOpen
-	case models.PullStatusOpen, models.PullStatusClosed, models.PullStatusMerged, "all":
-	default:
-		return f, false
-	}
-	if f.Sort != "oldest" {
-		f.Sort = "newest"
-	}
-	return f, true
+	}, true, nil
 }
 
 func page(r *lweb.Request) (layout.Base, error) {
@@ -126,7 +142,10 @@ func listPage(r *lweb.Request) (pullListPage, error) {
 	if err != nil {
 		return pullListPage{}, err
 	}
-	f, ok := parsePullListFilter(r)
+	f, ok, err := parsePullListFilter(r)
+	if err != nil {
+		return pullListPage{}, err
+	}
 	if !ok {
 		return pullListPage{}, sql.ErrNoRows
 	}

@@ -1447,3 +1447,6 @@ discussion listのanswered/sort/pageを `QueryInto` + validation rulesへ移し�
 ## 実装ログ: issue list query の framework binding 化（2026-12-10）
 
 issue listのstatus/sort/page/labelを `QueryInto` + validation rulesへ移し、invalid valuesがlegacy defaultへ落ちる regression assertionを追加した。backend query parsingのみのため `make test-storybook` は省略した。
+## 実装ログ: pull list query の framework binding 化（2026-12-10）
+
+pull listのstatus/sort/pageを `QueryInto` + validation rulesへ移し、invalid optional sort/page fallbackとunknown status 404をcustom pull harnessで確認した。repo-dependent pull境界なのでlaraveltest化はせず、backend-only変更として `make test-storybook` は省略した。
