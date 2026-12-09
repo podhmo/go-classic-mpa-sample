@@ -1961,3 +1961,7 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 ## list fragment URLはindex query文字列を切らず同じparamsを別routeへ渡す（2026-12-10）
 
 - list filterのquery vocabularyはindexとlive fragmentで同じだが、生成先routeだけが違う。canonical route生成後の文字列から `?` 以降を切り出して連結すると、query ownershipがroute helperからhandlerへ漏れる。filter→`urls.Params`変換を共有し、index/fragmentそれぞれのnamed routeへ同じparamsを渡す。route path parameterとquery化される残りの区別は `urls.Route` に任せる。
+
+## required query parameterもvalidation errorをwire固有の400へ写像する（2026-12-10）
+
+- discussion replies fragmentの `thread` はoptional filterではなくrequired route inputなので、`QueryInto` のforgiving fallbackには乗らずmissing/invalidはerrorになる。browser wireはgeneric validation pageではなく従来の `ErrInvalidThreadID` 400なので、handlerはframework validation errorを受けてcanonical application errorへ写像する。これによりparse/min check自体はdeclarative ruleへ移しつつ応答語彙を変えない。

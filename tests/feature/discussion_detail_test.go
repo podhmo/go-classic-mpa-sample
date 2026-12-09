@@ -101,6 +101,9 @@ func TestDiscussionDetailAndFragmentsUseLaravelRenderers(t *testing.T) {
 	}
 
 	client.Get(detailURL + "/fragments/threads?ids=bogus").AssertStatus(http.StatusBadRequest)
+	client.Get(detailURL + "/fragments/replies").AssertStatus(http.StatusBadRequest)
+	client.Get(detailURL + "/fragments/replies?thread=bogus").AssertStatus(http.StatusBadRequest)
+	client.Get(detailURL + "/fragments/replies?thread=0").AssertStatus(http.StatusBadRequest)
 	client.Get(fmt.Sprintf("/w/default/discussions/%d", discussion.ID+999)).AssertNotFound()
 }
 

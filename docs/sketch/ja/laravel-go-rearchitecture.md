@@ -1453,3 +1453,6 @@ pull listのstatus/sort/pageを `QueryInto` + validation rulesへ移し、invali
 ## 実装ログ: list fragment query生成の route params 化（2026-12-10）
 
 issue/discussionのfragment URL生成をindex URL文字列の切り出しから共有 `urls.Params` へ移した。既存filter/fragment feature testsを確認し、backend URL生成のみのため `make test-storybook` は省略した。
+## 実装ログ: discussion replies thread query の declarative validation 化（2026-12-10）
+
+replies fragmentのrequired `thread` idを `QueryInto` + `rule.Required/rule.Min` へ移し、missing/bogus/zeroの400 regression assertionsを追加した。backend query validationのみのため `make test-storybook` は省略した。

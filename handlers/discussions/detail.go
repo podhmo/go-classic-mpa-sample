@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"time"
 
+	"go.laravel.com/validation"
+	"go.laravel.com/validation/rule"
 	lweb "go.laravel.com/web"
 
 	"github.com/podhmo/go-classic-mpa-sample/export"
@@ -133,11 +135,20 @@ func ThreadsFragment(r *lweb.Request) *lweb.Response {
 	return lweb.View("discussions.show", page).Fragment("discussion_threads_update")
 }
 
+type repliesFragmentQuery struct {
+	ThreadID int64 `json:"thread"`
+}
+
+func (q *repliesFragmentQuery) Rules() validation.Rules {
+	return validation.For(q, rule.Field(&q.ThreadID, rule.Required, rule.Min(1)))
+}
+
 func RepliesFragment(r *lweb.Request) *lweb.Response {
-	threadID, err := strconv.ParseInt(r.URL.Query().Get("thread"), 10, 64)
-	if err != nil || threadID < 1 {
+	var query repliesFragmentQuery
+	if err := r.QueryInto(&query); err != nil {
 		return apperror.Failure(http.StatusBadRequest, "ErrBadRequestH", "ErrInvalidThreadID", nil)
 	}
+	threadID := query.ThreadID
 	ids, err := partial.IDSet(r, "ids")
 	if err != nil {
 		return apperror.Failure(http.StatusBadRequest, "ErrBadRequestH", "ErrInvalidIDs", nil)
