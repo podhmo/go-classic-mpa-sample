@@ -1096,3 +1096,6 @@ canonical 404のstyled localized error pageとCSRF failureのstyled error page�
 ## 実装ログ: change feed actions の query-builder 化（2026-12-10）
 
 `actions/changes.go` のchanges insert/list/purgeをLaravel query builderへ移した。SSE watcherがpollするread pathもquery builderで同じordering contractを保つ。`LatestChangeSeq`の`COALESCE(MAX(seq), 0)`だけはempty tableを0へ正規化するaggregate readなのでraw SQL boundaryに残した。`go test ./actions ./tests/feature -run 'Test(WorkspaceLifecycle|Discussion|Issue)' -count=1` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。
+## 実装ログ: discussion answer clear の query-builder 化（2026-12-10）
+
+`actions/discussions.go` のformat変更時answer解除を`Where` + `Update`へ移した。残るproduction raw SQLはissue/discussionのlabel link replacementと`LatestChangeSeq`のempty-table aggregateだけで、前者はquiet-filtering `INSERT OR IGNORE ... SELECT` contract、後者は`COALESCE(MAX(seq), 0)` contractなのでdecisionsへintentional boundaryとして記録した。`go test ./actions ./tests/feature -run 'TestDiscussion' -count=1` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。

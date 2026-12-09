@@ -1476,3 +1476,8 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 
 - `webtest` / `laraveltest` はfinal responseを待つ同期assertion向けであり、openな `text/event-stream` responseのincremental readには向かない。SSE frame orderingとhub publish結合は引き続き `httptest.NewServer` + real client + cancellable contextで検証する。
 - ただしSSEと同じtestに置かれていたmarkdown exportのような通常responseは分離して `laraveltest` へ移す。custom harnessが残るのはstreaming/comparison boundaryだけにする。
+
+## label link replacement は quiet-filtering SQL boundary に残す（2026-12-10）
+
+- issue/discussionのlabel replacementは、`INSERT OR IGNORE ... SELECT` とarchived link cleanupのnested subqueryが1文のatomic writeである。missing/wrong-kind/out-of-scope idをエラーにせず黙って落とすlegacy contractをquery builderへ分解すると、読み取りと挿入の間のatomic性、重複無視、shared/workspace scopeの述語を別々に検証する必要が出る。
+- 現行SQLite production pathではこのraw SQLを意図的なboundaryとして残す。simple CRUD writeはquery builderへ寄せる一方、quiet-filtering link replacementはSQL意味論そのものがcontractなので、無理にbuilder化しない。

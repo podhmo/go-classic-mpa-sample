@@ -114,13 +114,10 @@ func UpdateDiscussion(ctx context.Context, id int64, input DiscussionInput) erro
 			return err
 		}
 		if category.Format != models.DiscussionFormatQA {
-			result, err := db.Exec(ctx,
-				"UPDATE discussion_threads SET is_answer = 0 WHERE discussion_id = ? AND is_answer = 1",
-				discussion.ID)
-			if err != nil {
-				return err
-			}
-			cleared, err := result.RowsAffected()
+			cleared, err := db.Table("discussion_threads").
+				Where("discussion_id", "=", discussion.ID).
+				Where("is_answer", "=", true).
+				Update(ctx, db.Values{"is_answer": false})
 			if err != nil {
 				return err
 			}
