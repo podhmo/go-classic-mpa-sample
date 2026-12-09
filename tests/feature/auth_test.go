@@ -1,7 +1,6 @@
 package feature_test
 
 import (
-	"database/sql"
 	"net/http"
 	"net/url"
 	"path/filepath"
@@ -476,16 +475,15 @@ func TestLaravelLoginMigratesLegacyArgonPasswordThroughModelAction(t *testing.T)
 		t.Error("legacy user did not log in through the Laravel auth flow")
 	}
 
-	var migrated, old sql.NullString
-	if err := database.DB.Pool().QueryRowContext(t.Context(),
-		"SELECT password, password_hash FROM users WHERE name = 'legacy'").Scan(&migrated, &old); err != nil {
+	migratedUser, err := model.Query[models.User]().Where("name", "=", "legacy").First(database.DB.Context(t.Context()))
+	if err != nil {
 		t.Fatalf("read migrated user: %v", err)
 	}
-	if !migrated.Valid || !strings.HasPrefix(migrated.String, "$2y$") {
-		t.Errorf("migrated bcrypt password = %#v, want $2y$ hash", migrated)
+	if migratedUser.Password == nil || !strings.HasPrefix(*migratedUser.Password, "$2y$") {
+		t.Errorf("migrated bcrypt password = %#v, want $2y$ hash", migratedUser.Password)
 	}
-	if old.Valid {
-		t.Errorf("legacy password hash remains after login migration: %q", old.String)
+	if migratedUser.LegacyPassword != nil {
+		t.Errorf("legacy password hash remains after login migration: %q", *migratedUser.LegacyPassword)
 	}
 }
 
@@ -506,15 +504,14 @@ func TestLaravelLoginSkipsMigrationForLegacyPasswordBeyondBcryptLimit(t *testing
 	}
 
 	loginLaravel(t, client, srv.URL, "long-legacy", password)
-	var migrated, old sql.NullString
-	if err := database.DB.Pool().QueryRowContext(t.Context(),
-		"SELECT password, password_hash FROM users WHERE name = 'long-legacy'").Scan(&migrated, &old); err != nil {
+	legacyUserRow, err := model.Query[models.User]().Where("name", "=", "long-legacy").First(database.DB.Context(t.Context()))
+	if err != nil {
 		t.Fatalf("read legacy user: %v", err)
 	}
-	if migrated.Valid {
-		t.Errorf("overlong legacy password was migrated to bcrypt: %q", migrated.String)
+	if legacyUserRow.Password != nil {
+		t.Errorf("overlong legacy password was migrated to bcrypt: %q", *legacyUserRow.Password)
 	}
-	if !old.Valid {
+	if legacyUserRow.LegacyPassword == nil {
 		t.Error("overlong legacy password hash was cleared")
 	}
 }

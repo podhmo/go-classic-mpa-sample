@@ -1180,3 +1180,6 @@ issue/discussion/pull detailのmanual path parameter parseをbuilder `FromRoute`
 ## 実装ログ: workspace route lookup の `model.FromRouteBy` 化（2026-12-10）
 
 `{workspace}` slug解決を `workspace.FromRoute` へ集約し、issue/discussion/label/workspace handlersとloadersのmanual `PathValue` + `BySlug`呼び出しを置き換えた。counts付きreadと404正規化は従来どおり。`go test ./support/workspace ./support/issueload ./support/discussionload ./handlers/issues ./handlers/discussions ./handlers/labels ./handlers/workspaces -count=1` と `go test ./tests/feature -run 'TestWorkspace|TestIssueDetailRedirectsGETToCanonicalWorkspace|TestDiscussionDetailRedirectsGETToCanonicalWorkspace|TestLabel|TestIssueList|TestDiscussionList' -count=1` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。
+## 実装ログ: production test assertion read の model/query-builder 化（2026-12-10）
+
+`database/seeders` testsのlabels/workspaces clearを`db.Exec("DELETE ...")`からquery-builder `Delete`へ、legacy password migration testsのpassword/password_hash確認をraw `QueryRowContext`から`model.Query[models.User]`へ移した。`go test ./database/seeders -count=1` と `go test ./tests/feature -run 'TestLaravelLogin(MigratesLegacyArgonPasswordThroughModelAction|SkipsMigrationForLegacyPasswordBeyondBcryptLimit)' -count=1 -v` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。

@@ -85,7 +85,7 @@ func TestEnsureMasterDataSeedsWorkspaceAndCategoriesIdempotently(t *testing.T) {
 
 func TestEnsureMasterDataRestoresMissingSharedLabelsWithoutDuplicating(t *testing.T) {
 	ctx := openTestDatabase(t)
-	if _, err := db.Exec(ctx, "DELETE FROM labels"); err != nil {
+	if _, err := db.Table("labels").Delete(ctx); err != nil {
 		t.Fatalf("clear labels: %v", err)
 	}
 	for i := 0; i < 2; i++ {
@@ -104,7 +104,7 @@ func TestEnsureMasterDataRestoresMissingSharedLabelsWithoutDuplicating(t *testin
 
 func TestEnsureMasterDataDoesNotResurrectDefaultWorkspace(t *testing.T) {
 	ctx := openTestDatabase(t)
-	if _, err := db.Exec(ctx, "DELETE FROM workspaces"); err != nil {
+	if _, err := db.Table("workspaces").Delete(ctx); err != nil {
 		t.Fatalf("clear workspaces: %v", err)
 	}
 	if _, err := factories.Workspace.Create(ctx, func(workspace *models.Workspace) {

@@ -1572,3 +1572,7 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 
 - workspace-scoped browser routesの `{workspace}` はslug keyなので、各handler/load packageが `r.PathValue("workspace")` を取り出して `workspace.BySlug` へ渡す形をやめ、`workspace.FromRoute` がcounts付きbuilderの `FromRouteBy(..., "slug")` を呼ぶ。missing/invalid workspaceの404 contractは既存どおり `sql.ErrNoRows` へ正規化する。
 - `BySlug` / `RefBySlug` はroute contextを持たないlookupやCLI/test/API boundary用に残す。
+
+## production-owned testのassertion readもframework経由にする（2026-12-10）
+
+- schema/fixtureのinteropそのものを検証するtestを除き、production-owned testでは確認用のtable clearやcolumn readにもraw SQLを使わない。empty table setupはquery-builder `Delete`、user password migration assertionは`models.User` readで行う。legacy `password_hash` column自体はcompat contractなので残し、testの読み方だけmodelへ寄せる。
