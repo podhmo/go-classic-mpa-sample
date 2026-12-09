@@ -42,16 +42,16 @@ import (
 // needs. *store.Store satisfies it automatically; the production Laravel mount
 // does not use it.
 type Store interface {
-	ListIssues(ctx context.Context, wsID int64, f store.ListFilter) ([]*store.Issue, int, error)
-	GetIssue(ctx context.Context, id int64) (*store.Issue, error)
-	GetIssueInWorkspace(ctx context.Context, wsID, id int64) (*store.Issue, error)
-	CreateIssue(ctx context.Context, wsID int64, in store.IssueInput, authorID int64) (int64, error)
-	UpdateIssue(ctx context.Context, id int64, in store.IssueInput) error
-	PatchIssueInWorkspace(ctx context.Context, wsID, id int64, patch store.IssuePatch) error
+	ListIssues(ctx context.Context, wsID int64, f legacycontract.ListFilter) ([]*legacycontract.Issue, int, error)
+	GetIssue(ctx context.Context, id int64) (*legacycontract.Issue, error)
+	GetIssueInWorkspace(ctx context.Context, wsID, id int64) (*legacycontract.Issue, error)
+	CreateIssue(ctx context.Context, wsID int64, in legacycontract.IssueInput, authorID int64) (int64, error)
+	UpdateIssue(ctx context.Context, id int64, in legacycontract.IssueInput) error
+	PatchIssueInWorkspace(ctx context.Context, wsID, id int64, patch legacycontract.IssuePatch) error
 	SetIssueStatus(ctx context.Context, id int64, status string) error
 	DeleteIssue(ctx context.Context, id int64) error
-	ListComments(ctx context.Context, issueID int64) ([]*store.Comment, error)
-	GetComment(ctx context.Context, issueID, commentID int64) (*store.Comment, error)
+	ListComments(ctx context.Context, issueID int64) ([]*legacycontract.Comment, error)
+	GetComment(ctx context.Context, issueID, commentID int64) (*legacycontract.Comment, error)
 	CreateComment(ctx context.Context, issueID int64, body string, authorID int64) (int64, error)
 	UpdateComment(ctx context.Context, issueID, commentID int64, body string) error
 	UpdateCommentVersion(ctx context.Context, issueID, commentID int64, body string, expectedVersion int64) error
@@ -402,7 +402,7 @@ func (h *handler) deleteWorkspaceWrite(r *http.Request, slug string) error {
 	return actions.DeleteWorkspace(h.database.Context(r.Context()), slug)
 }
 
-func (h *handler) listIssuesRead(r *http.Request, wsID int64, f store.ListFilter) ([]*store.Issue, int, error) {
+func (h *handler) listIssuesRead(r *http.Request, wsID int64, f legacycontract.ListFilter) ([]*legacycontract.Issue, int, error) {
 	if h.database == nil {
 		return h.store.ListIssues(r.Context(), wsID, f)
 	}
@@ -410,7 +410,7 @@ func (h *handler) listIssuesRead(r *http.Request, wsID int64, f store.ListFilter
 	return legacyconv.Issues(issues), total, err
 }
 
-func (h *handler) issueInWorkspaceRead(r *http.Request, wsID, id int64) (*store.Issue, error) {
+func (h *handler) issueInWorkspaceRead(r *http.Request, wsID, id int64) (*legacycontract.Issue, error) {
 	if h.database == nil {
 		issue, err := h.store.GetIssue(r.Context(), id)
 		if err != nil {
@@ -425,7 +425,7 @@ func (h *handler) issueInWorkspaceRead(r *http.Request, wsID, id int64) (*store.
 	return legacyconv.Issue(issue), err
 }
 
-func (h *handler) issueCommentsRead(r *http.Request, issueID int64) ([]*store.Comment, error) {
+func (h *handler) issueCommentsRead(r *http.Request, issueID int64) ([]*legacycontract.Comment, error) {
 	if h.database == nil {
 		return h.store.ListComments(r.Context(), issueID)
 	}
@@ -829,7 +829,7 @@ func (h *handler) archiveLabelWrite(r *http.Request, id int64, archived bool) er
 	return actions.ArchiveLabel(h.database.Context(r.Context()), id, archived)
 }
 
-func (h *handler) issueCommentRead(r *http.Request, issueID, commentID int64) (*store.Comment, error) {
+func (h *handler) issueCommentRead(r *http.Request, issueID, commentID int64) (*legacycontract.Comment, error) {
 	if h.database == nil {
 		return h.store.GetComment(r.Context(), issueID, commentID)
 	}
@@ -837,7 +837,7 @@ func (h *handler) issueCommentRead(r *http.Request, issueID, commentID int64) (*
 	return legacyconv.Comment(comment), err
 }
 
-func (h *handler) createIssueWrite(r *http.Request, wsID int64, input store.IssueInput, authorID int64) (int64, error) {
+func (h *handler) createIssueWrite(r *http.Request, wsID int64, input legacycontract.IssueInput, authorID int64) (int64, error) {
 	if h.database == nil {
 		return h.store.CreateIssue(r.Context(), wsID, input, authorID)
 	}
@@ -848,7 +848,7 @@ func (h *handler) createIssueWrite(r *http.Request, wsID int64, input store.Issu
 	return issue.ID, nil
 }
 
-func (h *handler) patchIssueWrite(r *http.Request, wsID, id int64, patch store.IssuePatch) error {
+func (h *handler) patchIssueWrite(r *http.Request, wsID, id int64, patch legacycontract.IssuePatch) error {
 	if h.database == nil {
 		return h.store.PatchIssueInWorkspace(r.Context(), wsID, id, patch)
 	}
@@ -996,7 +996,7 @@ func queryInt(r *http.Request, name string, def int) int {
 
 // queryPage reads a page number; absurd values fall back to page 1.
 func queryPage(r *http.Request) int {
-	if v, err := strconv.Atoi(r.URL.Query().Get("page")); err == nil && v > 0 && v <= store.MaxListPage {
+	if v, err := strconv.Atoi(r.URL.Query().Get("page")); err == nil && v > 0 && v <= legacycontract.MaxListPage {
 		return v
 	}
 	return 1

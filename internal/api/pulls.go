@@ -387,7 +387,7 @@ func (h *handler) createPRComment(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	input := store.PRCommentInput{Body: strings.TrimSpace(deref(in.Body))}
-	if fe := store.ValidateCommentBody(input.Body); fe.Code != "" {
+	if fe := legacycontract.ValidateCommentBody(input.Body); fe.Code != "" {
 		writeError(w, http.StatusUnprocessableEntity, "Validation failed.", map[string]string{"body": fe.Message})
 		return
 	}
@@ -494,7 +494,7 @@ func (h *handler) updatePRComment(w http.ResponseWriter, r *http.Request) {
 	if in.Body != nil {
 		body = strings.TrimSpace(*in.Body)
 	}
-	if fe := store.ValidateCommentBody(body); fe.Code != "" {
+	if fe := legacycontract.ValidateCommentBody(body); fe.Code != "" {
 		writeError(w, http.StatusUnprocessableEntity, "Validation failed.", map[string]string{"body": fe.Message})
 		return
 	}

@@ -4,7 +4,6 @@ package legacyconv
 
 import (
 	"github.com/podhmo/go-classic-mpa-sample/internal/legacycontract"
-	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	"github.com/podhmo/go-classic-mpa-sample/models"
 )
 
@@ -44,11 +43,11 @@ func Label(label models.Label) legacycontract.Label {
 	}
 }
 
-func Issue(issue *models.Issue) *store.Issue {
+func Issue(issue *models.Issue) *legacycontract.Issue {
 	if issue == nil {
 		return nil
 	}
-	out := &store.Issue{
+	out := &legacycontract.Issue{
 		ID:          issue.ID,
 		WorkspaceID: issue.WorkspaceID,
 		Title:       issue.Title,
@@ -65,19 +64,19 @@ func Issue(issue *models.Issue) *store.Issue {
 	return out
 }
 
-func Issues(issues []*models.Issue) []*store.Issue {
-	out := make([]*store.Issue, 0, len(issues))
+func Issues(issues []*models.Issue) []*legacycontract.Issue {
+	out := make([]*legacycontract.Issue, 0, len(issues))
 	for _, issue := range issues {
 		out = append(out, Issue(issue))
 	}
 	return out
 }
 
-func Comment(comment *models.Comment) *store.Comment {
+func Comment(comment *models.Comment) *legacycontract.Comment {
 	if comment == nil {
 		return nil
 	}
-	out := &store.Comment{
+	out := &legacycontract.Comment{
 		ID:        comment.ID,
 		IssueID:   comment.IssueID,
 		Body:      comment.Body,
@@ -95,8 +94,8 @@ func Comment(comment *models.Comment) *store.Comment {
 	return out
 }
 
-func Comments(comments []*models.Comment) []*store.Comment {
-	out := make([]*store.Comment, 0, len(comments))
+func Comments(comments []*models.Comment) []*legacycontract.Comment {
+	out := make([]*legacycontract.Comment, 0, len(comments))
 	for _, comment := range comments {
 		out = append(out, Comment(comment))
 	}

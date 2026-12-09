@@ -774,3 +774,9 @@ Label/LabelInput、kind constants、ErrDuplicateLabel、label validationを `int
 issue/discussion/pull entityが共有するUser/APIToken/Moderation、hide reason vocabulary、ErrNotFound/ErrVersionConflict/ErrDuplicateName/ErrInvalidCredentials/ErrInvalidHideReasonを `internal/legacycontract` へ移した。`internal/store` は同じerror値とtype aliasを公開し続けるため、classic persistence implementation、error comparison、HTML/template互換は変わらない。error文字列はfrozen compatibilityなので `store:` prefixを保持した。
 
 API bearer lookup/error mapping/moderation DTO、client error mapping/user/moderation conversion、CLI auth/output/hide reason validation、legacyconv conversionはowner packageを直接参照する。`internal/cli/auth.go` はfile-levelで `internal/store` importが不要になったが、CLI package全体はresource backendのためstore依存が残る。`go test ./...`、`go vet ./...`、gofmt を通した。UI surfaceは触っていないため `make test-storybook` はこのsliceでは省略した。
+
+## 実装ログ: issue/comment legacy contract vocabulary の抽出（2026-12-09）
+
+Issue/Comment、IssueInput/IssuePatch/ListFilter、status constants、pagination bounds、issue search parser、ValidateIssueInput/ValidateCommentBodyを `internal/legacycontract` へ移した。`internal/store` はtype aliasとdelegateを残し、classic persistence implementationと既存callerのbehaviorは変えない。search parserとpagination boundsはAPI query、CLI filter、classic storeの三方で共有されるfrozen vocabularyとしてowner package側へ置いた。
+
+API issue/comment conversionとerror mapping、client issue conversionとpagination/error mapping、CLI issue commands/output、legacyconv conversionはowner packageを直接参照する。`internal/api/issues.go`、`internal/client/issues.go`、`internal/cli/issues.go` はfile-levelでは `internal/store` をimportしなくなった。package全体ではdiscussion/pull vocabularyが残るため依存切断は未完了である。`go test ./...`、`go vet ./...`、gofmt を通した。UI surfaceは触っていないため `make test-storybook` はこのsliceでは省略した。

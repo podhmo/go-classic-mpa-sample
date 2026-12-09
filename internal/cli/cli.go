@@ -56,13 +56,13 @@ import (
 // の 2 実装). *store.Store satisfies it directly; *client.Client satisfies
 // it over HTTP. Commands never learn which one they are talking to.
 type Backend interface {
-	ListIssues(ctx context.Context, f store.ListFilter) ([]*store.Issue, int, error)
-	GetIssue(ctx context.Context, id int64) (*store.Issue, error)
-	CreateIssue(ctx context.Context, in store.IssueInput, authorID int64) (int64, error)
-	UpdateIssue(ctx context.Context, id int64, in store.IssueInput) error
+	ListIssues(ctx context.Context, f legacycontract.ListFilter) ([]*legacycontract.Issue, int, error)
+	GetIssue(ctx context.Context, id int64) (*legacycontract.Issue, error)
+	CreateIssue(ctx context.Context, in legacycontract.IssueInput, authorID int64) (int64, error)
+	UpdateIssue(ctx context.Context, id int64, in legacycontract.IssueInput) error
 	SetIssueStatus(ctx context.Context, id int64, status string) error
 	DeleteIssue(ctx context.Context, id int64) error
-	ListComments(ctx context.Context, issueID int64) ([]*store.Comment, error)
+	ListComments(ctx context.Context, issueID int64) ([]*legacycontract.Comment, error)
 	CreateComment(ctx context.Context, issueID int64, body string, authorID int64) (int64, error)
 	UpdateComment(ctx context.Context, issueID, commentID int64, body string) error
 	DeleteComment(ctx context.Context, issueID, commentID int64) error
@@ -122,17 +122,17 @@ type localBackend struct {
 	wsID int64
 }
 
-func (b localBackend) ListIssues(ctx context.Context, f store.ListFilter) ([]*store.Issue, int, error) {
+func (b localBackend) ListIssues(ctx context.Context, f legacycontract.ListFilter) ([]*legacycontract.Issue, int, error) {
 	issues, total, err := issueload.ListIssues(b.conn.Context(ctx), b.wsID, legacyconv.IssueFilter(f))
 	return legacyconv.Issues(issues), total, err
 }
 
-func (b localBackend) GetIssue(ctx context.Context, id int64) (*store.Issue, error) {
+func (b localBackend) GetIssue(ctx context.Context, id int64) (*legacycontract.Issue, error) {
 	issue, err := issueload.IssueInWorkspace(b.conn.Context(ctx), b.wsID, id)
 	return legacyconv.Issue(issue), err
 }
 
-func (b localBackend) ListComments(ctx context.Context, issueID int64) ([]*store.Comment, error) {
+func (b localBackend) ListComments(ctx context.Context, issueID int64) ([]*legacycontract.Comment, error) {
 	if _, err := b.GetIssue(ctx, issueID); err != nil {
 		return nil, err
 	}
@@ -205,7 +205,7 @@ func (b localBackend) ListDiscussionCategories(ctx context.Context) ([]*store.Di
 	return legacyconv.DiscussionCategories(categories), err
 }
 
-func (b localBackend) CreateIssue(ctx context.Context, in store.IssueInput, authorID int64) (int64, error) {
+func (b localBackend) CreateIssue(ctx context.Context, in legacycontract.IssueInput, authorID int64) (int64, error) {
 	issue, err := actions.CreateIssue(b.conn.Context(ctx), b.wsID, legacyconv.IssueInput(in), authorID)
 	if err != nil {
 		return 0, err
@@ -213,7 +213,7 @@ func (b localBackend) CreateIssue(ctx context.Context, in store.IssueInput, auth
 	return issue.ID, nil
 }
 
-func (b localBackend) UpdateIssue(ctx context.Context, id int64, in store.IssueInput) error {
+func (b localBackend) UpdateIssue(ctx context.Context, id int64, in legacycontract.IssueInput) error {
 	if _, err := b.GetIssue(ctx, id); err != nil {
 		return err
 	}

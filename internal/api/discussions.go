@@ -229,7 +229,7 @@ func (h *handler) createDiscussionThread(w http.ResponseWriter, r *http.Request,
 		return
 	}
 	body := strings.TrimSpace(in.Body)
-	if fe := store.ValidateCommentBody(body); fe.Code != "" {
+	if fe := legacycontract.ValidateCommentBody(body); fe.Code != "" {
 		writeError(w, http.StatusUnprocessableEntity, "Validation failed.", map[string]string{"body": fe.Message})
 		return
 	}
@@ -268,7 +268,7 @@ func (h *handler) createDiscussionComment(w http.ResponseWriter, r *http.Request
 		return
 	}
 	body := strings.TrimSpace(in.Body)
-	if fe := store.ValidateCommentBody(body); fe.Code != "" {
+	if fe := legacycontract.ValidateCommentBody(body); fe.Code != "" {
 		writeError(w, http.StatusUnprocessableEntity, "Validation failed.", map[string]string{"body": fe.Message})
 		return
 	}

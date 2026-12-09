@@ -10,7 +10,6 @@ import (
 
 	"github.com/podhmo/go-classic-mpa-sample/internal/legacycontract"
 	"github.com/podhmo/go-classic-mpa-sample/internal/legacyconv"
-	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 )
 
 const issueUsage = `usage: zatu issue <action> [flags]
@@ -96,7 +95,7 @@ func issueList(ctx context.Context, o Options, args []string) error {
 	if stateSet {
 		status = *state
 	}
-	f := store.ListFilter{
+	f := legacycontract.ListFilter{
 		Status: status, Query: strings.TrimSpace(*query),
 		Sort: *sort, Page: *page, PerPage: *limit,
 	}
@@ -165,7 +164,7 @@ func issueView(ctx context.Context, o Options, args []string) error {
 	if err != nil {
 		return err
 	}
-	var cs []*store.Comment
+	var cs []*legacycontract.Comment
 	if *comments || *markdown {
 		cs, err = b.ListComments(ctx, id)
 		if err != nil {
@@ -253,7 +252,7 @@ func issueCreate(ctx context.Context, o Options, args []string) error {
 	}
 	// The actor is anonymous locally; remotely it is whoever the API
 	// token resolves to — the authorID arg is ignored over HTTP.
-	in := store.IssueInput{
+	in := legacycontract.IssueInput{
 		Title: strings.TrimSpace(*title), Body: strings.TrimSpace(bodyText), LabelIDs: labelIDs,
 	}
 	// The local backend doesn't validate; apply the same rules the
@@ -298,7 +297,7 @@ func issueEdit(ctx context.Context, o Options, args []string) error {
 	if err != nil {
 		return err
 	}
-	in := store.IssueInput{Title: issue.Title, Body: issue.Body}
+	in := legacycontract.IssueInput{Title: issue.Title, Body: issue.Body}
 	for _, l := range issue.Labels {
 		in.LabelIDs = append(in.LabelIDs, l.ID)
 	}
@@ -353,9 +352,9 @@ func issueStateChange(ctx context.Context, o Options, action string, args []stri
 
 	switch action {
 	case "close", "reopen":
-		status := store.StatusClosed
+		status := legacycontract.StatusClosed
 		if action == "reopen" {
-			status = store.StatusOpen
+			status = legacycontract.StatusOpen
 		}
 		if err := b.SetIssueStatus(ctx, id, status); err != nil {
 			return err
@@ -429,7 +428,7 @@ func (o Options) readCommentBody(body, bodyFile string) (string, error) {
 		return "", err
 	}
 	bodyText = strings.TrimSpace(bodyText)
-	if fe := store.ValidateCommentBody(bodyText); fe.Code != "" {
+	if fe := legacycontract.ValidateCommentBody(bodyText); fe.Code != "" {
 		if bodyText == "" {
 			return "", usageError{msg: "--body is required (or --body-file)"}
 		}
@@ -766,8 +765,8 @@ func (o Options) openPage(bf *backendFlags, prefix string, id int64) error {
 // validateIssueInput applies the shared validation rules (the same
 // ValidateIssueInput the web/API handlers use) — the local store backend
 // does not validate on its own.
-func validateIssueInput(in store.IssueInput) error {
-	fe := store.ValidateIssueInput(in)
+func validateIssueInput(in legacycontract.IssueInput) error {
+	fe := legacycontract.ValidateIssueInput(in)
 	if !fe.Any() {
 		return nil
 	}

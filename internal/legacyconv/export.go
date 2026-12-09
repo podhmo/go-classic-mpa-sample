@@ -11,7 +11,7 @@ import (
 
 // IssueMarkdown renders the frozen store-shaped issue export contract through
 // the production model renderer.
-func IssueMarkdown(issue *store.Issue, comments []*store.Comment, wsSlug string) string {
+func IssueMarkdown(issue *legacycontract.Issue, comments []*legacycontract.Comment, wsSlug string) string {
 	return export.IssueMarkdown(issueModel(issue), commentModels(comments), wsSlug)
 }
 
@@ -71,7 +71,7 @@ func moderationModel(m legacycontract.Moderation) (editedAt, hiddenAt *time.Time
 	return editedAt, hiddenAt, hiddenReason
 }
 
-func issueModel(issue *store.Issue) *models.Issue {
+func issueModel(issue *legacycontract.Issue) *models.Issue {
 	if issue == nil {
 		return nil
 	}
@@ -89,7 +89,7 @@ func issueModel(issue *store.Issue) *models.Issue {
 	}
 }
 
-func commentModel(comment *store.Comment) *models.Comment {
+func commentModel(comment *legacycontract.Comment) *models.Comment {
 	if comment == nil {
 		return nil
 	}
@@ -107,7 +107,7 @@ func commentModel(comment *store.Comment) *models.Comment {
 	}
 }
 
-func commentModels(comments []*store.Comment) []*models.Comment {
+func commentModels(comments []*legacycontract.Comment) []*models.Comment {
 	out := make([]*models.Comment, 0, len(comments))
 	for _, comment := range comments {
 		out = append(out, commentModel(comment))

@@ -37,7 +37,7 @@ func authorName(u *legacycontract.User) string {
 // --json output uses the api package's wire field names so `zatu issue
 // list --json` and `zatu api /issues` speak the same JSON vocabulary.
 
-func issueViewJSON(i *store.Issue) api.Issue {
+func issueViewJSON(i *legacycontract.Issue) api.Issue {
 	out := api.Issue{
 		ID: i.ID, Version: i.Version, Title: i.Title, Body: i.Body, Status: i.Status,
 		Author:    userView(i.Author),
@@ -50,7 +50,7 @@ func issueViewJSON(i *store.Issue) api.Issue {
 	return out
 }
 
-func issueViews(issues []*store.Issue) []api.Issue {
+func issueViews(issues []*legacycontract.Issue) []api.Issue {
 	out := make([]api.Issue, 0, len(issues))
 	for _, i := range issues {
 		out = append(out, issueViewJSON(i))
@@ -58,7 +58,7 @@ func issueViews(issues []*store.Issue) []api.Issue {
 	return out
 }
 
-func commentViews(cs []*store.Comment) []api.Comment {
+func commentViews(cs []*legacycontract.Comment) []api.Comment {
 	out := make([]api.Comment, 0, len(cs))
 	for _, c := range cs {
 		out = append(out, api.Comment{
@@ -311,9 +311,9 @@ func (o Options) paint(code, s string) string {
 // green, closed red.
 func (o Options) statusText(status string) string {
 	switch status {
-	case store.StatusOpen:
+	case legacycontract.StatusOpen:
 		return o.paint("32", status)
-	case store.StatusClosed:
+	case legacycontract.StatusClosed:
 		return o.paint("31", status)
 	}
 	return status

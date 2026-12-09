@@ -7,7 +7,6 @@ import (
 
 	"github.com/podhmo/go-classic-mpa-sample/internal/legacycontract"
 	"github.com/podhmo/go-classic-mpa-sample/internal/legacyconv"
-	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 )
 
 // GET /api/v1/issues?status=&q=&label=&label_id=&sort=&page=&per_page=
@@ -18,7 +17,7 @@ import (
 // and space-separated text terms, all ANDed.
 func (h *handler) listIssues(w http.ResponseWriter, r *http.Request, ws *legacycontract.Workspace) {
 	q := r.URL.Query()
-	f := store.ListFilter{
+	f := legacycontract.ListFilter{
 		Status:  q.Get("status"),
 		Query:   strings.TrimSpace(q.Get("q")),
 		Sort:    q.Get("sort"),
@@ -123,8 +122,8 @@ func (h *handler) createIssue(w http.ResponseWriter, r *http.Request, ws *legacy
 		writeError(w, http.StatusUnprocessableEntity, "Validation failed.", ferr)
 		return
 	}
-	input := store.IssueInput{Title: title, Body: body, LabelIDs: labelIDs}
-	if fe := store.ValidateIssueInput(input); fe.Any() {
+	input := legacycontract.IssueInput{Title: title, Body: body, LabelIDs: labelIDs}
+	if fe := legacycontract.ValidateIssueInput(input); fe.Any() {
 		writeError(w, http.StatusUnprocessableEntity, "Validation failed.", fields(fe))
 		return
 	}
@@ -157,8 +156,8 @@ func (h *handler) updateIssue(w http.ResponseWriter, r *http.Request, ws *legacy
 	if !ok {
 		return
 	}
-	patch := store.IssuePatch{ExpectedVersion: expected}
-	validation := store.IssueInput{Title: "x"}
+	patch := legacycontract.IssuePatch{ExpectedVersion: expected}
+	validation := legacycontract.IssueInput{Title: "x"}
 	if in.Title != nil {
 		title := strings.TrimSpace(*in.Title)
 		patch.Title = &title
@@ -182,7 +181,7 @@ func (h *handler) updateIssue(w http.ResponseWriter, r *http.Request, ws *legacy
 		patch.LabelIDs = labelIDs
 		patch.SetLabels = true
 	}
-	if fe := store.ValidateIssueInput(validation); fe.Any() {
+	if fe := legacycontract.ValidateIssueInput(validation); fe.Any() {
 		writeError(w, http.StatusUnprocessableEntity, "Validation failed.", fields(fe))
 		return
 	}
@@ -212,7 +211,7 @@ func (h *handler) setIssueStatus(w http.ResponseWriter, r *http.Request, ws *leg
 	if !decodeBody(w, r, &in) {
 		return
 	}
-	if in.Status != store.StatusOpen && in.Status != store.StatusClosed {
+	if in.Status != legacycontract.StatusOpen && in.Status != legacycontract.StatusClosed {
 		writeError(w, http.StatusUnprocessableEntity, "Validation failed.", map[string]string{"status": "Status must be \"open\" or \"closed\"."})
 		return
 	}
@@ -262,7 +261,7 @@ func (h *handler) createComment(w http.ResponseWriter, r *http.Request, ws *lega
 		return
 	}
 	body := strings.TrimSpace(in.Body)
-	if fe := store.ValidateCommentBody(body); fe.Code != "" {
+	if fe := legacycontract.ValidateCommentBody(body); fe.Code != "" {
 		writeError(w, http.StatusUnprocessableEntity, "Validation failed.", map[string]string{"body": fe.Message})
 		return
 	}
@@ -301,7 +300,7 @@ func labelDTO(l legacycontract.Label) Label {
 	return out
 }
 
-func issueDTO(i *store.Issue) Issue {
+func issueDTO(i *legacycontract.Issue) Issue {
 	out := Issue{
 		ID: i.ID, Version: i.Version, Title: i.Title, Body: i.Body, Status: i.Status,
 		Author: userDTO(i.Author), CreatedAt: fmtTime(i.CreatedAt), UpdatedAt: fmtTime(i.UpdatedAt),
@@ -313,7 +312,7 @@ func issueDTO(i *store.Issue) Issue {
 	return out
 }
 
-func commentDTO(c *store.Comment) Comment {
+func commentDTO(c *legacycontract.Comment) Comment {
 	return Comment{
 		ID: c.ID, Version: c.Version, Body: c.Body, Author: userDTO(c.Author), CreatedAt: fmtTime(c.CreatedAt),
 		Moderation: moderationDTO(c.Moderation),

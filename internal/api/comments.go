@@ -32,7 +32,7 @@ func moderationDTO(m legacycontract.Moderation) Moderation {
 
 // findIssueComment re-reads one comment after a mutation (the DTO the
 // response carries); nil when the list cannot be read or the id is gone.
-func (h *handler) findIssueComment(r *http.Request, issueID, commentID int64) *store.Comment {
+func (h *handler) findIssueComment(r *http.Request, issueID, commentID int64) *legacycontract.Comment {
 	c, err := h.issueCommentRead(r, issueID, commentID)
 	if err != nil {
 		return nil
@@ -43,7 +43,7 @@ func (h *handler) findIssueComment(r *http.Request, issueID, commentID int64) *s
 // requireIssueComment resolves /issues/{id}/comments/{cid}: parent
 // issue, workspace scope, and the comment itself. Any failure already
 // wrote its response.
-func (h *handler) requireIssueComment(w http.ResponseWriter, r *http.Request, ws *legacycontract.Workspace) (*store.Comment, bool) {
+func (h *handler) requireIssueComment(w http.ResponseWriter, r *http.Request, ws *legacycontract.Workspace) (*legacycontract.Comment, bool) {
 	id, ok := h.pathID(w, r, "id")
 	if !ok {
 		return nil, false
@@ -131,7 +131,7 @@ func decodeEditBody(w http.ResponseWriter, r *http.Request) (string, bool) {
 		return "", false
 	}
 	body := strings.TrimSpace(in.Body)
-	if fe := store.ValidateCommentBody(body); fe.Code != "" {
+	if fe := legacycontract.ValidateCommentBody(body); fe.Code != "" {
 		writeError(w, http.StatusUnprocessableEntity, "Validation failed.", map[string]string{"body": fe.Message})
 		return "", false
 	}
