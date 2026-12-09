@@ -39,14 +39,13 @@ import (
 // The unexported logger is a storybook-only implementation detail, not part of
 // the production startup contract.
 type Dependencies struct {
-	Legacy      http.Handler
-	Repo        gitrepo.PullOperations
-	DatabaseURL string
-	Database    *db.DB
-	AppKey      string
-	Configure   func(*config.Config, *config.Env)
+	Legacy    http.Handler
+	Repo      gitrepo.PullOperations
+	Database  *Database
+	Configure func(*config.Config, *config.Env)
 
 	logger *slog.Logger
+	appKey string
 }
 
 // Database is the application's SQLite handle. OpenDatabase applies the frozen
@@ -57,7 +56,8 @@ type Database struct {
 }
 
 // OpenDatabase opens the application database through Laravel's sqlite driver.
-// The caller owns Close.
+// The caller owns Close until the database is passed successfully to
+// NewWithDatabase or NewStorybook; after that the Laravel app owns the pool.
 func OpenDatabase(databaseURL string) (*Database, error) {
 	ldb, err := db.Open(db.Config{URL: databaseURL}, sqlite.Driver)
 	if err != nil {
@@ -70,51 +70,51 @@ func OpenDatabase(databaseURL string) (*Database, error) {
 	return &Database{URL: databaseURL, DB: ldb}, nil
 }
 
-// Close closes the shared database pool.
+// Close closes the shared database pool when it has not been handed to an app.
 func (d *Database) Close() error {
 	return d.DB.Close()
 }
 
 func New(legacy http.Handler, repo gitrepo.PullOperations) (*laravel.App, error) {
-	return newWithConfigure(legacy, repo, nil, "", nil, "", nil)
+	return newWithConfigure(legacy, repo, nil, nil, nil)
 }
 
 // NewWithDatabase is New with Laravel's database connection set to the shared
-// application pool opened by OpenDatabase.
+// application pool opened by OpenDatabase. A successful call transfers database
+// pool ownership to the returned app; close the app rather than the database.
 func NewWithDatabase(legacy http.Handler, repo gitrepo.PullOperations, database *Database) (*laravel.App, error) {
-	key, err := persistentAppKey(database.URL)
-	if err != nil {
-		return nil, err
-	}
-	return newWithConfigure(legacy, repo, nil, database.URL, database.DB, key, nil)
+	return newWithConfigure(legacy, repo, database, nil, nil)
 }
 
 func NewStorybook(legacy http.Handler, repo gitrepo.PullOperations, database *Database, basePath string) (*laravel.App, error) {
-	key, err := persistentAppKey(database.URL)
-	if err != nil {
-		return nil, err
-	}
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	return newWithConfigure(legacy, repo, logger, database.URL, database.DB, key, func(cfg *config.Config, _ *config.Env) {
+	return newWithConfigure(legacy, repo, database, logger, func(cfg *config.Config, _ *config.Env) {
 		cfg.App.Debug = true
 		cfg.App.BasePath = basePath
 	})
 }
 
-func newWithConfigure(legacy http.Handler, repo gitrepo.PullOperations, logger *slog.Logger, databaseURL string, database *db.DB, appKey string, configure func(*config.Config, *config.Env)) (*laravel.App, error) {
+func newWithConfigure(legacy http.Handler, repo gitrepo.PullOperations, database *Database, logger *slog.Logger, configure func(*config.Config, *config.Env)) (*laravel.App, error) {
+	appKey := ""
+	if database != nil {
+		key, err := persistentAppKey(database.URL)
+		if err != nil {
+			return nil, err
+		}
+		appKey = key
+	}
 	app, err := laravel.New(Options(Dependencies{
-		Legacy:      legacy,
-		Repo:        repo,
-		logger:      logger,
-		DatabaseURL: databaseURL,
-		Database:    database,
-		AppKey:      appKey,
-		Configure:   configure,
+		Legacy:    legacy,
+		Repo:      repo,
+		Database:  database,
+		Configure: configure,
+		logger:    logger,
+		appKey:    appKey,
 	}))
 	if err != nil {
 		return nil, err
 	}
-	if databaseURL == "" {
+	if database == nil {
 		return app, nil
 	}
 	// zatudan's operational contract is store.Open-style automatic migration,
@@ -195,11 +195,11 @@ func Options(deps Dependencies) laravel.Options {
 	// enable debug error pages unconditionally.
 	cfg.App.Debug = false
 	// APP_KEY remains the operator-controlled override. zatudan normally
-	// supplies a generated per-database key through Dependencies.AppKey so
+	// supplies a generated per-database key from bootstrap.Database so
 	// encrypted cookies survive restarts without requiring a .env file.
 	cfg.App.Key = os.Getenv("APP_KEY")
 	if cfg.App.Key == "" {
-		cfg.App.Key = deps.AppKey
+		cfg.App.Key = deps.appKey
 	}
 	if cfg.App.Key == "" {
 		cfg.App.Key = crypt.GenerateKey(cfg.App.Cipher)
@@ -213,10 +213,12 @@ func Options(deps Dependencies) laravel.Options {
 	// on cookie size or process memory.
 	// Without one (storybook fixtures and small tests) memory remains enough.
 	cfg.Session.Driver = "memory"
-	if deps.DatabaseURL != "" {
-		cfg.Database.URL = deps.DatabaseURL
+	var databaseHandle *db.DB
+	if deps.Database != nil {
+		cfg.Database.URL = deps.Database.URL
 		cfg.Session.Driver = "database"
 		cfg.Session.Table = "laravel_sessions"
+		databaseHandle = deps.Database.DB
 	}
 
 	compat := compatibility.New(deps.Legacy)
@@ -224,7 +226,7 @@ func Options(deps Dependencies) laravel.Options {
 	options := laravel.Options{
 		Config:    cfg,
 		Configure: deps.Configure,
-		DB:        deps.Database,
+		DB:        databaseHandle,
 		Logger:    deps.logger,
 		Errors: lweb.Errors{
 			Render: apperror.Render(),
@@ -256,7 +258,7 @@ func Options(deps Dependencies) laravel.Options {
 			m.Global.Prepend(lweb.MiddlewareFunc(securityHeaders))
 		},
 	}
-	if deps.DatabaseURL != "" {
+	if deps.Database != nil {
 		options.Drivers = []db.Driver{sqlite.Driver}
 		options.Migrations = migrations.All
 	}

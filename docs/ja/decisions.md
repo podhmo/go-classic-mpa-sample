@@ -1306,3 +1306,9 @@ store 側は create/delete だけでなく、list row に表示される title/c
 
 - `NewWithLogger` を撤去し、production側の `New` / `NewWithDatabase` はframeworkのlogging configurationに任せる。zatudanにはloggerを差し替えるCLI contractがなく、upstream docsも `LOG_CHANNEL`/`LOG_LEVEL` ベースのframework constructionを正としている。
 - storybookはrequest log noiseを避けるためdiscard loggerを必要とするが、これはtest/storybook implementation detailなので `NewStorybook` 内部で組み立てる。callerが `slog` handlerを知る必要はない。最終的な `bootstrap.Options` shape整理までは `Dependencies.logger` のunexported fieldとして隔離する。
+
+## database dependency は bootstrap.Database 1単位で渡す（2026-12-09）
+
+- `bootstrap.Options` の入力では `DatabaseURL` と `*db.DB` を別々に受けず、`bootstrap.Database{URL, DB}` だけを保持する。database-backed session、migration driver、`Options.DB`、persistent app keyはすべてこの1単位から導く。URLなしでpoolだけ、またはpoolなしでURLだけ渡す不整合な状態はconstructor内部で作らない。
+- `NewWithDatabase` / `NewStorybook` 成功時はframework sourceの `App.Close` ownershipに合わせ、database poolはappがcloseする。`cmd/zatudan` と `initDB` ではappへの引き渡し後に `database.Close` を重ねない。constructor失敗時やappを作らないraw use（CLI client、factory/seeder/unit test）だけcallerがcloseする。
+- `tests/feature` の一部にはappへ渡したdatabaseをさらにcloseする移行期のcleanupが残る。ただし `TestMigratedServerErrorUsesStyledGenericPage` はDB closeを障害注入として使うため、通常のcleanupルールとは区別する。

@@ -122,9 +122,6 @@ func TestProductionMigrationDropsLegacySessionsButClassicStoreCanRecreate(t *tes
 	if err := app.Close(); err != nil {
 		t.Fatalf("app.Close: %v", err)
 	}
-	if err := database.Close(); err != nil {
-		t.Fatalf("database.Close: %v", err)
-	}
 
 	legacy, err := store.Open(path)
 	if err != nil {

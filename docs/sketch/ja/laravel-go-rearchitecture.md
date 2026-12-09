@@ -678,3 +678,9 @@ upstream skeleton `b112e2d` を `/home/ubuntu/repos/laravel-go` へcloneし直�
 production constructorからlogger注入を外した。`NewWithLogger` を削除し、`New` / `NewWithDatabase` はframeworkがenv/configから構築するloggerを使う。storybookだけが必要とするdiscard loggerは `NewStorybook` 内で組み立て、`internal/laravelstory` は `io.Discard` や `slog` をimportしない。
 
 このsliceではまだ `Dependencies` shape自体は残る。loggerだけは外部から設定できないunexported fieldへ落としてあり、最終的にはstartup overrideとstatic wiringを分ける `bootstrap.Options` 整理で除去する。
+
+## 実装ログ: database dependency shape の統合（2026-12-09）
+
+`bootstrap.Options` の入力から重複した `DatabaseURL` / `*db.DB` / `AppKey` を外し、`bootstrap.Database{URL, DB}` を単位にした。persistent app keyはconstructor内でdatabase URLから導き、database-backed session、migration driver、`Options.DB` も同じ単位から配線する。
+
+ownershipはframework sourceに合わせてapp側へ寄せた。`NewWithDatabase` / `NewStorybook` が成功した後は `App.Close` がpoolをcloseするので、`cmd/zatudan` 本線と `initDB` 成功系では `database.Close` を重ねない。`initDB` でapp構築後のanalyze/schema inspectionに失敗した場合も `laravelApp.Close` を使う。appを作らないraw useとconstructor失敗時だけcaller closeを残す。`tests/feature` には移行期の重複closeが残り、500 testではdatabase close自体を障害注入に使っている点に注意する。

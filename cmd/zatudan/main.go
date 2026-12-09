@@ -81,11 +81,6 @@ func main() {
 	if err != nil {
 		log.Fatalf("open database %q: %v", *dbPath, err)
 	}
-	defer func() {
-		if err := database.Close(); err != nil {
-			log.Printf("close database: %v", err)
-		}
-	}()
 
 	// Master data (default workspace, discussion categories, shared labels)
 	// is ensured on every start so the app functions on a fresh database.
@@ -242,20 +237,16 @@ func initDB(path string, seed bool) {
 		log.Fatalf("migrate Laravel tables in %q: %v", path, err)
 	}
 	if err := actions.AnalyzeDatabase(database.DB.Context(ctx)); err != nil {
-		database.Close()
+		laravelApp.Close()
 		log.Fatalf("analyze database %q: %v", path, err)
 	}
 	tables, indexes, err := actions.SchemaObjects(database.DB.Context(ctx))
 	if err != nil {
-		database.Close()
+		laravelApp.Close()
 		log.Fatalf("inspect schema of %q: %v", path, err)
 	}
 	if err := laravelApp.Close(); err != nil {
-		database.Close()
 		log.Fatalf("close Laravel database in %q: %v", path, err)
-	}
-	if err := database.Close(); err != nil {
-		log.Fatalf("close database %q: %v", path, err)
 	}
 
 	fmt.Printf("initialized database at %s (%s)\n", path, state)
