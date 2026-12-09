@@ -1017,3 +1017,7 @@ legacy contract owner抽出後、classic storybookはminigo interpret時に `[]s
 
 `TestIssueListLaravelFiltersPaginationAndLiveWiring` をfactory labelとproduction `actions.CreateIssue` / `SetIssueStatus` の23件fixtureへ移し、pagination、open/closed/all、oldest sort、label filter、`is:closed` query precedence、live fragment URL、clamped page、partial fragment、Speculation-Rules headerをwebtest assertionへ寄せた。`go test ./tests/feature -run TestIssueListLaravelFiltersPaginationAndLiveWiring` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。
 
+## 実装ログ: issue detail/status route の laraveltest 移行（2026-12-09）
+
+`TestIssueDetailUsesLaravelRouteAndRendersSharedContract` をproduction actionによるlinked issue/comment/label fixtureへ移し、detail HTML contract、markdown endpoint、session cookie、missing 404をwebtest assertionで確認するようにした。`TestIssueStatusUsesLaravelRouteWithCSRFAndPartialArticle` もfactory issueへ移し、CSRF negativeはbrowser-like clientの `Sec-Fetch-Site` をcross-siteへ変えて検証する。same-origin POST、partial article fragment、same-status updated_at不変、invalid status 400をproduction model assertionで確認する。`go test ./tests/feature -run 'TestIssue(DetailUsesLaravelRouteAndRendersSharedContract|StatusUsesLaravelRouteWithCSRFAndPartialArticle)'` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。
+

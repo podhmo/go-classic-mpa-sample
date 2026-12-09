@@ -509,188 +509,116 @@ func TestIssueEditPartialPostUses422FormAndRedirectFragment(t *testing.T) {
 }
 
 func TestIssueDetailUsesLaravelRouteAndRendersSharedContract(t *testing.T) {
-	srv, st := newExperimentServer(t)
-	defer srv.Close()
-	client := experimentClient(t)
-
-	labelID, err := st.CreateLabel(t.Context(), 1, store.KindLabelIssue, store.LabelInput{Name: "detail-label", Color: "#2468ce"})
+	client := tests.New(t)
+	ws, err := model.Query[models.Workspace]().Where("slug", "=", "default").First(client.Context())
+	if err != nil {
+		t.Fatalf("default workspace: %v", err)
+	}
+	label := client.Create(factories.Label.For("workspace", ws), func(label *models.Label) {
+		label.Name = "detail-label"
+		label.Color = "#2468ce"
+	})
+	linked, err := actions.CreateIssue(client.Context(), ws.ID, actions.IssueInput{Title: "linked target", Body: "target"}, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	linkedID, err := st.CreateIssue(t.Context(), 1, store.IssueInput{Title: "linked target", Body: "target"}, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	issueID, err := st.CreateIssue(t.Context(), 1, store.IssueInput{
+	issue, err := actions.CreateIssue(client.Context(), ws.ID, actions.IssueInput{
 		Title:    "detail **title**",
-		Body:     "body with **bold** and #" + strconv.FormatInt(linkedID, 10),
-		LabelIDs: []int64{labelID},
+		Body:     "body with **bold** and #" + strconv.FormatInt(linked.ID, 10),
+		LabelIDs: []int64{label.ID},
 	}, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	commentID, err := st.CreateComment(t.Context(), issueID, "existing **comment**", 0)
+	comment, err := actions.CreateComment(client.Context(), issue.ID, "existing **comment**", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	res, err := client.Get(srv.URL + fmt.Sprintf("/w/default/issues/%d", issueID))
-	if err != nil {
-		t.Fatalf("GET issue detail: %v", err)
-	}
-	body := readBody(t, res)
-	if res.StatusCode != http.StatusOK {
-		t.Fatalf("GET issue detail status = %d, want 200", res.StatusCode)
-	}
-	for _, want := range []string{
-		`page-detail.js`,
-		`<article class="card issue-detail" id="issue-article">`,
-		`<span class="badge badge-open">Open</span>`,
-		`style="--label-color: #2468ce"`,
-		`>detail-label</a>`,
-		`body with <strong>bold</strong>`,
-		fmt.Sprintf(`href="/w/default/issues/%d"`, linkedID),
-		`data-live-kind="issue"`,
-		fmt.Sprintf(`data-live-events="/w/default/issues/%d/events"`, issueID),
-		fmt.Sprintf(`action="/w/default/issues/%d/comments"`, issueID),
-		fmt.Sprintf(`id="comment-%d"`, commentID),
-		`existing <strong>comment</strong>`,
-		`name="_token"`,
-	} {
-		if !strings.Contains(body, want) {
-			t.Errorf("issue detail missing %q", want)
-		}
-	}
-	if !strings.Contains(body, `href="/w/default/issues/`+strconv.FormatInt(issueID, 10)+`/markdown"`) &&
-		!strings.Contains(body, `data-url="/w/default/issues/`+strconv.FormatInt(issueID, 10)+`/markdown"`) {
+	detailURL := fmt.Sprintf("/w/default/issues/%d", issue.ID)
+	res := client.Get(detailURL).AssertOK().
+		AssertSee(`page-detail.js`).
+		AssertSee(`<article class="card issue-detail" id="issue-article">`).
+		AssertSee(`<span class="badge badge-open">Open</span>`).
+		AssertSee(`style="--label-color: #2468ce"`).
+		AssertSee(`>detail-label</a>`).
+		AssertSee(`body with <strong>bold</strong>`).
+		AssertSee(fmt.Sprintf(`href="/w/default/issues/%d"`, linked.ID)).
+		AssertSee(`data-live-kind="issue"`).
+		AssertSee(fmt.Sprintf(`data-live-events="/w/default/issues/%d/events"`, issue.ID)).
+		AssertSee(fmt.Sprintf(`action="/w/default/issues/%d/comments"`, issue.ID)).
+		AssertSee(fmt.Sprintf(`id="comment-%d"`, comment.ID)).
+		AssertSee(`existing <strong>comment</strong>`).
+		AssertSee(`name="_token"`).
+		AssertCookiePresent("zatudan_laravel_session")
+	markdownURL := `/w/default/issues/` + strconv.FormatInt(issue.ID, 10) + `/markdown"`
+	if !strings.Contains(res.Body, `href="`+markdownURL) && !strings.Contains(res.Body, `data-url="`+markdownURL) {
 		t.Errorf("issue detail does not expose the legacy markdown endpoint")
 	}
 
-	var sawLaravelSession bool
-	for _, cookie := range res.Cookies() {
-		if cookie.Name == "zatudan_laravel_session" {
-			sawLaravelSession = true
-		}
-	}
-	if !sawLaravelSession {
-		t.Errorf("Laravel detail response did not establish its session")
-	}
-
-	res, err = client.Get(srv.URL + fmt.Sprintf("/w/default/issues/%d", issueID+999))
-	if err != nil {
-		t.Fatalf("GET missing issue detail: %v", err)
-	}
-	_ = readBody(t, res)
-	if res.StatusCode != http.StatusNotFound {
-		t.Fatalf("missing issue status = %d, want 404", res.StatusCode)
-	}
+	client.Get(fmt.Sprintf("/w/default/issues/%d", issue.ID+999)).AssertStatus(http.StatusNotFound)
 }
 
 func TestIssueStatusUsesLaravelRouteWithCSRFAndPartialArticle(t *testing.T) {
-	srv, st := newExperimentServer(t)
-	defer srv.Close()
-	client := experimentClient(t)
+	client := tests.New(t)
+	ws, err := model.Query[models.Workspace]().Where("slug", "=", "default").First(client.Context())
+	if err != nil {
+		t.Fatalf("default workspace: %v", err)
+	}
+	issue := client.Create(factories.Issue.For("workspace", ws), func(issue *models.Issue) {
+		issue.Title = "toggle me"
+		issue.Body = "status **body**"
+	})
+	detailURL := fmt.Sprintf("/w/default/issues/%d", issue.ID)
+	statusURL := detailURL + "/status"
+	client.Get(detailURL).AssertOK()
 
-	issueID, err := st.CreateIssue(t.Context(), 1, store.IssueInput{Title: "toggle me", Body: "status **body**"}, 0)
+	client.WithHeader("Sec-Fetch-Site", "cross-site").Post(statusURL, url.Values{"status": {"closed"}}).
+		AssertStatus(http.StatusForbidden).
+		AssertHeader("X-CSRF-Error", "token-mismatch")
+
+	client.WithoutRedirects().Post(statusURL, url.Values{"status": {"closed"}}).
+		AssertStatus(http.StatusSeeOther).
+		AssertRedirect(detailURL)
+	current, err := model.Find[models.Issue](client.Context(), issue.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	detailPath := fmt.Sprintf("/w/default/issues/%d", issueID)
-	res, err := client.Get(srv.URL + detailPath)
-	if err != nil {
-		t.Fatalf("GET detail: %v", err)
+	if current.Status != models.IssueStatusClosed {
+		t.Fatalf("issue status = %q, want closed", current.Status)
 	}
-	token := csrfToken(t, readBody(t, res))
 
-	res, err = client.PostForm(srv.URL+detailPath+"/status", url.Values{"status": {"closed"}})
-	if err != nil {
-		t.Fatalf("POST status without CSRF: %v", err)
+	res := client.WithHeader("X-Partial", "1").Post(statusURL, url.Values{"status": {"open"}})
+	res.AssertOK().
+		AssertSee(`<span class="badge badge-open">Open</span>`).
+		AssertSee(`status <strong>body</strong>`).
+		AssertSee(fmt.Sprintf(`action="/w/default/issues/%d/status"`, issue.ID)).
+		AssertSee(`name="_token"`).
+		AssertSee(`id="delete-dialog"`).
+		AssertDontSee("<!DOCTYPE").
+		AssertDontSee("site-header")
+	if !strings.HasPrefix(strings.TrimSpace(res.Body), `<article class="card issue-detail" id="issue-article">`) {
+		t.Fatalf("partial status response is not the article fragment: %.160q", res.Body)
 	}
-	_ = readBody(t, res)
-	assertCSRFMismatch(t, res)
-
-	res, err = client.PostForm(srv.URL+detailPath+"/status", url.Values{
-		"_token": {token},
-		"status": {"closed"},
-	})
-	if err != nil {
-		t.Fatalf("POST status: %v", err)
-	}
-	_ = readBody(t, res)
-	if res.StatusCode != http.StatusSeeOther {
-		t.Fatalf("status POST status = %d, want 303", res.StatusCode)
-	}
-	if got := res.Header.Get("Location"); got != detailPath {
-		t.Fatalf("status redirect = %q, want %q", got, detailPath)
-	}
-	issue, err := st.GetIssue(t.Context(), issueID)
+	current, err = model.Find[models.Issue](client.Context(), issue.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if issue.Status != store.StatusClosed {
-		t.Fatalf("issue status = %q, want closed", issue.Status)
+	if current.Status != models.IssueStatusOpen {
+		t.Fatalf("issue status after partial = %q, want open", current.Status)
 	}
 
-	res = postPartialForm(t, client, srv.URL+detailPath+"/status", url.Values{
-		"_token": {token},
-		"status": {"open"},
-	})
-	fragment := readBody(t, res)
-	if res.StatusCode != http.StatusOK {
-		t.Fatalf("partial status = %d, want 200", res.StatusCode)
-	}
-	if !strings.HasPrefix(strings.TrimSpace(fragment), `<article class="card issue-detail" id="issue-article">`) {
-		t.Fatalf("partial status response is not the article fragment: %.160q", fragment)
-	}
-	if strings.Contains(fragment, "<!DOCTYPE") || strings.Contains(fragment, "site-header") {
-		t.Errorf("partial status response includes the page layout")
-	}
-	for _, want := range []string{
-		`<span class="badge badge-open">Open</span>`,
-		`status <strong>body</strong>`,
-		fmt.Sprintf(`action="/w/default/issues/%d/status"`, issueID),
-		`name="_token"`,
-		`id="delete-dialog"`,
-	} {
-		if !strings.Contains(fragment, want) {
-			t.Errorf("partial article fragment missing %q", want)
-		}
-	}
-	issue, err = st.GetIssue(t.Context(), issueID)
+	updatedAt := current.UpdatedAt
+	client.WithoutRedirects().Post(statusURL, url.Values{"status": {"open"}}).AssertStatus(http.StatusSeeOther)
+	current, err = model.Find[models.Issue](client.Context(), issue.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if issue.Status != store.StatusOpen {
-		t.Fatalf("issue status after partial = %q, want open", issue.Status)
-	}
-	updatedAt := issue.UpdatedAt
-	res, err = client.PostForm(srv.URL+detailPath+"/status", url.Values{
-		"_token": {token},
-		"status": {"open"},
-	})
-	if err != nil {
-		t.Fatalf("POST same status: %v", err)
-	}
-	_ = readBody(t, res)
-	issue, err = st.GetIssue(t.Context(), issueID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !issue.UpdatedAt.Equal(updatedAt) {
-		t.Fatalf("same-status POST updated_at = %v, want unchanged %v", issue.UpdatedAt, updatedAt)
+	if !current.UpdatedAt.Equal(updatedAt) {
+		t.Fatalf("same-status POST updated_at = %v, want unchanged %v", current.UpdatedAt, updatedAt)
 	}
 
-	res, err = client.PostForm(srv.URL+detailPath+"/status", url.Values{
-		"_token": {token},
-		"status": {"bogus"},
-	})
-	if err != nil {
-		t.Fatalf("POST invalid status: %v", err)
-	}
-	_ = readBody(t, res)
-	if res.StatusCode != http.StatusBadRequest {
-		t.Fatalf("invalid status status = %d, want 400", res.StatusCode)
-	}
+	client.Post(statusURL, url.Values{"status": {"bogus"}}).AssertStatus(http.StatusBadRequest)
 }
 
 func TestIssueCommentCreateUsesLaravelRouteAndAuthenticatedAuthor(t *testing.T) {
