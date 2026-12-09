@@ -7,7 +7,7 @@
 {{$nameErr := error "name"}}
 {{$descriptionErr := error "description"}}
 <h1>{{NewWorkspace}}</h1>
-<form method="post" action="/workspaces" class="form" novalidate>
+<form method="post" action="{{routePath "workspaces.store"}}" class="form" novalidate>
   {{csrfField}}
   <div class="field">
     <label for="slug">{{FieldSlug}}</label>
@@ -27,7 +27,7 @@
     {{if $descriptionErr}}<p class="field-error" id="description-error">{{$descriptionErr}}</p>{{end}}
   </div>
   <div class="form-actions">
-    <a class="btn btn-quiet" href="/workspaces">{{BtnCancel}}</a>
+    <a class="btn btn-quiet" href="{{routePath "workspaces.index"}}">{{BtnCancel}}</a>
     <button type="submit" class="btn btn-primary">{{CreateWorkspace}}</button>
   </div>
 </form>

@@ -9,9 +9,9 @@
 {{define "content"}}
 <div class="page-head">
   <h1>{{LayoutNavWorkspaces}}</h1>
-  <a class="btn" href="/workspaces/new">{{NewWorkspace}}</a>
+  <a class="btn" href="{{routePath "workspaces.create"}}">{{NewWorkspace}}</a>
 </div>
-<div data-live-workspaces data-live-events="/workspaces/events" data-live-fragment="/workspaces/fragments/list">
+<div data-live-workspaces data-live-events="{{routePath "workspaces.events"}}" data-live-fragment="{{routePath "workspaces.fragments.list"}}">
   {{template "workspace-list" .}}
 </div>
 {{end}}
@@ -23,14 +23,14 @@
   {{range .Workspaces}}
   <li class="workspace-row" id="workspace-{{.ID}}">
     <div class="workspace-main">
-      <a class="workspace-slug" href="/w/{{.Slug}}/issues">w/{{.Slug}}</a>
+      <a class="workspace-slug" href="{{routePath "issues.index" "workspace" .Slug}}">w/{{.Slug}}</a>
       {{if ne .Name .Slug}}<span class="workspace-name">{{.Name}}</span>{{end}}
       {{if .Description}}<p class="workspace-desc">{{.Description}}</p>{{end}}
     </div>
     <div class="workspace-meta">
       <span>{{WsIssues .IssuesCount}}</span>
       <span>{{WsDiscussions .DiscussionsCount}}</span>
-      <a href="/w/{{.Slug}}/delete">{{BtnDelete}}</a>
+      <a href="{{routePath "workspaces.delete" "workspace" .Slug}}">{{BtnDelete}}</a>
     </div>
   </li>
   {{end}}

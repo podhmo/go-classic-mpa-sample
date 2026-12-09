@@ -1309,3 +1309,6 @@ discussion collection/show/create/events/destroyへのstatic pathを `routePath`
 ## 実装ログ: discussion detail view の named route 化（2026-12-10）
 
 discussion detail/edit/markdown/delete/answer/post create pathを `routePath` へ移した。template surfaceを触ったため `make test-storybook` を実行した。
+## 実装ログ: workspace view の named route 化（2026-12-10）
+
+workspace collection/create/events/fragment/issue/delete pathを `routePath` へ移した。template surfaceを触ったため `make test-storybook` を実行した。
