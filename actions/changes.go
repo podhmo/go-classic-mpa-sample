@@ -32,7 +32,7 @@ const (
 // LatestChangeSeq returns the high-water mark of the changes table — the
 // seq a fresh watcher starts from so it does not replay backlog.
 func LatestChangeSeq(ctx context.Context) (int64, error) {
-	return db.SelectOne[int64](ctx, "SELECT COALESCE(MAX(seq), 0) FROM changes")
+	return db.Table("changes").SelectRaw("COALESCE(MAX(seq), 0)").First[int64](ctx)
 }
 
 type changeRow struct {
