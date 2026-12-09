@@ -1,6 +1,7 @@
 package pullfiles
 
 import (
+	"context"
 	"fmt"
 	"log"
 	"net/url"
@@ -135,7 +136,7 @@ func Index(r *lweb.Request) *lweb.Response {
 			fv.Binary = true
 		} else {
 			fv.Lines = parseUnifiedDiff(diff)
-			annotateDiffLines(fv.Lines, routepath.MustPath(r, "pulls.files", "id", pr.ID), ch, path, fv.Anchor, open, lang)
+			annotateDiffLines(r, pr.ID, fv.Lines, ch, path, fv.Anchor, open, lang)
 		}
 		page.Files = append(page.Files, fv)
 	}
@@ -263,7 +264,7 @@ func parseOpenLineComment(q url.Values) *openLineComment {
 	return &openLineComment{Path: path, Line: line, Side: side}
 }
 
-func annotateDiffLines(lines []diffLine, filesURL string, ch gitrepo.FileChange, commentPath, anchor string, open *openLineComment, lang string) {
+func annotateDiffLines(ctx context.Context, prID int64, lines []diffLine, ch gitrepo.FileChange, commentPath, anchor string, open *openLineComment, lang string) {
 	for i := range lines {
 		line := &lines[i]
 		path := commentPath
@@ -285,12 +286,8 @@ func annotateDiffLines(lines []diffLine, filesURL string, ch gitrepo.FileChange,
 		if lineNo < 1 {
 			continue
 		}
-		q := url.Values{}
-		q.Set("path", path)
-		q.Set("line", strconv.Itoa(lineNo))
-		q.Set("side", side)
 		line.RowID = fmt.Sprintf("%s-L%d-%s", anchor, lineNo, side)
-		line.CommentURL = fmt.Sprintf("%s?%s#%s", filesURL, q.Encode(), line.RowID)
+		line.CommentURL = routepath.MustPath(ctx, "pulls.files", "id", prID, "path", path, "line", lineNo, "side", side) + "#" + line.RowID
 		line.CommentPath = path
 		line.CommentLine = lineNo
 		line.CommentSide = side

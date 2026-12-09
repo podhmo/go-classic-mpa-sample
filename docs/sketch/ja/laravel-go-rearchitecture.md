@@ -1483,3 +1483,6 @@ issue/discussion/pull listの手動query trimを削除し、leading/trailing spa
 ## 実装ログ: draft cleanup cookie付与の helper 統一（2026-12-10）
 
 issue/discussion create/editで重複していた `zatudan_draft_posted` cookie literalを `draft.WithCookie` へ寄せ、pullと同じownerへ統一した。draft cleanup assertionsを持つcreate feature testsを確認し、backend response assemblyのみのため `make test-storybook` は省略した。
+## 実装ログ: pull file comment query URL の route params 化（2026-12-10）
+
+diff行comment URLをfiles baseへの `url.Values` 手動連結から `pulls.files` named route params生成へ移し、fragmentだけを行側で追加する形にした。diff/open-comment feature testを確認し、backend URL生成のみのため `make test-storybook` は省略した。
