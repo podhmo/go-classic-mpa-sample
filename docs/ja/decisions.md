@@ -1481,3 +1481,8 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 
 - issue/discussionのlabel replacementは、`INSERT OR IGNORE ... SELECT` とarchived link cleanupのnested subqueryが1文のatomic writeである。missing/wrong-kind/out-of-scope idをエラーにせず黙って落とすlegacy contractをquery builderへ分解すると、読み取りと挿入の間のatomic性、重複無視、shared/workspace scopeの述語を別々に検証する必要が出る。
 - 現行SQLite production pathではこのraw SQLを意図的なboundaryとして残す。simple CRUD writeはquery builderへ寄せる一方、quiet-filtering link replacementはSQL意味論そのものがcontractなので、無理にbuilder化しない。
+
+## markdown export serializer は root `export` package が持つ（2026-12-10）
+
+- markdown export本体は既にproduction model projectionだけを受け取るpure rendererであり、frozen machine compatibility wrapperは `internal/legacyconv` 側へ分離済みだった。upstream structure.mdの「integration/domain packageはrootへ置く」形に合わせ、serializer本体を `internal/export` からroot `export` へ移した。
+- `/api/v1` と `zatu` のfrozen DTO変換は引き続き `internal/legacyconv` がownし、root移動はwire contractやclassic store ownershipの変更ではない。production browser handlerも同じserializerを直接使う。

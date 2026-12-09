@@ -1108,3 +1108,6 @@ canonical 404のstyled localized error pageとCSRF failureのstyled error page�
 ## 実装ログ: discussion reply chain EXISTS の builder query 化（2026-12-10）
 
 `actions/discussion_moderation.go` のreply update/delete/hide共通lookupからnested `EXISTS` raw SQLを外し、`WhereExists` + correlated `discussion_threads` subqueryへ移した。discussion/thread/reply chainを同じSQL条件で絞るsecurity semanticsは変えず、`edited_at` conditionalとversion incrementはこれまでどおりatomic expressionの`db.Raw` valueである。`go test ./actions ./tests/feature -run 'TestDiscussion(Detail|Answer|Moderation|Thread|Reply)' -count=1` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。
+## 実装ログ: markdown export package の root ownership 化（2026-12-10）
+
+model projection専用だったmarkdown export serializerを `internal/export` からroot `export` へ移し、production handler、API/CLI compatibility adapter、legacy conversion wrapperのimport pathを更新した。`internal/` にはfrozen machine/classic compatibility境界を残し、production model-only rendererはroot packageへ置くupstream structure.mdの形へ寄せた。`go test ./export ./handlers/issues ./handlers/discussions ./internal/api ./internal/client ./internal/cli -count=1` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。

@@ -199,7 +199,7 @@ internal/web/      HTML layer: consumer-side Store interface, handlers,
 internal/api/      /api/v1 JSON surface: wire DTOs, Bearer auth, method dispatch
 internal/cli/      command grammar over a Backend interface (store or HTTP)
 internal/client/   HTTP Backend implementation for remote-mode CLI
-internal/export/   one markdown document per issue/discussion/pull request — shared by
+export/   one markdown document per issue/discussion/pull request — shared by
                    the API, the web /markdown routes and `zatu view --markdown`
 internal/gitrepo/  git operations for pull requests: repo resolution, log/diff/
                    merge-base wrappers, merge execution (worktree + plumbing paths)
