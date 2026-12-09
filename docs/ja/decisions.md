@@ -1728,3 +1728,7 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 
 - issue/pull commentとdiscussion thread/reply creationはparent rowの存在確認後、foreign keyを手書きせず `model.CreateRelated` を使う。parent activity timestampの同一値更新、invalid thread error、optimistic edit/delete scopeは変えない。
 - write-side update/deleteはparent rowを再度読むコストを避けるためforeign key predicateを保持するが、insertではrelationship metadataをownerにする。
+
+## discussion reply chainもWhereHasに置く（2026-12-10）
+
+- reply update/delete/hideのdiscussion/thread/comment integrityはaliased `discussion_threads` subqueryを手書きせず、DiscussionCommentのthread relationshipへ `WhereHas` で委ねる。thread id自体のpredicateは残し、cross-thread idとcross-discussion idは従来どおりnot-foundである。

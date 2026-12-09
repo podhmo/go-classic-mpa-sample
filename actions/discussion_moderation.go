@@ -100,14 +100,12 @@ func SetDiscussionThreadHidden(ctx context.Context, discussionID, threadID int64
 }
 
 func discussionReplyQuery(discussionID, threadID, commentID int64) *model.Builder[models.DiscussionComment] {
-	thread := db.Table("discussion_threads as t").
-		SelectRaw("1").
-		WhereColumn("t.id", "=", "discussion_comments.thread_id").
-		Where("t.discussion_id", "=", discussionID)
 	return model.Query[models.DiscussionComment]().
 		Where("id", "=", commentID).
 		Where("thread_id", "=", threadID).
-		WhereExists(thread)
+		WhereHas("thread", func(q *model.Builder[models.DiscussionThread]) *model.Builder[models.DiscussionThread] {
+			return q.Where("discussion_id", "=", discussionID)
+		})
 }
 
 // UpdateDiscussionReply replaces a reply body, stamping edited_at only when

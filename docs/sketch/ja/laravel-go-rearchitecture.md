@@ -1282,3 +1282,6 @@ issue listのlabel/author filterを `WhereHas` へ移し、issue_labels/usersの
 ## 実装ログ: child timeline create の CreateRelated 化（2026-12-10）
 
 issue/pull commentとdiscussion thread/reply creationを `model.CreateRelated` へ移した。backend-only変更のため `make test-storybook` は省略した。
+## 実装ログ: discussion reply chain の relationship 化（2026-12-10）
+
+reply writeのcorrelated raw EXISTSを `WhereHas("thread")` へ移した。backend-only変更のため `make test-storybook` は省略した。
