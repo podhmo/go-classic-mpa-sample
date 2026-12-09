@@ -1413,3 +1413,9 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 - issue/comment backend interfaceはclassic storeが既に持つmethod名とsignatureをそのまま使う。`internal/api` 側ではproduction/classic分岐を書かず、classic backendは `*store.Store` をinterfaceへ直接渡し、production backendだけ `internal/laravelapi.Issues` がmodel/action conversionを持つ。
 - workspace-scoped readはhandler内で `GetIssue` + workspace comparisonを再実装せず、frozen contractに既にある `GetIssueInWorkspace` を使う。production側もcross-workspace idを `sql.ErrNoRows` へ写像する点を同じbackend contractとして扱う。
 - comment updateはIf-Matchなしでもversioned methodを呼ぶ既存wire contractを維持するため、narrow interfaceには unconditional `UpdateComment` ではなく `UpdateCommentVersion` だけを置く。production adapterは `expectedVersion=0` をproduction actionのunconditional updateへそのまま渡す。
+
+## label production API adapter は laravelapi が持つ（2026-12-09）
+
+- label backend interfaceもclassic storeのmethod名とsignatureを使う。`internal/api` はlabel lookup/list/create/update/archiveについてproduction/classic分岐を持たず、classic backendはstoreを直接使う。
+- production adapterではlegacy DTO conversionを `legacyconv.Label` に寄せ、`internal/api` 内にmodel専用のlabel conversion helperを残さない。visible label listとname lookupはarchivedを除くfrozen read contractなので、`labelload.Visible(..., false)` / `labelload.ByName` をそのまま使う。
+- create/update/archiveはduplicate/version conflict errorだけをwire mappingへ返し、restore-on-createやquiet validationなどの意味論はproduction actionに閉じ込める。API handlerはproduction action名を直接参照しない。

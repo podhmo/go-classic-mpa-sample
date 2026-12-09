@@ -804,3 +804,9 @@ production adapter分離の最初のsliceとして、workspace list/show/create/
 issue/comment list/detail/create/update/status/delete/comment moderationのLaravel implementationを `internal/laravelapi.Issues` へ移した。backend interfaceはclassic storeの既存method名とsignatureに合わせたため、`internal/api` ではissue/commentの `database == nil` 分岐が消え、classic backendは引き続きstoreを直接使う。production側だけが `support/issueload` / `actions` / `legacyconv` によるmodel projectionとfrozen DTO conversionを持つ。
 
 scoped readはfrozen contractの `GetIssueInWorkspace` を使い、handler側のad-hocなworkspace comparisonを残さない。`go test ./...`、`go vet ./...`、gofmt を通した。UI surfaceは触っていないため `make test-storybook` はこのsliceでは省略した。
+
+## 実装ログ: label production API adapter の抽出（2026-12-09）
+
+label list/show/by-name/create/update/archiveのLaravel implementationを `internal/laravelapi.Labels` へ移した。issue/commentと同じくbackend interfaceはclassic storeのsignatureに合わせたため、`internal/api` ではlabelについて `database == nil` 分岐が消え、handlerはresource名を知るだけでproduction action/model loadを直接参照しない。
+
+この移動で `internal/api` にあったmodel専用label conversion helperは `internal/laravelapi` 側へ寄り、server package内のproduction import surfaceも狭まった。`go test ./...`、`go vet ./...`、gofmt を通した。UI surfaceは触っていないため `make test-storybook` はこのsliceでは省略した。

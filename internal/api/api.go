@@ -32,7 +32,6 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/internal/legacyconv"
 	"github.com/podhmo/go-classic-mpa-sample/models"
 	"github.com/podhmo/go-classic-mpa-sample/support/discussionload"
-	"github.com/podhmo/go-classic-mpa-sample/support/labelload"
 	"github.com/podhmo/go-classic-mpa-sample/support/pullload"
 )
 
@@ -146,9 +145,11 @@ func newHandler(st Store, envToken string, repo gitrepo.PullOperations, database
 	if database == nil {
 		h.workspaces = st
 		h.issues = st
+		h.labels = st
 	} else {
 		h.workspaces = laravelapi.NewWorkspaces(database)
 		h.issues = laravelapi.NewIssues(database)
+		h.labels = laravelapi.NewLabels(database)
 	}
 	mux := http.NewServeMux()
 
@@ -348,12 +349,22 @@ type issueBackend interface {
 	SetCommentHidden(ctx context.Context, issueID, commentID int64, reason string) error
 }
 
+type labelBackend interface {
+	ListLabels(ctx context.Context, wsID int64, kind string) ([]*legacycontract.Label, error)
+	GetLabel(ctx context.Context, id int64) (*legacycontract.Label, error)
+	LabelByName(ctx context.Context, wsID int64, kind, name string) (*legacycontract.Label, error)
+	CreateLabel(ctx context.Context, wsID int64, kind string, input legacycontract.LabelInput) (int64, error)
+	UpdateLabel(ctx context.Context, id int64, input legacycontract.LabelInput) error
+	ArchiveLabel(ctx context.Context, id int64, archived bool) error
+}
+
 type handler struct {
 	store      Store
 	repo       gitrepo.PullOperations // nil → /api/v1/pulls* unmounted
 	database   *db.DB
 	workspaces workspaceBackend
 	issues     issueBackend
+	labels     labelBackend
 }
 
 func (h *handler) listWorkspacesRead(r *http.Request) ([]*legacycontract.Workspace, error) {
@@ -388,55 +399,12 @@ func (h *handler) issueCommentsRead(r *http.Request, issueID int64) ([]*legacyco
 	return h.issues.ListComments(r.Context(), issueID)
 }
 
-func legacyLabelModel(label *models.Label) *legacycontract.Label {
-	if label == nil {
-		return nil
-	}
-	var workspaceID int64
-	if label.WorkspaceID != nil {
-		workspaceID = *label.WorkspaceID
-	}
-	return &legacycontract.Label{ID: label.ID, WorkspaceID: workspaceID, Kind: label.Kind, Name: label.Name, Color: label.Color, Version: label.Version, Archived: label.Archived}
-}
-
-func legacyLabelModels(labels []*models.Label) []*legacycontract.Label {
-	out := make([]*legacycontract.Label, 0, len(labels))
-	for _, label := range labels {
-		out = append(out, legacyLabelModel(label))
-	}
-	return out
-}
-
-func legacyLabelValue(label *models.Label, err error) (*legacycontract.Label, error) {
-	if err != nil {
-		return nil, err
-	}
-	return legacyLabelModel(label), nil
-}
-
-func legacyLabelsValue(labels []*models.Label, err error) ([]*legacycontract.Label, error) {
-	if err != nil {
-		return nil, err
-	}
-	return legacyLabelModels(labels), nil
-}
-
-func actionLabelInput(input legacycontract.LabelInput) actions.LabelInput {
-	return actions.LabelInput{Name: input.Name, Color: input.Color, ExpectedVersion: input.ExpectedVersion}
-}
-
 func (h *handler) labelByNameRead(r *http.Request, wsID int64, kind, name string) (*legacycontract.Label, error) {
-	if h.database == nil {
-		return h.store.LabelByName(r.Context(), wsID, kind, name)
-	}
-	return legacyLabelValue(labelload.ByName(h.database.Context(r.Context()), wsID, kind, name))
+	return h.labels.LabelByName(r.Context(), wsID, kind, name)
 }
 
 func (h *handler) labelsRead(r *http.Request, wsID int64, kind string) ([]*legacycontract.Label, error) {
-	if h.database == nil {
-		return h.store.ListLabels(r.Context(), wsID, kind)
-	}
-	return legacyLabelsValue(labelload.Visible(h.database.Context(r.Context()), wsID, kind, false))
+	return h.labels.ListLabels(r.Context(), wsID, kind)
 }
 
 func (h *handler) listDiscussionsRead(r *http.Request, wsID int64, f legacycontract.DiscussionListFilter) ([]*legacycontract.Discussion, int, error) {
@@ -753,35 +721,19 @@ func (h *handler) markPullMergedWrite(ctx context.Context, id int64, info legacy
 }
 
 func (h *handler) labelByIDRead(r *http.Request, id int64) (*legacycontract.Label, error) {
-	if h.database == nil {
-		return h.store.GetLabel(r.Context(), id)
-	}
-	return legacyLabelValue(labelload.ByID(h.database.Context(r.Context()), id))
+	return h.labels.GetLabel(r.Context(), id)
 }
 
 func (h *handler) createLabelWrite(r *http.Request, wsID int64, kind string, input legacycontract.LabelInput) (int64, error) {
-	if h.database == nil {
-		return h.store.CreateLabel(r.Context(), wsID, kind, input)
-	}
-	label, err := actions.CreateLabel(h.database.Context(r.Context()), wsID, kind, actionLabelInput(input))
-	if err != nil {
-		return 0, err
-	}
-	return label.ID, nil
+	return h.labels.CreateLabel(r.Context(), wsID, kind, input)
 }
 
 func (h *handler) updateLabelWrite(r *http.Request, id int64, input legacycontract.LabelInput) error {
-	if h.database == nil {
-		return h.store.UpdateLabel(r.Context(), id, input)
-	}
-	return actions.UpdateLabel(h.database.Context(r.Context()), id, actionLabelInput(input))
+	return h.labels.UpdateLabel(r.Context(), id, input)
 }
 
 func (h *handler) archiveLabelWrite(r *http.Request, id int64, archived bool) error {
-	if h.database == nil {
-		return h.store.ArchiveLabel(r.Context(), id, archived)
-	}
-	return actions.ArchiveLabel(h.database.Context(r.Context()), id, archived)
+	return h.labels.ArchiveLabel(r.Context(), id, archived)
 }
 
 func (h *handler) issueCommentRead(r *http.Request, issueID, commentID int64) (*legacycontract.Comment, error) {
