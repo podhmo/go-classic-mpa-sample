@@ -1492,3 +1492,6 @@ classic-only `AuthURL` をproduction supportからinternal/webへ移し、frozen
 ## 実装ログ: classic locale middleware/endpoint の frozen web 移動（2026-12-10）
 
 stdlib `WithLocale`/`SetLocale`とrequest context locale stateをinternal/webへ移し、production uimessagesからdeadなcontext ownerを削除した。classic locale testsを確認し、backend boundary整理のみのため `make test-storybook` は省略した。
+## 実装ログ: pull open-line query の framework binding 化（2026-12-10）
+
+pull filesのopen-line queryを `QueryInto` / declarative rulesへ移し、invalid sideでformを開かないregression testを追加した。テンプレート/CSSの変更はないため `make test-storybook` は省略した。

@@ -1981,3 +1981,7 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 ## stdlib locale middleware/contextはclassic webのfrozen contract（2026-12-10）
 
 - production Laravel側は `support/i18n.State` と `shell.Locale` を使い、stdlib `uimessages.WithLocale`/`SetLocale`/context keyはclassic internal/webだけの互換機構になった。したがってこれらはproduction `support/uimessages` へ置かずinternal/webへ移す。sharedに残るのはmessage catalog、locale resolution、cookie shapeなど両側が使う純粋な語彙だけである。
+
+## pull files open-line queryはframework validation + raw-side postprocess（2026-12-10）
+
+- `path/line/side` は `QueryInto` と declarative ruleでparseする。ただしinvalid `side` はmissing `side` とwire意味が違うため、postprocessでraw queryを一度だけ見て区別する。これはframeworkへ全てを無理に載せるのではなく、legacyのforgiving semanticsを保ったまま型付きbindingを使う例である。

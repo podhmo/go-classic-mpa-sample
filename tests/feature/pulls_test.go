@@ -947,6 +947,15 @@ func TestPullFilesShowsDiffAndOpenLineCommentForm(t *testing.T) {
 		t.Error("files page rendered a line comment form without an open-row query")
 	}
 
+	res, err = client.Get(srv.URL + fmt.Sprintf("/pulls/%d/files?path=a.txt&line=1&side=bogus", pr.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	body = readBody(t, res)
+	if strings.Contains(body, `class="line-comment-form`) {
+		t.Error("files page rendered a line comment form for an invalid side query")
+	}
+
 	res, err = client.Get(srv.URL + fmt.Sprintf("/pulls/%d/files?path=a.txt&line=1&side=left", pr.ID))
 	if err != nil {
 		t.Fatal(err)

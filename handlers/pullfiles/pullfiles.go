@@ -4,11 +4,12 @@ import (
 	"context"
 	"fmt"
 	"log"
-	"net/url"
 	"slices"
 	"strconv"
 	"strings"
 
+	"go.laravel.com/validation"
+	"go.laravel.com/validation/rule"
 	lweb "go.laravel.com/web"
 
 	"github.com/podhmo/go-classic-mpa-sample/gitrepo"
@@ -89,7 +90,7 @@ func Index(r *lweb.Request) *lweb.Response {
 		page.Error = uimessages.MessageText(lang, "ErrDiffCompute")
 		return lweb.View("pulls.files", page)
 	}
-	open := parseOpenLineComment(r.URL.Query())
+	open := parseOpenLineComment(r)
 	page.Open = open
 	patch, truncated, diffErr := svc.Pulls.Diff(r.Context(), from, to)
 	if diffErr != nil {
@@ -251,17 +252,37 @@ func splitUnifiedDiffs(patch string, changes []gitrepo.FileChange) map[string]st
 	return out
 }
 
-func parseOpenLineComment(q url.Values) *openLineComment {
-	path := q.Get("path")
-	line, _ := strconv.Atoi(q.Get("line"))
-	side := q.Get("side")
-	if side == "" {
-		side = "right"
-	}
-	if path == "" || line < 1 || (side != "right" && side != "left") {
+type openLineCommentQuery struct {
+	Path string `json:"path"`
+	Line int    `json:"line"`
+	Side string `json:"side"`
+}
+
+func (q *openLineCommentQuery) Rules() validation.Rules {
+	return validation.For(q,
+		rule.Field(&q.Line, rule.Min(1)),
+		rule.Field(&q.Side, rule.In("right", "left")),
+	)
+}
+
+func parseOpenLineComment(r *lweb.Request) *openLineComment {
+	var query openLineCommentQuery
+	if err := r.QueryInto(&query); err != nil {
 		return nil
 	}
-	return &openLineComment{Path: path, Line: line, Side: side}
+	// Invalid optional values are forgiven back to zero by QueryInto. A
+	// submitted but invalid side must close the form like the legacy parser;
+	// only a truly absent/blank side defaults to the right side.
+	if rawSide := r.URL.Query().Get("side"); rawSide != "" && query.Side == "" {
+		return nil
+	}
+	if query.Side == "" {
+		query.Side = "right"
+	}
+	if query.Path == "" || query.Line < 1 {
+		return nil
+	}
+	return &openLineComment{Path: query.Path, Line: query.Line, Side: query.Side}
 }
 
 func annotateDiffLines(ctx context.Context, prID int64, lines []diffLine, ch gitrepo.FileChange, commentPath, anchor string, open *openLineComment, lang string) {

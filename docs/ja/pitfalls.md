@@ -228,3 +228,7 @@ Laravel Go v0.3.0の `TrimStrings` / `ConvertEmptyStrings` はglobal middleware�
 ## TrimStringsはbodyだけでなくquery inputにも効く（2026-12-10）
 
 Laravel Goの `queryData()` もrequest input transformsを通す。したがって `QueryInto` で受け取るlist search文字列はglobal `TrimStrings` 済みで、handler側の `strings.TrimSpace` は二重実装である。例外指定したfieldだけ手動境界を残し、通常のquery文字列はmiddlewareへ任せる。
+
+## optional enumのinvalidとmissingを区別する必要があるquery
+
+`QueryInto` はinvalid optional valueをzero/defaultへ戻す。missing時にcanonical defaultへ正規化するqueryでは、invalid valueがdefaultと区別できなくなる。wire上invalidを拒否/非表示する必要がある場合は、raw queryのpresenceをpostprocessで確認し、default化はその後に行う（pull filesのopen-line `side`）。
