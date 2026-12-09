@@ -1868,3 +1868,7 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 ## workspace destroyもroute model bindingとnamed redirectへ寄せる（2026-12-10）
 
 - workspace削除はslug文字列を再度読むのではなく `workspace.FromRoute` のslug bindingを使い、完了後redirectも `workspaces.index` から生成する。action自体は既存contract通りslugを受け取る。
+
+## pull create form actionもnamed routeから生成する（2026-12-10）
+
+- pull create formのaction/cancelは同じcollection URLだが、path連結やliteralではなく `pulls.index` から生成する。store/update系で先行したserver-side URL生成とform modelの入口を揃える。

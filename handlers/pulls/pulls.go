@@ -195,11 +195,15 @@ func formPage(r *lweb.Request, input actions.PullInput, heading, action, submitL
 
 func createPage(r *lweb.Request, input actions.PullInput) (pullFormPage, error) {
 	lang := i18n.StateFrom(r.Context()).Lang
+	collectionURL, err := routepath.Path(r, "pulls.index")
+	if err != nil {
+		return pullFormPage{}, err
+	}
 	return formPage(r, input,
 		uimessages.MessageText(lang, "NewPull"),
-		"/pulls",
+		collectionURL,
 		uimessages.MessageText(lang, "CreatePull"),
-		"/pulls",
+		collectionURL,
 		nil,
 	)
 }

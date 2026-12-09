@@ -1384,3 +1384,6 @@ issue/discussion detailの `data-live-list` を `routePath` へ移した。templ
 ## 実装ログ: workspace destroy route binding/redirect の整理（2026-12-10）
 
 workspace削除を `FromRoute` bindingとnamed redirectへ移した。backend/internal変更で出力pathは不変のため `make test-storybook` は省略した。
+## 実装ログ: pull create form URL の named route 化（2026-12-10）
+
+pull create form action/cancelを `routepath` へ移した。backend/internal変更で出力pathは不変のため `make test-storybook` は省略した。
