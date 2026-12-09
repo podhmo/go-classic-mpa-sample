@@ -31,10 +31,10 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/internal/legacycontract"
 )
 
-// Store is the consumer-side persistence contract the classic standalone API
+// ClassicStore is the consumer-side persistence contract the classic standalone API
 // needs. *store.Store satisfies it automatically; the production Laravel mount
 // does not use it.
-type Store interface {
+type ClassicStore interface {
 	ListIssues(ctx context.Context, wsID int64, f legacycontract.ListFilter) ([]*legacycontract.Issue, int, error)
 	GetIssue(ctx context.Context, id int64) (*legacycontract.Issue, error)
 	GetIssueInWorkspace(ctx context.Context, wsID, id int64) (*legacycontract.Issue, error)
@@ -126,18 +126,18 @@ func NewLaravel(envToken string, repo gitrepo.PullOperations, database *db.DB) h
 // NewClassic returns the standalone classic /api/v1 handler backed by the
 // legacy store. It belongs to the comparison corpus and direct mounts, not to
 // production composition.
-func NewClassic(st Store, envToken string, repo gitrepo.PullOperations) http.Handler {
+func NewClassic(st ClassicStore, envToken string, repo gitrepo.PullOperations) http.Handler {
 	if st == nil {
 		panic("api: NewClassic requires a store")
 	}
 	return newHandler(st, envToken, repo, nil)
 }
 
-func newHandler(st Store, envToken string, repo gitrepo.PullOperations, database *db.DB) http.Handler {
+func newHandler(st ClassicStore, envToken string, repo gitrepo.PullOperations, database *db.DB) http.Handler {
 	if concrete, ok := repo.(*gitrepo.Repo); ok && concrete == nil {
 		repo = nil
 	}
-	h := &handler{store: st, repo: repo}
+	h := &handler{repo: repo}
 	if database == nil {
 		h.workspaces = st
 		h.issues = st
@@ -393,7 +393,6 @@ type pullBackend interface {
 }
 
 type handler struct {
-	store       Store
 	repo        gitrepo.PullOperations // nil → /api/v1/pulls* unmounted
 	workspaces  workspaceBackend
 	issues      issueBackend

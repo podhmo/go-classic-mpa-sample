@@ -12,7 +12,7 @@ import (
 // classic side gets this small adapter instead of leaking those branches into
 // request handlers.
 type classicDiscussionBackend struct {
-	store Store
+	store ClassicStore
 }
 
 func (b classicDiscussionBackend) ListDiscussions(ctx context.Context, wsID int64, f legacycontract.DiscussionListFilter) ([]*legacycontract.Discussion, int, error) {

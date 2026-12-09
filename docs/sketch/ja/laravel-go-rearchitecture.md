@@ -977,3 +977,9 @@ restoreはarchived labelのactive化・color更新・version incrementを確認�
 
 この切り替えで `go test ./internal/cli -count=1` は変更なしに通り、frozen CLI output/error contractはproduction semanticsで現行testの範囲を満たすことを確認した。test差分が出なかったため compatibility reframeは不要だった。UI surfaceは触っていないため `make test-storybook` は省略した。
 
+## 実装ログ: classic comparison API constructor boundary の判断（2026-12-09）
+
+`internal/api` のconstructor/backendsをinventoryした。production pathは `NewLaravel` が `internal/laravelapi` のnarrow adaptersを組み立て、classic pathは `NewClassic` がlegacy storeをworkspace/issue/label/token backendへ直接使い、discussion/pullだけ小さな合成adapterを挟む。`go list -deps` では `internal/api` から `internal/store` へ到達しないため、依存反転としては既に分離できている。
+
+完全なpackage splitには6つのnarrow backend interfaceをexportするか、classic wire testsを別packageへ移す必要がある。frozen `/api/v1` wire handlingを単一ownerに保つ利点に対してchurnが大きいため、このsliceではsplitせず、classic専用interfaceを `ClassicStore` と命名し直し、request handlerから未使用になったwide `store` fieldを削除した。`go test ./internal/api` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。
+

@@ -14,7 +14,7 @@ import (
 // merge reservation/git orchestration remain in this compatibility adapter;
 // production uses the shared actions implementation instead.
 type classicPullBackend struct {
-	store Store
+	store ClassicStore
 }
 
 func (b classicPullBackend) ListPullRequests(ctx context.Context, f legacycontract.PRListFilter) ([]*legacycontract.PullRequest, int, error) {
