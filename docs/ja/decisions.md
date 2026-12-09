@@ -1132,3 +1132,12 @@ store 側は create/delete だけでなく、list row に表示される title/c
 - domain-specific error copy は handler で文字列化せず、message key と cause を持つ `localizedError` で error chain に運ぶ。pulls の duplicate/same-ref/version/transition/merge/pin/anchor errors と、shared optimistic-concurrency missing token、representative 400系（status/hide/archive/id/answer）を exact legacy copy へ寄せる。残りの 400/403 は status か public message の generic copy に留める。
 - validation `InputError` は custom error renderer へ回さず framework の redirect-back handling に任せる。form validation を styled 422 page にすると既存 no-JS PRG/flash contract を壊すため、error parity の対象は handler が明示的に abort/fail した page-level error に限る。
 - `ExpectsJSON` は framework default の JSON error に任せる。JSON API は引き続き legacy `/api/v1` ownership であり、この custom renderer は browser HTML surface の parity 用である。CSRF mismatch の `X-CSRF-Error` のような error header は custom render 側で保持する。
+
+## Laravel ORM/model 移行判断（2026-12-09、Laravel Go 移植実験）
+
+- **system of record は既存 `internal/store` に残し、Laravel ORM/model へは移行しない**。browser migration で得られた routing/view/form/CSRF/SSE の利益と違い、model 化は user-facing の変更を生まず、API/CLI/live updates/legacy fallback が共有する永続化契約の書き換えだけが大きくなる。
+- 実験では、Laravel model が既存の Unix seconds INTEGER timestamp を読めないことを確認した（`db: a time column holds a time or text, but this one holds a int64`）。`model.Create` は INTEGER column にも text datetime を書き、読み返せる。つまり conversion なしの混在はできず、 conversion 後でなければ idiomatic model にならない。
+- Unix seconds の値自体は SQLite で `datetime(created_at, 'unixepoch')` に更新すると Laravel model から読めた。型宣言を rebuild しなくても SQLite の dynamic typing 上は動くが、全 timestamp column・nullable column・既存 index/ordering・precision を一度に設計する必要は残る。`merging_at` は timestamp ではなく Unix nano lease token なので変換対象に混ぜない。
+- 技術的に conversion は可能だが、採用判断にはならない。store の核心は単純 CRUD ではなく、optimistic concurrency の conditional update、moderation timestamp state machine、merge reservation lease、label join/aggregation、search query、mutation と `changes` hint の atomic transaction、cross-process CLI watcher を含む。これらは model へ移しても raw SQL/query builder か専用 transaction 設計が残り、ORM の boilerplate 削減効果が薄い。
+- partial migration も採用しない。Laravel DB connection と既存 store pool が分かれると mutation と `changes` hint を同じ transaction に入れられず、`db.From(ctx)` 前提へ store 全体を再設計する必要がある。users/sessions/password hash を legacy store に残す既決定とも依存が強く、workspaces/labels だけ model 化する利益より ownership の混在が増える。
+- 将来再検討する場合の入口は、全 timestamp column の canonical text datetime conversion と `TimePrecision=time.Second` 相当の方針を決めたうえで、依存の少ない read model から試すこと。ただし現行の strangler/MPA migration 完了後も、`internal/store` を thin service として残す構成を既定とする。

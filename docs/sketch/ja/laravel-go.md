@@ -540,3 +540,23 @@ migrated Laravel routes の error page を調査し、framework generic page の
 - `ExpectsJSON` は framework JSON error に任せる。browser parity と JSON API contract を混ぜない。
 
 server-side feature test では、styled/localized 404（英語・日本語）、500 で underlying error を隠すこと、same-ref 422、duplicate PR 409、CSRF mismatch header を固定した。storybook 側には missing issue を通る styled 404 render test を追加し、disk-backed view loaderでも error view が読めることを確認した。full `go test ./...` と `make test-storybook` は通過。実サーバーでは `/w/default/issues/999` の英語/日本語 404 が styled page であること、tokenless POST が 403 + `X-CSRF-Error: token-mismatch` を保つことを curl 相当の HTTP client で確認した。`make test-storybook` は upstream minigo を `e6282e1` から `ef153a0` へ fast-forward したが、storybook の挙動差や新しい回避策は観測しなかった。
+
+## 32. Laravel ORM/model 移行判断（2026-12-09）
+
+TODO の最後の判断項目として、既存 `internal/store` を残すか Laravel ORM/model へ移すかを小さな sqlite probe で確認した。結論は **ORM/model へ移さず、`internal/store` を system of record として残す**。
+
+probe の結果:
+
+- Unix seconds INTEGER の `created_at` を持つ row を `model.Query[Workspace]().Get(ctx)` で読むと、`sql: Scan error ... db: a time column holds a time or text, but this one holds a int64` になった。Laravel model の `time.Time` は SQLite 上 text datetime を期待する。
+- 同じ INTEGER declared column に `model.Create` で insert すると、Laravel は `2026-12-09 02:01:15.350986` のような text datetime を書き、model から読み返せた。SQLite dynamic typing では動くが、既存 integer row と混在する。
+- 既存 row を `update ... set created_at = datetime(created_at, 'unixepoch')` で変換すると、table rebuild なしでも model から読めた。したがって timestamp conversion 自体は不可能ではない。
+- ただし `merging_at` は wall-clock timestamp ではなく Unix nano lease token なので、この変換へ巻き込んではいけない。session expiry、moderation timestamps、PR closed/merge timestamps、changes.created_at など変換対象の分類は必要。
+
+移行しない理由:
+
+- conversion の難しさだけが理由ではない。store の核心は simple CRUD ではなく、optimistic concurrency の conditional update、moderation state machine、merge reservation lease、label join/aggregation、search query、mutation と `changes` hint の atomic transaction、CLI からの cross-process watch である。model 化してもこれらは raw SQL/query builder か専用 transaction 設計に残る。
+- partial migration では Laravel DB connection と既存 store pool が分かれ、mutation と `changes` hint を同じ transaction に入れられない。`db.From(ctx)` 前提に store を再設計すると、model 移行ではなく persistence layer 全体の書き換えになる。
+- API/CLI/legacy fallback/live updates が同じ store contract に乗っている。browser slice の学びを深める目的に対して、永続化全体を揺らすリスクが大きい。
+- users/sessions/password hash は既に legacy store ownership と決めている。認証を残したまま一部 table だけ model 化すると、ownership が増えるだけで framework convention にも近づかない。
+
+この判断は docs-only でコード変更なし。`docs/ja/decisions.md` には最終判断と将来再検討するときの入口を記録した。minigo/x/storybook 側の論点ではなく、新しい不足や迂回も出ていない。

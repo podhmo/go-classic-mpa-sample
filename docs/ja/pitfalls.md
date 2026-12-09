@@ -104,3 +104,4 @@
 - Laravel view の `{{define}}` block は別 view へ漏れない。`issues.show` 内の `comment_actions` を `pulls.show` から `{{template "comment_actions"}}` で呼んでも compile closure に入らず実行時に missing template になる。共有したい block は `resources/views/shared/comment_actions.html` のような独立 view file に置き、`{{template "shared.comment_actions" ...}}` と file/view 名で参照する。
 - Laravel Go v0.3.0 の custom `Errors.Render` は validation `InputError` の redirect-back handling より先に呼ばれる。何でも styled error view にすると必須フォームまで 422 page になるため、`InputError` は必ず nil を返して framework default へ戻す。
 - Laravel Go v0.3.0 で custom `Errors.Render` が response を返すと、default rendererが行う `web.Error.Header` の copy を通らない。CSRF mismatch の `X-CSRF-Error` などを落とさないよう、custom render response へ明示的に引き継ぐ。
+- Laravel Go model の `time.Time` column は SQLite では text datetime を期待し、Unix seconds INTEGER は scan error になる。SQLite の型宣言が INTEGER でも `model.Create` は text datetime を書き込むため、未変換 DB に一部だけ model create すると integer/text mixed data になる。
