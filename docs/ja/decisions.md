@@ -1301,3 +1301,8 @@ store 側は create/delete だけでなく、list row に表示される title/c
 - **BasePath**: production startup contractではない。productionはembedded `resources.Views` + `Debug=false` なのでdisk pathを必要とせず、storybookのlive template reloadだけがrepository rootを必要とする。callerがroot探索を行うのではなくstorybook bootstrap側へ寄せる。
 - **Repo**: startup contractとして残す。`-repo`/`ZATUDAN_REPO`/DB path近傍auto-detectとexplicit failure semanticsはCLI startup policyで、`services.New` からhiddenに解決しない。ただしbrowser serviceには `gitrepo.PullOperations` として渡し、production compositionではAPI compatibilityが必要とするconcrete repoとの違いをbootstrap内で明示する。
 - **API token**: startup contractとして残す。`-api-token`/envのshared credentialはoperator inputなのでcmd/bootstrap境界で渡す。一方、DB内user tokenの有無によるmount判定はproduction compositionの内部判定へ寄せられる。
+
+## logger は production bootstrap constructor の dependency にしない（2026-12-09）
+
+- `NewWithLogger` を撤去し、production側の `New` / `NewWithDatabase` はframeworkのlogging configurationに任せる。zatudanにはloggerを差し替えるCLI contractがなく、upstream docsも `LOG_CHANNEL`/`LOG_LEVEL` ベースのframework constructionを正としている。
+- storybookはrequest log noiseを避けるためdiscard loggerを必要とするが、これはtest/storybook implementation detailなので `NewStorybook` 内部で組み立てる。callerが `slog` handlerを知る必要はない。最終的な `bootstrap.Options` shape整理までは `Dependencies.logger` のunexported fieldとして隔離する。

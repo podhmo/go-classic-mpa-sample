@@ -672,3 +672,9 @@ events hubに続くpull repo側の整理では、constructionを無理に `servi
 upstream skeleton `b112e2d` を `/home/ubuntu/repos/laravel-go` へcloneし直し、`bootstrap/app.go`、`services/services.go`、bundled `writing-laravel-go-apps` skill、`go.laravel.com v0.3.0` の `structure.md` / `services.md` / `configuration.md` / `logging.md` / framework sourceを読んだ。upstreamでは `bootstrap.Options()` がstatic wiringを持ち、loggerはframework config/envが構築し、app固有client/shared stateは `services.New(env, app)` へ集約される。static assetsは通常 `public/` + `App.BasePath` 側だが、このappのembedded exact-path `resources/static` はintentional divergenceなのでそのままにする。
 
 現行依存方向を `go list` で確認すると、`cmd/zatudan` が `internal/api` / `internal/web` / `handlers/compatibility` / `services` を直接importしてfallback・API・static・hubを組み立てている。`bootstrap` は `resources` と `routes` を持つ一方、`Options` がlegacy handler/logger/database URL+poolの重複束を受ける。`routes/web.go` はpull有無とfallbackを受け、`internal/api` はLaravel production用とclassic comparison用でconstructorが分かれている。分類結果は `docs/ja/decisions.md` の「production bootstrap dependency surface の startup contract 分類」に記録し、Legacy/Logger/BasePathはbootstrapまたはstorybook内部へ寄せ、Database/Repo/API tokenだけをstartup contractとして残す方針にした。
+
+## 実装ログ: logger injection の撤去（2026-12-09）
+
+production constructorからlogger注入を外した。`NewWithLogger` を削除し、`New` / `NewWithDatabase` はframeworkがenv/configから構築するloggerを使う。storybookだけが必要とするdiscard loggerは `NewStorybook` 内で組み立て、`internal/laravelstory` は `io.Discard` や `slog` をimportしない。
+
+このsliceではまだ `Dependencies` shape自体は残る。loggerだけは外部から設定できないunexported fieldへ落としてあり、最終的にはstartup overrideとstatic wiringを分ける `bootstrap.Options` 整理で除去する。

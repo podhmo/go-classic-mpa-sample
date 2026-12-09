@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"html/template"
+	"io"
 	"log/slog"
 	"net/http"
 	"os"
@@ -35,14 +36,17 @@ import (
 // Dependencies are the application services and compatibility adapters that
 // bootstrap wires into the Laravel application. They remain injected while
 // persistence, git, and the legacy API/static adapter move behind services.
+// The unexported logger is a storybook-only implementation detail, not part of
+// the production startup contract.
 type Dependencies struct {
 	Legacy      http.Handler
 	Repo        gitrepo.PullOperations
-	Logger      *slog.Logger
 	DatabaseURL string
 	Database    *db.DB
 	AppKey      string
 	Configure   func(*config.Config, *config.Env)
+
+	logger *slog.Logger
 }
 
 // Database is the application's SQLite handle. OpenDatabase applies the frozen
@@ -72,11 +76,7 @@ func (d *Database) Close() error {
 }
 
 func New(legacy http.Handler, repo gitrepo.PullOperations) (*laravel.App, error) {
-	return NewWithLogger(legacy, repo, nil)
-}
-
-func NewWithLogger(legacy http.Handler, repo gitrepo.PullOperations, logger *slog.Logger) (*laravel.App, error) {
-	return newWithConfigure(legacy, repo, logger, "", nil, "", nil)
+	return newWithConfigure(legacy, repo, nil, "", nil, "", nil)
 }
 
 // NewWithDatabase is New with Laravel's database connection set to the shared
@@ -89,11 +89,12 @@ func NewWithDatabase(legacy http.Handler, repo gitrepo.PullOperations, database 
 	return newWithConfigure(legacy, repo, nil, database.URL, database.DB, key, nil)
 }
 
-func NewStorybook(legacy http.Handler, repo gitrepo.PullOperations, logger *slog.Logger, database *Database, basePath string) (*laravel.App, error) {
+func NewStorybook(legacy http.Handler, repo gitrepo.PullOperations, database *Database, basePath string) (*laravel.App, error) {
 	key, err := persistentAppKey(database.URL)
 	if err != nil {
 		return nil, err
 	}
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	return newWithConfigure(legacy, repo, logger, database.URL, database.DB, key, func(cfg *config.Config, _ *config.Env) {
 		cfg.App.Debug = true
 		cfg.App.BasePath = basePath
@@ -104,7 +105,7 @@ func newWithConfigure(legacy http.Handler, repo gitrepo.PullOperations, logger *
 	app, err := laravel.New(Options(Dependencies{
 		Legacy:      legacy,
 		Repo:        repo,
-		Logger:      logger,
+		logger:      logger,
 		DatabaseURL: databaseURL,
 		Database:    database,
 		AppKey:      appKey,
@@ -224,7 +225,7 @@ func Options(deps Dependencies) laravel.Options {
 		Config:    cfg,
 		Configure: deps.Configure,
 		DB:        deps.Database,
-		Logger:    deps.Logger,
+		Logger:    deps.logger,
 		Errors: lweb.Errors{
 			Render: apperror.Render(),
 		},
