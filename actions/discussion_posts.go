@@ -46,9 +46,8 @@ func CreateDiscussionReply(ctx context.Context, discussionID, threadID int64, bo
 		} else if err != nil {
 			return nil, err
 		}
-		thread, err := model.Query[models.DiscussionThread]().
+		thread, err := discussionThreadQuery(discussionID).
 			Where("id", "=", threadID).
-			Where("discussion_id", "=", discussionID).
 			First(ctx)
 		if db.IsNotFound(err) {
 			return nil, ErrInvalidThread
@@ -87,9 +86,8 @@ func SetThreadAnswer(ctx context.Context, discussionID, threadID int64, answer b
 		if err != nil {
 			return err
 		}
-		if _, err := model.Query[models.DiscussionThread]().
+		if _, err := discussionThreadQuery(discussionID).
 			Where("id", "=", threadID).
-			Where("discussion_id", "=", discussionID).
 			First(ctx); db.IsNotFound(err) {
 			return sql.ErrNoRows
 		} else if err != nil {
@@ -100,8 +98,7 @@ func SetThreadAnswer(ctx context.Context, discussionID, threadID int64, answer b
 		}
 
 		var previous int64
-		previous, err = model.Query[models.DiscussionThread]().
-			Where("discussion_id", "=", discussionID).
+		previous, err = discussionThreadQuery(discussionID).
 			Where("is_answer", "=", true).
 			Value[int64](ctx, "id")
 		if db.IsNotFound(err) {
@@ -111,16 +108,15 @@ func SetThreadAnswer(ctx context.Context, discussionID, threadID int64, answer b
 		}
 
 		if answer {
-			if _, err := model.Query[models.DiscussionThread]().
-				Where("discussion_id", "=", discussionID).
+			if _, err := discussionThreadQuery(discussionID).
 				Where("is_answer", "=", true).
 				Update(ctx, db.Values{"is_answer": false}); err != nil {
 				return err
 			}
-			if _, err := model.Query[models.DiscussionThread]().Where("id", "=", threadID).Update(ctx, db.Values{"is_answer": true}); err != nil {
+			if _, err := discussionThreadQuery(discussionID).Where("id", "=", threadID).Update(ctx, db.Values{"is_answer": true}); err != nil {
 				return err
 			}
-		} else if _, err := model.Query[models.DiscussionThread]().Where("id", "=", threadID).Update(ctx, db.Values{"is_answer": false}); err != nil {
+		} else if _, err := discussionThreadQuery(discussionID).Where("id", "=", threadID).Update(ctx, db.Values{"is_answer": false}); err != nil {
 			return err
 		}
 		if _, err := model.Query[models.Discussion]().Where("id", "=", discussionID).Update(ctx, db.Values{"updated_at": time.Now().UTC()}); err != nil {

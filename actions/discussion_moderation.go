@@ -13,11 +13,15 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/support/moderation"
 )
 
+func discussionThreadQuery(discussionID int64) *model.Builder[models.DiscussionThread] {
+	return model.Related[models.DiscussionThread](&models.Discussion{ID: discussionID}, "threads")
+}
+
 // UpdateDiscussionThread replaces a thread body, stamping edited_at only when
 // the text changed, with legacy optimistic-concurrency semantics.
 func UpdateDiscussionThread(ctx context.Context, discussionID, threadID int64, body string, expectedVersion int64) error {
 	return db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
-		query := model.Query[models.DiscussionThread]().Where("id", "=", threadID).Where("discussion_id", "=", discussionID)
+		query := discussionThreadQuery(discussionID).Where("id", "=", threadID)
 		if expectedVersion > 0 {
 			query = query.Where("version", "=", expectedVersion)
 		}
@@ -30,7 +34,7 @@ func UpdateDiscussionThread(ctx context.Context, discussionID, threadID int64, b
 			return err
 		}
 		if affected == 0 {
-			exists, err := model.Query[models.DiscussionThread]().Where("id", "=", threadID).Where("discussion_id", "=", discussionID).Count(ctx)
+			exists, err := discussionThreadQuery(discussionID).Where("id", "=", threadID).Count(ctx)
 			if err != nil {
 				return err
 			}
@@ -50,9 +54,8 @@ func UpdateDiscussionThread(ctx context.Context, discussionID, threadID int64, b
 // cascade. Deleting a marked answer also invalidates the discussion list.
 func DeleteDiscussionThread(ctx context.Context, discussionID, threadID int64) error {
 	return db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
-		thread, err := model.Query[models.DiscussionThread]().
+		thread, err := discussionThreadQuery(discussionID).
 			Where("id", "=", threadID).
-			Where("discussion_id", "=", discussionID).
 			First(ctx)
 		if db.IsNotFound(err) {
 			return sql.ErrNoRows
@@ -85,9 +88,8 @@ func SetDiscussionThreadHidden(ctx context.Context, discussionID, threadID int64
 			values["hidden_at"] = time.Now().UTC()
 			values["hidden_reason"] = reason
 		}
-		affected, err := model.Query[models.DiscussionThread]().
+		affected, err := discussionThreadQuery(discussionID).
 			Where("id", "=", threadID).
-			Where("discussion_id", "=", discussionID).
 			Update(ctx, values)
 		if err != nil {
 			return err

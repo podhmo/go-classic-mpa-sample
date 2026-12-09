@@ -1462,3 +1462,6 @@ issue comment update/delete/hideのparent scopeを `model.Related` へ移し、c
 ## 実装ログ: pull comment write scope の relationship query 化（2026-12-10）
 
 pull comment update/delete/hideのparent scopeを `model.Related` へ移し、comment edit/delete/hide feature testsを確認した。repo-independentなDB write scopeだけの変更で、pull harnessはproduction actionsを共有するため backend-onlyとして `make test-storybook` は省略した。
+## 実装ログ: discussion thread write scope の relationship query 化（2026-12-10）
+
+thread update/delete/hide/answer/validation lookupのparent scopeを `model.Related(...,"threads")` へ移した。reply側が持つ `WhereHas("thread")` はdiscussion chain検証として残る。thread post/moderation feature testsを確認し、backend-only変更のため `make test-storybook` は省略した。
