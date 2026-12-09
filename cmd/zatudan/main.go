@@ -222,22 +222,21 @@ func initDB(path string, seed bool) {
 			log.Fatalf("seed demo data in %q: %v", path, err)
 		}
 	}
-	laravelApp, err := bootstrap.NewComparisonWithDatabase(http.NotFoundHandler(), nil, database)
-	if err != nil {
+	if err := bootstrap.PrepareDatabase(database); err != nil {
 		database.Close()
-		log.Fatalf("migrate Laravel tables in %q: %v", path, err)
+		log.Fatalf("prepare database in %q: %v", path, err)
 	}
 	if err := actions.AnalyzeDatabase(database.DB.Context(ctx)); err != nil {
-		laravelApp.Close()
+		database.Close()
 		log.Fatalf("analyze database %q: %v", path, err)
 	}
 	tables, indexes, err := actions.SchemaObjects(database.DB.Context(ctx))
 	if err != nil {
-		laravelApp.Close()
+		database.Close()
 		log.Fatalf("inspect schema of %q: %v", path, err)
 	}
-	if err := laravelApp.Close(); err != nil {
-		log.Fatalf("close Laravel database in %q: %v", path, err)
+	if err := database.Close(); err != nil {
+		log.Fatalf("close database in %q: %v", path, err)
 	}
 
 	fmt.Printf("initialized database at %s (%s)\n", path, state)

@@ -75,6 +75,22 @@ func (d *Database) Close() error {
 	return d.DB.Close()
 }
 
+// PrepareDatabase applies the operational database preparation normally owned
+// by application startup: the per-database encryption key exists and all
+// Laravel-owned migrations have run. Unlike app construction, the caller keeps
+// database pool ownership.
+func PrepareDatabase(database *Database) error {
+	if _, err := persistentAppKey(database.URL); err != nil {
+		return err
+	}
+	return migrateDatabase(context.Background(), database.DB)
+}
+
+func migrateDatabase(ctx context.Context, handle *db.DB) error {
+	_, err := (db.Migrator{DB: handle, Migrations: migrations.All}).Migrate(ctx)
+	return err
+}
+
 // NewComparison builds an app around a caller-supplied comparison fallback.
 // Production composition uses NewServer instead.
 func NewComparison(legacy http.Handler, repo gitrepo.PullOperations) (*laravel.App, error) {
@@ -173,7 +189,7 @@ func newWithStartupDependencies(deps startupDependencies, overrides constructorO
 	// not a separate deploy command. Laravel-owned tables therefore migrate at
 	// startup too, while remaining ordinary forward-only Laravel migrations.
 	ctx := app.Context(context.Background())
-	if _, err := (db.Migrator{DB: db.From(ctx), Migrations: migrations.All}).Migrate(ctx); err != nil {
+	if err := migrateDatabase(ctx, db.From(ctx)); err != nil {
 		_ = app.Close()
 		return nil, err
 	}

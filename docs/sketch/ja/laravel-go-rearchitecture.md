@@ -871,3 +871,9 @@ upstream skeletonの `bootstrap.Options()` inventoryに合わせ、genericな `b
 
 この時点では内部実装の `options` がまだweb fallbackを受け取る。これはproduction infrastructure fallbackとclassic comparison fallbackを同じroute tableへ差し込むためで、production startup contractではなく内部compositionの残差として扱う。`cmd/zatudan init` はmigration/key side effectのためcomparison constructorを使う残差があり、次sliceで分離する。`go test ./bootstrap ./tests/feature ./internal/laravelstory ./cmd/zatudan` を通した。UI surfaceは触っていないため `make test-storybook` はこのsliceでは省略した。
 
+## 実装ログ: init migration ownership の分離（2026-12-09）
+
+`cmd/zatudan init` は `bootstrap.NewComparisonWithDatabase` を組み立てて migration side effectを得るのをやめ、`bootstrap.PrepareDatabase` を呼ぶ形へ変えた。`PrepareDatabase` はper-database app keyの存在保証とLaravel-owned migrationsの適用だけを行い、database pool ownershipはcallerに残る。initはAnalyze/SchemaObjects後に `database.Close` を直接行う。
+
+この分離で、frameworkの `session.CreateTable` migration helperがapp contextのconfigを読み、contextなしでは既定 `sessions` tableを作ることが判明した。zatudanは `laravel_sessions` 固定なので、migration自体をexplicit table nameのDDLへ置き換え、app constructor経由とoperational preparation経由で同じ結果になるようにした。実 `go run ./cmd/zatudan -db <tmp>/app.db init` でschema/index reportと `.key` 生成を確認し、`go test ./bootstrap ./database/migrations ./cmd/zatudan` を通した。UI surfaceは触っていないため `make test-storybook` はこのsliceでは省略した。
+

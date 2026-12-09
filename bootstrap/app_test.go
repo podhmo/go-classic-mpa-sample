@@ -106,10 +106,9 @@ func TestProductionMigrationDropsLegacySessionsButClassicStoreCanRecreate(t *tes
 	if err != nil {
 		t.Fatalf("OpenDatabase: %v", err)
 	}
-	app, err := NewComparisonWithDatabase(http.NotFoundHandler(), nil, database)
-	if err != nil {
+	if err := PrepareDatabase(database); err != nil {
 		_ = database.Close()
-		t.Fatalf("NewWithDatabase: %v", err)
+		t.Fatalf("PrepareDatabase: %v", err)
 	}
 
 	ctx := database.DB.Context(context.Background())
@@ -120,8 +119,8 @@ func TestProductionMigrationDropsLegacySessionsButClassicStoreCanRecreate(t *tes
 	if got, want := strings.Join(tables, ","), "laravel_sessions"; got != want {
 		t.Fatalf("session tables = %q, want %q", got, want)
 	}
-	if err := app.Close(); err != nil {
-		t.Fatalf("app.Close: %v", err)
+	if err := database.Close(); err != nil {
+		t.Fatalf("database.Close: %v", err)
 	}
 
 	legacy, err := store.Open(path)

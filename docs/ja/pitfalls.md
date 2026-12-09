@@ -12,6 +12,7 @@
 - **`:memory:` DB は `database/sql` のコネクションプールで壊れる**: `sql.Open("sqlite", ":memory:")` では接続ごとに別の空DBが作られるため、スキーマ初期化した接続とクエリの接続が別物になり `no such table` になる。対策: memory DSN を `file:<name>?mode=memory&cache=shared` にする、または `db.SetMaxOpenConns(1)`（`SetMaxIdleConns` も併用してアイドル時にDBが破棄されないようにする）。store 側で検出して処理する方針。
 - **外部キーは PRAGMA 必須**: SQLite はデフォルトで FK 無効。`PRAGMA foreign_keys = ON` を接続ごとに有効化しないと `ON DELETE CASCADE` が効かない。DSN の `_pragma` オプション（modernc.org/sqlite は `_pragma=foreign_keys(1)` 等が使える）か、接続後に PRAGMA を発行する。単に `db.Exec("PRAGMA foreign_keys=ON")` だけだとプール内の他接続に効かない点に注意 → DSN 指定が確実。
 - **`schemaDDL` への追加だけでは既存 DB に届かない**: `migrate` は未適用の version だけを実行する。新しいテーブル・カラム・index を既存 DB にも届けるには、`schemaDDL` を更新するだけでなく、対応する `migrateVN` にも同じ DDL 適用を書く。
+- **Laravel Go の `session.CreateTable` migration helperはconfig依存**: app contextなしで `db.Migrator` を実行すると `Session.Table` が読めず既定の `sessions` を作る。zatudanのように `laravel_sessions` へ固定している場合はmigrationでtable名を明示しないと、app constructor経由とoperational migration経由でDDLが変わる（2026-12-09、`bootstrap.PrepareDatabase` 導入時に `table "sessions" already exists` で発覚）。
 - **`AUTOINCREMENT` を付けないと id が再利用される**: 通常の `INTEGER PRIMARY KEY` は最大id削除後に再利用されうる。Issue番号の再利用禁止要件のため `AUTOINCREMENT` 必須。
 - **`CreateComment` の FK 違反検知**: 存在しない issue へのコメント挿入は FK エラーになるが、ドライバのエラー型判定に依存するより先に `SELECT 1` で存在確認して `ErrNotFound` を返すほうが素直。
 - **N+1 回避**: 一覧で各 issue のラベルを取る際、1 issue 1 クエリにしない。issue_id 単位のグループ化クエリ1本でまとめて取得する。
