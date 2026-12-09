@@ -1228,3 +1228,6 @@ master labelとdemo userのcount+createを `model.FirstOrCreate` へ置き換え
 ## 実装ログ: runtime bcrypt auth の framework hash 化（2026-12-10）
 
 `actions.AuthenticateUser` のbcrypt verification/migrationとregister hash生成をframework hashへ切り替え、bcrypt成功時のconfigured-cost rehashを追加した。cost12 fixture userがtest config cost4へlogin時に移ることをfeature assertionで固定した。backend-only変更のため `make test-storybook` は省略した。
+## 実装ログ: bcrypt credential check の `auth.Validate` 化（2026-12-10）
+
+`Options.Users` にname login用のmodel users providerを登録し、`actions.AuthenticateUser` のbcrypt検証/rehashをframework validationへ移した。legacy Argon2id fallbackとmigrationのみactionに残る。login/rehash/legacy migration系feature testを確認し、backend-only変更のため `make test-storybook` は省略した。

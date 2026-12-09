@@ -1641,3 +1641,8 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 
 - login/register/legacy Argon2id migrationのbcrypt make/checkは `go.laravel.com/hash` を使い、`BCRYPT_ROUNDS` configと `$2y$` semanticsをframeworkへ寄せる。bcrypt login成功時は `NeedsRehash` を見てconfigured costへ更新する。Argon2id verificationとopaque token primitiveはzatudan固有のmigration/compatibility contractなので `support/passwordauth` に残る。
 - seeder/test fixtureがcost固定のhashを作ることは妨げない。runtime loginがconfigured costへ移すことをfeature testで確認する。
+
+## bcrypt credential checkはframework auth validationへ委譲する（2026-12-10）
+
+- zatudanのlogin identifierは `name` なので、`Options.Users` に `auth.ModelUsers[models.User]{Username: "name"}` を登録する。route-level middlewareのzero-value usernameに左右されず、session login・request guard・password validationで同じusers providerを使う。
+- bcryptのcredential checkとconfigured-cost rehashは `auth.Validate` に委譲する。zatudan固有部分はlegacy Argon2id hashのfallback verificationとbcrypt migrationだけに絞る。unknown userに対するdummy bcrypt workもframework semanticsに乗る。

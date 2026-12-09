@@ -331,6 +331,9 @@ func options(deps startupDependencies, overrides constructorOverrides, webRoutes
 		ViewFuncs: func(ctx context.Context) template.FuncMap {
 			return viewfuncs.New(ctx)
 		},
+		Users: []laravel.UserProvider{
+			laravel.Users[models.User](laravelauth.ModelUsers[models.User]{Username: "name"}),
+		},
 		Services: laravel.BuildServices(func(env *config.Env, app *laravel.App) services.Services {
 			svc := services.New(env, app)
 			svc.Pulls = deps.Repo
