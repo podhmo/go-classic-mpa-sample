@@ -1,5 +1,61 @@
 # 決定事項（Decisions）
 
+## Laravel shell home/locale slice（2026-12-09、Laravel Go 移植実験）
+
+- **`/` と `/locale` の production ownership は Laravel front controller に移す**: root は default workspace → first workspace → `/workspaces` の redirect、`/locale` は normalized lang cookie + same-origin Referer への 303 を legacy と同じにする。legacy 側 implementation は direct mount/storybook 互換のためまだ残す。
+- **stateless redirect endpoint では Laravel session/CSRF middleware を外す**: web middleware group に入れただけの GET redirect でも `zatudan_laravel_session` と `XSRF-TOKEN` が新規発行され、legacy にない Set-Cookie になった。`/`` と `/locale` は `StartSession` / `ValidateCSRFToken` を外し、`lang` cookie だけを返す。
+- **locale normalize rule は legacy catalog 側の helper を共有する**: Laravel 側へ `en`/`ja` list を写さず、`legacyweb.NormalizeLang` を使う。plaintext cookie contract は `EncryptCookies` の `lang` exception が既に担う。
+
+## Laravel shell/static/API boundary（2026-12-09、Laravel Go 移植実験）
+
+- **home と `/locale` は Laravel へ移す**: どちらも browser shell の small endpoint で、workspace lookup、Referer sanitization、plaintext lang cookie の parity を feature test で固定できる。legacy 側実装は strangler 期間の direct mount/storybook 互換のため一旦残す。
+- **`/static/` は legacy/stdlib ownership に残す**: 現行実装は embedded asset、exact path allowlist、content hash query、immutable cache、ETag/304、gzip variant、`application/speculationrules+json` を組み合わせている。Laravel の public directory serving は物理ファイル前提でこの契約をそのまま担わず、framework route へ移しても薄い wrapper 以上の価値がない。
+- **JSON API は Laravel へ移さず `internal/api` ownership に残す**: `/api/v1` は token auth、versioned wire contract、JSON error shape、CLI client compatibility を持つ大きな surface で、browser MPA 移行の検証対象ではない。Laravel API routes の JSON error rendering が使えるとしても、移行コストに対して実験上の新情報が少ない。
+- **404 fallback は static/API が legacy に残る間は legacy shell ownershipに残す**: `route.Handle("/{fallback...}", legacy)` は temporary scaffold ではなく、stdlib mux の trailing slash/405/styled 404/static/API contract を保つ adapter と位置付ける。migrated Laravel route 自体が返す framework generic error page は別途 error page parity slice で扱う。
+
+## Laravel pulls legacy browser cleanup boundary（2026-12-09、Laravel Go 移植実験）
+
+- **browser `/pulls` routes は Laravel 専有にし、legacy の pulls HTML handlers/routes/templates/renderers/stories は削除する**: production は必ず `laravelapp.FrontController` 経由なので、legacy fallback 側へ同じ path を残す必要はない。legacy handler を直接立てた test/storybook mount では `/pulls` が 404 になることを明示的に固定する。
+- **API/CLI ownership は変更しない**: JSON API は legacy handler 内で mount された `internal/api`、CLI は `internal/client` 経由のまま。`internal/web.Store` に PR methods が残るのは browser のためではなく、`api.New(st, ...)` へ同じ interface 値を渡している静的型制約のため。分離するかは残存 shell/static/API 境界の判断へ送る。
+- **diff parsing/annotation は package 抽出せず Laravel 側を唯一の実装にする**: API diff endpoint は raw diff を返し HTML 行分解を使わないため、共有化の利用者がいない。legacy 側 copy だけを消し、`splitUnifiedDiffs` の order regression test は Laravel package へ移した。
+- **`navWorkspace` は unscoped markdown preview 用に残し、default workspace 優先へ修正する**: pulls pages からの利用は消えたが `/preview` が使う。comment と実装が食い違っていた bug #44 はこのタイミングで解消する。
+
+## Laravel pulls git mutation boundary（2026-12-09、Laravel Go 移植実験）
+
+- **status/repair-pin/merge は partial form 化せず classic POST + 303 PRG のままにする**: legacy detail のこれらの form は full-page navigation 前提で、SSE invalidation が後続の fragment refetch を担う。Laravel route でも response shape を変えない。
+- **merge の write ordering は legacy と同じく DB reservation → git merge → pin → DB merged**: pin 更新失敗時は git merge が既に確定しているため 500 にせず log-only とする。reservation release は defer で行い、成功時の `MarkMergedWithReservation` が同じ write で予約をクリアする。
+- **conflict/dirty worktree/base moved は 409 で merge confirmation を再表示する**: これらは retryable な状態競合なので generic error page にせず、最新の merge check を載せる。unknown method・closed PR・store transition error は現状 framework generic error pageのままで、pulls cleanup sliceで error parity を判断する。
+- **repair-pin は observed pin に対する compare-and-swapに限定する**: open PR は live head、closed/merged PR は recorded head SHA を target にする。healthy pin への POST は git write をせず detail へ戻す。
+
+
+## Laravel pulls files/comment creation boundary（2026-12-09、Laravel Go 移植実験）
+
+- **files page と comment create POST は同じ slice で Laravel へ移す**: line-comment form は files page にしかなく、plain/anchored comment が同じ `/pulls/{id}/comments` endpoint を共有するため。これで detail slice に残っていた legacy create fragment の CSRF token 不整合を解消する。
+- **diff parsing/annotation は migration 中だけ `internal/web` と `internal/laravelapp` で重複させる**: legacy cleanup で旧 renderer を消すまでの temporary duplication とし、pulls git mutation slice までは写経を保つ。汎用 diff renderer として package 抽出するかは、cleanup 時に API/UI の残存利用者を見て決める。
+- **line-comment form は legacy と同じく partial submit 化しない**: create POST の `X-Partial` response は conversation `<li>` append で、files table の行へ挿入する形ではない。partial append は detail の conversation composer で検証し、files form は classic POST → files anchor への 303 を維持する。
+- **anchor 検証は `ChangedFiles` membership を system of record にする**: path/line/side の shape error は 400、PR diff に無い path は 422。Laravel migrated route の styled error parity は未完了で、現状は framework generic error page を許容する。
+
+
+## Laravel auth/session ownership（2026-12-05、Laravel Go 移植実験）
+
+- **strangler 期間の認証 system of record は legacy `users`/`sessions` に残す**: Laravel `auth.Session` と ORM users へ移すには password hash 形式（argon2 → bcrypt）と session schema の同時移行が必要で、fallback 側と login state が分かれる。Laravel 側は `/login`/`/logout` の browser route と view だけを持ち、credential check・session issuance/revocation は `internal/store` の既存 API を使う。
+- **最初の auth slice は login/logout**: session 表示は workspace slice で済んでおり、register より小さく session 発行・safe next redirect・revocation・CSRF を検証できる。register は残課題。
+- **shared cookie contract は変えない**: `session` は plaintext、HttpOnly、SameSite=Lax、Secure なし、browser-session cookie。Laravel `EncryptCookies` 例外のままにし、legacy/laravel どちらの renderer でも同じ login state を表示する。
+
+## Laravel issues list scope（2026-12-05、Laravel Go 移植実験）
+
+- **discussions より issues list を先に移す**: handler/store 行数が小さく、status/label/filter/pagination/delete/live invalidation を1 resource で比較できるため。create/edit/detail/comment は legacy fallback に残し、list・fragment・SSE・delete だけを Laravel ownership にする。
+- **list invalidation はworkspace scoped endpoint + global issue topic**: payload は volatile hint なので別 workspace の更新で余分な refetch が起きてもよい。correctness は fragment 再取得が担保し、topic schema を変える design は pulls/discussions list を含めて後で行う。
+- **issue edit/status も `issues` list topicへ記録する**: 既存 schema は create/delete だけ list topicへ出し、edit/status は detail topicのみだったが、list row は title/label/status badge/tab countを表示するため不足していた。store mutation と同じ transaction で detail/list 両方の hintを書く。
+
+
+## Laravel form partial POST contract（2026-12-05、Laravel Go 移植実験）
+
+- **`X-Partial` でも server-rendered HTML fragment を返し、JSON API化しない**: legacy `partial-submit.js` の contract を維持し、JSなしでは同じ route が classic POST → 303 PRG で動く。
+- **422 は redirect-back せず form fragment を即時 render する**: Laravel `InputError` は通常 browser request では redirect-back + flashed old input に流れるが、partial request では `View(...).Fragment(...).WithErrors(...).WithStatus(422)` を使う。入力保持は render 前に session へ必要 field を flash する。
+- **成功時は更新後 container fragment を返す**: create form は reset すべきなので form単体ではなく formを含む `labels-content` を返し、client の id-based replace に任せる。
+- **最初の対象は labels create**: kind/scope/color/name、required error、duplicate error、成功更新を最小面積で検証できるため。scope 解釈は legacy contract（`shared` は workspace ID 0）に揃える。
+
 このドキュメントは実装中に行った設計・作業上の決定を記録する。
 
 ## 作業分担・プロセス
@@ -421,6 +477,7 @@
 - **`transition.ready.catch(() => {})`**: 同一スコープ上の連続 submit は遷移をスキップし ready を reject するので握りつぶす（guide DO）。DOM 更新自体は必ず走る。
 - **子要素に view-transition-name を付けない**: `match-element` を各 `<li>` に付けると cross-document ナビ遷移にも per-item morph が漏れる。スコープ要素は UA により `view-transition-name: root` が付き自身が group として参加するので、コンポーネント単位の cross-fade は名前なしで得られる。
 - **reduced-motion の CSS 保険**: `::view-transition-group(*)/old(*)/new(*) { animation: none !important }` を `@media (prefers-reduced-motion: reduce)` に追加（guide MANDATORY）。JS 側でもスキップする二重化。
+- **teardown 中の InvalidStateError は無視するが update error は残す**: storybook iframe reload のように document/view 自体が畳まれる race では、scoped transition が `InvalidStateError` で abort されうる。visual transition は enhancement で DOM update 自体を失敗扱いにしないため、sync start のこのエラーでは callback を即実行し、`updateCallbackDone` の同エラーだけを握りつぶす。callback 由来の他エラーは引き続き reject する。
 - **検証**: Chromium 156 で `Element.prototype.startViewTransition` を計装して append（コメント投稿）・replace（status toggle）・422（空投稿）の 3 経路すべてで scoped VT が 1 回走り、DOM 差し替え・toast・エラー表示が正常、コンソールエラー 0 を確認。
 
 ## `<details>` 開閉アニメーション（2026-11-16、`devin/1794771977-details-anim` ブランチ）
@@ -913,3 +970,174 @@ go-spa-sample#23 で修正された SPA 側の comment mutation regression を M
 - **`x/testkit` を tagged `TestXxx` の実行経路に採用する**: `internal/web/contract_story_test.go` は従来 `go test -tags story ./internal/web -run ...` を個別に実行する必要があり、それでも gc コンパイル済みコードの確認だった。`testkit.Options{Tagged: "story", Setup: bindApp, Isolate: true}` にすると、`modernc.org/sqlite` の empty bind と goldmark の host bind を storybook と同じ状態で適用しつつ、tag 付きファイル内の `TestXxx` を minigo interpreter 上で実行できる。discovery・isolation・report・timeout は consumer 側へ複製しない。
 - **story render check との分担は変えない**: `StoryXxx` / `StoryHttpXxx` の描画は `x/testkit` の対象外なので、引き続き `x/storybook.Book.Check` が全 story render を担う。`x/testkit` は generic な `TestXxx` だけを担い、両者を `make test-storybook` から実行する。
 - **minigo の取り込み方式は継続する**: `make setup-minigo` による `third_party/minigo` の git clone / fast-forward、nested module、`replace github.com/podhmo/minigo => ../../third_party/minigo` は変えない。`x/testkit` はその clone から import するだけで、root module に minigo 依存を追加しない。
+
+## Laravel Go 移植実験は strangler fig の front controller 方式にする（2026-12-04）
+
+- **既存 `cmd/zatudan` の起動・flag・server lifecycle を残し、`laravel.New` が返す `http.Handler` を server handler にする**: `laravel.Run` の CLI entrypoint へ全面移行せず、`internal/laravelapp` が移行済み route だけを握り、`route.Handle("/{fallback...}", legacy)` で残りを現行 `internal/web` へ流す。`Fallback` ではなく standard handler route にし、Laravel が legacy API の body を先に parse しないようにする。
+- **legacy wildcard route では Laravel の cookie/session/CSRF middleware を外す**: legacy POST form・API・独自 session cookie の semantics を変えないため。移行済み Laravel route では framework の session/CSRF を使う。
+- **legacy に無い global middleware は外す**: `HandleCORS` は zero value で `/api/*` を全 origin へ開き、`SpoofMethods` は `_method` で legacy POST の routing を変えるため、strangler fig 期間は両方を外す。security headers も Laravel default ではなく legacy policy 側を使う。
+- **最初の vertical slice は workspaces に限定し、既存 `internal/store` を直接使う**: Laravel ORM へ移すには Unix timestamp INTEGER schema の conversion が必要なため、model migration は後続判断に分離する。
+- **security headers の値は `internal/web.ApplySecurityHeaders` を共有する**: Laravel response 側へコピーせず、header policy の drift を防ぐ。`Vary` は legacy middleware 側だけが足し、fallback response で二重化しない。
+- **trailing slash は outer wrapper で legacy へ直送する**: Laravel kernel は path の trailing slashを routing 前に削るが、legacy ServeMux は `/w/default/issues/` を別 path として 404 にする。この差分だけは `PreserveLegacyTrailingSlash` で front controller の外側に逃がす。
+- **認証データの所有者は legacy のまま**: Laravel workspace view は表示のため legacy session cookie を `web.ResolveSessionUser` で読む。login/logout/register の browser route は後続 slice で Laravel へ移しても、users/sessions/password hash/session issuance の system of record は既存 store に残す。
+
+## Laravel workspace slice の表示層も legacy catalog/locale helper を共有する（2026-12-04）
+
+- **i18n の正は既存 message catalog のまま**: Laravel views 用に訳文を複製せず、`internal/web` の locale resolution/message funcs/field labels を export して共有する。Laravel の `ViewFuncs` は startup context で呼ばれるため、request context から言語を都度解決する dynamic function だけを Laravel 側に用意する。
+- **locale cookie・static asset URL の contract も legacy と一致させる**: `lang` / `session` cookie は `EncryptCookies` の例外にし、`?lang=` の redirect/cookie 保存と login/register の `next` URL は legacy と同じ規則にする。`staticURL` は同じ content hash を参照し、Laravel view だけ cache busting が退行しないようにする。
+
+## Laravel workspace slice の storybook / partial / SSE 境界（2026-12-05）
+
+- Laravel view の storybook は `internal/laravelapp/story_pages.go` に置き、framework 起動と fixture は compiled host boundary (`internal/laravelstory`) へ寄せる。Laravel の依存が低レイヤ syscall へ到達するため、strangler 期間は minigo に framework 全体を解釈させない。
+- storybook は当面 `internal/web` (:6006) と `internal/laravelapp` (:6007) の 2 lane。統合 index は upstream の multi-book 対応か依存方向整理が要る。
+- workspace の live update は POST partial ではなく、Laravel `Response.Fragment` の GET endpoint + `web.StreamEvents` の invalidation hint に切り分ける。form-driven `X-Partial` POST は validation contract を含めて別途設計する。
+
+## Laravel auth slice は login/logout/register の browser routeだけを移す（2026-12-05）
+
+- **users/sessions/password hash は legacy store に残す**: Laravel Go 標準 auth へ寄せると password hash 形式と session schema を同時移行する必要があるため、strangler 期間は Laravel が browser route/view/CSRF だけを所有し、credential check・user creation・session issuance/revocation は legacy store API を呼ぶ。
+- **register の入力 contract は legacy と同じ境界値にする**: name は trim して100文字まで、password は Unicode rune で8–256文字、duplicate name は store の case-insensitive な一意制約に任せる。境界値は `internal/web` の exported constant を Laravel validation から参照し、2箇所で数値を写さない。
+- **register validation error は Laravel の redirect-back + old input に寄せる**: legacy は422即時描画だったが、login slice で採用した Laravel 側 contract と揃える。framework は raw request input を flash するため、name は trim 後、next は sanitize 後だけを handler から flash し直す。password は framework の standard excluded fieldなので session/old input に残さない。
+- **register 成功は即時 login 状態を作る**: legacy と同じく argon2 hash で user を作り、fresh session row を発行し、plaintext `session` cookie（HttpOnly、SameSite=Lax、Secureなし、browser-session cookie）を返して safe same-site `next` へ303する。unsafe/empty next は `/issues`。
+
+## discussions list も issues list と同じ invalidation-only live update にする（2026-12-05）
+
+Laravel 移行した discussions list では SSE payload を HTML にせず、`discussions` topic の hint だけを流し、client が現在 URL と同じ filter query を保った server-rendered fragment を再取得する。issues 用に作った client を resource ごと複製するのではなく、DOM 差し替え・debounce・visibility resync は shared `live-list.js` に置き、issues/discussions の entry point は target id と event kind だけを渡す。
+
+store 側は create/delete だけでなく、list row に表示される title/category/labels/answered を変える mutation でも `discussions` topic へ hint を記録する。answered thread を消す場合だけ list hintを追加するのは、削除される threadが answer でなければ list-visible state が変わらないためである。topic は workspace scoped ではないので別 workspace の更新でも余分な refresh が起きうるが、hint は volatile で correctness には影響しない。
+
+## Laravel discussion create も redirect-back + old input の write slice にする（2026-12-05）
+
+- **create form/POST だけを先に移し、detail/thread は legacy fallback に残す**: discussion detail は thread tree とコメント form を含むため、write slice の検証対象としては大きい。create は category/label 選択、markdown textarea、draft cleanup、validation error 復元を小さく閉じて検証できる。
+- **legacy validation の即時 422 再描画は写経しない**: auth/labels で採用した Laravel contract に揃え、invalid input は redirect-back + flashed errors/old input にする。form の wire format も repeated checkbox を `label_id[]` に変え、Laravel input nesting の配列として受ける。ただし store input への変換では正整数だけを採用し、legacy が不正 ID を無視していた挙動は保つ。
+- **JavaScript から読む draft cleanup cookie は暗号化しない**: `zatudan_draft_posted` は `session` / `lang` と同じく plaintext contract を持つため `EncryptCookies` の exception に入れる。Laravel の cookie writer が URL encode するので、handler では raw value を入れ、二重 encode しない。
+
+## form-driven partial POST の shared helper と navigation-level create/edit（2026-12-05）
+
+- **422 validation fragment の共通部分だけ helper にする**: `wantsPartial`、`InputError` の識別、single-field error 組み立て、current-request-only の old input + 422 fragment 応答は `partial_forms.go` に置く。form 名・old-input shape・成功 fragment は resource 固有なので generic handler 化しない。
+- **create/edit の成功 partial は DOM 置換ではなく redirect instruction fragment にする**: 新規作成や版付き編集は成功後の canonical location が別 URL であり、form をその場に残す fragment 更新と PRG 成功遷移が両立しない。`data-partial-redirect` を持つ fragment を返し、client 側で same-origin のみ `location.assign` する。これは no-JS の 303 detail redirect と同じ最終地点を保ちつつ、validation だけ partial にする折衷案。
+- **draft_key の自動付与は opt-in にする**: labels create のような in-place reset form では success fragment 自体が server render 済みなので cleanup cookie は不要。discussion create/edit のように fragment から navigation する form だけ `data-partial-draft-key` を付け、`markdown-editor.js` が hidden `draft_key` を送信する。
+- **discussion edit に author-only 制限を新設しない**: legacy edit contract には author 判定がなく、wiki-like な現行 contract では session user は表示/author 記録の context にすぎない。Laravel 移行で権限を変えると strangler 境界を越えるため、認可変更は別途仕様化するまで行わない。
+- **redirect fragment の成功入力は leave guard から同期解除する**: `data-partial-redirect` は form reset を経由せず別ページへ進むため、そのままでは dirty form の `beforeunload` が成功 navigation を止める。server が成功を返した時点で入力は unsent work ではないので、`partial-submit.js` が redirect 前に内部 event を送り、`leave-guard.js` が該当 form だけを dirty set から外す。
+- **partial 409 は version conflict 専用文言にする**: generic な comment post failure では optimistic lock の次操作（reloadして最新版を確認）が分からない。409 だけ JS message catalog の `version_conflict` を使い、他の network/server failure は従来文言に残す。
+
+## Laravel issue edit は detail/thread/comment より先に小さい form slice として移す（2026-12-05）
+
+- **detail/thread/comment より issues edit を優先する**: discussion detail は thread tree・composer・answer mark・detail SSE・fragment endpoints を束ね、thread/comment edit も nested lookup と detail renderer との整合が要る。issue edit は単一 form/update/optimistic lock/store event に閉じ、detail renderer を移さず成功後に legacy detail へ戻れるため strangler 境界が最も小さい。
+- **issue edit に author-only 制限を新設しない**: legacy edit contract には author 判定がなく、session user は layout 表示や author context の解決にすぎない。Laravel 移行で権限を変えない。
+- **live update topic は store commit の記録だけを信頼する**: `UpdateIssue` が `issue:{id}` と `issues` へ edit hintを記録するため、Laravel handler 側で topic を再発行しない。renderer の移行有無に関わらず write contract を同じに保つ。
+- **malformed version は Laravel input validation に寄せる**: legacy は malformed hidden `version` を 0 扱いして unconditional update にしていたが、Laravel typed input binding は field error にする。改ざん可能な hidden input への安全側の差分として許容し、正しい版付き form では legacy と同じ optimistic locking にする。
+
+## Laravel issue create は status/detail/thread/comment より先に独立 form slice として移す（2026-12-05）
+
+- **次 resource の比較では issue create を選ぶ**: discussion detail は thread tree・composer・answer mark・detail SSE・fragment endpoints を束ね、thread/comment は nested lookup と detail renderer の整合が要る。issue status は POST 自体は小さいが form markup が legacy detail renderer に埋め込まれており、Laravel CSRF token を detail 側へ注入するまで route だけ切り出せない。issue create は GET/POST が独立し、discussion create/issue edit で確立した validation・partial redirect・draft cleanup の境界をそのまま使えるため strangler 境界が最小だった。
+- **issue create に author-only 制限を新設しない**: legacy create は login 不要求で anonymous post を許し、login 時は legacy session user を author 記録に使う。Laravel でも `workspacePage.User` から author ID を渡すだけにし、認可契約は変えない。
+- **live update topic は handler で再発行しない**: `CreateIssue` が `issues` topic と workspace count hint を commit 時に記録するため、write path が Laravel/legacy のどちらでも同じ invalidation になる。detail renderer は引き続き legacy fallback。
+- **partial validation の old input は current-request-only に保つ**: `X-Partial` 422 では `FlashInput` を使わず、必要 field だけを `Session.Now("_old_input", ...)` へ入れる。これにより rejected input が次の full-page GET へ残らない。no-JS fallback では Laravel 標準の redirect-back + flashed input を使う。
+
+## Laravel issue detail/comment は status と article fragment を一体で移す（2026-12-05）
+
+- **status-only 移行は最小境界ではない**: status POST 自体は小さいが、form は article renderer に埋め込まれ、partial response も badge/meta/toggle/delete dialog/markdown を含む whole article fragment。Laravel CSRF docs v0.2.0 は plain HTTP や古い browser で `Sec-Fetch-Site` に頼らず `_token` を送る必要があると明示しており、legacy detail renderer へ Laravel session token を逆注入するより、detail rendererごと移すほうが小さい。
+- **discussion detail/thread/comment はまだ大きい**: thread tree、reply composer、answer mark、threads/replies fragments、nested moderation ownership を束ねる。issue detail は flat comments で済むため先に移す。
+- **article/comments fragment は detail と同じ renderer に寄せる**: detail SSE stream 自体は legacy fallback に残るが、live update が再取得する HTML が legacy renderer だと `_token` を失い、Laravel 化した status/delete form が壊れる。そのため fragment GET も Laravel で同じ named blockから返す。
+- **comment create の author/session ownership は legacy のまま**: anonymous post を許し、login 時だけ legacy session user を author ID に使う。author-only 制限は新設しない。
+- **Laravel session driver は memory にする**: Laravel session は CSRF/flash 専用で login session は legacy storeが持つ。cookie driver は long markdown body の flashed old inputで browser の4KB cookie limitを超え、元の experiment key は restart ごとに ephemeral だったため、memory driverでも durability は変わらない。
+- **partial 422 old input は引き続き current-request-only**: `X-Partial` 422 では `FlashInput` ではなく `Session.Now("_old_input", ...)` を使い、rejected input を次の full-page GETへ残さない。
+
+## Laravel issue detail remaining write slice は1つの detail ownership にまとめる（2026-12-05）
+
+- **comment moderation・markdown export・detail SSE は分割しない**: moderation form と hide/unhide の partial response は同じ `issues.show` renderer の named fragment に住み、markdown export も同じ issue+comments read model を使う。detail SSE は payload ではなく同じ fragment endpoint への invalidation hint を返すだけなので、ここだけ legacy に残すと live refresh が legacy renderer へ戻り CSRF token と markup が欠ける。個別 route だけ移す分割より、detail read model を束ねる1つの所有境界のほうが小さい。
+- **comment edit/delete/hide/unhide に author-only 制限を新設しない**: legacy moderation contract には author 判定がなく、wiki-like な現行仕様を strangler 移行で変えない。session user は author 表示と comment create の author ID 解決だけに使う。
+- **hide/unhide の partial response は再読込済み comment fragment にする**: legacy と同じく invalid reason は400、nonpartial は303 + `#comment-{id}`。migrated form では `_token` を必須にし、fragment にも `csrfField` を含めて連続操作できるようにする。
+- **comment edit validation は Laravel contract に寄せる**: body required/max は legacy catalog/store constant を使い、invalid input は redirect-back + flashed errors/old input。success は303 + detail anchor で、markdown editor の exact key cleanup のためだけ `zatudan_draft_posted` cookie を返す。`X-Partial` 422 で `FlashInput` を使わない既存 invariant は変えない。
+- **detail SSE の retry directive 差分は許容する**: legacy は手書き SSE で `retry: 3000` を出すが、Laravel `EventStream` v0.2.0/v0.3.0 には retry field がない。browser の EventSource default reconnect delay は3秒なので実効値は同じであり、frame format (`id`, `event`, JSON `data`) と25秒 keepalive だけを揃える。
+
+## Laravel markdown preview は stateless な共有 endpoint として移す（2026-12-05）
+
+- **`/preview` と `/w/{workspace}/preview` は1つの read-only slice にする**: どちらも markdown editor の Write/Preview tab が使う render-only endpoint で、workspace の有無だけが違う。workspace 指定なしは legacy `navWorkspace` と同じく先頭 workspace を使い、linkify の prefix だけ変える。
+- **Laravel session/CSRF は要求しない**: endpoint は state を変更せず、Laravel 移行済みページと legacy fallback ページの両方から同じ JavaScript が呼ぶ。legacy form contract に `_token` がないため、この endpoint だけ session/CSRF を外し、browser からの cross-site POST は legacy と同じ stdlib `http.CrossOriginProtection` で拒否する。移行済み write form の CSRF 必須化は変えない。
+- **body limit は legacy と同じ 1 MiB にする**: Laravel v0.2.0/v0.3.0 の default 2 MiBへ寄せず、legacy `maxFormBytes` を exported constant 化して route `Limits.Body` から参照する。数値を2箇所へ写さない。
+- **preview input は transformed input ではなく raw form から読む**: global `TrimStrings` は create/edit の persisted form には合うが、markdown では leading/trailing whitespace が意味を持つ（4空白は code block）。framework input から `body` を取ると trim 済みになるため、route limit適用後の buffered raw bodyを standard `ParseForm` / `ParseMultipartForm` で読み直す。
+- **markdown renderer は legacy helperを共有する**: sanitize、linkify、workspace prefix、`markdown-body` wrapper を複製しない。workspace scoped route の lookup error は legacy scoped handlerと同じく 404/error policy に寄せ、workspaceless route は workspace がなくても nil workspace で linkify なし描画にする legacy contractを保つ。
+
+## validation error でも optimistic version は投稿値を保持する（2026-12-08）
+
+- **validation error form に current row version を埋め直さない**: issue/discussion/comment/label の edit は、title/body 等の user input と同じく、submit された正の `version` も partial 422 / redirect-back の両方で old input として保持する。DB 最新版へ置き換えると、古い snapshot の入力エラー修正が conflict 検出をすり抜けて他人の保存を上書きする。
+- **missing/malformed/non-positive version は unconditional update にしない**: edit POST で正の version がない場合は 409 を返す。legacy は malformed hidden input を 0 扱いしていたが、Laravel typed input の境界では安全側に寄せ、通常 browser が送る server-rendered positive version だけを更新条件にする。
+- **label conflict も legacy と同じく 409 にする**: validation error 後に値を直しても stale version のままでは保存できず、latest を読み直す必要がある。issue/discussion/comment/label について、stale version の入力エラー → 修正 → 409 を regression test で固定する。
+
+## logout は全 layout 移行まで legacy の tokenless origin-check contract を保つ（2026-12-08）
+
+- **legacy fallback page からの logout を壊さない**: unmigrated legacy layout の logout form には Laravel `_token` がない。`/logout` を Laravel CSRF 必須にすると、`Sec-Fetch-Site` を送らない環境では 403 になり session revocation が起きない。
+- **logout だけは session/CSRF middleware を外し、stdlib cross-origin check に寄せる**: legacy app が `http.NewCrossOriginProtection` に依存していた contract を front controller 移行後も保つ。Laravel layout は引き続き `csrfField` を出してよいが、token があることは logout の前提にしない。全 layout が Laravel へ移った後に再評価する。
+
+## storybook lane は Library 統合し、Laravel view だけ storybook では disk から読む（2026-12-08）
+
+- **classic/Laravel の story は `x/storybook.Library` で1 index に束ねる**: minigo#1499/#1500 で各 book の `Dir`/`Setup`/render boundary を保ったまま unified index/watch を構成できるようになった。consumer 側では `cmd/storybook -book classic=... -book laravel=...` を使い、比較用途に2 server/2 port は要らない。個別 lane は debugging 用に残す。
+- **application fallback の full page route は classic だけにする**: Library の fallback は shared catch-all で、同じ absolute path (`/w/default/issues` 等) を book ごとに別解釈できない。Laravel lane は page/fragment render の比較に使う。ただし classic が実装しない list live endpoint と Laravel fixture ID だけが使う detail live endpoint は衝突しないため、`laravelstory.ServeLiveFixture` 経由で Laravel fixture app へ proxy し、storybook console の 404 noise を防ぐ。
+- **Laravel view は storybook 内だけ disk-backed にする**: compiled host boundary で embedded views のままだと、`resources/views` を編集しても `go run` 再起動まで反映されず UI-only iteration が崩れる。`laravelapp.NewStorybook` では fixture-only server に限定して Laravel debug view loader を有効にし、production server は従来どおり debug page off + embedded views を使う。
+- **shared `/static/` は entry order の first-match を受け入れる**: 同一 origin で2つの `/static/app.css` を表現できないため、classic を先に置いて既存 asset を解決する。衝突する Laravel 専用 asset が必要になったら `/books/laravel/static/` を使うか asset を統合する。multi-book static export は upstream 未実装なので export は single book のまま扱う。
+- **minigo#1502 の multi-book ergonomics を consumer 側でも採用する**: lane jump/collapse/filter/keyboard navigation と embedded grid の幅切替一本化は upstream 任せでよい。consumer 側は lane markup と embedded/direct grid の width-control contract だけを `cmd/storybook` の regression test で固定する。
+- **Laravel fixture live endpoint は narrow proxy する**: unified library の shared fallback は classic app だが、Laravel list live endpoint と fixture ID の detail live endpoint だけを Laravel fixture app へ流す。non-default fixture の story render では `data-live-events` / `data-live-fragment` に `__storybook_fixture=<name>` を付け、proxy が同じ fixture corpus から fragment/SSE を返す。`data-live-fragments` は client が suffix を連結する base URL なので query 注入の対象にしない。read-only fixture の mutation semantics は検証しないため、SSE/partial DOM の semantic verification は引き続き実サーバで行う。
+
+## Laravel discussion detail/thread/reply は nested renderer を1 ownership にまとめる（2026-12-08）
+
+- **detail renderer・post composer・answer mark・moderation・fragment・SSE・markdown export は一緒に移す**: discussion detail では thread/reply の `<li>`、partial append/swap、live-update fragment、answer mark の再描画が同じ template ownership を共有する。片方だけ Laravel にすると CSRF token・markdown renderer・moderation form を2系統で保守することになるため、issue detail write slice と同じく detail 内の残り write/read surface を1単位にする。
+- **thread/reply form の error bag は hidden `_form` で分ける**: bottom form は `thread`、reply formは `reply-{threadID}`。malformed `thread_id` や他 discussion の thread を指定された場合は、その reply form が画面に存在しないため legacy と同じく bottom thread form へ error/draft を逃がし、bag も `thread` へ付け替える。valid な画面内 thread の error は `reply-{threadID}` に固定し、client が `_form` を落としても server が同じ bag を選ぶ。
+- **nested lookup は full path で検証する**: `/discussions/{id}/threads/{tid}` と `/threads/{tid}/comments/{cid}` の edit/delete/hide/unhide は、workspace → discussion → thread → reply の全階層が一致しない限り 404 にする。id の型だけで store lookup して別 discussion の row を操作対象にしない。
+- **threads/replies/article fragments は legacy shape を保つ**: thread/reply update fragment は `discussion-meta` の swap node を先頭に返し、`ids` / `thread` query の malformed 値は 400 にする。detail SSE は invalidation-only topic (`events.DiscussionTopic`) をそのまま publish し、DOM fetch は既存 `live-updates.js` が行う。
+- **workspace 不一致の canonical redirect も legacy contract を保つ**: 実在する issue/discussion を別 workspace pathの GET/HEADで開いた場合は同じ suffix/query を保って所属 workspace へ 302 し、POST などの mutation は再送せず 404 にする。Laravel detail loader が workspace scoped lookup だけで 404 にすると、legacy `/w/{別ws}/...` の browser contract を失う。
+
+## Laravel detail form validation は SSE previous URL ではなく detail URL へ戻す（2026-12-08）
+
+- **framework の redirect-back fallback を detail 内 form に使わない**: Laravel `StartSession` v0.2.0/v0.3.0 は非 AJAX GET を previous URL へ記録し、EventSource には `X-Requested-With` が付かないため detail `/events` も対象になる。Referer を欠いた no-JS validation POST が fallback に倒れると SSE stream へ redirect されうる。
+- **issue comment・discussion thread/reply の validation は explicit detail redirect にする**: 通常 browser form は Referer があるため従来どおり detail へ戻るが、Referer を欠く client でも同じ detail anchor (`#comments` / `#thread-{id}`) へ `WithErrors(...).WithInput()` で戻す。`X-Partial` 422 の current-request-only old input contract は変えない。
+
+## Laravel workspaceless compatibility redirect は standard handler として移す（2026-12-09）
+
+- **workspaceless redirect は Laravel へ移すが view/typed input handler にはしない**: `/issues`・`/discussions` 系は canonical workspace URL へ forwarding するだけで、Laravel の validation/view/session を必要としない。normal handler だと framework が route handler 前に body parse するため、`route.Handle` の standard handler で method/body を読まずに forward する。
+- **legacy の status/method contract を変えない**: GET/HEAD は 302、POST/PUT/PATCH/DELETE は method/body 保存の 307。GET route の HEAD 自動応対は framework に任せる。session/CSRF/cookie middleware は redirect には不要なので外し、browser cross-site mutation だけ legacy と同じ stdlib `http.CrossOriginProtection` で拒否する。
+- **error path だけ legacy renderer へ delegate する**: malformed ID、missing resource/workspace、store error は成功 path とは別扱いにし、styled 404/500 contract を保つため direct legacy handler へ一度だけ渡す。これは fallback routing の再帰ではなく、strangler 期間の error rendering 共有とする。
+
+## go.laravel.com は pulls slice 前に v0.3.0 へ追従する（2026-12-09）
+
+- **beta framework は大きな slice 前に latest へ寄せる**: v0.2.0 → v0.3.0 の breaking change は CSRF status、maintenance mode removal、Laravel 標準 auth interface。zatudan は maintenance mode と Laravel 標準 auth を使っておらず、CSRF test の更新コストだけだったため、pulls の大きな移行へ入る前に v0.3.0 へ上げる。
+- **CSRF mismatch は 403 + `X-CSRF-Error: token-mismatch`**: v0.2.0 の 419 前提を残さず、test では status と header の両方を共有 helper で固定する。browser/fetch 側で 419 を見る code は持たない。
+- **v0.3.0 の fallback GET/HEAD 化は zatudan の wildcard fallback へ直接適用しない**: upgrade note は `route.Fallback` の話で、zatudan は legacy の全 method/body forwarding が必要なため最初から `route.Handle("/{fallback...}", legacy)`。したがって legacy fallback から session/CSRF/cookie middleware を外す workaround は v0.3.0 でも必要なまま残す。
+
+## pulls browser migration は metadata/detail/files/git mutation の順に分ける（2026-12-09）
+
+- **最初は metadata shell**: `/pulls` list、create、edit update は comment/diff rendering を持たず、repo injection・ref normalization・create pin・CSRF validation を小さく検証できる。成功後の detail 遷移は strangler 期間だけ legacy fallback に残る。
+- **detail live/moderation は comment create から分ける**: detail、article/comments fragments、detail SSE、comment edit/delete/hide/unhide は同じ timeline markup を共有する。一方 `POST /pulls/{id}/comments` は plain comment と anchored review comment が同じ endpoint で、legacy files page の form には Laravel CSRF token を埋め込む bridge を持たないため、files page とセットにしないと移行途中の regression になる。
+- **files page と comment create は同じ slice**: files changed page を Laravel 化すると detail/files 両方の create form が `csrfField` を出せる。このタイミングで comment POST を Laravel CSRF 必須にし、diff rendering、rename の old/new path、left/right anchor、snippet snapshot、partial append を検証する。
+- **git mutation は最後**: close/reopen、repair-pin、merge は repo 書き込み・pin・merge reservation・timeout・conflict/dirty/concurrent update を持つ独立した高风险境界。read/comment UI の parity を先に固定してから移す。
+- **ownership を混ぜない**: git subprocess と merge/pin semantics は `internal/gitrepo`、metadata/comment/moderation/change events の system of record は `internal/store`、Laravel 側は browser route/view/form validation/CSRF/SSE/fragment だけを持つ。API/CLI は browser migration で ownership を変えない。pulls は workspace-independent のまま `/pulls` 直下に置き、nav の Issues/Discussions 用にだけ default workspace を view model へ載せる。repo が nil のときは route/nav を出さない。
+- **SSE は invalidation-only**: event payload は変更対象の hint で、fragment endpoint が store と live git data を読み直して HTML を返す。git 側の外部 push は SSE で拾わず、都度計算の表示鮮度に依存する既存設計を変えない。
+
+## Laravel pulls shell は bool ではなく consumer-defined repo interface を inject する（2026-12-09）
+
+- **`pullsOn bool` は捨てる**: list/create/edit は `Refs`・`NormalizeRef`・`RevParse`・`PinHead` を必要とするため、route/nav の有無だけの bool では shell を実装できない。`laravelapp.New` は metadata shell が使う operation だけを持つ `PullRepo` interface を受け、`*gitrepo.Repo` はそれを満たす1実装に留める。
+- **production では nil を明示的に interface へ変換する**: `*gitrepo.Repo` の nil をそのまま interface 引数へ渡すと non-nil interface になり、repo 無効環境でも `/pulls` route/nav が出る。`cmd/zatudan` では `repo != nil` のときだけ `PullRepo` へ代入する。
+- **storybook fixture は git subprocess を持たない**: `fixturePullRepo` が refs/current branch の fixed corpus を返し、fixture store は static PR rows を返す。storybook では render contract だけを見て、create pin や merge semantics は実 git repo を使う feature test に残す。
+
+## Laravel pull detail の moderation view は共有 partial と既存 confirm/edit view で組む（2026-12-09）
+
+- **comment actions は define block を複写しない**: Laravel view closure では別 view の `{{define}}` を借用できないため、issue/pull 共通の edit/hide/unhide/delete controls は `resources/views/shared/comment_actions.html` に置き、`shared.comment_actions` を URL パラメータ付き dict で呼ぶ。moderation form の CSRF/partial replace/announce contract は1ファイルに集約する。
+- **PR comment edit/delete の full page は issue用 view を再利用する**: title/version/body/cancel URL だけの同型 form で、対象 resource 名がテンプレートへ漏れない。PR 側は `/pulls/{id}/comments/{cid}` の Action/CancelURL を持つ page model を渡し、view 複製を避ける。
+- **detail の status/repair/merge はまだ legacy endpoint へ向ける**: この slice は read/comment moderation のみを移す。Laravel-rendered form には既に `csrfField` を埋めておくが、legacy endpoint は未知 field を無視するため移行途中の動作を変えない。git mutation slice で endpoint ごと Laravel へ移す。
+
+## Laravel error page parity slice（2026-12-09、Laravel Go 移植実験）
+
+- migrated Laravel route の browser HTML error は `web.Errors.Render` で legacy styled error page へ寄せる。`errors/4xx.html` などの automatic error view は `web.ErrorPage` だけを受け取り、legacy が持つ localized heading/message と login user header を application data として組み立てられないため採用しない。
+- error page data は legacy と同じく workspace nav state を持たず、site header は anonymous/error context 相当にする。ただし legacy `renderError` と同じく有効な legacy session user だけは header に保持する。locale は cookie/Accept-Language から解決し、404/409/422/413/500 の基準 copy を localized catalog から取る。
+- domain-specific error copy は handler で文字列化せず、message key と cause を持つ `localizedError` で error chain に運ぶ。pulls の duplicate/same-ref/version/transition/merge/pin/anchor errors と、shared optimistic-concurrency missing token、representative 400系（status/hide/archive/id/answer）を exact legacy copy へ寄せる。残りの 400/403 は status か public message の generic copy に留める。
+- validation `InputError` は custom error renderer へ回さず framework の redirect-back handling に任せる。form validation を styled 422 page にすると既存 no-JS PRG/flash contract を壊すため、error parity の対象は handler が明示的に abort/fail した page-level error に限る。
+- `ExpectsJSON` は framework default の JSON error に任せる。JSON API は引き続き legacy `/api/v1` ownership であり、この custom renderer は browser HTML surface の parity 用である。CSRF mismatch の `X-CSRF-Error` のような error header は custom render 側で保持する。
+
+## Laravel ORM/model 移行判断（2026-12-09、Laravel Go 移植実験）
+
+- **system of record は既存 `internal/store` に残し、Laravel ORM/model へは移行しない**。browser migration で得られた routing/view/form/CSRF/SSE の利益と違い、model 化は user-facing の変更を生まず、API/CLI/live updates/legacy fallback が共有する永続化契約の書き換えだけが大きくなる。
+- 実験では、Laravel model が既存の Unix seconds INTEGER timestamp を読めないことを確認した（`db: a time column holds a time or text, but this one holds a int64`）。`model.Create` は INTEGER column にも text datetime を書き、読み返せる。つまり conversion なしの混在はできず、 conversion 後でなければ idiomatic model にならない。
+- Unix seconds の値自体は SQLite で `datetime(created_at, 'unixepoch')` に更新すると Laravel model から読めた。型宣言を rebuild しなくても SQLite の dynamic typing 上は動くが、全 timestamp column・nullable column・既存 index/ordering・precision を一度に設計する必要は残る。`merging_at` は timestamp ではなく Unix nano lease token なので変換対象に混ぜない。
+- 技術的に conversion は可能だが、採用判断にはならない。store の核心は単純 CRUD ではなく、optimistic concurrency の conditional update、moderation timestamp state machine、merge reservation lease、label join/aggregation、search query、mutation と `changes` hint の atomic transaction、cross-process CLI watcher を含む。これらは model へ移しても raw SQL/query builder か専用 transaction 設計が残り、ORM の boilerplate 削減効果が薄い。
+- partial migration も採用しない。Laravel DB connection と既存 store pool が分かれると mutation と `changes` hint を同じ transaction に入れられず、`db.From(ctx)` 前提へ store 全体を再設計する必要がある。users/sessions/password hash を legacy store に残す既決定とも依存が強く、workspaces/labels だけ model 化する利益より ownership の混在が増える。
+- 将来再検討する場合の入口は、全 timestamp column の canonical text datetime conversion と `TimePrecision=time.Second` 相当の方針を決めたうえで、依存の少ない read model から試すこと。ただし現行の strangler/MPA migration 完了後も、`internal/store` を thin service として残す構成を既定とする。

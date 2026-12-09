@@ -173,6 +173,26 @@ function swapTargets(form, nodes) {
   if (swapped === 0) throw new Error("fragment matched no element on the page");
 }
 
+// Navigation-level creates/edits cannot honestly update the current read
+// model in place: their success state is another page. The server can answer
+// with a small fragment whose root carries data-partial-redirect; following
+// it preserves the same final GET as the no-JS PRG flow, while validation
+// still gets the in-place 422 treatment. Only same-origin navigation is
+// accepted even though the fragment itself is server-generated.
+function partialRedirectURL(nodes) {
+  for (const node of nodes) {
+    if (!(node instanceof HTMLElement) || !node.hasAttribute("data-partial-redirect")) continue;
+    const raw = node.getAttribute("data-partial-redirect") || node.getAttribute("href") || "";
+    try {
+      const url = new URL(raw, location.origin);
+      if (url.origin === location.origin) return url.href;
+    } catch {
+      // Ignore a malformed instruction and let the normal fragment path run.
+    }
+  }
+  return "";
+}
+
 async function postPartial(form) {
   form.dataset.busy = "1";
   form.setAttribute("aria-busy", "true");
@@ -190,6 +210,7 @@ async function postPartial(form) {
   const progress = document.createElement("progress");
   progress.setAttribute("aria-label", t("posting"));
   form.append(progress);
+  let failureMessage = t("comment_post_failed");
   try {
     const res = await fetch(form.action, {
       method: "POST",
@@ -215,6 +236,15 @@ async function postPartial(form) {
         form.replaceWith(replacement);
         (replacement.querySelector("[autofocus]") ?? replacement.querySelector("textarea"))?.focus();
       });
+      return;
+    }
+    if (res.status === 409) failureMessage = t("version_conflict");
+    const redirectURL = partialRedirectURL(nodes);
+    if (redirectURL) {
+      // The post succeeded, so the input is no longer unsent work. Tell
+      // leave-guard synchronously before starting navigation.
+      document.dispatchEvent(new CustomEvent("zatudan:partial-navigation", { detail: { form } }));
+      location.assign(redirectURL);
       return;
     }
     if (!res.ok || nodes.length === 0) throw new Error(`post failed: ${res.status}`);
@@ -298,7 +328,7 @@ async function postPartial(form) {
     }
     toast(form.dataset.partialAnnounce || t("comment_posted"));
   } catch {
-    showSubmitError(form, t("comment_post_failed"));
+    showSubmitError(form, failureMessage);
   } finally {
     progress.remove();
     unlockControls();

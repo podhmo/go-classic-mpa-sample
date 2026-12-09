@@ -8,7 +8,8 @@ sqlite なし・モックデータのみで表示確認できる環境を作っ�
 
 ```sh
 make setup-minigo   # third_party/minigo に clone（gitignore 済み・1度だけ）
-make storybook      # http://127.0.0.1:6006 で storybook 的 UI が立つ
+make storybook      # classic only: http://127.0.0.1:6006 で storybook 的 UI が立つ
+make storybook-library  # classic + Laravel experiment を1つの index で見る場合
 ```
 
 - `GET /` … 左ナビ（story 一覧）＋ iframe で各 story を表示。`?w=320|360|768` で iframe 幅を固定できるビューポート切替付き（モバイル確認用）
@@ -26,11 +27,15 @@ make storybook      # http://127.0.0.1:6006 で storybook 的 UI が立つ
 
 > 2026-11-30 更新: minigo#1460 の `x/testkit` を consumer 側に取り込み、`internal/web/contract_story_test.go` の tag 付き `TestXxx` を `make test-storybook` 内で minigo interpreter 実行するようにした。story 描画 check は引き続き `x/storybook.Book.Check`、tag 付き `TestXxx` は `x/testkit` の分担。minigo の取り込み方式は third_party clone + nested module + replace のまま変えない。
 
+> 2026-12-08 更新: minigo#1499/#1500 の `x/storybook.Library` を consumer 側へ接続し、classic (`internal/web`) と Laravel experiment (`internal/laravelapp`) を `make storybook-library(-watch)` の1 index で見られるようにした。`-book name=dir` は繰り返し指定で、`-app-fallback classic` が shared catch-all を classic app mux にする。Laravel の `resources/views` は storybook 用 constructor で disk から読むため、UI-only 編集は classic/Laravel の両方で restart なし。multi-book export は upstream 未実装。
+
+> 2026-12-08 再更新: minigo#1502 で library index の ergonomics が改善された。book ごとの `<details>` lane、lane jump links、filter 時の lane 開閉、collapsed lane を skip する keyboard navigation、embedded grid で外側 toolbar だけに幅切替を残す挙動を consumer 側でも確認した。multi-book export は引き続き upstream 未実装。Laravel fixture page の live-update endpoint は、classic route と衝突しない list endpoint と Laravel fixture ID の detail endpoint に限定して fixture app へ proxy し、browser console の 404 noise を避ける。non-default fixture story では live endpoint URL に `__storybook_fixture` を残し、empty state などが初回 SSE 後の refetch で別 fixture に置き換わらないようにする。
+
 ## 何を作ったか
 
 ```
 cmd/storybook/          # ネストした Go module（go.mod に replace でローカル参照）
-  main.go               # CLI/HTTP エントリポイント（flags + Book.Fallback 設定）
+  main.go               # CLI/HTTP エントリポイント（flags + single/multi-book + Book.Fallback 設定）
   book.go               # storybook.Book の薄いラッパ + bindApp(Setup hook)
   app.go                # アプリ mux を HTTP handler story 経由で返す appHandler + errorPage
   book_test.go          # appHandler 経由の mount・watch 契約の回帰テスト
@@ -226,3 +231,9 @@ print 型と使い分け: **見た目（マークアップ）の確認は print 
 - story 描画は warm で ~70-110ms/req（従来 ~100-200ms/req より低下。共有キャッシュの効果）。`/static/` は FileServer なので ~1ms。
 - variants grid: `/grid/renderIssueList` 等、render メソッド単位で全状態を横並び表示。`?w=` の幅固定も効く。
 - `cmd/storybook` 側は `make test-storybook`（内部で `go test -count=1 ./...`）で、`Book.Check` による全 story 描画と group hygiene、`x/testkit` による tag 付き `TestXxx`（storyStore contract）の interpreter 実行、app mount（index/status・CSP・partial/redirect POST・SSE）の smoke test が通る。grid・export・visual 差分は必要に応じて別途確認する。story は実行時解釈なので cache を効かせない。
+
+## Laravel fixture live proxy の対象拡張は手作業（2026-12-09）
+
+pull detail story を足したとき、unified storybook の shared fallback だけでは `/pulls/601/events` や `/pulls/601/fragments/comments` が classic fallback へ流れる。workspace scoped issue/discussion と違って `/pulls` は top-level resource なので、consumer 側の `isLiveFixturePath` に pulls fixture ID 専用の narrow proxy を追加した。
+
+これは minigo/x/storybook の即時バグではないが、Library の fallback が「同じ absolute path を book ごとに解釈する」手段を持たないことの friction は残る。現状は consumer が fixture ID whitelist を書く方式で十分回る一方、fixture が増えると routing mirror を二重保守する。upstream に per-book path predicate/namespace hook があると、この手の live endpoint proxy は宣言的に書けそう。

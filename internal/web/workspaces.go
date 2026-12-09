@@ -249,6 +249,23 @@ func (e workspaceFormErrors) any() bool {
 	return e.Slug != "" || e.Name != "" || e.Description != ""
 }
 
+// navWorkspace returns the workspace used for workspace-independent legacy
+// helpers such as the unscoped markdown preview. Prefer the default workspace
+// so these helpers agree with the migrated navigation; fall back to the first
+// row for databases predating the default workspace invariant.
+func (h *handler) navWorkspace(r *http.Request) *store.Workspace {
+	wss, err := h.store.ListWorkspaces(r.Context())
+	if err != nil || len(wss) == 0 {
+		return nil
+	}
+	for _, ws := range wss {
+		if ws.Slug == store.DefaultWorkspaceSlug {
+			return ws
+		}
+	}
+	return wss[0]
+}
+
 // workspaceDeletePage is the view model for the delete confirmation page.
 type workspaceDeletePage struct {
 	Title     string

@@ -36,6 +36,7 @@ const (
 	IssuesTopic      = "issues"
 	DiscussionsTopic = "discussions"
 	PullsTopic       = "pulls"
+	WorkspacesTopic  = "workspaces"
 )
 
 // IssueTopic is the per-issue channel ("issue:5").

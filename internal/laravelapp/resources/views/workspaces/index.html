@@ -1,0 +1,42 @@
+{{template "layout" .}}
+
+{{define "title"}}{{LayoutNavWorkspaces}}{{end}}
+
+{{define "head"}}
+<script type="module" src="{{staticURL "live-workspaces.js"}}"></script>
+{{end}}
+
+{{define "content"}}
+<div class="page-head">
+  <h1>{{LayoutNavWorkspaces}}</h1>
+  <a class="btn" href="/workspaces/new">{{NewWorkspace}}</a>
+</div>
+<div data-live-workspaces data-live-events="/workspaces/events" data-live-fragment="/workspaces/fragments/list">
+  {{template "workspace-list" .}}
+</div>
+{{end}}
+
+{{define "workspace-list"}}
+<div id="workspace-list">
+{{if .Workspaces}}
+<ul class="workspace-list">
+  {{range .Workspaces}}
+  <li class="workspace-row" id="workspace-{{.ID}}">
+    <div class="workspace-main">
+      <a class="workspace-slug" href="/w/{{.Slug}}/issues">w/{{.Slug}}</a>
+      {{if ne .Name .Slug}}<span class="workspace-name">{{.Name}}</span>{{end}}
+      {{if .Description}}<p class="workspace-desc">{{.Description}}</p>{{end}}
+    </div>
+    <div class="workspace-meta">
+      <span>{{WsIssues .IssueCount}}</span>
+      <span>{{WsDiscussions .DiscussionCount}}</span>
+      <a href="/w/{{.Slug}}/delete">{{BtnDelete}}</a>
+    </div>
+  </li>
+  {{end}}
+</ul>
+{{else}}
+<p class="empty-state">{{WsEmpty}}</p>
+{{end}}
+</div>
+{{end}}

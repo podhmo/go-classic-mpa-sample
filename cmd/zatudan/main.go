@@ -35,6 +35,7 @@ import (
 
 	"github.com/podhmo/go-classic-mpa-sample/internal/events"
 	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
+	"github.com/podhmo/go-classic-mpa-sample/internal/laravelapp"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	"github.com/podhmo/go-classic-mpa-sample/internal/web"
 )
@@ -136,14 +137,28 @@ func main() {
 	}
 	go st.WatchChanges(ctx, watermark, hub.Publish)
 
+	legacyHandler := web.New(st, web.WithAPIToken(*apiToken), web.WithAPIEnabled(*apiToken != "" || hasAPITokens), web.WithHub(hub), web.WithRepo(repo))
+	var pullRepo laravelapp.PullRepo
+	if repo != nil {
+		pullRepo = repo
+	}
+	laravelApp, err := laravelapp.New(st, legacyHandler, pullRepo, hub)
+	if err != nil {
+		log.Fatalf("build Laravel Go experiment: %v", err)
+	}
+	defer func() {
+		if err := laravelApp.Close(); err != nil {
+			log.Printf("close Laravel Go experiment: %v", err)
+		}
+	}()
+
 	srv := &http.Server{
 		Addr:              *addr,
-		Handler:           web.New(st, web.WithAPIToken(*apiToken), web.WithAPIEnabled(*apiToken != "" || hasAPITokens), web.WithHub(hub), web.WithRepo(repo)),
+		Handler:           laravelapp.FrontController(laravelApp, legacyHandler),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       15 * time.Second,
-		// WriteTimeout covers SSE too, but each events handler lifts its
-		// own write deadline via ResponseController — a global 15s cap is
-		// still right for ordinary responses.
+		// WriteTimeout covers SSE too, but the front controller lifts it for
+		// events routes — a global 15s cap is still right for ordinary responses.
 		WriteTimeout: 15 * time.Second,
 		IdleTimeout:  60 * time.Second,
 	}

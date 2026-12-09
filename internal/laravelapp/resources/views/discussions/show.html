@@ -1,0 +1,243 @@
+{{template "layout" .}}
+
+{{define "title"}}{{printf "#%d %s" .Discussion.ID .Discussion.Title}}{{end}}
+
+{{define "head"}}
+{{range modulePreloads "page-detail.js"}}<link rel="modulepreload" href="{{staticURL .}}">
+{{end}}
+<script type="module" src="{{staticURL "page-detail.js"}}"></script>
+{{end}}
+
+{{define "content"}}
+<nav class="breadcrumb" aria-label="{{BreadcrumbAria}}">
+  <ol>
+    <li><a href="/w/{{.Workspace.Slug}}/discussions">{{LayoutNavDiscussions}}</a></li>
+    <li><a href="#" aria-current="page">#{{.Discussion.ID}}</a></li>
+  </ol>
+</nav>
+
+{{template "discussion_article" .}}
+
+<section id="comments" class="comments" data-live-kind="discussion" data-live-events="/w/{{.Workspace.Slug}}/discussions/{{.Discussion.ID}}/events" data-live-fragments="/w/{{.Workspace.Slug}}/discussions/{{.Discussion.ID}}/fragments" data-live-list="/w/{{.Workspace.Slug}}/discussions">
+  <ol class="comment-list" role="list"{{if not .Threads}} hidden{{end}}>
+    {{range .Threads}}{{template "discussion_comment" (dict "Discussion" $.Discussion "Workspace" $.Workspace "C" .)}}{{end}}
+  </ol>
+  <p class="muted" data-empty-note{{if .Threads}} hidden{{end}}>{{ThreadsEmpty}}</p>
+
+  {{template "discussion_comment_form" .}}
+</section>
+
+<a class="back-to-top" href="#main-content" aria-label="{{BackToTopAria}}">{{BackToTop}}</a>
+{{end}}
+
+{{define "discussion_article"}}
+<article class="card issue-detail" id="discussion-article">
+  <header class="issue-detail-head">
+    <div class="issue-title-row">
+      <a class="category-badge" href="/w/{{.Workspace.Slug}}/discussions?category={{.Discussion.Category.Slug}}">{{.Discussion.Category.Name}}</a>
+      <h1>{{.Discussion.Title}} <span class="issue-num">#{{.Discussion.ID}}</span></h1>
+    </div>
+    {{if .Discussion.Labels}}
+    <div class="issue-labels">
+      {{range .Discussion.Labels}}
+      <span class="label-badge" style="--label-color: {{.Color}}">{{.Name}}</span>
+      {{end}}
+    </div>
+    {{end}}
+    {{template "discussion_meta" .Discussion}}
+  </header>
+
+  {{if .Discussion.Body}}
+  <div class="issue-body markdown-body">{{markdownWS .Workspace .Discussion.Body}}</div>
+  {{else}}
+  <div class="issue-body issue-body-empty"><em>{{NoDescription}}</em></div>
+  {{end}}
+
+  <div class="issue-actions">
+    <a class="btn" href="/w/{{.Workspace.Slug}}/discussions/{{.Discussion.ID}}/edit">{{BtnEdit}}</a>
+    <span class="copy-wrap">
+      <button type="button" class="btn" command="--copy-markdown" commandfor="discussion-article" data-url="/w/{{.Workspace.Slug}}/discussions/{{.Discussion.ID}}/markdown">{{CopyMarkdown}}</button>
+      <span class="copy-tip" role="status"></span>
+    </span>
+    <button type="button" class="btn btn-danger delete-open" commandfor="delete-dialog" command="show-modal">{{BtnDelete}}</button>
+    <a class="btn btn-danger delete-fallback" href="/w/{{.Workspace.Slug}}/discussions/{{.Discussion.ID}}/delete">{{BtnDelete}}</a>
+  </div>
+
+  <dialog id="delete-dialog" class="confirm-dialog" closedby="any" aria-labelledby="delete-dialog-title" aria-describedby="delete-dialog-desc">
+    <h2 id="delete-dialog-title">{{DialogDeleteDiscussionT .Discussion.ID}}</h2>
+    <p id="delete-dialog-desc">{{DialogDeleteDiscussionDHTML .Discussion.Title}}</p>
+    <form method="post" action="/w/{{.Workspace.Slug}}/discussions/{{.Discussion.ID}}/delete" class="form-actions">
+      {{csrfField}}
+      <button type="button" class="btn" commandfor="delete-dialog" command="close" autofocus>{{BtnCancel}}</button>
+      <button type="submit" class="btn btn-danger">{{BtnDeleteDiscussion}}</button>
+    </form>
+  </dialog>
+</article>
+{{end}}
+
+{{define "discussion_comment"}}
+<li class="card comment{{if .C.IsAnswer}} comment-answer{{end}}{{if .C.Hidden}} comment-hidden{{end}}" id="thread-{{.C.ID}}">
+  <header class="comment-meta">
+    {{if .C.IsAnswer}}<span class="badge badge-answer">{{BadgeAnswer}}</span>{{end}}
+    <span class="comment-author">{{authorName .C.Author}}</span>
+    <a class="comment-permalink" href="#thread-{{.C.ID}}"><time datetime="{{.C.CreatedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{fmtTime .C.CreatedAt}}</time> <span class="visually-hidden">{{PermalinkPost (noun "thread") .C.ID}}</span></a>
+    {{if .C.Edited}}· <span class="comment-edited">{{Edited}}</span>{{end}}
+    <span class="copy-wrap">
+      <button type="button" class="copy-btn" command="--copy-permalink" commandfor="thread-{{.C.ID}}" data-url="/w/{{.Workspace.Slug}}/discussions/{{.Discussion.ID}}#thread-{{.C.ID}}" aria-label="{{AriaCopyLink (noun "thread") .C.ID}}">{{CopyLink}}</button>
+      <span class="copy-tip" role="status"></span>
+    </span>
+  </header>
+  {{if .C.Hidden}}
+  <p class="comment-hidden-note">{{MarkedAs (noun "thread") (hideReasonLabel .C.HiddenReason)}}</p>
+  <details class="comment-hidden-body">
+    <summary>{{ShowNoun (noun "thread")}}</summary>
+    <div class="comment-body markdown-body">{{markdownWS .Workspace .C.Body}}</div>
+  </details>
+  {{else}}
+  <div class="comment-body markdown-body">{{markdownWS .Workspace .C.Body}}</div>
+  {{end}}
+  <div class="comment-actions">
+    {{if eq .Discussion.Category.Format "qa"}}
+    <form method="post" action="/w/{{.Workspace.Slug}}/discussions/{{.Discussion.ID}}/comments/{{.C.ID}}/answer" class="inline-form" data-partial data-partial-mode="replace" data-partial-target="#thread-{{.C.ID}}" data-partial-announce="{{AnnounceAnswer}}">
+      {{csrfField}}
+      {{if .C.IsAnswer}}
+      <input type="hidden" name="answer" value="0">
+      <button type="submit" class="btn btn-quiet" aria-label="{{AriaAnswerUnmark .C.ID}}">{{AnswerUnmark}}</button>
+      {{else}}
+      <input type="hidden" name="answer" value="1">
+      <button type="submit" class="btn btn-quiet" aria-label="{{AriaAnswerMark .C.ID}}">{{AnswerMark}}</button>
+      {{end}}
+    </form>
+    {{end}}
+    {{template "discussion_post_actions" (dict "C" .C "Noun" "thread" "Base" (printf "/w/%s/discussions/%d/threads/%d" $.Workspace.Slug $.Discussion.ID .C.ID) "Target" (printf "#thread-%d" .C.ID))}}
+  </div>
+  <ol class="comment-replies" role="list"{{if not .C.Comments}} hidden{{end}}>
+    {{range .C.Comments}}{{template "discussion_reply" (dict "Discussion" $.Discussion "Workspace" $.Workspace "C" .)}}{{end}}
+  </ol>
+  {{$replyBag := printf "reply-%d" .C.ID}}
+  {{$replyErr := error "body" $replyBag}}
+  <details class="reply-details"{{if $replyErr}} open{{end}}>
+    <summary class="reply-collapsed" aria-label="{{AriaReplyOnThread .C.ID}}">{{CommentFormLabel}}</summary>
+    {{template "discussion_reply_form" (dict "Discussion" $.Discussion "Workspace" $.Workspace "C" .C)}}
+  </details>
+</li>
+{{end}}
+
+{{define "discussion_meta"}}
+<p class="issue-meta" id="discussion-meta" data-swap>
+  {{MetaOpenedBy (authorName .Author)}} <time datetime="{{.CreatedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{fmtTime .CreatedAt}}</time>
+  · {{MetaLastUpdated}} <time datetime="{{.UpdatedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{fmtTime .UpdatedAt}}</time>
+</p>
+{{end}}
+
+{{define "discussion_comment_append"}}
+{{template "discussion_meta" .Discussion}}
+{{template "discussion_comment" (dict "Discussion" .Discussion "Workspace" .Workspace "C" .Thread)}}
+{{end}}
+
+{{define "discussion_reply_append"}}
+{{template "discussion_meta" .Discussion}}
+{{template "discussion_reply" (dict "Discussion" .Discussion "Workspace" .Workspace "C" .Comment)}}
+{{end}}
+
+{{define "discussion_comment_swap"}}
+{{template "discussion_meta" .Discussion}}
+{{range .Threads}}{{template "discussion_comment" (dict "Discussion" $.Discussion "Workspace" $.Workspace "C" .)}}{{end}}
+{{end}}
+
+{{define "discussion_threads_update"}}
+{{template "discussion_meta" .Discussion}}
+{{range .Threads}}{{template "discussion_comment" (dict "Discussion" $.Discussion "Workspace" $.Workspace "C" .)}}{{end}}
+{{end}}
+
+{{define "discussion_replies_update"}}
+{{template "discussion_meta" .Discussion}}
+{{range .Comments}}{{template "discussion_reply" (dict "Discussion" $.Discussion "Workspace" $.Workspace "C" .)}}{{end}}
+{{end}}
+
+{{define "discussion_reply"}}
+<li class="card comment comment-reply{{if .C.Hidden}} comment-hidden{{end}}" id="comment-{{.C.ID}}">
+  <header class="comment-meta">
+    <span class="comment-author">{{Commented (authorName .C.Author)}}</span>
+    <a class="comment-permalink" href="#comment-{{.C.ID}}"><time datetime="{{.C.CreatedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{fmtTime .C.CreatedAt}}</time> <span class="visually-hidden">{{PermalinkPost (noun "comment") .C.ID}}</span></a>
+    {{if .C.Edited}}· <span class="comment-edited">{{Edited}}</span>{{end}}
+    <span class="copy-wrap">
+      <button type="button" class="copy-btn" command="--copy-permalink" commandfor="comment-{{.C.ID}}" data-url="/w/{{.Workspace.Slug}}/discussions/{{.Discussion.ID}}#comment-{{.C.ID}}" aria-label="{{AriaCopyLink (noun "comment") .C.ID}}">{{CopyLink}}</button>
+      <span class="copy-tip" role="status"></span>
+    </span>
+  </header>
+  {{if .C.Hidden}}
+  <p class="comment-hidden-note">{{MarkedAs (noun "comment") (hideReasonLabel .C.HiddenReason)}}</p>
+  <details class="comment-hidden-body">
+    <summary>{{ShowNoun (noun "comment")}}</summary>
+    <div class="comment-body markdown-body">{{markdownWS .Workspace .C.Body}}</div>
+  </details>
+  {{else}}
+  <div class="comment-body markdown-body">{{markdownWS .Workspace .C.Body}}</div>
+  {{end}}
+  <div class="comment-actions">
+    {{template "discussion_post_actions" (dict "C" .C "Noun" "comment" "Base" (printf "/w/%s/discussions/%d/threads/%d/comments/%d" $.Workspace.Slug $.Discussion.ID .C.ThreadID .C.ID) "Target" (printf "#comment-%d" .C.ID))}}
+  </div>
+</li>
+{{end}}
+
+{{define "discussion_post_actions"}}
+<a class="comment-action" href="{{.Base}}/edit" aria-label="{{AriaEditNoun (noun .Noun) .C.ID}}">{{BtnEdit}}</a>
+{{if .C.Hidden}}
+<form method="post" action="{{.Base}}/unhide" class="inline-form" data-partial data-partial-mode="replace" data-partial-target="{{.Target}}" data-partial-announce="{{AnnounceRestored (nounTitle .Noun)}}">
+  {{csrfField}}
+  <button type="submit" class="comment-action" aria-label="{{AriaUnhideNoun (noun .Noun) .C.ID}}">{{ActUnhide}}</button>
+</form>
+{{else}}
+<details class="comment-hide">
+  <summary class="comment-action" aria-label="{{AriaHideNoun (noun .Noun) .C.ID}}">{{ActHide}}</summary>
+  <form method="post" action="{{.Base}}/hide" class="hide-form" data-partial data-partial-mode="replace" data-partial-target="{{.Target}}" data-partial-announce="{{AnnounceHidden (nounTitle .Noun)}}">
+    {{csrfField}}
+    <label for="hide-reason-{{.Noun}}-{{.C.ID}}">{{HideReasonLabel}}</label>
+    <select id="hide-reason-{{.Noun}}-{{.C.ID}}" name="reason" required>
+      <option value="" disabled selected>{{HideSelect}}</option>
+      {{range hideReasons}}<option value="{{.}}">{{hideReasonLabel .}}</option>{{end}}
+    </select>
+    <button type="submit" class="comment-action">{{HideNounSubmit (noun .Noun)}}</button>
+  </form>
+</details>
+{{end}}
+<a class="comment-action comment-action-danger" href="{{.Base}}/delete" aria-label="{{AriaDeleteNoun (noun .Noun) .C.ID}}">{{BtnDelete}}</a>
+{{end}}
+
+{{define "discussion_reply_form"}}
+{{$replyBag := printf "reply-%d" .C.ID}}
+{{$replyErr := error "body" $replyBag}}
+<form method="post" action="/w/{{.Workspace.Slug}}/discussions/{{.Discussion.ID}}/comments" class="comment-form reply-form" novalidate data-partial data-partial-target="#thread-{{.C.ID}} .comment-replies">
+  {{csrfField}}
+  <input type="hidden" name="_form" value="{{$replyBag}}">
+  <input type="hidden" name="thread_id" value="{{.C.ID}}">
+  <div class="field">
+    <label for="reply-body-{{.C.ID}}">{{CommentFormLabel}}</label>
+    <textarea id="reply-body-{{.C.ID}}" name="body" rows="3" required data-error="reply-error-{{.C.ID}}" aria-keyshortcuts="Control+Enter Meta+Enter" aria-label="{{AriaReplyOnThread .C.ID}}"{{if $replyErr}} aria-invalid="true" aria-describedby="reply-error-{{.C.ID}} reply-hint-{{.C.ID}}" autofocus{{else}} aria-invalid="false" aria-describedby="reply-hint-{{.C.ID}}"{{end}}>{{if $replyErr}}{{old "body"}}{{end}}</textarea>
+    <p class="field-error{{if not $replyErr}} field-error-pending{{end}}" id="reply-error-{{.C.ID}}">{{if $replyErr}}{{$replyErr}}{{else}}{{BodyRequired}}{{end}}</p>
+    <p class="field-hint" id="reply-hint-{{.C.ID}}">{{MarkdownHintBreaks}}</p>
+  </div>
+  <div class="form-actions">
+    <button type="button" class="btn btn-quiet" data-reply-cancel aria-label="{{AriaCancelReply .C.ID}}">{{BtnCancel}}</button>
+    <button type="submit" class="btn btn-primary" aria-label="{{AriaPostReply .C.ID}}">{{BtnComment}}</button>
+  </div>
+</form>
+{{end}}
+
+{{define "discussion_comment_form"}}
+{{$threadErr := error "body" "thread"}}
+<form method="post" action="/w/{{.Workspace.Slug}}/discussions/{{.Discussion.ID}}/comments" class="comment-form card" novalidate data-partial data-partial-target="#comments > .comment-list" data-partial-announce="{{AnnounceThread}}">
+  {{csrfField}}
+  <input type="hidden" name="_form" value="thread">
+  <div class="field">
+    <label for="comment-body">{{StartThreadLabel}}</label>
+    <textarea id="comment-body" name="body" rows="4" required data-error="comment-error" aria-keyshortcuts="Control+Enter Meta+Enter"{{if $threadErr}} aria-invalid="true" aria-describedby="comment-error comment-hint" autofocus{{else}} aria-invalid="false" aria-describedby="comment-hint"{{end}}>{{if $threadErr}}{{old "body"}}{{end}}</textarea>
+    <p class="field-error{{if not $threadErr}} field-error-pending{{end}}" id="comment-error">{{if $threadErr}}{{$threadErr}}{{else}}{{BodyRequired}}{{end}}</p>
+    <p class="field-hint" id="comment-hint">{{MarkdownHint}}{{if .User}} {{PostingAs .User.Name}}{{else}} {{PostingAnonPre}} <a href="/login?next=/w/{{.Workspace.Slug}}/discussions/{{.Discussion.ID}}">{{LoginLink}}</a> {{PostingAnonTail}}{{end}}</p>
+  </div>
+  <div class="form-actions">
+    <button type="submit" class="btn btn-primary">{{BtnStartThread}}</button>
+  </div>
+</form>
+{{end}}

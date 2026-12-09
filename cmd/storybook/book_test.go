@@ -78,6 +78,247 @@ func TestRenderAllStories(t *testing.T) {
 	}
 }
 
+func TestRenderAllLaravelStories(t *testing.T) {
+	b := &Book{Book: &storybook.Book{Dir: "../../internal/laravelapp", Tag: "story", Setup: bindApp}}
+	stories, err := b.Stories()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(stories) == 0 {
+		t.Fatal("no Laravel stories discovered")
+	}
+	for _, story := range stories {
+		if story.Kind != storybook.KindHTTP && (story.Group == "" || story.GroupInferred) {
+			t.Errorf("%s group = %q inferred=%v; declare //storybook:group", story.Name, story.Group, story.GroupInferred)
+		}
+	}
+	if err := b.Check(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func newTestLibrary(t *testing.T) *storybook.Library {
+	t.Helper()
+	lib, err := newLibrary(bookSpecs{
+		{name: "classic", dir: webDir},
+		{name: "laravel", dir: "../../internal/laravelapp"},
+	}, "story", nil, "classic")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return lib
+}
+
+// The library lanes keep independent render boundaries behind one index:
+// classic still interprets internal/web, while Laravel stories use their
+// compiled host boundary. The shared /static path intentionally resolves
+// in entry order, so classic owns the application assets here.
+func TestLibraryServesClassicAndLaravelStories(t *testing.T) {
+	srv := httptest.NewServer(newTestLibrary(t).Handler())
+	defer srv.Close()
+
+	get := func(path string) (int, string) {
+		t.Helper()
+		resp, err := srv.Client().Get(srv.URL + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, err := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return resp.StatusCode, string(body)
+	}
+
+	status, body := get("/")
+	if status != http.StatusOK {
+		t.Fatalf("library index status %d, want 200\n%s", status, body)
+	}
+	for _, want := range []string{
+		"/books/classic/story/StoryIssueList",
+		"/books/laravel/story/StoryLaravelIssueList",
+		"classic/StoryIssueList",
+		"laravel/StoryLaravelIssueList",
+		`href="#lane-classic"`,
+		`href="#lane-laravel"`,
+		`<details class="lane" id="lane-classic" open>`,
+		`<details class="lane" id="lane-laravel" open>`,
+		"/books/classic/grid/renderIssueList",
+		"/books/laravel/grid/renderLaravelIssueIndex",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("library index misses %q", want)
+		}
+	}
+
+	for _, tc := range []struct {
+		path string
+		want string
+	}{
+		{"/books/classic/story/StoryIssueList", "Improve responsive layout"},
+		{"/books/laravel/story/StoryLaravelIssueList", "Migrate the issue list"},
+		{"/static/app.css", "--bg-light"},
+	} {
+		status, body := get(tc.path)
+		if status != http.StatusOK {
+			t.Errorf("GET %s status %d, want 200\n%s", tc.path, status, body)
+			continue
+		}
+		if !strings.Contains(body, tc.want) {
+			t.Errorf("GET %s misses %q", tc.path, tc.want)
+		}
+	}
+}
+
+func TestLibraryEmbeddedGridUsesSingleWidthControl(t *testing.T) {
+	srv := httptest.NewServer(newTestLibrary(t).Handler())
+	defer srv.Close()
+
+	get := func(path string) string {
+		t.Helper()
+		resp, err := srv.Client().Get(srv.URL + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, err := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("GET %s status %d, want 200\n%s", path, resp.StatusCode, body)
+		}
+		return string(body)
+	}
+
+	index := get("/?g=classic%2FrenderIssueList&w=360")
+	if !strings.Contains(index, `src="/books/classic/grid/renderIssueList?embed=1&amp;w=360"`) {
+		t.Error("embedded grid iframe should carry embed=1 and the selected width")
+	}
+	embedded := get("/books/classic/grid/renderIssueList?embed=1&w=360")
+	if strings.Contains(embedded, `<div class="viewport">`) {
+		t.Error("embedded grid should hide its own viewport switcher")
+	}
+	direct := get("/books/classic/grid/renderIssueList?w=360")
+	if !strings.Contains(direct, `<div class="viewport">`) {
+		t.Error("direct grid should keep its own viewport switcher")
+	}
+}
+
+func TestLibraryServesLaravelLiveFixtureEndpoints(t *testing.T) {
+	srv := httptest.NewServer(newTestLibrary(t).Handler())
+	defer srv.Close()
+
+	for _, tc := range []struct {
+		path string
+		want string
+	}{
+		{"/workspaces/fragments/list", `id="workspace-list"`},
+		{"/workspaces/fragments/list?__storybook_fixture=empty", `class="empty-state"`},
+		{"/w/default/issues/fragments/list", `id="issue-list"`},
+		{"/w/default/discussions/fragments/list", `id="discussion-list"`},
+		{"/w/default/issues/101/fragments/article", `id="issue-article"`},
+		{"/w/default/issues/101/fragments/comments", `id="issue-meta"`},
+	} {
+		resp, err := srv.Client().Get(srv.URL + tc.path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, err := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if resp.StatusCode != http.StatusOK {
+			t.Errorf("GET %s status %d, want 200\n%s", tc.path, resp.StatusCode, body)
+			continue
+		}
+		if !strings.Contains(string(body), tc.want) {
+			t.Errorf("GET %s misses %q", tc.path, tc.want)
+		}
+	}
+
+	for _, path := range []string{
+		"/workspaces/events",
+		"/w/default/issues/events",
+		"/w/default/discussions/events",
+		"/w/default/issues/101/events",
+	} {
+		ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL+path, nil)
+		if err != nil {
+			cancel()
+			t.Fatal(err)
+		}
+		resp, err := srv.Client().Do(req)
+		if err != nil {
+			cancel()
+			t.Fatalf("GET %s events: %v", path, err)
+		}
+		if resp.StatusCode != http.StatusOK {
+			t.Errorf("GET %s events status %d, want 200", path, resp.StatusCode)
+		}
+		if ct := resp.Header.Get("Content-Type"); !strings.Contains(ct, "text/event-stream") {
+			t.Errorf("GET %s events content type %q, want event stream", path, ct)
+		}
+		resp.Body.Close()
+		cancel()
+	}
+}
+
+// In library mode the library, not an individual Book, owns the reload
+// broadcaster. The classic fallback must still receive that shared script;
+// otherwise app pages would silently drop out of the live-reload loop.
+func TestLibraryFallbackUsesLibraryLiveReload(t *testing.T) {
+	lib := newTestLibrary(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	if err := lib.Watch(ctx, 10*time.Millisecond); err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(lib.Handler())
+	defer srv.Close()
+
+	resp, err := srv.Client().Get(srv.URL + "/issues")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, err := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("fallback status %d, want 200\n%s", resp.StatusCode, body)
+	}
+	if !strings.Contains(string(body), `src="/_livereload.js"`) {
+		t.Error("fallback HTML should use the library live-reload script")
+	}
+}
+
+func TestLibraryRejectsUnsupportedModes(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"export", []string{"-o", "/tmp/book", "-book", "classic=" + webDir}, "static export"},
+		{"positional", []string{"-http", ":0", "-book", "classic=" + webDir, webDir}, "positional"},
+		{"shared static", []string{"-http", ":0", "-static", "../../internal/web/static", "-book", "classic=" + webDir}, "-static"},
+		{"unknown fallback", []string{"-list", "-book", "classic=" + webDir, "-app-fallback", "laravel"}, "app fallback"},
+		{"duplicate name", []string{"-list", "-book", "classic=" + webDir, "-book", "classic=../../internal/laravelapp"}, "duplicate book name"},
+		{"slash name", []string{"-list", "-book", "x/y=" + webDir}, "must not contain"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			err := run(context.Background(), tc.args, io.Discard)
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("want error containing %q, got %v", tc.want, err)
+			}
+		})
+	}
+}
+
 // The catch-all mount routes every non-storybook path through the app's
 // real mux via StoryHttpApp — the storybook doubles as a fake-data
 // instance of the app, so browser JS has live endpoints to hit.
