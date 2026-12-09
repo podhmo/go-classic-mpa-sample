@@ -1411,3 +1411,6 @@ cross-workspace redirectをpath prefix連結からmatched named route生成へ�
 ## 実装ログ: label link replacement の relationship sync 化（2026-12-10）
 
 issue/discussion label replacementをdynamic pivot deleteからrelationship read/detach/attachへ移した。archived link retentionとduplicate/invalid input filteringのfeature testを確認し、backend-only変更のため `make test-storybook` は省略した。
+## 実装ログ: error page classification の route name 化（2026-12-10）
+
+localized error key選択をURL path文字列匹配から `RouteIs` へ移した。focused error/mutation feature testsを確認し、backend-only変更のため `make test-storybook` は省略した。

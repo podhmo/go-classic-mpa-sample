@@ -1904,3 +1904,7 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 ## label link replacementもrelationship read/detach/attachで構成する（2026-12-10）
 
 - pivot rowをdynamic table deleteで一旦消すのではなく、ownerの `labels` relationshipから現在linkを読み、archived linkだけ保留しつつ不要なactive linkを `Detach`、未linkのvalid inputだけ `Attach` する。quiet filteringとduplicate input toleranceはaction側の入力集合正規化で保ち、`INSERT OR IGNORE` へ依存しない。
+
+## localized error classificationはURL文字列ではなくroute nameを見る（2026-12-10）
+
+- error pageのmessage key選択はbrowser contract上のroute種別判断であり、path prefix/suffixの再解釈ではない。matched routeの `RouteIs` を使い、hide/archive/status/merge/comment/fragment/workspace delete/pull系をroute tableの名前で分類する。workspace-less compatibility routeはnamed production resourceではないため、この分類の対象外に残す。

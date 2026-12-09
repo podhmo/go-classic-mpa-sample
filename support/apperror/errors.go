@@ -4,7 +4,6 @@ import (
 	"errors"
 	"maps"
 	"net/http"
-	"strings"
 
 	lweb "go.laravel.com/web"
 
@@ -120,24 +119,22 @@ func errorKeys(r *lweb.Request, status int) (headingKey, messageKey string) {
 }
 
 func badRequestMessageKey(r *lweb.Request) string {
-	path := r.URL.Path
 	switch {
-	case strings.Contains(path, "/hide") || strings.Contains(path, "/unhide"):
+	case r.RouteIs("*.hide", "*.unhide"):
 		return "ErrHideReason"
-	case strings.HasSuffix(path, "/answer"):
+	case r.RouteIs("discussions.comments.answer"):
 		return "ErrAnswerValue"
-	case strings.HasSuffix(path, "/archive"):
+	case r.RouteIs("labels.archive"):
 		return "ErrArchivedValue"
-	case strings.HasSuffix(path, "/status"):
-		if strings.HasPrefix(path, "/pulls/") {
-			return "ErrUnknownStatus"
-		}
+	case r.RouteIs("pulls.status"):
+		return "ErrUnknownStatus"
+	case r.RouteIs("issues.status.update"):
 		return "ErrStatusValue"
-	case strings.HasSuffix(path, "/merge"):
+	case r.RouteIs("pulls.merge.store"):
 		return "ErrUnknownMethod"
-	case strings.HasPrefix(path, "/pulls/") && strings.Contains(path, "/comments"):
+	case r.RouteIs("pulls.comments.*"):
 		return "ErrAnchorInvalid"
-	case strings.Contains(path, "/fragments/"):
+	case r.RouteIs("*.fragments.*"):
 		return "ErrInvalidIDs"
 	default:
 		return ""
@@ -145,10 +142,9 @@ func badRequestMessageKey(r *lweb.Request) string {
 }
 
 func conflictErrorKeys(r *lweb.Request) (string, string) {
-	path := r.URL.Path
-	if strings.HasPrefix(path, "/pulls/") {
+	if r.RouteIs("pulls.*") {
 		switch {
-		case strings.HasSuffix(path, "/merge"), strings.HasSuffix(path, "/repair-pin"):
+		case r.RouteIs("pulls.merge.store", "pulls.repair-pin"):
 			return "ErrNotMergeableH", "ErrMergeOnlyM"
 		default:
 			return "ErrPRTransitionH", "ErrPRTransitionM"
@@ -158,20 +154,14 @@ func conflictErrorKeys(r *lweb.Request) (string, string) {
 }
 
 func unprocessableErrorKeys(r *lweb.Request) (string, string) {
-	path := r.URL.Path
 	switch {
-	case strings.HasSuffix(path, "/answer"):
+	case r.RouteIs("discussions.comments.answer"):
 		return "ErrAnswerQAH", "ErrAnswerQAM"
-	case isWorkspaceDeletePath(path):
+	case r.RouteIs("workspaces.delete", "workspaces.destroy"):
 		return "ErrDeleteLastWsH", "ErrDeleteLastWsM"
-	case strings.HasPrefix(path, "/pulls/"):
+	case r.RouteIs("pulls.*"):
 		return "ErrUnprocessableH", "ErrAnchorPath"
 	default:
 		return "ErrUnprocessableH", ""
 	}
-}
-
-func isWorkspaceDeletePath(path string) bool {
-	parts := strings.Split(strings.Trim(path, "/"), "/")
-	return len(parts) == 3 && parts[0] == "w" && parts[2] == "delete"
 }
