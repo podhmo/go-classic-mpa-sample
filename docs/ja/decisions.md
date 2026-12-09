@@ -1290,3 +1290,14 @@ store 側は create/delete だけでなく、list row に表示される title/c
 
 - label kind constantsは `models.LabelKindIssue/Discussion` を正とし、label management handlerはlegacy `store.KindLabel*` を参照しない。
 - template `authorName` はproduction modelとlegacy DTOの両方を受けうるboundary helperなので、conversionは `internal/legacyconv.UserLike` に集約する。これによりproduction handler/support packageが直接 `internal/store` をimportするのはintentionalな `handlers/compatibility` bridgeだけになる。
+
+## production bootstrap dependency surface の startup contract 分類（2026-12-09）
+
+- upstream `laravel/go` skeleton（`b112e2d`）では `bootstrap.Options()` が routes/middleware/views/drivers/migrations/services を statically に組み立て、`services.New(env, app)` が startup 時一度だけ shared dependency を構築する。version-matched `services.md` も env/client/shared in-process stateはservicesへ寄せ、stateless logicはplain functionへ置く方針。zatudan側は `cmd/zatudan` が `internal/api`、`internal/web`、`handlers/compatibility`、`services` を直接importしてinfrastructureを組み立て、`bootstrap.Options` が `Legacy/Repo/Logger/DatabaseURL/Database/AppKey/Configure` の大きな依存束を受けている。これはupstream形よりconstruction detailがcmdとbootstrap両方へ漏れている。
+- **Legacy**: production startup contractではない。styled 404 fallback、workspace-less compatibility redirectの最終fallback、`/api/v1` compatibility、`/static` mountはapplication infrastructureなのでbootstrap側へ寄せる。classic `internal/web.New` を使うtest/comparison corpusだけが任意handler注入を必要とし、production constructorの引数に残さない方向にする。
+- **Logger**: production startup contractではない。upstreamは `LOG_CHANNEL`/`LOG_LEVEL` からframeworkがloggerを構築し、zatudanにもCLI flagはない。storybookがログを捨てたいだけなので、storybook専用constructor内部のimplementation detailへ寄せ、`NewWithLogger` は撤去する。
+- **DatabaseURL/Database**: startup contractとして必要なのはdatabase選択（`-db`/`ZATUDAN_DB`）と、seeder/API/change watcherが同じpoolを使うこと。upstream docsもruntimeに開いた `*db.DB` を `Options.DB` へ渡す形を認めているが、URLとpoolを別々に注入する必要はない。`bootstrap.Database{URL, DB}` を1単位として扱い、`Options` の公開dependencyには重複した `DatabaseURL`/`Database` fieldを出さない。
+- **Database ownership**: framework sourceでは `App.Close` が injected `Options.DB` も含めてDB poolをcloseする。したがって `OpenDatabase` のcaller ownershipはappへ渡すまでの短期間だけで、`NewWithDatabase` へ渡した後はappがownerという契約を明文化する。init/testで両方をcloseする現状は縮小対象。
+- **BasePath**: production startup contractではない。productionはembedded `resources.Views` + `Debug=false` なのでdisk pathを必要とせず、storybookのlive template reloadだけがrepository rootを必要とする。callerがroot探索を行うのではなくstorybook bootstrap側へ寄せる。
+- **Repo**: startup contractとして残す。`-repo`/`ZATUDAN_REPO`/DB path近傍auto-detectとexplicit failure semanticsはCLI startup policyで、`services.New` からhiddenに解決しない。ただしbrowser serviceには `gitrepo.PullOperations` として渡し、production compositionではAPI compatibilityが必要とするconcrete repoとの違いをbootstrap内で明示する。
+- **API token**: startup contractとして残す。`-api-token`/envのshared credentialはoperator inputなのでcmd/bootstrap境界で渡す。一方、DB内user tokenの有無によるmount判定はproduction compositionの内部判定へ寄せられる。

@@ -666,3 +666,9 @@ pull git repoはこのsliceでservices.New constructionへ移さない判断を 
 events hubに続くpull repo側の整理では、constructionを無理に `services.New` へ移さず、interface ownershipだけupstreamのthin services方針へ寄せた。pull workflowが必要とするgit操作集合は新しい `internal/gitrepo.PullOperations` が持ち、`*gitrepo.Repo` がcompile-time assertionで満たす。`services.Services` はfield typeとして参照するだけになり、大きなinterface定義を `services/services.go` に置かない。
 
 これに伴い、pull系actionsはgit operation interfaceのためだけに `services` をimportしなくなり、`actions -> internal/gitrepo` と `handlers -> services.From(r)` の依存方向が明確になった。`internal/api` はkernel外のcompatibility boundaryとして引き続きconcrete `*gitrepo.Repo` を受け取り、同じactionへinterface経由で渡す。constructionは `-repo`/`-db` のCLI startup contractを持つcmd/bootstrap境界に残り、このsliceでは `internal/gitrepo` の物理的なpackage位置は変えない。
+
+## 実装ログ: production bootstrap dependency surface の調査（2026-12-09）
+
+upstream skeleton `b112e2d` を `/home/ubuntu/repos/laravel-go` へcloneし直し、`bootstrap/app.go`、`services/services.go`、bundled `writing-laravel-go-apps` skill、`go.laravel.com v0.3.0` の `structure.md` / `services.md` / `configuration.md` / `logging.md` / framework sourceを読んだ。upstreamでは `bootstrap.Options()` がstatic wiringを持ち、loggerはframework config/envが構築し、app固有client/shared stateは `services.New(env, app)` へ集約される。static assetsは通常 `public/` + `App.BasePath` 側だが、このappのembedded exact-path `resources/static` はintentional divergenceなのでそのままにする。
+
+現行依存方向を `go list` で確認すると、`cmd/zatudan` が `internal/api` / `internal/web` / `handlers/compatibility` / `services` を直接importしてfallback・API・static・hubを組み立てている。`bootstrap` は `resources` と `routes` を持つ一方、`Options` がlegacy handler/logger/database URL+poolの重複束を受ける。`routes/web.go` はpull有無とfallbackを受け、`internal/api` はLaravel production用とclassic comparison用でconstructorが分かれている。分類結果は `docs/ja/decisions.md` の「production bootstrap dependency surface の startup contract 分類」に記録し、Legacy/Logger/BasePathはbootstrapまたはstorybook内部へ寄せ、Database/Repo/API tokenだけをstartup contractとして残す方針にした。

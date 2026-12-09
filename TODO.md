@@ -12,6 +12,12 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
 
 ## To Be Implemented
 
+- [-] **production bootstrap dependency surface narrowing**: upstream `bootstrap.Options()` / `services.New` の形に近づけ、zatudan固有のstartup contractだけをcmd/bootstrap境界へ残す。分類と移動可否は `docs/ja/decisions.md` の「production bootstrap dependency surface」を参照。
+  - [ ] **logger injection の撤去**: production constructorから `Logger` / `NewWithLogger` を外し、storybookのsilent loggingはstorybook専用constructor内部へ寄せる。
+  - [ ] **database dependency shape の統合**: `DatabaseURL` と `*db.DB` の重複注入を `bootstrap.Database` へまとめ、app.CloseがDB poolをcloseするownershipを明示する。
+  - [ ] **storybook BasePath の内部化**: disk-backed view reloadに必要なrepository root推定をcaller側ではなくstorybook bootstrap側へ寄せ、production startup contractにBasePathを出さない。
+  - [ ] **production legacy/API/static adapter composition の内部化**: styled 404 fallback、`/api/v1` compatibility、`/static` mountをcmdが個別に組み立てるのではなくbootstrapのproduction compositionへ寄せる。api token/repo/databaseだけをstartup contractとして渡す。
+  - [ ] **bootstrap.Options shape の upstream 化**: static wiringとstartup overrideを分け、`Options` がmigration用の大きな `Dependencies` structを必要としない形へ近づける。
 - [x] **pull git repo interface ownership の整理**: pull workflowが必要とするgit操作interfaceを `services` packageからintegration owner側へ移し、`services/services.go` をupstream推奨のthin wiringへ寄せる。construction自体はCLI startup contract上cmd/bootstrap境界に残す。
 - [x] **production service/bootstrap ownership の整理**: upstream `services.New`/`services.From` patternに合わせ、SSE invalidation hubはservicesが構築するshared serviceへ寄せる。pull git repoはCLI flag/database path依存のoptional startup resolutionをservices.Newへ移せるかを判断し、bootstrap/services/cmdの注入境界をdecisionsへ記録する。
 - [x] **production handler/support 内の残存 store import の boundary cleanup**: label kind constantsは `models.LabelKind*`、author legacy conversionは `internal/legacyconv` を使い、production handler/supportからdirectな `internal/store` 依存をcompatibility bridgeへ限定する。
