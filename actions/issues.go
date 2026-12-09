@@ -107,26 +107,21 @@ func UpdateIssue(ctx context.Context, id int64, input IssueInput) error {
 // optimistic-concurrency and quiet label-filtering semantics.
 func PatchIssue(ctx context.Context, wsID, id int64, patch IssuePatch) error {
 	return db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
-		var title, body any
+		values := db.Values{
+			"version":    db.Raw("version + 1"),
+			"updated_at": time.Now().UTC(),
+		}
 		if patch.Title != nil {
-			title = *patch.Title
+			values["title"] = *patch.Title
 		}
 		if patch.Body != nil {
-			body = *patch.Body
+			values["body"] = *patch.Body
 		}
-		query := `UPDATE issues SET title = COALESCE(?, title), body = COALESCE(?, body),
-			version = version + 1, updated_at = ?
-			WHERE id = ? AND workspace_id = ?`
-		args := []any{title, body, time.Now().UTC(), id, wsID}
+		query := db.Table("issues").Where("id", "=", id).Where("workspace_id", "=", wsID)
 		if patch.ExpectedVersion > 0 {
-			query += " AND version = ?"
-			args = append(args, patch.ExpectedVersion)
+			query = query.Where("version", "=", patch.ExpectedVersion)
 		}
-		result, err := db.Exec(ctx, query, args...)
-		if err != nil {
-			return err
-		}
-		affected, err := result.RowsAffected()
+		affected, err := query.Update(ctx, values)
 		if err != nil {
 			return err
 		}
@@ -184,13 +179,10 @@ func DeleteIssue(ctx context.Context, id int64) error {
 // status really changes, matching the legacy no-op-post contract.
 func SetIssueStatus(ctx context.Context, id int64, status string) error {
 	return db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
-		result, err := db.Exec(ctx,
-			"UPDATE issues SET updated_at = CASE WHEN status != ? THEN ? ELSE updated_at END, status = ? WHERE id = ?",
-			status, time.Now().UTC(), status, id)
-		if err != nil {
-			return err
-		}
-		affected, err := result.RowsAffected()
+		affected, err := db.Table("issues").Where("id", "=", id).Update(ctx, db.Values{
+			"status":     status,
+			"updated_at": db.Raw("CASE WHEN status != ? THEN ? ELSE updated_at END", status, time.Now().UTC()),
+		})
 		if err != nil {
 			return err
 		}
