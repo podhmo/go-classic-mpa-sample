@@ -38,8 +38,14 @@ func CreateLabel(ctx context.Context, wsID int64, kind string, input LabelInput)
 		existing, err := query.First(ctx)
 		switch {
 		case db.IsNotFound(err):
-			label := &models.Label{WorkspaceID: nullableID(wsID), Kind: kind, Name: input.Name, Color: input.Color}
-			if err := model.Create(ctx, label); err != nil {
+			label := &models.Label{Kind: kind, Name: input.Name, Color: input.Color}
+			var err error
+			if wsID == 0 {
+				err = model.Create(ctx, label)
+			} else {
+				err = model.CreateRelated(ctx, &models.Workspace{ID: wsID}, "labels", label)
+			}
+			if err != nil {
 				if db.IsUniqueViolation(err) {
 					return nil, ErrDuplicateLabel
 				}

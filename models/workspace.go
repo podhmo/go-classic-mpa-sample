@@ -19,4 +19,5 @@ type Workspace struct {
 	IssuesCount      int          `json:"issues_count,omitzero" model:"count"`
 	Discussions      []Discussion `json:"discussions,omitzero" model:"has_many"`
 	DiscussionsCount int          `json:"discussions_count,omitzero" model:"count"`
+	Labels           []Label      `json:"labels,omitzero" model:"has_many"`
 }

@@ -2009,3 +2009,7 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 ## workspace resource creationはCreateRelatedを使う（2026-12-10）
 
 - issue/discussionは常にworkspace配下のresourceなので、insert時の `workspace_id` 代入をactionの手動field設定ではなくworkspace relationshipへ委譲する。shared/global rowを持つlabelはworkspace ID 0がnull semanticsを持つため、この判断には含めない。
+
+## workspace-scoped label creationもrelationship write（2026-12-10）
+
+- `Workspace.Labels` をinverse relationとして定義し、workspace scoped label insertは `CreateRelated` に寄せる。shared labelは `workspace_id NULL` のglobal rowで親を持たないためstandalone `model.Create` に残す。nullable foreign keyを無理に0/NULL変換するaction側logicは増やさない。

@@ -1513,3 +1513,6 @@ active valid inputにarchived linked labelsを畳み込んだdesired keysを `mo
 ## 実装ログ: workspace resource creation の CreateRelated 化（2026-12-10）
 
 issue/discussion insertをworkspace relationship経由へ移し、foreign key assignmentをframework metadataへ委譲した。create/partial/validation feature testsを確認し、backend-only変更のため `make test-storybook` は省略した。
+## 実装ログ: workspace label creation の CreateRelated 化（2026-12-10）
+
+workspace scoped label insertを `Workspace.Labels` relationship経由へ移し、shared labelはstandalone createへ残した。label management/duplicate/archived restore feature testsを確認し、backend-only変更のため `make test-storybook` は省略した。
