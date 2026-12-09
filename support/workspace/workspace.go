@@ -11,9 +11,11 @@ import (
 
 	"go.laravel.com/db"
 	"go.laravel.com/model"
+	"go.laravel.com/urls"
 	lweb "go.laravel.com/web"
 
 	"github.com/podhmo/go-classic-mpa-sample/models"
+	"github.com/podhmo/go-classic-mpa-sample/support/routepath"
 )
 
 // List reads every workspace with its issue/discussion counts.
@@ -91,16 +93,43 @@ func LookupDefault(ctx context.Context) (*models.Workspace, error) {
 	return list[0], nil
 }
 
-func RebasePath(r *lweb.Request, prefix string) string {
-	parts := strings.SplitN(strings.TrimPrefix(r.URL.Path, "/"), "/", 3)
-	target := prefix
-	if len(parts) > 2 {
-		target += "/" + parts[2]
+// RebasePath regenerates the current named route in another workspace while
+// preserving the request's raw query string byte-for-byte.
+func RebasePath(r *lweb.Request, workspaceSlug string) string {
+	params := urls.Params{}
+	for _, name := range routeParamNames(r.Route().URI) {
+		value := r.PathValue(name)
+		if name == "workspace" {
+			value = workspaceSlug
+		}
+		params[name] = value
 	}
+	target := routepath.MustPath(r, r.Route().Name, params)
 	if r.URL.RawQuery != "" {
 		target += "?" + r.URL.RawQuery
 	}
 	return target
+}
+
+func routeParamNames(pattern string) []string {
+	var names []string
+	for {
+		start := strings.IndexByte(pattern, '{')
+		if start < 0 {
+			return names
+		}
+		end := strings.IndexByte(pattern[start:], '}')
+		if end < 0 {
+			return names
+		}
+		raw := pattern[start+1 : start+end]
+		name := strings.SplitN(raw, ":", 2)[0]
+		name = strings.TrimSuffix(name, "?")
+		if name != "" {
+			names = append(names, name)
+		}
+		pattern = pattern[start+end+1:]
+	}
 }
 
 type CanonicalRedirect struct {

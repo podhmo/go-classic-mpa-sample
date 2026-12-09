@@ -198,7 +198,7 @@ func load(r *lweb.Request, detailed bool) (Detail, error) {
 		if err != nil {
 			return Detail{}, err
 		}
-		return Detail{}, &workspace.CanonicalRedirect{Target: workspace.RebasePath(r, "/w/"+real.Slug)}
+		return Detail{}, &workspace.CanonicalRedirect{Target: workspace.RebasePath(r, real.Slug)}
 	}
 	return Detail{Base: base, Discussion: &discussionModel, Threads: discussionModel.Threads}, nil
 }

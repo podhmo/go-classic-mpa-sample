@@ -264,7 +264,7 @@ func Load(r *lweb.Request) (Detail, error) {
 		if err != nil {
 			return Detail{}, err
 		}
-		return Detail{}, &workspace.CanonicalRedirect{Target: workspace.RebasePath(r, "/w/"+real.Slug)}
+		return Detail{}, &workspace.CanonicalRedirect{Target: workspace.RebasePath(r, real.Slug)}
 	}
 	return Detail{Base: base, Issue: issueModel}, nil
 }

@@ -1896,3 +1896,7 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 ## merge reservation writeでもmodel builderを使いupdated_at self-assignmentで非touchを保つ（2026-12-10）
 
 - reservation acquire/releaseはpull rowの状態遷移ではなくlease metadataなので `updated_at` を進めないcontractがある。`db.Raw("updated_at")` のself-assignmentをvaluesへ含めるとframeworkのautomatic touchを抑止できるため、raw table queryへ降りずmodel builderのtype-aware conditional updateを使う。
+
+## canonical workspace redirectはmatched named routeから再生成する（2026-12-10）
+
+- cross-workspace canonical redirectは `/w/{correct}` と残りpathを文字列連結するのではなく、matched routeのname/parameterからworkspaceだけ差し替えて生成する。raw queryはURL encoding contractなのでroute generationへ通さず、従来通りbyte-for-byteで末尾へ保持する。
