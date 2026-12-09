@@ -9,7 +9,7 @@
   <h1>{{AuthRegisterHeading}}</h1>
 </div>
 
-<form method="post" action="{{authURL "/register" .Next}}" class="card auth-form" novalidate>
+<form method="post" action="{{routePath "register.store" "next" .Next}}" class="card auth-form" novalidate>
   {{csrfField}}
   <input type="hidden" name="next" value="{{.Next}}">
 
@@ -31,5 +31,5 @@
   </div>
 </form>
 
-<p class="auth-switch"><a href="{{authURL "/login" .Next}}">{{AuthOtherLogin}}</a></p>
+<p class="auth-switch"><a href="{{routePath "login" "next" .Next}}">{{AuthOtherLogin}}</a></p>
 {{end}}

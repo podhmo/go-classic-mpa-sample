@@ -3,7 +3,10 @@ package viewfuncs
 import (
 	"context"
 	"html/template"
+	neturl "net/url"
 	"time"
+
+	"go.laravel.com/urls"
 
 	"github.com/podhmo/go-classic-mpa-sample/models"
 	"github.com/podhmo/go-classic-mpa-sample/resources"
@@ -23,6 +26,24 @@ import (
 func New(ctx context.Context) template.FuncMap {
 	lang := func() string { return i18n.StateFrom(ctx).Lang }
 	funcs := template.FuncMap{
+		"routePath": func(name string, params ...any) (string, error) {
+			generated, err := urls.Route(ctx, name, params...)
+			if err != nil {
+				return "", err
+			}
+			parsed, err := neturl.Parse(generated)
+			if err != nil {
+				return "", err
+			}
+			path := parsed.EscapedPath()
+			if parsed.RawQuery != "" {
+				path += "?" + parsed.RawQuery
+			}
+			if parsed.Fragment != "" {
+				path += "#" + parsed.EscapedFragment()
+			}
+			return path, nil
+		},
 		"lang":           lang,
 		"currentPath":    func() string { return i18n.StateFrom(ctx).CurrentPath },
 		"jsDict":         func() template.HTMLAttr { return uimessages.JSDictFor(lang()) },

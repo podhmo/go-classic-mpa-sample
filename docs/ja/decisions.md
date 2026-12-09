@@ -1736,3 +1736,8 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 ## label retention subqueryはmodelが生成する（2026-12-10）
 
 - archived label idのsubqueryは `model.Query[models.Label].Select("id")` を使う。pivot delete自体はissue/discussionでtable名が変わるdynamic writeであり、archived-link retentionのため `model.Detach` のexact relationship semanticsに乗らないのでraw query境界に残す。
+
+## viewのpath生成はnamed routeから始める（2026-12-10）
+
+- relative pathを保つbrowser wireのため、templateではframeworkのabsolute `route` helperをそのまま使わず、named route生成後にpath/query/fragmentだけを返す `routePath` helperを使う。route名とparameter ownershipはrouterへ寄せつつ、existing HTMLのrelative URL contractは変えない。
+- auth login/register viewはこのhelperでnamed routeを参照する。extra parameterはframeworkのquery parameter ruleに従う。

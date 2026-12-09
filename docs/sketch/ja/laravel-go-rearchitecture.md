@@ -1288,3 +1288,6 @@ reply writeのcorrelated raw EXISTSを `WhereHas("thread")` へ移した。backe
 ## 実装ログ: label retention subquery の model 化（2026-12-10）
 
 archived label subqueryをmodel-generated selectへ移した。dynamic pivot deleteだけraw queryに残る。backend-only変更のため `make test-storybook` は省略した。
+## 実装ログ: auth view の named route 化（2026-12-10）
+
+`routePath` helperを追加し、login/register viewのform actionとmode switching linkをnamed route生成へ移した。relative URL outputは変えない。template surfaceを触ったため `make test-storybook` を実行した。
