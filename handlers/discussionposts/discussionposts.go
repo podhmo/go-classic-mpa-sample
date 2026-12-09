@@ -19,6 +19,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/support/i18n"
 	"github.com/podhmo/go-classic-mpa-sample/support/inputlimits"
 	"github.com/podhmo/go-classic-mpa-sample/support/partial"
+	"github.com/podhmo/go-classic-mpa-sample/support/routepath"
 	"github.com/podhmo/go-classic-mpa-sample/support/uimessages"
 	"github.com/podhmo/go-classic-mpa-sample/support/viewdata"
 	"github.com/podhmo/go-classic-mpa-sample/support/workspace"
@@ -80,7 +81,10 @@ func Store(r *lweb.Request) *lweb.Response {
 	lang := i18n.StateFrom(r.Context()).Lang
 	form := input{lang: lang}
 	validationErr := r.ValidateInto(&form)
-	detailURL := discussionload.URL(page.Workspace, page.Discussion)
+	detailURL, err := routepath.Path(r, "discussions.show", "workspace", page.Workspace.Slug, "id", page.Discussion.ID)
+	if err != nil {
+		return lweb.Fail(err)
+	}
 	threadID, validThreadID := parseReplyThreadID(strings.TrimSpace(form.ThreadID))
 	errorThreadID := threadID
 	if errorThreadID == 0 || discussionload.FindThread(page.Threads, errorThreadID) == nil {

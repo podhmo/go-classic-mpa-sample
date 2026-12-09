@@ -14,6 +14,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/support/apperror"
 	"github.com/podhmo/go-classic-mpa-sample/support/discussionload"
 	"github.com/podhmo/go-classic-mpa-sample/support/partial"
+	"github.com/podhmo/go-classic-mpa-sample/support/routepath"
 	"github.com/podhmo/go-classic-mpa-sample/support/workspace"
 )
 
@@ -58,7 +59,10 @@ func Store(r *lweb.Request) *lweb.Response {
 		}
 		return workspace.Error(err)
 	}
-	detailURL := discussionload.URL(page.Workspace, page.Discussion)
+	detailURL, err := routepath.Path(r, "discussions.show", "workspace", page.Workspace.Slug, "id", page.Discussion.ID)
+	if err != nil {
+		return lweb.Fail(err)
+	}
 	if !partial.Wants(r) {
 		return lweb.Redirect(fmt.Sprintf("%s#thread-%d", detailURL, threadID)).WithStatus(http.StatusSeeOther)
 	}

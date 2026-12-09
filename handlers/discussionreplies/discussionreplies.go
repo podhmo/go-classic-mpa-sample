@@ -18,6 +18,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/support/inputlimits"
 	"github.com/podhmo/go-classic-mpa-sample/support/layout"
 	"github.com/podhmo/go-classic-mpa-sample/support/partial"
+	"github.com/podhmo/go-classic-mpa-sample/support/routepath"
 	"github.com/podhmo/go-classic-mpa-sample/support/uimessages"
 	"github.com/podhmo/go-classic-mpa-sample/support/workspace"
 )
@@ -119,5 +120,9 @@ func Destroy(r *lweb.Request) *lweb.Response {
 	if err := actions.DeleteDiscussionReply(r, page.Discussion.ID, page.Thread.ID, page.Comment.ID); err != nil {
 		return workspace.Error(err)
 	}
-	return lweb.Redirect(fmt.Sprintf("%s#thread-%d", discussionload.URL(page.Workspace, page.Discussion), page.Thread.ID)).WithStatus(http.StatusSeeOther)
+	detailURL, err := routepath.Path(r, "discussions.show", "workspace", page.Workspace.Slug, "id", page.Discussion.ID)
+	if err != nil {
+		return lweb.Fail(err)
+	}
+	return lweb.Redirect(fmt.Sprintf("%s#thread-%d", detailURL, page.Thread.ID)).WithStatus(http.StatusSeeOther)
 }
