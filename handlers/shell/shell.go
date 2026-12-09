@@ -8,6 +8,7 @@ import (
 
 	lweb "go.laravel.com/web"
 
+	"github.com/podhmo/go-classic-mpa-sample/support/routepath"
 	"github.com/podhmo/go-classic-mpa-sample/support/uimessages"
 	"github.com/podhmo/go-classic-mpa-sample/support/workspace"
 )
@@ -18,9 +19,17 @@ func Home(r *lweb.Request) *lweb.Response {
 		return lweb.Fail(err)
 	}
 	if ws == nil {
-		return lweb.Redirect("/workspaces").WithStatus(http.StatusFound)
+		workspacesURL, err := routepath.Path(r, "workspaces.index")
+		if err != nil {
+			return lweb.Fail(err)
+		}
+		return lweb.Redirect(workspacesURL).WithStatus(http.StatusFound)
 	}
-	return lweb.Redirect("/w/" + ws.Slug + "/issues").WithStatus(http.StatusFound)
+	issuesURL, err := routepath.Path(r, "issues.index", "workspace", ws.Slug)
+	if err != nil {
+		return lweb.Fail(err)
+	}
+	return lweb.Redirect(issuesURL).WithStatus(http.StatusFound)
 }
 
 func Locale(r *lweb.Request) *lweb.Response {

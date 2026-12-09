@@ -1823,3 +1823,7 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 ## label mutation URLもnamed routeから生成する（2026-12-10）
 
 - label store/update/archive redirectとedit form actionは `routepath` 経由にする。labelはshared/workspace scopeがあってもcanonical browser routeは常に現在workspace配下なので、route parameterにはvisible routeのworkspace slugを使う。
+
+## workspace entry redirectもnamed routeから生成する（2026-12-10）
+
+- workspace作成後とhomeのdefault workspace redirectは `issues.index` / `workspaces.index` routeから生成する。 slug検証済み入力でもpath連結せず、workspace entry pointの所有をroute tableへ寄せる。

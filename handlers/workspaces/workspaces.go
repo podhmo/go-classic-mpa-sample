@@ -10,6 +10,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/support/i18n"
 	"github.com/podhmo/go-classic-mpa-sample/support/inputlimits"
 	"github.com/podhmo/go-classic-mpa-sample/support/layout"
+	"github.com/podhmo/go-classic-mpa-sample/support/routepath"
 	"github.com/podhmo/go-classic-mpa-sample/support/uimessages"
 	"github.com/podhmo/go-classic-mpa-sample/support/workspace"
 	"go.laravel.com/model"
@@ -128,7 +129,11 @@ func Store(r *lweb.Request) *lweb.Response {
 		return lweb.Fail(err)
 	}
 
-	return lweb.Redirect("/w/" + in.Slug + "/issues").WithStatus(http.StatusSeeOther)
+	issuesURL, err := routepath.Path(r, "issues.index", "workspace", in.Slug)
+	if err != nil {
+		return lweb.Fail(err)
+	}
+	return lweb.Redirect(issuesURL).WithStatus(http.StatusSeeOther)
 }
 
 func Delete(r *lweb.Request) *lweb.Response {
