@@ -1360,3 +1360,6 @@ pull create/edit/updateのserver-side URLを `routepath` へ移した。backend/
 ## 実装ログ: issue list query URL の named route 化（2026-12-10）
 
 issue status/label/page/fragment query URL生成を `routepath` へ移した。backend/internal変更で出力path/queryは不変のため `make test-storybook` は省略した。
+## 実装ログ: pull list query URL の named route 化（2026-12-10）
+
+pull status/page query URL生成を `routepath` へ移した。backend/internal変更で出力path/queryは不変のため `make test-storybook` は省略した。

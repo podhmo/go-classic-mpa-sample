@@ -49,7 +49,7 @@ func New(ctx context.Context) template.FuncMap {
 		"issueLabelURL": func(ws *models.Workspace, f issueload.ListFilter, labelID int64) string {
 			return issueload.LabelURL(ctx, ws, f, labelID)
 		},
-		"pullStatusURL": pullload.StatusURL,
+		"pullStatusURL": func(f pullload.ListFilter, status string) string { return pullload.StatusURL(ctx, f, status) },
 		"shortRef":      pullgit.ShortRef,
 		"markdownWS": func(ws *models.Workspace, body string) template.HTML {
 			if ws == nil {

@@ -1836,3 +1836,7 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 
 - `urls.Params` はroute parameterに一致しないkeyをquery string化し、`url.Values.Encode` と同じくkey順でencodeする。既存のfilter/pager URLも同じencoderなので、query orderingを変えずにnamed routeへ移せる。empty値は従来通りmapへ入れず省略する。
 - server-side list URL builderではmissing/invalid routeはuser inputではなくprogrammer/configuration errorなので `routepath.MustPath` を使う。request path由来の値はURL生成のparameter値であり、route存在やparameter名の正しさには依存しない。
+
+## pull filter query URLもnamed routeのextra paramsから生成する（2026-12-10）
+
+- pull pager/status tabもissueと同じく `urls.Params` のquery化を使う。status/sortを常に出す既存contractと、status tabではsort/pageを出さない既存contractは変えない。

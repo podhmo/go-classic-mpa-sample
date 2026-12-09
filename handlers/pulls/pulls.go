@@ -151,7 +151,7 @@ func listPage(r *lweb.Request) (pullListPage, error) {
 		Total:           total,
 		Page:            f.Page,
 		TotalPages:      totalPages,
-		Pager:           pager.New(f.Page, totalPages, func(page int) string { return pullload.ListURL(f, page) }),
+		Pager:           pager.New(f.Page, totalPages, func(page int) string { return pullload.ListURL(r, f, page) }),
 		HasActiveFilter: f.Query != "" || f.Status != models.PullStatusOpen || f.Sort != "newest",
 	}
 	if total > 0 {

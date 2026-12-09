@@ -5,16 +5,16 @@ package pullload
 import (
 	"context"
 	"database/sql"
-	"net/url"
-	"strconv"
 
 	"go.laravel.com/db"
 	"go.laravel.com/model"
+	"go.laravel.com/urls"
 	lweb "go.laravel.com/web"
 
 	"github.com/podhmo/go-classic-mpa-sample/models"
 	"github.com/podhmo/go-classic-mpa-sample/support/layout"
 	"github.com/podhmo/go-classic-mpa-sample/support/pager"
+	"github.com/podhmo/go-classic-mpa-sample/support/routepath"
 	"github.com/podhmo/go-classic-mpa-sample/support/workspace"
 )
 
@@ -113,26 +113,23 @@ func CommentInPull(ctx context.Context, prID, commentID int64) (*models.PullComm
 	return &comment, nil
 }
 
-func ListURL(f ListFilter, page int) string {
-	v := url.Values{}
-	v.Set("status", f.Status)
+func ListURL(ctx context.Context, f ListFilter, page int) string {
+	params := urls.Params{"status": f.Status, "sort": f.Sort}
 	if f.Query != "" {
-		v.Set("q", f.Query)
+		params["q"] = f.Query
 	}
-	v.Set("sort", f.Sort)
 	if page > 1 {
-		v.Set("page", strconv.Itoa(page))
+		params["page"] = page
 	}
-	return "/pulls?" + v.Encode()
+	return routepath.MustPath(ctx, "pulls.index", params)
 }
 
-func StatusURL(f ListFilter, status string) string {
-	v := url.Values{}
-	v.Set("status", status)
+func StatusURL(ctx context.Context, f ListFilter, status string) string {
+	params := urls.Params{"status": status}
 	if f.Query != "" {
-		v.Set("q", f.Query)
+		params["q"] = f.Query
 	}
-	return "/pulls?" + v.Encode()
+	return routepath.MustPath(ctx, "pulls.index", params)
 }
 
 // PullFromRoute resolves the `{id}` pull route parameter with its author.
