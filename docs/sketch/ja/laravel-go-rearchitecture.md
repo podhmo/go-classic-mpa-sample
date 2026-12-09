@@ -983,3 +983,9 @@ restoreはarchived labelのactive化・color更新・version incrementを確認�
 
 完全なpackage splitには6つのnarrow backend interfaceをexportするか、classic wire testsを別packageへ移す必要がある。frozen `/api/v1` wire handlingを単一ownerに保つ利点に対してchurnが大きいため、このsliceではsplitせず、classic専用interfaceを `ClassicStore` と命名し直し、request handlerから未使用になったwide `store` fieldを削除した。`go test ./internal/api` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。
 
+## 実装ログ: classic storybook の legacycontract alias identity 修正（2026-12-09）
+
+legacy contract owner抽出後、classic storybookはminigo interpret時に `[]store.Label` / `[]legacycontract.Label`、`[]*store.DiscussionComment` / `[]*legacycontract.DiscussionComment` を別型扱いして全storyがtrapしていた。Go compile上はaliasで同一でも、minigoの型identityが追随しない。fixture structのnested field literalとdeep-copy helperだけcanonical `legacycontract` typeへ寄せ、interface method signature側はclassic `store` aliasのまま残した。
+
+これで `make test-storybook` が再び通る。storybook testはclassic comparison laneとLaravel laneの両方を含むため、alias ownerを動かすsliceではUI非変更でも一度実行する必要がある。`make test-storybook` を通した。
+

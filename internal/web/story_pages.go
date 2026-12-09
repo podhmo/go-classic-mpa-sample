@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/podhmo/go-classic-mpa-sample/internal/legacycontract"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 )
 
@@ -52,7 +53,7 @@ var (
 			Body:        "A very long single-line title to check clamping.",
 			Status:      store.StatusOpen,
 			CreatedAt:   storyTime2, UpdatedAt: storyTime2,
-			Labels: []store.Label{*storyLabels[0], *storyLabels[3]},
+			Labels: []legacycontract.Label{*storyLabels[0], *storyLabels[3]},
 		},
 		{
 			ID: 2, Title: "Improve responsive layout",
@@ -60,7 +61,7 @@ var (
 			Body:        "The filter bar wraps poorly on narrow screens.",
 			Status:      store.StatusOpen,
 			CreatedAt:   storyTime, UpdatedAt: storyTime2,
-			Labels: []store.Label{*storyLabels[1]},
+			Labels: []legacycontract.Label{*storyLabels[1]},
 		},
 		{
 			ID: 1, Title: "Fix escaping in titles",
@@ -68,7 +69,7 @@ var (
 			Body:        "Done.",
 			Status:      store.StatusClosed,
 			CreatedAt:   storyTime, UpdatedAt: storyTime,
-			Labels: []store.Label{*storyLabels[0], *storyLabels[2]},
+			Labels: []legacycontract.Label{*storyLabels[0], *storyLabels[2]},
 		},
 	}
 
@@ -78,7 +79,7 @@ var (
 		Body:        "The **filter bar** wraps poorly on narrow screens.\n\n- [ ] check 360px\n- [ ] check `label` select\n\n> [!NOTE]\n> Single newlines should render as line breaks.",
 		Status:      store.StatusOpen,
 		CreatedAt:   storyTime, UpdatedAt: storyTime2,
-		Labels: []store.Label{*storyLabels[0], *storyLabels[1]},
+		Labels: []legacycontract.Label{*storyLabels[0], *storyLabels[1]},
 	}
 
 	storyComments = []*store.Comment{
@@ -107,7 +108,7 @@ var (
 			Body:        "I cannot find where the palette is defined.",
 			Category:    *storyCategories[3],
 			CreatedAt:   storyTime, UpdatedAt: storyTime2,
-			Labels:   []store.Label{*storyDLabels[0]},
+			Labels:   []legacycontract.Label{*storyDLabels[0]},
 			Answered: true,
 		},
 		{
@@ -125,7 +126,7 @@ var (
 		Body:        "I cannot find where the **palette** is defined.",
 		Category:    *storyCategories[3],
 		CreatedAt:   storyTime, UpdatedAt: storyTime2,
-		Labels:   []store.Label{*storyDLabels[0], *storyArchivedLabels[1]},
+		Labels:   []legacycontract.Label{*storyDLabels[0], *storyArchivedLabels[1]},
 		Answered: true,
 	}
 
@@ -133,12 +134,12 @@ var (
 		{
 			ID: 1, DiscussionID: 2, Body: "Look at `label_color` in the seed data.", CreatedAt: storyTime,
 			IsAnswer: true,
-			Comments: []*store.DiscussionComment{
+			Comments: []*legacycontract.DiscussionComment{
 				{ID: 3, ThreadID: 1, Body: "That was it — thank you!", CreatedAt: storyTime2},
 			},
 		},
 		{ID: 2, DiscussionID: 2, Body: "Same question on Firefox.", CreatedAt: storyTime2,
-			Comments: []*store.DiscussionComment{
+			Comments: []*legacycontract.DiscussionComment{
 				{ID: 4, ThreadID: 2, Body: "On Firefox the dialog never opens.", CreatedAt: storyTime2},
 				{ID: 5, ThreadID: 2, Body: "That's a known `showModal()` quirk — see #12.", CreatedAt: storyTime3},
 				{ID: 6, ThreadID: 2, Body: "Workaround: fall back to `hidden` toggling.", CreatedAt: storyTime3},
@@ -151,28 +152,28 @@ var (
 	// for the default detail stories.
 	storyCommentsModerated = []*store.Comment{
 		{ID: 1, IssueID: 2, Body: "Reproduced on Firefox at 360px.", CreatedAt: storyTime,
-			Moderation: store.Moderation{EditedAt: storyTime2}},
+			Moderation: legacycontract.Moderation{EditedAt: storyTime2}},
 		{ID: 2, IssueID: 2, Body: "The select keeps its intrinsic width; see `min-width` on `.filter-field`.", CreatedAt: storyTime2},
 		{ID: 3, IssueID: 2, Body: "BUY MY COINS NOW!!!", CreatedAt: storyTime3,
-			Moderation: store.Moderation{Hidden: true, HiddenReason: store.HideReasonSpam}},
+			Moderation: legacycontract.Moderation{Hidden: true, HiddenReason: store.HideReasonSpam}},
 	}
 
 	storyDThreadsModerated = []*store.DiscussionThread{
 		{
 			ID: 1, DiscussionID: 2, Body: "Look at `label_color` in the seed data.", CreatedAt: storyTime,
 			IsAnswer:   true,
-			Moderation: store.Moderation{EditedAt: storyTime2},
-			Comments: []*store.DiscussionComment{
+			Moderation: legacycontract.Moderation{EditedAt: storyTime2},
+			Comments: []*legacycontract.DiscussionComment{
 				{ID: 3, ThreadID: 1, Body: "That was it — thank you!", CreatedAt: storyTime2},
 			},
 		},
 		{
 			ID: 2, DiscussionID: 2, Body: "Same question on Firefox.", CreatedAt: storyTime2,
-			Moderation: store.Moderation{Hidden: true, HiddenReason: store.HideReasonDuplicate},
-			Comments: []*store.DiscussionComment{
+			Moderation: legacycontract.Moderation{Hidden: true, HiddenReason: store.HideReasonDuplicate},
+			Comments: []*legacycontract.DiscussionComment{
 				{ID: 4, ThreadID: 2, Body: "On Firefox the dialog never opens.", CreatedAt: storyTime2},
 				{ID: 5, ThreadID: 2, Body: "That's a known `showModal()` quirk — see #12.", CreatedAt: storyTime3,
-					Moderation: store.Moderation{Hidden: true, HiddenReason: store.HideReasonOffTopic}},
+					Moderation: legacycontract.Moderation{Hidden: true, HiddenReason: store.HideReasonOffTopic}},
 			},
 		},
 	}
@@ -870,8 +871,8 @@ func cloneDThreads(src []*store.DiscussionThread) []*store.DiscussionThread {
 	return out
 }
 
-func cloneDComments(src []*store.DiscussionComment) []*store.DiscussionComment {
-	out := make([]*store.DiscussionComment, len(src))
+func cloneDComments(src []*legacycontract.DiscussionComment) []*legacycontract.DiscussionComment {
+	out := make([]*legacycontract.DiscussionComment, len(src))
 	for i, c := range src {
 		cc := *c
 		out[i] = &cc
@@ -1399,7 +1400,7 @@ func (storyStore) DeleteWorkspace(ctx context.Context, slug string) error {
 }
 
 // ---------------------------------------------------------------------------
-var storyPullAuthors = []*store.User{
+var storyPullAuthors = []*legacycontract.User{
 	{ID: 1, Name: "demo"},
 	{ID: 2, Name: "taro"},
 }

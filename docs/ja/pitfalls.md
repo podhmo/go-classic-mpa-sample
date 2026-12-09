@@ -199,6 +199,10 @@ legacy store DTOはworkspace共有labelを `WorkspaceID=0`、review anchorを空
 `route.Handle("/", handler)` はAPI prefixそのものへだけmatchし、subtreeには `/{path...}` が必要である。逆にwildcardだけではprefix exactを外しうる。またLaravel kernelはrouting前にtrailing slashを落とすので、Go `http.ServeMux` のtrailing slash semanticsがfrozen contractになっているAPIは、canonical route化してもouter wrapper側にstdlib pathを残さないと `/api/v1/x/` が404ではなくcanonical routeへ届いてしまう。
 
 
+## minigo storybookとtype alias
+
+- **minigoはcross-package type aliasのidentityをGo compilerどおりには解けないことがある**: `type Label = legacycontract.Label` でも、minigo interpret中のcomposite literal assignmentでは `[]store.Label` と `[]legacycontract.Label` が別型扱いされ、package initialization全体がtrapすることがある。classic fixtureのnested field literalはcanonical owner (`legacycontract`) の型で書き、interface method signature側のaliasとは混ぜない。`make test-storybook` でしか再現しないため、owner抽出後はstorybook testを早めに回す。
+
 ## Laravel test harness
 
 - **`webtest` のform POSTはbrowser-likeに `Sec-Fetch-Site: same-origin` を送るため `_token` scrapingが要らない**: migration中にgeneric `http.Client` の手順を持ち込むとsession token前提のboilerplateが残る。redirect-back validationは `client.From(form).Post(...)`、success redirectのLocationだけを見たい場合は `WithoutRedirects()` を使う。cross-site negativeは `WithHeader("Sec-Fetch-Site", "cross-site")` で明示する。
