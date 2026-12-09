@@ -14,6 +14,13 @@
 - **resource mutationと `changes` hintは Laravel transaction callback ctxでatomicに書く**: legacy storeの `commitTx` を写すのではなく、移行したresourceでは `model.Create/Delete` などと `changes` insertを同じ `db.TransactionWithAttempts` に入れる。最初の適用は browser workspace create/delete。`changes` はSSE invalidation hintのwrite-through logであり、framework eventへ分離しない。
 - **optimistic concurrencyは unconditional model writeへ退化させない**: versioned resourceをLaravelへ移すとき、`WHERE version = expected` を失う `model.Save` だけでは legacy contractを保てない。labelのようにconditional updateが必要な場所では Laravel query builderを使い、missing rowとversion conflictを区別する。
 
+## production service/bootstrap ownership（2026-12-09）
+
+- **SSE invalidation hubは `services.New` が構築するshared serviceにする**: upstream `services.md` はstartup時に一度構築するshared in-process stateを `Services` に置く指針で、`internal/events.Hub` はmutex付きのin-process fan-outなので正にこの形状である。bootstrap/cmdがhubを外部注入する必要はなく、cmdはapp構築後に `services.From(app.Context(ctx)).Hub` をwatcherへ渡す。
+- **`internal/events` はupstreamのframework event/listenerと同一概念に寄せない**: zatudanのhubは `changes` tableをwrite-through logとするSSE invalidation hint配送で、upstream `events/` + `listeners.All` + `event.Dispatch` のdomain event機構ではない。古典的SSR + SSE invalidationを固定軸にする以上、このcontractはframework eventへ分離しない。
+- **pull git repoのconstructionはcmd/bootstrap境界に残す**: `-repo` flag、`-db`近傍auto-detect、`off`、explicit pathのstartup errorはprocess CLI contractで、`services.New`はerrorを返せずenvしか読まないupstream shapeに乗らない。accessは引き続き `services.From(r).Pulls` に統一するが、optionalな外部serviceとしてbootstrapが `Pulls` fieldへ注入する。
+- **`services.New` はupstreamと同じ2引数shapeへ戻し、variadic dependency hackを撤去する**: pull repoだけ必要なbootstrap closureが `services.New` の返り値へ `Pulls` を代入する。integration実装は `internal/gitrepo` ownerに残し、`services` がinterfaceを通して依存する方向は変えない。
+
 ## Laravel shell home/locale slice（2026-12-09、Laravel Go 移植実験）
 
 - **`/` と `/locale` の production ownership は Laravel front controller に移す**: root は default workspace → first workspace → `/workspaces` の redirect、`/locale` は normalized lang cookie + same-origin Referer への 303 を legacy と同じにする。legacy 側 implementation は direct mount/storybook 互換のためまだ残す。
