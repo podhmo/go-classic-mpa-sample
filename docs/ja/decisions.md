@@ -1537,3 +1537,8 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 
 - SSE incremental readのため残るcustom harnessでも、テスト対象はLaravel routeのevent streamでありclassic fallbackではない。fallbackを実際に観測しない限り `internal/web` / `internal/store` をconstructせず、production styled fallbackを渡す。
 - classic implementationをconstructしてよいのは、comparison fallbackそのものやlegacy session rejectionのようにfrozen behaviorを対象にするtestだけである。
+
+## client API testsのfixture backendもproduction migration/actionで用意する（2026-12-10）
+
+- `internal/client` が外部へ返すDTO/error vocabularyはfrozen legacy contractのままだが、remote API harnessのdatabase準備やfixture writeにclassic store implementationを使う必要はない。API serverがproduction adapterなら、fixture DBもLaravel migrations/master seederで作り、user/token/issue/demo dataはproduction actions/seedersで投入する。
+- test-only `clientFixture` はfrozen store convenience methodの形を残すadapterであり、production domain ownerではない。wire DTOとerror mappingのcompatibility test対象は変えない。

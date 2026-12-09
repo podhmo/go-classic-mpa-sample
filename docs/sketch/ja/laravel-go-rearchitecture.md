@@ -1156,3 +1156,6 @@ repo-dependent pull custom harnessからfrozen classic store fixtureを除去し
 ## 実装ログ: SSE custom harness fallback の production fallback 化（2026-12-10）
 
 issue/discussion/workspace list SSEとissue/discussion detail SSEのcustom harnessからclassic `internal/web`/`internal/store` constructionを外し、production styled fallbackへ切り替えた。shared databaseを使うdetail SSEではmaster dataをproduction seederで用意する。これによりfeature tests内のfrozen store依存はauth legacy-session rejectionとfallback comparison testsだけになった。`go test ./tests/feature -run 'TestIssueEventsUsesLaravelEventStream|TestIssueDetailEventsUseLaravelEventStream|TestDiscussionEvents|TestDiscussionDetailEventsUseLaravelEventStream|TestWorkspaceEventsUsesLaravelEventStream' -count=1 -v` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。
+## 実装ログ: client API fixture backend の production migration/action 化（2026-12-10）
+
+`internal/client` testsのAPI harnessから `store.FromDB` を外し、Laravel migrationsとproduction master seederでDBを準備する形へ移した。fixture user/token/issue/demo dataはtest-only `clientFixture`経由でproduction actions/seedersを呼ぶ。clientが返すfrozen DTO/error vocabularyはwire contractなので変更しない。`go test ./internal/client -count=1` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。
