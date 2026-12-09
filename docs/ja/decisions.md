@@ -1718,3 +1718,8 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 
 - changes tableのinsert/list/purgeは `models.Change` とtype-aware model builderを使う。`seq`はentity keyではなくcross-process orderingなのでpublic eventでは従来どおりSeqと呼び、model側ではID fieldを `db:"seq"` に対応付ける。
 - high-water markの `COALESCE(MAX(seq), 0)` だけはaggregate readなのでraw queryに残す。SSE hubやretention/polling semanticsは変えない。
+
+## issue listのlabel/author filterはWhereHasに置く（2026-12-10）
+
+- issue list検索のlabel/author条件とlabel dropdown filterは、pivot/user tableのcorrelated subqueryを手書きせず `WhereHas` へ寄せる。case-insensitive label名、issue kind、shared/current workspace scope、関連rowの存在条件は変えない。
+- pivot table自体はissue-label relationship metadataが所有する。raw correlated SQLが残るのはaliasやjoinが本質的な検索ではなく、write-sideのarchived-label retentionとdiscussion chain integrityだけに限定する。

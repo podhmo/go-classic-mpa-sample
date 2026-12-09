@@ -142,30 +142,23 @@ func filteredIssues(wsID int64, f ListFilter) *model.Builder[models.Issue] {
 		query = query.WhereRaw("(instr(lower(title), lower(?)) > 0 OR instr(lower(body), lower(?)) > 0)", term, term)
 	}
 	for _, name := range search.Labels {
-		linkedLabel := db.Table("issue_labels as il").
-			SelectRaw("1").
-			Join("labels as l", "l.id", "=", "il.label_id").
-			WhereColumn("il.issue_id", "=", "issues.id").
-			Where("l.kind", "=", models.LabelKindIssue).
-			WhereRaw("lower(l.name) = lower(?)", name).
-			WhereGroup(func(q *db.Query) *db.Query {
-				return q.WhereNull("l.workspace_id").OrWhere("l.workspace_id", "=", wsID)
-			})
-		query = query.WhereExists(linkedLabel)
+		query = query.WhereHas("labels", func(q *model.Builder[models.Label]) *model.Builder[models.Label] {
+			return q.Where("kind", "=", models.LabelKindIssue).
+				WhereRaw("lower(name) = lower(?)", name).
+				WhereGroup(func(q *model.Builder[models.Label]) *model.Builder[models.Label] {
+					return q.WhereNull("workspace_id").OrWhere("workspace_id", "=", wsID)
+				})
+		})
 	}
 	for _, name := range search.Authors {
-		author := db.Table("users as ua").
-			SelectRaw("1").
-			WhereColumn("ua.id", "=", "issues.author_id").
-			Where("ua.name", "=", name)
-		query = query.WhereExists(author)
+		query = query.WhereHas("author", func(q *model.Builder[models.User]) *model.Builder[models.User] {
+			return q.Where("name", "=", name)
+		})
 	}
 	if f.LabelID > 0 {
-		link := db.Table("issue_labels as il").
-			SelectRaw("1").
-			WhereColumn("il.issue_id", "=", "issues.id").
-			Where("il.label_id", "=", f.LabelID)
-		query = query.WhereExists(link)
+		query = query.WhereHas("labels", func(q *model.Builder[models.Label]) *model.Builder[models.Label] {
+			return q.Where("id", "=", f.LabelID)
+		})
 	}
 	return query
 }
