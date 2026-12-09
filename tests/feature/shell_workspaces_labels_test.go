@@ -523,6 +523,17 @@ func TestLabelManagementUsesLaravelRoutes(t *testing.T) {
 	}
 
 	client.WithoutRedirects().Post(fmt.Sprintf("/w/default/labels/%d/archive", shared.ID), url.Values{
+		"archived": {"bogus"},
+	}).AssertStatus(http.StatusBadRequest)
+	unarchived, err := model.Find[models.Label](client.Context(), shared.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if unarchived.Archived {
+		t.Fatal("invalid archive value mutated the shared label")
+	}
+
+	client.WithoutRedirects().Post(fmt.Sprintf("/w/default/labels/%d/archive", shared.ID), url.Values{
 		"archived": {"1"},
 	}).AssertStatus(http.StatusSeeOther).
 		AssertRedirect(labelsURL)

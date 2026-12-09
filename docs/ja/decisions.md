@@ -1985,3 +1985,7 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 ## pull files open-line queryはframework validation + raw-side postprocess（2026-12-10）
 
 - `path/line/side` は `QueryInto` と declarative ruleでparseする。ただしinvalid `side` はmissing `side` とwire意味が違うため、postprocessでraw queryを一度だけ見て区別する。これはframeworkへ全てを無理に載せるのではなく、legacyのforgiving semanticsを保ったまま型付きbindingを使う例である。
+
+## label archive inputもrequest binding owner（2026-12-10）
+
+- archive/restoreの `archived` enumはhidden inputなのでpartial form error表示を持たない。そのためinvalid inputはframeworkの通常error bagへ進めず、従来通りstable localized 400へ写像する。binding自体は `ValidateInto` に寄せ、manual `FormValue` + direct `validation.Validate` の二段構えを残さない。

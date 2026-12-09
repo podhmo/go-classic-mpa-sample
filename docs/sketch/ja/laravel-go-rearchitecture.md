@@ -1495,3 +1495,6 @@ stdlib `WithLocale`/`SetLocale`とrequest context locale stateをinternal/webへ
 ## 実装ログ: pull open-line query の framework binding 化（2026-12-10）
 
 pull filesのopen-line queryを `QueryInto` / declarative rulesへ移し、invalid sideでformを開かないregression testを追加した。テンプレート/CSSの変更はないため `make test-storybook` は省略した。
+## 実装ログ: label archive input の framework binding 化（2026-12-10）
+
+label archive inputを `ValidateInto` へ移し、invalid enumがlabelを変更せず400になるregression testを追加した。テンプレート/CSSの変更はないため `make test-storybook` は省略した。
