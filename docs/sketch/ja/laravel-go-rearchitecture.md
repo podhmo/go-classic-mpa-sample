@@ -971,3 +971,9 @@ restoreはarchived labelのactive化・color更新・version incrementを確認�
 
 これにより `go list -deps github.com/podhmo/go-classic-mpa-sample/internal/cli` は `internal/store` を含まない。CLIが外部へ返すDTO/error vocabularyはfrozen `legacycontract` のままだが、local write/read semanticsはserverと同じmodel/actionになる。新しいtestはfresh DBでdefault workspace/master labelが使え、production migrationが記録され、legacy sessions tableが再生されないことを確認する。既存CLI testsの多くはまだclassic store seamを使うため、production backend化は次sliceとする。`go test ./internal/cli -run 'TestDefaultLocalBackendPreparesLaravelSchemaWithoutLegacyStore|TestAuthTokenUsesDefaultLaravelTokenStore'` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。
 
+## 実装ログ: zatu local CLI testsのproduction backend化（2026-12-09）
+
+`internal/cli` の `localOptions` はdefault `OpenLocal` / `OpenTokenStore` を固定DB pathへ向ける薄いseamへ変え、既存のissue/comment/label/discussion/pull/workspace command testsをproduction localBackendで実行するようにした。`store.Open` はfixture seed用途には残るが、command実行時のread/write backendではない。
+
+この切り替えで `go test ./internal/cli -count=1` は変更なしに通り、frozen CLI output/error contractはproduction semanticsで現行testの範囲を満たすことを確認した。test差分が出なかったため compatibility reframeは不要だった。UI surfaceは触っていないため `make test-storybook` は省略した。
+

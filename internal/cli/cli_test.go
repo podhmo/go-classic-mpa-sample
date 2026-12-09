@@ -32,21 +32,13 @@ func run(t *testing.T, o Options, args ...string) (code int, stdout, stderr stri
 // localOptions points every command at dbPath's temp database.
 func localOptions(t *testing.T, dbPath string) Options {
 	t.Helper()
+	defaults := (Options{}).withDefaults()
 	return Options{
 		OpenLocal: func(ctx context.Context, _ string, ws string) (Backend, io.Closer, error) {
-			st, err := store.Open(dbPath)
-			if err != nil {
-				return nil, nil, err
-			}
-			be, err := st.In(ctx, ws)
-			if err != nil {
-				st.Close()
-				return nil, nil, err
-			}
-			return be, st, nil
+			return defaults.OpenLocal(ctx, dbPath, ws)
 		},
 		OpenTokenStore: func(string) (TokenStore, error) {
-			return store.Open(dbPath)
+			return defaults.OpenTokenStore(dbPath)
 		},
 		OpenRemote: func(string, string, string) (Backend, error) {
 			t.Fatal("remote backend used in local-mode test")
