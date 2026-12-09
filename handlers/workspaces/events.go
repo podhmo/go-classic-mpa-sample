@@ -1,4 +1,4 @@
-package laravelapp
+package workspaces
 
 import (
 	"strconv"
@@ -12,7 +12,7 @@ import (
 // response primitive. Payloads stay volatile hints; the browser re-fetches
 // the server-rendered list fragment instead of trusting streamed HTML or
 // client-side markdown/data reconstruction.
-func (h *Workspaces) Events(r *lweb.Request) *lweb.Response {
+func (h *Handlers) Events(r *lweb.Request) *lweb.Response {
 	if h.hub == nil {
 		return lweb.Abort(404)
 	}

@@ -18,6 +18,11 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
+	"github.com/podhmo/go-classic-mpa-sample/support/apperror"
+	"github.com/podhmo/go-classic-mpa-sample/support/i18n"
+	"github.com/podhmo/go-classic-mpa-sample/support/layout"
+	"github.com/podhmo/go-classic-mpa-sample/support/partial"
+	"github.com/podhmo/go-classic-mpa-sample/support/workspace"
 )
 
 type pullStore interface {
@@ -172,7 +177,7 @@ func shortPullRef(ref string) string {
 }
 
 func (h *Pulls) page(r *lweb.Request) (workspacePage, error) {
-	base, err := (&Workspaces{store: h.store}).page(r)
+	base, err := layout.Resolve(r, h.store)
 	if err != nil {
 		return workspacePage{}, err
 	}
@@ -236,7 +241,7 @@ func (h *Pulls) listPage(r *lweb.Request) (pullListPage, error) {
 func (h *Pulls) Index(r *lweb.Request) *lweb.Response {
 	page, err := h.listPage(r)
 	if err != nil {
-		return workspaceError(err)
+		return workspace.Error(err)
 	}
 	return lweb.View("pulls.index", page)
 }
@@ -265,7 +270,7 @@ func (h *Pulls) formPage(r *lweb.Request, input store.PRInput, heading, action, 
 }
 
 func (h *Pulls) createPage(r *lweb.Request, input store.PRInput) (pullFormPage, error) {
-	lang := localeStateFrom(r.Context()).Lang
+	lang := i18n.StateFrom(r.Context()).Lang
 	return h.formPage(r, input,
 		legacyweb.MessageText(lang, "NewPull"),
 		"/pulls",
@@ -308,13 +313,13 @@ func (h *Pulls) createFormFragment(r *lweb.Request, input store.PRInput) *lweb.R
 
 func (h *Pulls) createFormInvalid(r *lweb.Request, invalid *lweb.InputError, form pullInput) *lweb.Response {
 	input := store.PRInput{BaseRef: form.Base, HeadRef: form.Head, Title: form.Title, Body: form.Body}
-	return invalidPartialForm(r, invalid, pullOldInput(form), func() *lweb.Response {
+	return partial.InvalidForm(r, invalid, pullOldInput(form), func() *lweb.Response {
 		return h.createFormFragment(r, input)
 	})
 }
 
 func (h *Pulls) createRefsInvalid(r *lweb.Request, form pullInput) *lweb.Response {
-	invalid := inputError("refs", legacyweb.MessageText(form.lang, "ErrRefsInvalid"))
+	invalid := partial.InputError("refs", legacyweb.MessageText(form.lang, "ErrRefsInvalid"))
 	if res := h.createFormInvalid(r, invalid, form); res != nil {
 		return res
 	}
@@ -322,9 +327,9 @@ func (h *Pulls) createRefsInvalid(r *lweb.Request, form pullInput) *lweb.Respons
 }
 
 func (h *Pulls) Store(r *lweb.Request) *lweb.Response {
-	form := pullInput{lang: localeStateFrom(r.Context()).Lang}
+	form := pullInput{lang: i18n.StateFrom(r.Context()).Lang}
 	if err := r.ValidateInto(&form); err != nil {
-		if res := h.createFormInvalid(r, validationInputError(err), form); res != nil {
+		if res := h.createFormInvalid(r, partial.ValidationInputError(err), form); res != nil {
 			return res
 		}
 		return lweb.Fail(err)
@@ -375,7 +380,7 @@ func (h *Pulls) Store(r *lweb.Request) *lweb.Response {
 
 	detailURL := fmt.Sprintf("/pulls/%d", id)
 	var res *lweb.Response
-	if wantsPartial(r) {
+	if partial.Wants(r) {
 		page, pageErr := h.createPage(r, in)
 		if pageErr != nil {
 			return lweb.Fail(pageErr)
@@ -407,7 +412,7 @@ func (h *Pulls) editPage(r *lweb.Request) (pullFormPage, *store.PullRequest, err
 		Body:            pr.Body,
 		ExpectedVersion: pr.Version,
 	}
-	lang := localeStateFrom(r.Context()).Lang
+	lang := i18n.StateFrom(r.Context()).Lang
 	detailURL := fmt.Sprintf("/pulls/%d", pr.ID)
 	page, err := h.formPage(r, input,
 		fmt.Sprintf(legacyweb.MessageText(lang, "EditPull"), pr.ID),
@@ -431,7 +436,7 @@ func (h *Pulls) Edit(r *lweb.Request) *lweb.Response {
 }
 
 func (h *Pulls) editFormInvalid(r *lweb.Request, invalid *lweb.InputError, form pullInput) *lweb.Response {
-	return invalidPartialForm(r, invalid, pullOldInput(form), func() *lweb.Response {
+	return partial.InvalidForm(r, invalid, pullOldInput(form), func() *lweb.Response {
 		page, _, err := h.editPage(r)
 		if err != nil {
 			return lweb.Fail(err)
@@ -445,17 +450,17 @@ func (h *Pulls) Update(r *lweb.Request) *lweb.Response {
 	if err != nil {
 		return pullError(err)
 	}
-	form := pullInput{lang: localeStateFrom(r.Context()).Lang}
+	form := pullInput{lang: i18n.StateFrom(r.Context()).Lang}
 	if err := r.ValidateInto(&form); err != nil {
-		if res := missingVersionConflict(form.Version); res != nil {
+		if res := partial.MissingVersionConflict(form.Version); res != nil {
 			return res
 		}
-		if res := h.editFormInvalid(r, validationInputError(err), form); res != nil {
+		if res := h.editFormInvalid(r, partial.ValidationInputError(err), form); res != nil {
 			return res
 		}
 		return lweb.Fail(err)
 	}
-	if res := missingVersionConflict(form.Version); res != nil {
+	if res := partial.MissingVersionConflict(form.Version); res != nil {
 		return res
 	}
 
@@ -471,7 +476,7 @@ func (h *Pulls) Update(r *lweb.Request) *lweb.Response {
 	}
 
 	var res *lweb.Response
-	if wantsPartial(r) {
+	if partial.Wants(r) {
 		page.Input = input
 		res = lweb.View("pulls.form", struct {
 			pullFormPage
@@ -488,15 +493,15 @@ func pullError(err error) *lweb.Response {
 	case errors.Is(err, store.ErrNotFound):
 		return lweb.Abort(http.StatusNotFound)
 	case errors.Is(err, store.ErrVersionConflict):
-		return localizedFailure(http.StatusConflict, "ErrVersionConflictH", "ErrVersionConflictM", err)
+		return apperror.Failure(http.StatusConflict, "ErrVersionConflictH", "ErrVersionConflictM", err)
 	case errors.Is(err, store.ErrInvalidPRTransition):
-		return localizedFailure(http.StatusConflict, "ErrPRTransitionH", "ErrPRTransitionM", err)
+		return apperror.Failure(http.StatusConflict, "ErrPRTransitionH", "ErrPRTransitionM", err)
 	case errors.Is(err, store.ErrMergeInProgress):
-		return localizedFailure(http.StatusConflict, "ErrNotMergeableH", "ErrMergeInProgress", err)
+		return apperror.Failure(http.StatusConflict, "ErrNotMergeableH", "ErrMergeInProgress", err)
 	case errors.Is(err, store.ErrDuplicatePR):
-		return localizedFailure(http.StatusConflict, "ErrDupPRH", "ErrDupPRM", err)
+		return apperror.Failure(http.StatusConflict, "ErrDupPRH", "ErrDupPRM", err)
 	case errors.Is(err, store.ErrSameRef):
-		return localizedFailure(http.StatusUnprocessableEntity, "ErrSameRefH", "ErrSameRefM", err)
+		return apperror.Failure(http.StatusUnprocessableEntity, "ErrSameRefH", "ErrSameRefM", err)
 	default:
 		return lweb.Fail(err)
 	}

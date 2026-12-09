@@ -17,6 +17,10 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/internal/export"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
+	"github.com/podhmo/go-classic-mpa-sample/support/apperror"
+	"github.com/podhmo/go-classic-mpa-sample/support/i18n"
+	"github.com/podhmo/go-classic-mpa-sample/support/partial"
+	"github.com/podhmo/go-classic-mpa-sample/support/workspace"
 )
 
 type discussionDetailPage struct {
@@ -96,7 +100,7 @@ func (h *Discussions) detailPage(r *lweb.Request) (discussionDetailPage, error) 
 		if err != nil {
 			return discussionDetailPage{}, err
 		}
-		return discussionDetailPage{}, &canonicalWorkspaceRedirect{target: rebaseLaravelWorkspacePath(r, "/w/"+real.Slug)}
+		return discussionDetailPage{}, &workspace.CanonicalRedirect{Target: workspace.RebasePath(r, "/w/"+real.Slug)}
 	}
 	threads, err := h.store.ListDiscussionThreads(r, discussion.ID)
 	if err != nil {
@@ -161,7 +165,7 @@ func (h *Discussions) replyPage(r *lweb.Request) (discussionDetailPage, error) {
 func (h *Discussions) Show(r *lweb.Request) *lweb.Response {
 	page, err := h.detailPage(r)
 	if err != nil {
-		return workspaceError(err)
+		return workspace.Error(err)
 	}
 	return lweb.View("discussions.show", page)
 }
@@ -169,7 +173,7 @@ func (h *Discussions) Show(r *lweb.Request) *lweb.Response {
 func (h *Discussions) Markdown(r *lweb.Request) *lweb.Response {
 	page, err := h.detailPage(r)
 	if err != nil {
-		return workspaceError(err)
+		return workspace.Error(err)
 	}
 	return lweb.Text(export.DiscussionMarkdown(page.Discussion, page.Threads, page.Workspace.Slug)).
 		WithHeader("Content-Type", "text/markdown; charset=utf-8").
@@ -182,7 +186,7 @@ func (h *Discussions) DetailEvents(r *lweb.Request) *lweb.Response {
 	}
 	page, err := h.detailPage(r)
 	if err != nil {
-		return workspaceError(err)
+		return workspace.Error(err)
 	}
 	ch, unsub := h.hub.Subscribe(events.DiscussionTopic(page.Discussion.ID))
 	return lweb.EventStream{
@@ -251,7 +255,7 @@ func filterDiscussionReplies(comments []*store.DiscussionComment, ids map[int64]
 func (h *Discussions) ArticleFragment(r *lweb.Request) *lweb.Response {
 	page, err := h.detailPage(r)
 	if err != nil {
-		return workspaceError(err)
+		return workspace.Error(err)
 	}
 	return lweb.View("discussions.show", page).Fragment("discussion_article")
 }
@@ -259,11 +263,11 @@ func (h *Discussions) ArticleFragment(r *lweb.Request) *lweb.Response {
 func (h *Discussions) ThreadsFragment(r *lweb.Request) *lweb.Response {
 	ids, err := parseLaravelIDSet(r)
 	if err != nil {
-		return localizedFailure(http.StatusBadRequest, "ErrBadRequestH", "ErrInvalidIDs", nil)
+		return apperror.Failure(http.StatusBadRequest, "ErrBadRequestH", "ErrInvalidIDs", nil)
 	}
 	page, err := h.detailPage(r)
 	if err != nil {
-		return workspaceError(err)
+		return workspace.Error(err)
 	}
 	page.Threads = filterDiscussionThreads(page.Threads, ids)
 	return lweb.View("discussions.show", page).Fragment("discussion_threads_update")
@@ -272,15 +276,15 @@ func (h *Discussions) ThreadsFragment(r *lweb.Request) *lweb.Response {
 func (h *Discussions) RepliesFragment(r *lweb.Request) *lweb.Response {
 	threadID, err := strconv.ParseInt(r.URL.Query().Get("thread"), 10, 64)
 	if err != nil || threadID < 1 {
-		return localizedFailure(http.StatusBadRequest, "ErrBadRequestH", "ErrInvalidThreadID", nil)
+		return apperror.Failure(http.StatusBadRequest, "ErrBadRequestH", "ErrInvalidThreadID", nil)
 	}
 	ids, err := parseLaravelIDSet(r)
 	if err != nil {
-		return localizedFailure(http.StatusBadRequest, "ErrBadRequestH", "ErrInvalidIDs", nil)
+		return apperror.Failure(http.StatusBadRequest, "ErrBadRequestH", "ErrInvalidIDs", nil)
 	}
 	page, err := h.detailPage(r)
 	if err != nil {
-		return workspaceError(err)
+		return workspace.Error(err)
 	}
 	thread := findDiscussionThread(page.Threads, threadID)
 	if thread == nil {
@@ -302,7 +306,7 @@ func parseReplyThreadID(raw string) (int64, bool) {
 }
 
 func (h *Discussions) invalidPost(r *lweb.Request, invalid *lweb.InputError, form discussionPostInput, threadID int64) *lweb.Response {
-	return invalidPartialForm(r, invalid, map[string]any{"body": form.Body, "thread_id": form.ThreadID}, func() *lweb.Response {
+	return partial.InvalidForm(r, invalid, map[string]any{"body": form.Body, "thread_id": form.ThreadID}, func() *lweb.Response {
 		page, err := h.detailPage(r)
 		if err != nil {
 			return lweb.Fail(err)
@@ -325,9 +329,9 @@ func (h *Discussions) invalidPost(r *lweb.Request, invalid *lweb.InputError, for
 func (h *Discussions) StorePost(r *lweb.Request) *lweb.Response {
 	page, err := h.detailPage(r)
 	if err != nil {
-		return workspaceError(err)
+		return workspace.Error(err)
 	}
-	lang := localeStateFrom(r.Context()).Lang
+	lang := i18n.StateFrom(r.Context()).Lang
 	form := discussionPostInput{lang: lang}
 	validationErr := r.ValidateInto(&form)
 	detailURL := discussionDetailURL(page.Workspace, page.Discussion)
@@ -355,14 +359,14 @@ func (h *Discussions) StorePost(r *lweb.Request) *lweb.Response {
 		return lweb.Redirect(target).WithErrors(invalid).WithInput()
 	}
 	if !validThreadID {
-		invalid := retargetError(inputError("body", legacyweb.MessageText(lang, "ErrReplyTarget")))
+		invalid := retargetError(partial.InputError("body", legacyweb.MessageText(lang, "ErrReplyTarget")))
 		if res := h.invalidPost(r, invalid, form, errorThreadID); res != nil {
 			return res
 		}
 		return redirectInvalid(invalid)
 	}
 	if validationErr != nil {
-		invalid := retargetError(validationInputError(validationErr))
+		invalid := retargetError(partial.ValidationInputError(validationErr))
 		if res := h.invalidPost(r, invalid, form, errorThreadID); res != nil {
 			return res
 		}
@@ -383,17 +387,17 @@ func (h *Discussions) StorePost(r *lweb.Request) *lweb.Response {
 		postID, err = h.store.CreateDiscussionComment(r, page.Discussion.ID, threadID, form.Body, authorID)
 	}
 	if errors.Is(err, store.ErrInvalidThread) {
-		invalid := retargetError(inputError("body", legacyweb.MessageText(lang, "ErrThreadOnly")))
+		invalid := retargetError(partial.InputError("body", legacyweb.MessageText(lang, "ErrThreadOnly")))
 		if res := h.invalidPost(r, invalid, form, errorThreadID); res != nil {
 			return res
 		}
 		return redirectInvalid(invalid)
 	}
 	if err != nil {
-		return workspaceError(err)
+		return workspace.Error(err)
 	}
 
-	if !wantsPartial(r) {
+	if !partial.Wants(r) {
 		anchor := "thread"
 		if threadID != 0 {
 			anchor = "comment"
@@ -403,7 +407,7 @@ func (h *Discussions) StorePost(r *lweb.Request) *lweb.Response {
 
 	discussion, err := h.store.GetDiscussion(r, page.Discussion.ID)
 	if err != nil {
-		return workspaceError(err)
+		return workspace.Error(err)
 	}
 	page.Discussion = discussion
 	now := date.Now(r).UTC()
@@ -430,7 +434,7 @@ func (h *Discussions) StorePost(r *lweb.Request) *lweb.Response {
 func (h *Discussions) UpdateAnswer(r *lweb.Request) *lweb.Response {
 	page, err := h.detailPage(r)
 	if err != nil {
-		return workspaceError(err)
+		return workspace.Error(err)
 	}
 	threadID, err := strconv.ParseInt(r.PathValue("cid"), 10, 64)
 	if err != nil || threadID <= 0 {
@@ -448,11 +452,11 @@ func (h *Discussions) UpdateAnswer(r *lweb.Request) *lweb.Response {
 		answer = true
 	case "0":
 	default:
-		return localizedFailure(http.StatusBadRequest, "ErrBadRequestH", "ErrAnswerValue", nil)
+		return apperror.Failure(http.StatusBadRequest, "ErrBadRequestH", "ErrAnswerValue", nil)
 	}
 
 	var prevID int64
-	if wantsPartial(r) {
+	if partial.Wants(r) {
 		for _, thread := range page.Threads {
 			if thread.IsAnswer {
 				prevID = thread.ID
@@ -464,18 +468,18 @@ func (h *Discussions) UpdateAnswer(r *lweb.Request) *lweb.Response {
 			return lweb.Abort(http.StatusNotFound)
 		}
 		if errors.Is(err, store.ErrNotAnswerable) {
-			return localizedFailure(http.StatusUnprocessableEntity, "ErrAnswerQAH", "ErrAnswerQAM", err)
+			return apperror.Failure(http.StatusUnprocessableEntity, "ErrAnswerQAH", "ErrAnswerQAM", err)
 		}
-		return workspaceError(err)
+		return workspace.Error(err)
 	}
 	detailURL := discussionDetailURL(page.Workspace, page.Discussion)
-	if !wantsPartial(r) {
+	if !partial.Wants(r) {
 		return lweb.Redirect(fmt.Sprintf("%s#thread-%d", detailURL, threadID)).WithStatus(http.StatusSeeOther)
 	}
 
 	page, err = h.detailPage(r)
 	if err != nil {
-		return workspaceError(err)
+		return workspace.Error(err)
 	}
 	threads := make([]*store.DiscussionThread, 0, 2)
 	for _, thread := range page.Threads {
@@ -517,32 +521,32 @@ func discussionReplyEditModel(page discussionDetailPage, lang string) issueComme
 func (h *Discussions) EditThread(r *lweb.Request) *lweb.Response {
 	page, err := h.threadPage(r)
 	if err != nil {
-		return workspaceError(err)
+		return workspace.Error(err)
 	}
-	return lweb.View("issues.comment_edit", discussionThreadEditModel(page, localeStateFrom(r.Context()).Lang))
+	return lweb.View("issues.comment_edit", discussionThreadEditModel(page, i18n.StateFrom(r.Context()).Lang))
 }
 
 func (h *Discussions) UpdateThread(r *lweb.Request) *lweb.Response {
 	page, err := h.threadPage(r)
 	if err != nil {
-		return workspaceError(err)
+		return workspace.Error(err)
 	}
-	lang := localeStateFrom(r.Context()).Lang
+	lang := i18n.StateFrom(r.Context()).Lang
 	form := discussionPostEditInput{lang: lang}
 	if err := r.ValidateInto(&form); err != nil {
-		if res := missingVersionConflict(form.Version); res != nil {
+		if res := partial.MissingVersionConflict(form.Version); res != nil {
 			return res
 		}
 		return lweb.Fail(err)
 	}
-	if res := missingVersionConflict(form.Version); res != nil {
+	if res := partial.MissingVersionConflict(form.Version); res != nil {
 		return res
 	}
 	if err := h.store.UpdateDiscussionThreadVersion(r, page.Discussion.ID, page.Thread.ID, form.Body, form.Version); err != nil {
 		if errors.Is(err, store.ErrVersionConflict) {
 			return lweb.Abort(http.StatusConflict)
 		}
-		return workspaceError(err)
+		return workspace.Error(err)
 	}
 	return redirectWithDraftCleanup(discussionThreadEditModel(page, lang).CancelURL, form.DraftKey)
 }
@@ -550,32 +554,32 @@ func (h *Discussions) UpdateThread(r *lweb.Request) *lweb.Response {
 func (h *Discussions) EditReply(r *lweb.Request) *lweb.Response {
 	page, err := h.replyPage(r)
 	if err != nil {
-		return workspaceError(err)
+		return workspace.Error(err)
 	}
-	return lweb.View("issues.comment_edit", discussionReplyEditModel(page, localeStateFrom(r.Context()).Lang))
+	return lweb.View("issues.comment_edit", discussionReplyEditModel(page, i18n.StateFrom(r.Context()).Lang))
 }
 
 func (h *Discussions) UpdateReply(r *lweb.Request) *lweb.Response {
 	page, err := h.replyPage(r)
 	if err != nil {
-		return workspaceError(err)
+		return workspace.Error(err)
 	}
-	lang := localeStateFrom(r.Context()).Lang
+	lang := i18n.StateFrom(r.Context()).Lang
 	form := discussionPostEditInput{lang: lang}
 	if err := r.ValidateInto(&form); err != nil {
-		if res := missingVersionConflict(form.Version); res != nil {
+		if res := partial.MissingVersionConflict(form.Version); res != nil {
 			return res
 		}
 		return lweb.Fail(err)
 	}
-	if res := missingVersionConflict(form.Version); res != nil {
+	if res := partial.MissingVersionConflict(form.Version); res != nil {
 		return res
 	}
 	if err := h.store.UpdateDiscussionCommentVersion(r, page.Discussion.ID, page.Thread.ID, page.Comment.ID, form.Body, form.Version); err != nil {
 		if errors.Is(err, store.ErrVersionConflict) {
 			return lweb.Abort(http.StatusConflict)
 		}
-		return workspaceError(err)
+		return workspace.Error(err)
 	}
 	return redirectWithDraftCleanup(discussionReplyEditModel(page, lang).CancelURL, form.DraftKey)
 }
@@ -583,9 +587,9 @@ func (h *Discussions) UpdateReply(r *lweb.Request) *lweb.Response {
 func (h *Discussions) DeleteThread(r *lweb.Request) *lweb.Response {
 	page, err := h.threadPage(r)
 	if err != nil {
-		return workspaceError(err)
+		return workspace.Error(err)
 	}
-	lang := localeStateFrom(r.Context()).Lang
+	lang := i18n.StateFrom(r.Context()).Lang
 	detailURL := discussionDetailURL(page.Workspace, page.Discussion)
 	return lweb.View("discussions.post_delete", discussionPostDeletePage{
 		workspacePage: page.workspacePage,
@@ -601,10 +605,10 @@ func (h *Discussions) DeleteThread(r *lweb.Request) *lweb.Response {
 func (h *Discussions) DestroyThread(r *lweb.Request) *lweb.Response {
 	page, err := h.threadPage(r)
 	if err != nil {
-		return workspaceError(err)
+		return workspace.Error(err)
 	}
 	if err := h.store.DeleteDiscussionThread(r, page.Discussion.ID, page.Thread.ID); err != nil {
-		return workspaceError(err)
+		return workspace.Error(err)
 	}
 	return lweb.Redirect(discussionDetailURL(page.Workspace, page.Discussion)).WithStatus(http.StatusSeeOther)
 }
@@ -612,9 +616,9 @@ func (h *Discussions) DestroyThread(r *lweb.Request) *lweb.Response {
 func (h *Discussions) DeleteReply(r *lweb.Request) *lweb.Response {
 	page, err := h.replyPage(r)
 	if err != nil {
-		return workspaceError(err)
+		return workspace.Error(err)
 	}
-	lang := localeStateFrom(r.Context()).Lang
+	lang := i18n.StateFrom(r.Context()).Lang
 	detailURL := discussionDetailURL(page.Workspace, page.Discussion)
 	return lweb.View("discussions.post_delete", discussionPostDeletePage{
 		workspacePage: page.workspacePage,
@@ -629,10 +633,10 @@ func (h *Discussions) DeleteReply(r *lweb.Request) *lweb.Response {
 func (h *Discussions) DestroyReply(r *lweb.Request) *lweb.Response {
 	page, err := h.replyPage(r)
 	if err != nil {
-		return workspaceError(err)
+		return workspace.Error(err)
 	}
 	if err := h.store.DeleteDiscussionComment(r, page.Discussion.ID, page.Thread.ID, page.Comment.ID); err != nil {
-		return workspaceError(err)
+		return workspace.Error(err)
 	}
 	return lweb.Redirect(fmt.Sprintf("%s#thread-%d", discussionDetailURL(page.Workspace, page.Discussion), page.Thread.ID)).WithStatus(http.StatusSeeOther)
 }
@@ -648,7 +652,7 @@ func bindHideReason(r *lweb.Request, hide bool) (string, *lweb.Response) {
 		return "", lweb.Fail(err)
 	}
 	if !store.ValidHideReason(form.Reason) {
-		return "", localizedFailure(http.StatusBadRequest, "ErrBadRequestH", "ErrHideReason", nil)
+		return "", apperror.Failure(http.StatusBadRequest, "ErrBadRequestH", "ErrHideReason", nil)
 	}
 	return form.Reason, nil
 }
@@ -664,7 +668,7 @@ func (h *Discussions) UnhideThread(r *lweb.Request) *lweb.Response {
 func (h *Discussions) setThreadHidden(r *lweb.Request, hide bool) *lweb.Response {
 	page, err := h.threadPage(r)
 	if err != nil {
-		return workspaceError(err)
+		return workspace.Error(err)
 	}
 	reason, failure := bindHideReason(r, hide)
 	if failure != nil {
@@ -672,17 +676,17 @@ func (h *Discussions) setThreadHidden(r *lweb.Request, hide bool) *lweb.Response
 	}
 	if err := h.store.SetDiscussionThreadHidden(r, page.Discussion.ID, page.Thread.ID, reason); err != nil {
 		if errors.Is(err, store.ErrInvalidHideReason) {
-			return localizedFailure(http.StatusBadRequest, "ErrBadRequestH", "ErrHideReason", err)
+			return apperror.Failure(http.StatusBadRequest, "ErrBadRequestH", "ErrHideReason", err)
 		}
-		return workspaceError(err)
+		return workspace.Error(err)
 	}
 	anchor := fmt.Sprintf("%s#thread-%d", discussionDetailURL(page.Workspace, page.Discussion), page.Thread.ID)
-	if !wantsPartial(r) {
+	if !partial.Wants(r) {
 		return lweb.Redirect(anchor).WithStatus(http.StatusSeeOther)
 	}
 	page, err = h.threadPage(r)
 	if err != nil {
-		return workspaceError(err)
+		return workspace.Error(err)
 	}
 	return lweb.View("discussions.show", templateDict(
 		"Discussion", page.Discussion,
@@ -702,7 +706,7 @@ func (h *Discussions) UnhideReply(r *lweb.Request) *lweb.Response {
 func (h *Discussions) setReplyHidden(r *lweb.Request, hide bool) *lweb.Response {
 	page, err := h.replyPage(r)
 	if err != nil {
-		return workspaceError(err)
+		return workspace.Error(err)
 	}
 	reason, failure := bindHideReason(r, hide)
 	if failure != nil {
@@ -710,17 +714,17 @@ func (h *Discussions) setReplyHidden(r *lweb.Request, hide bool) *lweb.Response 
 	}
 	if err := h.store.SetDiscussionCommentHidden(r, page.Discussion.ID, page.Thread.ID, page.Comment.ID, reason); err != nil {
 		if errors.Is(err, store.ErrInvalidHideReason) {
-			return localizedFailure(http.StatusBadRequest, "ErrBadRequestH", "ErrHideReason", err)
+			return apperror.Failure(http.StatusBadRequest, "ErrBadRequestH", "ErrHideReason", err)
 		}
-		return workspaceError(err)
+		return workspace.Error(err)
 	}
 	anchor := fmt.Sprintf("%s#comment-%d", discussionDetailURL(page.Workspace, page.Discussion), page.Comment.ID)
-	if !wantsPartial(r) {
+	if !partial.Wants(r) {
 		return lweb.Redirect(anchor).WithStatus(http.StatusSeeOther)
 	}
 	page, err = h.replyPage(r)
 	if err != nil {
-		return workspaceError(err)
+		return workspace.Error(err)
 	}
 	return lweb.View("discussions.show", templateDict(
 		"Discussion", page.Discussion,

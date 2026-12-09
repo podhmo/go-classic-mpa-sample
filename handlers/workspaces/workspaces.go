@@ -1,14 +1,16 @@
-package laravelapp
+package workspaces
 
 import (
 	"context"
 	"errors"
 	"fmt"
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/podhmo/go-classic-mpa-sample/internal/events"
+	"github.com/podhmo/go-classic-mpa-sample/support/i18n"
+	"github.com/podhmo/go-classic-mpa-sample/support/layout"
+	"github.com/podhmo/go-classic-mpa-sample/support/workspace"
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
 	lweb "go.laravel.com/web"
@@ -17,10 +19,8 @@ import (
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
 )
 
-// workspaceStore is the narrow store surface consumed by the Laravel
-// workspace slice. Keeping this an interface lets the storybook render the
-// same routes against fixture data without opening SQLite.
-type workspaceStore interface {
+// Store is the narrow store surface consumed by the workspace resource.
+type Store interface {
 	ListWorkspaces(context.Context) ([]*store.Workspace, error)
 	WorkspaceRefBySlug(context.Context, string) (*store.Workspace, error)
 	WorkspaceBySlug(context.Context, string) (*store.Workspace, error)
@@ -30,19 +30,17 @@ type workspaceStore interface {
 	SessionUser(context.Context, string, time.Duration) (*store.User, error)
 }
 
-// Workspaces is the first vertical slice migrated from internal/web to
-// Laravel Go. It intentionally reuses the existing store while schema/model
-// migration is still undecided (docs/sketch/ja/laravel-go.md).
-type Workspaces struct {
-	store workspaceStore
+type Handlers struct {
+	store Store
 	hub   *events.Hub
 }
 
+func New(store Store, hub *events.Hub) *Handlers {
+	return &Handlers{store: store, hub: hub}
+}
+
 type workspacePage struct {
-	Section            string
-	Workspace          *store.Workspace
-	Workspaces         []*store.Workspace
-	User               *store.User
+	layout.Base
 	LastWorkspaceError bool
 }
 
@@ -51,7 +49,7 @@ type workspaceInput struct {
 	Name        string `json:"name"`
 	Description string `json:"description"`
 
-	store workspaceStore
+	store Store
 	lang  string
 }
 
@@ -83,16 +81,16 @@ func (f *workspaceInput) Rules() validation.Rules {
 	)
 }
 
-func (h *Workspaces) page(r *lweb.Request) (workspacePage, error) {
-	user, err := legacyweb.ResolveSessionUser(r, h.store, r.Request)
+func (h *Handlers) page(r *lweb.Request) (workspacePage, error) {
+	base, err := layout.Resolve(r, h.store)
 	if err != nil {
 		return workspacePage{}, err
 	}
 
-	return workspacePage{User: user}, nil
+	return workspacePage{Base: base}, nil
 }
 
-func (h *Workspaces) listPage(r *lweb.Request) (workspacePage, error) {
+func (h *Handlers) listPage(r *lweb.Request) (workspacePage, error) {
 	page, err := h.page(r)
 	if err != nil {
 		return workspacePage{}, err
@@ -118,7 +116,7 @@ func (h *Workspaces) listPage(r *lweb.Request) (workspacePage, error) {
 	return page, nil
 }
 
-func (h *Workspaces) Index(r *lweb.Request) *lweb.Response {
+func (h *Handlers) Index(r *lweb.Request) *lweb.Response {
 	page, err := h.listPage(r)
 	if err != nil {
 		return lweb.Fail(err)
@@ -130,7 +128,7 @@ func (h *Workspaces) Index(r *lweb.Request) *lweb.Response {
 // ListFragment is the partial-update endpoint for the workspace list. It
 // renders the same named block as the full page, so the browser never
 // depends on a second, diverging list template.
-func (h *Workspaces) ListFragment(r *lweb.Request) *lweb.Response {
+func (h *Handlers) ListFragment(r *lweb.Request) *lweb.Response {
 	page, err := h.listPage(r)
 	if err != nil {
 		return lweb.Fail(err)
@@ -139,7 +137,7 @@ func (h *Workspaces) ListFragment(r *lweb.Request) *lweb.Response {
 	return lweb.View("workspaces.index", page).Fragment("workspace-list")
 }
 
-func (h *Workspaces) Create(r *lweb.Request) *lweb.Response {
+func (h *Handlers) Create(r *lweb.Request) *lweb.Response {
 	page, err := h.page(r)
 	if err != nil {
 		return lweb.Fail(err)
@@ -149,8 +147,8 @@ func (h *Workspaces) Create(r *lweb.Request) *lweb.Response {
 	return lweb.View("workspaces.create", page)
 }
 
-func (h *Workspaces) Store(r *lweb.Request) *lweb.Response {
-	lang := localeStateFrom(r.Context()).Lang
+func (h *Handlers) Store(r *lweb.Request) *lweb.Response {
+	lang := i18n.StateFrom(r.Context()).Lang
 	form := workspaceInput{store: h.store, lang: lang}
 	if err := r.ValidateInto(&form); err != nil {
 		return lweb.Fail(err)
@@ -168,27 +166,27 @@ func (h *Workspaces) Store(r *lweb.Request) *lweb.Response {
 	return lweb.Redirect("/w/" + in.Slug + "/issues").WithStatus(http.StatusSeeOther)
 }
 
-func (h *Workspaces) Delete(r *lweb.Request) *lweb.Response {
+func (h *Handlers) Delete(r *lweb.Request) *lweb.Response {
 	page, err := h.page(r)
 	if err != nil {
 		return lweb.Fail(err)
 	}
-	workspace, err := h.store.WorkspaceBySlug(r, r.PathValue("workspace"))
+	ws, err := h.store.WorkspaceBySlug(r, r.PathValue("workspace"))
 	if err != nil {
-		return workspaceError(err)
+		return workspace.Error(err)
 	}
 
 	page.Section = "workspaces"
-	page.Workspace = workspace
+	page.Workspace = ws
 
 	return lweb.View("workspaces.delete", page)
 }
 
-func (h *Workspaces) Destroy(r *lweb.Request) *lweb.Response {
+func (h *Handlers) Destroy(r *lweb.Request) *lweb.Response {
 	slug := r.PathValue("workspace")
-	workspace, err := h.store.WorkspaceBySlug(r, slug)
+	ws, err := h.store.WorkspaceBySlug(r, slug)
 	if err != nil {
-		return workspaceError(err)
+		return workspace.Error(err)
 	}
 
 	if err := h.store.DeleteWorkspace(r, slug); err != nil {
@@ -197,46 +195,14 @@ func (h *Workspaces) Destroy(r *lweb.Request) *lweb.Response {
 			if pageErr != nil {
 				return lweb.Fail(pageErr)
 			}
-			page.Workspace = workspace
+			page.Workspace = ws
 			page.LastWorkspaceError = true
 
 			return lweb.View("workspaces.delete", page).WithStatus(http.StatusUnprocessableEntity)
 		}
 
-		return workspaceError(err)
+		return workspace.Error(err)
 	}
 
 	return lweb.Redirect("/workspaces").WithStatus(http.StatusSeeOther)
-}
-
-func rebaseLaravelWorkspacePath(r *lweb.Request, prefix string) string {
-	parts := strings.SplitN(strings.TrimPrefix(r.URL.Path, "/"), "/", 3)
-	target := prefix
-	if len(parts) > 2 {
-		target += "/" + parts[2]
-	}
-	if r.URL.RawQuery != "" {
-		target += "?" + r.URL.RawQuery
-	}
-	return target
-}
-
-type canonicalWorkspaceRedirect struct {
-	target string
-}
-
-func (e *canonicalWorkspaceRedirect) Error() string {
-	return "canonical workspace redirect"
-}
-
-func workspaceError(err error) *lweb.Response {
-	var redirect *canonicalWorkspaceRedirect
-	if errors.As(err, &redirect) {
-		return lweb.Redirect(redirect.target).WithStatus(http.StatusFound)
-	}
-	if errors.Is(err, store.ErrNotFound) {
-		return lweb.Abort(http.StatusNotFound)
-	}
-
-	return lweb.Fail(err)
 }

@@ -1,4 +1,4 @@
-package laravelapp
+package auth
 
 import (
 	"context"
@@ -15,25 +15,28 @@ import (
 	passwordauth "github.com/podhmo/go-classic-mpa-sample/internal/auth"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
+	"github.com/podhmo/go-classic-mpa-sample/support/i18n"
+	"github.com/podhmo/go-classic-mpa-sample/support/layout"
+	"github.com/podhmo/go-classic-mpa-sample/support/partial"
 )
 
-// authStore is the account surface the Laravel auth slice consumes. During
+// Store is the account surface consumed by the auth resource. During
 // the strangler migration the legacy users/sessions tables remain the system
 // of record; Laravel owns only these browser routes.
-type authStore interface {
-	workspaceStore
+type Store interface {
+	layout.UserStore
 	AuthenticateUser(context.Context, string, string) (*store.User, error)
 	CreateUser(context.Context, string, string) (int64, error)
 	CreateSession(context.Context, int64, time.Duration) (string, error)
 	DeleteSession(context.Context, string) error
 }
 
-type Auth struct {
-	store authStore
+type Handlers struct {
+	store Store
 }
 
 type authPage struct {
-	workspacePage
+	layout.Base
 	Next     string
 	Register bool
 }
@@ -88,15 +91,19 @@ func (f *loginInput) Rules() validation.Rules {
 	)
 }
 
-func (h *Auth) page(r *lweb.Request, next string) (authPage, error) {
-	base, err := (&Workspaces{store: h.store}).page(r)
+func New(store Store) *Handlers {
+	return &Handlers{store: store}
+}
+
+func (h *Handlers) page(r *lweb.Request, next string) (authPage, error) {
+	base, err := layout.Resolve(r, h.store)
 	if err != nil {
 		return authPage{}, err
 	}
-	return authPage{workspacePage: base, Next: legacyweb.SafeNext(next)}, nil
+	return authPage{Base: base, Next: legacyweb.SafeNext(next)}, nil
 }
 
-func (h *Auth) RegisterForm(r *lweb.Request) *lweb.Response {
+func (h *Handlers) RegisterForm(r *lweb.Request) *lweb.Response {
 	next := legacyweb.SafeNext(r.URL.Query().Get("next"))
 	page, err := h.page(r, next)
 	if err != nil {
@@ -110,10 +117,10 @@ func (h *Auth) RegisterForm(r *lweb.Request) *lweb.Response {
 	return lweb.View("auth.register", page)
 }
 
-func (h *Auth) Register(r *lweb.Request) *lweb.Response {
-	form := registerInput{lang: localeStateFrom(r.Context()).Lang}
+func (h *Handlers) Register(r *lweb.Request) *lweb.Response {
+	form := registerInput{lang: i18n.StateFrom(r.Context()).Lang}
 	if err := r.ValidateInto(&form); err != nil {
-		if invalid := validationInputError(err); invalid != nil {
+		if invalid := partial.ValidationInputError(err); invalid != nil {
 			return redirectRegisterInvalid(r, invalid, form, legacyweb.SafeNext(form.Next))
 		}
 		return lweb.Fail(err)
@@ -143,7 +150,7 @@ func (h *Auth) Register(r *lweb.Request) *lweb.Response {
 		WithCookie(legacyweb.SessionCookie(token))
 }
 
-func (h *Auth) LoginForm(r *lweb.Request) *lweb.Response {
+func (h *Handlers) LoginForm(r *lweb.Request) *lweb.Response {
 	next := legacyweb.SafeNext(r.URL.Query().Get("next"))
 	page, err := h.page(r, next)
 	if err != nil {
@@ -156,8 +163,8 @@ func (h *Auth) LoginForm(r *lweb.Request) *lweb.Response {
 	return lweb.View("auth.login", page)
 }
 
-func (h *Auth) Login(r *lweb.Request) *lweb.Response {
-	form := loginInput{lang: localeStateFrom(r.Context()).Lang}
+func (h *Handlers) Login(r *lweb.Request) *lweb.Response {
+	form := loginInput{lang: i18n.StateFrom(r.Context()).Lang}
 	if err := r.ValidateInto(&form); err != nil {
 		return lweb.Fail(err)
 	}
@@ -182,7 +189,7 @@ func (h *Auth) Login(r *lweb.Request) *lweb.Response {
 		WithCookie(legacyweb.SessionCookie(token))
 }
 
-func (h *Auth) Logout(r *lweb.Request) *lweb.Response {
+func (h *Handlers) Logout(r *lweb.Request) *lweb.Response {
 	if c, err := r.Cookie("session"); err == nil {
 		if err := h.store.DeleteSession(r, c.Value); err != nil {
 			return lweb.Fail(err)

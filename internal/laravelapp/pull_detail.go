@@ -15,6 +15,9 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
+	"github.com/podhmo/go-classic-mpa-sample/support/apperror"
+	"github.com/podhmo/go-classic-mpa-sample/support/i18n"
+	"github.com/podhmo/go-classic-mpa-sample/support/partial"
 )
 
 type pullDetailPage struct {
@@ -187,7 +190,7 @@ func (h *Pulls) CommentsFragment(r *lweb.Request) *lweb.Response {
 	}
 	ids, err := parsePullCommentIDs(r)
 	if err != nil {
-		return localizedFailure(http.StatusBadRequest, "ErrBadRequestH", "ErrInvalidIDs", nil)
+		return apperror.Failure(http.StatusBadRequest, "ErrBadRequestH", "ErrInvalidIDs", nil)
 	}
 	comments, err := h.store.ListPRComments(r, pr.ID)
 	if err != nil {
@@ -274,7 +277,7 @@ func (h *Pulls) EditComment(r *lweb.Request) *lweb.Response {
 	if err != nil {
 		return pullError(err)
 	}
-	lang := localeStateFrom(r.Context()).Lang
+	lang := i18n.StateFrom(r.Context()).Lang
 	return lweb.View("issues.comment_edit", pullCommentEditModel(page, lang))
 }
 
@@ -283,15 +286,15 @@ func (h *Pulls) UpdateComment(r *lweb.Request) *lweb.Response {
 	if err != nil {
 		return pullError(err)
 	}
-	lang := localeStateFrom(r.Context()).Lang
+	lang := i18n.StateFrom(r.Context()).Lang
 	form := issueCommentEditInput{lang: lang}
 	if err := r.ValidateInto(&form); err != nil {
-		if res := missingVersionConflict(form.Version); res != nil {
+		if res := partial.MissingVersionConflict(form.Version); res != nil {
 			return res
 		}
 		return lweb.Fail(err)
 	}
-	if res := missingVersionConflict(form.Version); res != nil {
+	if res := partial.MissingVersionConflict(form.Version); res != nil {
 		return res
 	}
 	if err := h.store.UpdatePRCommentVersion(r, page.PR.ID, page.Comment.ID, form.Body, form.Version); err != nil {
@@ -305,7 +308,7 @@ func (h *Pulls) DeleteComment(r *lweb.Request) *lweb.Response {
 	if err != nil {
 		return pullError(err)
 	}
-	lang := localeStateFrom(r.Context()).Lang
+	lang := i18n.StateFrom(r.Context()).Lang
 	detailURL := fmt.Sprintf("/pulls/%d", page.PR.ID)
 	return lweb.View("issues.comment_delete", issueCommentDeletePage{
 		workspacePage: page.workspacePage,
@@ -350,17 +353,17 @@ func (h *Pulls) setCommentHidden(r *lweb.Request, hide bool) *lweb.Response {
 		}
 		reason = form.Reason
 		if !store.ValidHideReason(reason) {
-			return localizedFailure(http.StatusBadRequest, "ErrBadRequestH", "ErrHideReason", nil)
+			return apperror.Failure(http.StatusBadRequest, "ErrBadRequestH", "ErrHideReason", nil)
 		}
 	}
 	if err := h.store.SetPRCommentHidden(r, page.PR.ID, page.Comment.ID, reason); err != nil {
 		if errors.Is(err, store.ErrInvalidHideReason) {
-			return localizedFailure(http.StatusBadRequest, "ErrBadRequestH", "ErrHideReason", err)
+			return apperror.Failure(http.StatusBadRequest, "ErrBadRequestH", "ErrHideReason", err)
 		}
 		return pullError(err)
 	}
 	anchor := fmt.Sprintf("/pulls/%d#comment-%d", page.PR.ID, page.Comment.ID)
-	if !wantsPartial(r) {
+	if !partial.Wants(r) {
 		return lweb.Redirect(anchor).WithStatus(http.StatusSeeOther)
 	}
 	comments, err := h.store.ListPRComments(r, page.PR.ID)

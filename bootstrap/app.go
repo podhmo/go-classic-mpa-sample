@@ -17,6 +17,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/internal/laravelapp"
 	"github.com/podhmo/go-classic-mpa-sample/resources"
 	"github.com/podhmo/go-classic-mpa-sample/routes"
+	"github.com/podhmo/go-classic-mpa-sample/support/apperror"
 )
 
 // Dependencies are the application services and compatibility adapters that
@@ -84,7 +85,7 @@ func Options(deps Dependencies) laravel.Options {
 		Configure: deps.Configure,
 		Logger:    deps.Logger,
 		Errors: lweb.Errors{
-			Render: laravelapp.RenderError(deps.Store),
+			Render: apperror.Render(deps.Store),
 		},
 		Routes: laravel.Routes{
 			Web: routes.Web(handlers, deps.Legacy),

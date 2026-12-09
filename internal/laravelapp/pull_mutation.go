@@ -14,6 +14,8 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
+	"github.com/podhmo/go-classic-mpa-sample/support/apperror"
+	"github.com/podhmo/go-classic-mpa-sample/support/i18n"
 )
 
 type pullMergePage struct {
@@ -41,7 +43,7 @@ func (h *Pulls) UpdateStatus(r *lweb.Request) *lweb.Response {
 	switch r.PostFormValue("status") {
 	case "closed":
 		if !pr.Open() {
-			return localizedFailure(http.StatusConflict, "ErrPRTransitionH", "ErrCloseOnlyM", nil)
+			return apperror.Failure(http.StatusConflict, "ErrPRTransitionH", "ErrCloseOnlyM", nil)
 		}
 		headSHA, err := h.repo.RevParse(r.Context(), pr.HeadRef)
 		if err != nil {
@@ -61,7 +63,7 @@ func (h *Pulls) UpdateStatus(r *lweb.Request) *lweb.Response {
 			return pullError(err)
 		}
 	default:
-		return localizedFailure(http.StatusBadRequest, "ErrBadRequestH", "ErrUnknownStatus", nil)
+		return apperror.Failure(http.StatusBadRequest, "ErrBadRequestH", "ErrUnknownStatus", nil)
 	}
 	return lweb.Redirect(fmt.Sprintf("/pulls/%d", pr.ID)).WithStatus(http.StatusSeeOther)
 }
@@ -87,11 +89,11 @@ func (h *Pulls) RepairPin(r *lweb.Request) *lweb.Response {
 	}
 	target, err := h.pinRepairTarget(r, pr)
 	if err != nil || target == "" {
-		return localizedFailure(http.StatusConflict, "ErrNotMergeableH", "ErrPinUnrepairable", nil)
+		return apperror.Failure(http.StatusConflict, "ErrNotMergeableH", "ErrPinUnrepairable", nil)
 	}
 	if err := h.repo.RepairPin(r.Context(), pr.ID, target, current); err != nil {
 		if errors.Is(err, gitrepo.ErrConcurrentUpdate) {
-			return localizedFailure(http.StatusConflict, "ErrNotMergeableH", "ErrPinConflict", err)
+			return apperror.Failure(http.StatusConflict, "ErrNotMergeableH", "ErrPinConflict", err)
 		}
 		return pullError(err)
 	}
@@ -126,7 +128,7 @@ func (h *Pulls) MergeForm(r *lweb.Request) *lweb.Response {
 		return pullError(err)
 	}
 	if !page.PR.Open() {
-		return localizedFailure(http.StatusConflict, "ErrNotMergeableH", "ErrMergeOnlyM", nil)
+		return apperror.Failure(http.StatusConflict, "ErrNotMergeableH", "ErrMergeOnlyM", nil)
 	}
 	page.Check = h.mergeCheck(r, page.PR)
 	return lweb.View("pulls.merge", page)
@@ -142,11 +144,11 @@ func (h *Pulls) Merge(r *lweb.Request) *lweb.Response {
 	}
 	pr := page.PR
 	if !pr.Open() {
-		return localizedFailure(http.StatusConflict, "ErrNotMergeableH", "ErrMergeOnlyM", nil)
+		return apperror.Failure(http.StatusConflict, "ErrNotMergeableH", "ErrMergeOnlyM", nil)
 	}
 	method := gitrepo.MergeMethod(r.PostFormValue("method"))
 	if !method.Valid() {
-		return localizedFailure(http.StatusBadRequest, "ErrBadRequestH", "ErrUnknownMethod", nil)
+		return apperror.Failure(http.StatusBadRequest, "ErrBadRequestH", "ErrUnknownMethod", nil)
 	}
 	msg := ""
 	if method == gitrepo.MethodSquash {
@@ -170,7 +172,7 @@ func (h *Pulls) Merge(r *lweb.Request) *lweb.Response {
 	if err != nil {
 		var conflict *gitrepo.ConflictError
 		var dirty *gitrepo.DirtyWorktreeError
-		lang := localeStateFrom(r.Context()).Lang
+		lang := i18n.StateFrom(r.Context()).Lang
 		errMsg := ""
 		switch {
 		case errors.As(err, &conflict):

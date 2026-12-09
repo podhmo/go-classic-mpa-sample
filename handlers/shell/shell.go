@@ -1,4 +1,5 @@
-package laravelapp
+// Package shell contains the small browser shell endpoints owned by Laravel.
+package shell
 
 import (
 	"net/http"
@@ -8,14 +9,19 @@ import (
 	lweb "go.laravel.com/web"
 
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
+	"github.com/podhmo/go-classic-mpa-sample/support/workspace"
 )
 
-type Shell struct {
-	store defaultWorkspaceStore
+type Handlers struct {
+	store workspace.LookupStore
 }
 
-func (h *Shell) Home(r *lweb.Request) *lweb.Response {
-	ws, err := lookupDefaultWorkspace(r.Context(), h.store)
+func New(store workspace.LookupStore) *Handlers {
+	return &Handlers{store: store}
+}
+
+func (h *Handlers) Home(r *lweb.Request) *lweb.Response {
+	ws, err := workspace.LookupDefault(r.Context(), h.store)
 	if err != nil {
 		return lweb.Fail(err)
 	}
@@ -25,7 +31,7 @@ func (h *Shell) Home(r *lweb.Request) *lweb.Response {
 	return lweb.Redirect("/w/" + ws.Slug + "/issues").WithStatus(http.StatusFound)
 }
 
-func (h *Shell) Locale(r *lweb.Request) *lweb.Response {
+func (h *Handlers) Locale(r *lweb.Request) *lweb.Response {
 	lang := legacyweb.NormalizeLang(r.URL.Query().Get("lang"))
 	target := "/"
 	if ref, err := url.Parse(r.Referer()); err == nil && (ref.Host == "" || ref.Host == r.Host) {

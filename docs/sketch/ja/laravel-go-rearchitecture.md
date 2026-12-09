@@ -146,3 +146,11 @@ internal/
 最初の構造 commit として、Laravel view を root `resources/views` + `resources/resources.go` へ移し、storybook の disk-backed view loader は repository root を base path にした。続いて `internal/laravelapp/app.go` を解体し、application wiring は `bootstrap/`、route table は `routes/web.go` へ移した。production server と storybook constructor は `bootstrap.New*` / `bootstrap.FrontController` を使う。
 
 この段階では handler 本体はまだ `internal/laravelapp` に残る。`internal/laravelapp.Handlers` と `NewHandlers` は resource package 分割までの transitional composition type で、最終形ではない。既存の browser contract test は external test package へ変えて `bootstrap` 経由で front controller を組み立てるようにし、template helper など package-internal の unit test だけ internal test へ分けた。これにより大型 oracle test が旧 constructor ではなく新しい bootstrap/routes 構成を直接検証する。
+
+## 実装ログ: 小さい resource package 分離（2026-12-09）
+
+`workspaces`、`auth`、`shell`、`preview`、`labels` を root `handlers/<resource>/` へ移した。各 package は narrow な `Store` interface と `New(...)` constructor を持ち、route table からは同じ method を参照する。upstream の最終形である package-level CRUD function + `services.From` にはまだ到達していないが、依存方向を resource package → shared support package に限定できたため、次の services/actions 導入で constructor composition を外しやすくなった。
+
+分離で見えた共有責務は catch-all helper ではなく support package へ分けた。`support/layout` は layout model と session user resolution、`support/i18n` は legacy locale middleware/state、`support/apperror` は localized error page rendering、`support/partial` は `X-Partial` validation form contract、`support/workspace` は canonical workspace redirect/error mapping、`support/crossorigin` は session CSRF を外した endpoint の cross-origin check を持つ。`internal/laravelapp` に残る大きい resource は当面これらを直接使い、monolith 側に同じ実装を残さない。
+
+落とし穴として、resource 移動前は `workspacePage` や session user resolution が「workspaces resource の helper」に見えても、実際には auth/issues/discussions/pulls/errors 全体の layout primitive だった。ファイル単位で移す前に、埋め込み model とエラー描画の owner を先に分けないと compile error の波及が大きい。

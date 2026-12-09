@@ -1,32 +1,35 @@
-package laravelapp
+// Package preview renders markdown fragments for the client-side
+// Write/Preview tabs.
+package preview
 
 import (
+	"context"
 	"mime"
-	"net/http"
 
 	lweb "go.laravel.com/web"
 
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
+	"github.com/podhmo/go-classic-mpa-sample/support/workspace"
 )
 
-// Preview renders markdown fragments for the client-side Write/Preview tabs.
-// The endpoint is shared by migrated and legacy pages, so it stays stateless:
-// no Laravel session or CSRF token is required, while the same stdlib
-// cross-origin check as the legacy application still rejects browser posts
-// from other sites.
-type Preview struct {
-	store workspaceStore
+type WorkspaceStore interface {
+	WorkspaceRefBySlug(context.Context, string) (*store.Workspace, error)
+	ListWorkspaces(context.Context) ([]*store.Workspace, error)
 }
 
-func CrossOriginOnly(r *lweb.Request, next lweb.Next) *lweb.Response {
-	if err := http.NewCrossOriginProtection().Check(r.Request); err != nil {
-		return lweb.Abort(http.StatusForbidden)
-	}
-	return next(r)
+// Handlers owns the stateless markdown preview endpoint. It intentionally
+// does not use Laravel session CSRF; routes still apply the same stdlib
+// cross-origin check as the legacy application.
+type Handlers struct {
+	store WorkspaceStore
 }
 
-func (h *Preview) workspace(r *lweb.Request) (*store.Workspace, error) {
+func New(store WorkspaceStore) *Handlers {
+	return &Handlers{store: store}
+}
+
+func (h *Handlers) workspace(r *lweb.Request) (*store.Workspace, error) {
 	if slug := r.PathValue("workspace"); slug != "" {
 		return h.store.WorkspaceRefBySlug(r, slug)
 	}
@@ -37,10 +40,10 @@ func (h *Preview) workspace(r *lweb.Request) (*store.Workspace, error) {
 	return workspaces[0], nil
 }
 
-func (h *Preview) Store(r *lweb.Request) *lweb.Response {
+func (h *Handlers) Store(r *lweb.Request) *lweb.Response {
 	ws, err := h.workspace(r)
 	if err != nil {
-		return workspaceError(err)
+		return workspace.Error(err)
 	}
 
 	// Parse the raw form again instead of using Laravel's transformed input:

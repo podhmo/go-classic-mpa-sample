@@ -16,6 +16,10 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/internal/events"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
+	"github.com/podhmo/go-classic-mpa-sample/support/i18n"
+	"github.com/podhmo/go-classic-mpa-sample/support/layout"
+	"github.com/podhmo/go-classic-mpa-sample/support/partial"
+	"github.com/podhmo/go-classic-mpa-sample/support/workspace"
 )
 
 // discussionStore is the read/write surface for the migrated discussion
@@ -181,7 +185,7 @@ func discussionPageURL(ws *store.Workspace, f store.DiscussionListFilter, page i
 }
 
 func (h *Discussions) workspacePage(r *lweb.Request) (workspacePage, error) {
-	base, err := (&Workspaces{store: h.store}).page(r)
+	base, err := layout.Resolve(r, h.store)
 	if err != nil {
 		return workspacePage{}, err
 	}
@@ -246,7 +250,7 @@ func (h *Discussions) listPage(r *lweb.Request) (discussionListPage, error) {
 func (h *Discussions) Index(r *lweb.Request) *lweb.Response {
 	page, err := h.listPage(r)
 	if err != nil {
-		return workspaceError(err)
+		return workspace.Error(err)
 	}
 	return lweb.View("discussions.index", page).
 		WithHeader("Speculation-Rules", strconv.Quote(legacyweb.StaticURL("speculation-rules.json")))
@@ -255,7 +259,7 @@ func (h *Discussions) Index(r *lweb.Request) *lweb.Response {
 func (h *Discussions) ListFragment(r *lweb.Request) *lweb.Response {
 	page, err := h.listPage(r)
 	if err != nil {
-		return workspaceError(err)
+		return workspace.Error(err)
 	}
 	return lweb.View("discussions.index", page).Fragment("discussion-list")
 }
@@ -306,16 +310,16 @@ func (h *Discussions) formPage(r *lweb.Request, input store.DiscussionInput, hea
 }
 
 func (h *Discussions) Create(r *lweb.Request) *lweb.Response {
-	lang := localeStateFrom(r.Context()).Lang
+	lang := i18n.StateFrom(r.Context()).Lang
 	page, err := h.formPage(r, store.DiscussionInput{}, legacyweb.MessageText(lang, "NewDiscussion"), "/w/"+r.PathValue("workspace")+"/discussions", legacyweb.MessageText(lang, "CreateDiscussion"), "")
 	if err != nil {
-		return workspaceError(err)
+		return workspace.Error(err)
 	}
 	return lweb.View("discussions.form", page)
 }
 
 func (h *Discussions) createFormFragment(r *lweb.Request, input store.DiscussionInput) *lweb.Response {
-	lang := localeStateFrom(r.Context()).Lang
+	lang := i18n.StateFrom(r.Context()).Lang
 	page, err := h.formPage(r, input, legacyweb.MessageText(lang, "NewDiscussion"), "/w/"+r.PathValue("workspace")+"/discussions", legacyweb.MessageText(lang, "CreateDiscussion"), "")
 	if err != nil {
 		return lweb.Fail(err)
@@ -324,7 +328,7 @@ func (h *Discussions) createFormFragment(r *lweb.Request, input store.Discussion
 }
 
 func (h *Discussions) createFormInvalid(r *lweb.Request, invalid *lweb.InputError, form discussionInput) *lweb.Response {
-	return invalidPartialForm(r, invalid, discussionOldInput(form), func() *lweb.Response {
+	return partial.InvalidForm(r, invalid, discussionOldInput(form), func() *lweb.Response {
 		return h.createFormFragment(r, form.storeInput())
 	})
 }
@@ -332,11 +336,11 @@ func (h *Discussions) createFormInvalid(r *lweb.Request, invalid *lweb.InputErro
 func (h *Discussions) Store(r *lweb.Request) *lweb.Response {
 	base, err := h.workspacePage(r)
 	if err != nil {
-		return workspaceError(err)
+		return workspace.Error(err)
 	}
-	form := discussionInput{lang: localeStateFrom(r.Context()).Lang}
+	form := discussionInput{lang: i18n.StateFrom(r.Context()).Lang}
 	if err := r.ValidateInto(&form); err != nil {
-		if res := h.createFormInvalid(r, validationInputError(err), form); res != nil {
+		if res := h.createFormInvalid(r, partial.ValidationInputError(err), form); res != nil {
 			return res
 		}
 		return lweb.Fail(err)
@@ -350,7 +354,7 @@ func (h *Discussions) Store(r *lweb.Request) *lweb.Response {
 	id, err := h.store.CreateDiscussion(r, base.Workspace.ID, input, authorID)
 	if errors.Is(err, store.ErrInvalidCategory) {
 		message := legacyweb.MessageText(form.lang, "CategoryRequired")
-		if res := h.createFormInvalid(r, inputError("category_id", message), form); res != nil {
+		if res := h.createFormInvalid(r, partial.InputError("category_id", message), form); res != nil {
 			return res
 		}
 		return lweb.Invalid("category_id", message)
@@ -361,7 +365,7 @@ func (h *Discussions) Store(r *lweb.Request) *lweb.Response {
 
 	detailURL := fmt.Sprintf("/w/%s/discussions/%d", base.Workspace.Slug, id)
 	var res *lweb.Response
-	if wantsPartial(r) {
+	if partial.Wants(r) {
 		res = lweb.View("discussions.form", discussionFormPage{
 			workspacePage: base,
 			Input:         input,
@@ -407,7 +411,7 @@ func (h *Discussions) editPage(r *lweb.Request) (discussionFormPage, *store.Disc
 	for _, label := range discussion.Labels {
 		input.LabelIDs = append(input.LabelIDs, label.ID)
 	}
-	lang := localeStateFrom(r.Context()).Lang
+	lang := i18n.StateFrom(r.Context()).Lang
 	detailURL := fmt.Sprintf("/w/%s/discussions/%d", base.Workspace.Slug, discussion.ID)
 	page, err := h.formPage(r, input,
 		fmt.Sprintf(legacyweb.MessageText(lang, "EditDiscussion"), discussion.ID),
@@ -424,13 +428,13 @@ func (h *Discussions) editPage(r *lweb.Request) (discussionFormPage, *store.Disc
 func (h *Discussions) Edit(r *lweb.Request) *lweb.Response {
 	page, _, err := h.editPage(r)
 	if err != nil {
-		return workspaceError(err)
+		return workspace.Error(err)
 	}
 	return lweb.View("discussions.form", page)
 }
 
 func (h *Discussions) editFormInvalid(r *lweb.Request, invalid *lweb.InputError, form discussionInput) *lweb.Response {
-	return invalidPartialForm(r, invalid, discussionOldInput(form), func() *lweb.Response {
+	return partial.InvalidForm(r, invalid, discussionOldInput(form), func() *lweb.Response {
 		page, _, err := h.editPage(r)
 		if err != nil {
 			return lweb.Fail(err)
@@ -442,19 +446,19 @@ func (h *Discussions) editFormInvalid(r *lweb.Request, invalid *lweb.InputError,
 func (h *Discussions) Update(r *lweb.Request) *lweb.Response {
 	page, discussion, err := h.editPage(r)
 	if err != nil {
-		return workspaceError(err)
+		return workspace.Error(err)
 	}
-	form := discussionInput{lang: localeStateFrom(r.Context()).Lang}
+	form := discussionInput{lang: i18n.StateFrom(r.Context()).Lang}
 	if err := r.ValidateInto(&form); err != nil {
-		if res := missingVersionConflict(form.Version); res != nil {
+		if res := partial.MissingVersionConflict(form.Version); res != nil {
 			return res
 		}
-		if res := h.editFormInvalid(r, validationInputError(err), form); res != nil {
+		if res := h.editFormInvalid(r, partial.ValidationInputError(err), form); res != nil {
 			return res
 		}
 		return lweb.Fail(err)
 	}
-	if res := missingVersionConflict(form.Version); res != nil {
+	if res := partial.MissingVersionConflict(form.Version); res != nil {
 		return res
 	}
 
@@ -462,7 +466,7 @@ func (h *Discussions) Update(r *lweb.Request) *lweb.Response {
 	err = h.store.UpdateDiscussion(r, discussion.ID, input)
 	if errors.Is(err, store.ErrInvalidCategory) {
 		message := legacyweb.MessageText(form.lang, "CategoryRequired")
-		if res := h.editFormInvalid(r, inputError("category_id", message), form); res != nil {
+		if res := h.editFormInvalid(r, partial.InputError("category_id", message), form); res != nil {
 			return res
 		}
 		return lweb.Invalid("category_id", message)
@@ -471,11 +475,11 @@ func (h *Discussions) Update(r *lweb.Request) *lweb.Response {
 		return lweb.Abort(http.StatusConflict)
 	}
 	if err != nil {
-		return workspaceError(err)
+		return workspace.Error(err)
 	}
 
 	var res *lweb.Response
-	if wantsPartial(r) {
+	if partial.Wants(r) {
 		page.Input = input
 		res = lweb.View("discussions.form", page).Fragment("discussion-created")
 	} else {
@@ -515,7 +519,7 @@ func (h *Discussions) deletePage(r *lweb.Request) (discussionDeletePage, error) 
 func (h *Discussions) Delete(r *lweb.Request) *lweb.Response {
 	page, err := h.deletePage(r)
 	if err != nil {
-		return workspaceError(err)
+		return workspace.Error(err)
 	}
 	return lweb.View("discussions.delete", page)
 }
@@ -523,10 +527,10 @@ func (h *Discussions) Delete(r *lweb.Request) *lweb.Response {
 func (h *Discussions) Destroy(r *lweb.Request) *lweb.Response {
 	page, err := h.deletePage(r)
 	if err != nil {
-		return workspaceError(err)
+		return workspace.Error(err)
 	}
 	if err := h.store.DeleteDiscussion(r, page.Discussion.ID); err != nil {
-		return workspaceError(err)
+		return workspace.Error(err)
 	}
 	return lweb.Redirect("/w/" + page.Workspace.Slug + "/discussions").WithStatus(http.StatusSeeOther)
 }

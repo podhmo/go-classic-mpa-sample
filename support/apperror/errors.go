@@ -1,4 +1,4 @@
-package laravelapp
+package apperror
 
 import (
 	"errors"
@@ -10,6 +10,7 @@ import (
 
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
+	"github.com/podhmo/go-classic-mpa-sample/support/layout"
 )
 
 // localizedError carries the legacy error-page message keys through
@@ -33,7 +34,7 @@ func (e *localizedError) Unwrap() error { return e.cause }
 
 func (e *localizedError) StatusCode() int { return e.status }
 
-func localizedFailure(status int, headingKey, messageKey string, cause error) *lweb.Response {
+func Failure(status int, headingKey, messageKey string, cause error) *lweb.Response {
 	return lweb.Fail(&localizedError{
 		status:     status,
 		headingKey: headingKey,
@@ -43,13 +44,13 @@ func localizedFailure(status int, headingKey, messageKey string, cause error) *l
 }
 
 type errorPage struct {
-	workspacePage
+	layout.Base
 	Code    int
 	Heading string
 	Message string
 }
 
-func RenderError(st AppStore) func(*lweb.Request, error) *lweb.Response {
+func Render(st layout.UserStore) func(*lweb.Request, error) *lweb.Response {
 	return func(r *lweb.Request, err error) *lweb.Response {
 		if r.ExpectsJSON() {
 			return nil
@@ -88,10 +89,10 @@ func RenderError(st AppStore) func(*lweb.Request, error) *lweb.Response {
 		}
 
 		res := lweb.View("errors.error", errorPage{
-			workspacePage: workspacePage{User: user},
-			Code:          status,
-			Heading:       heading,
-			Message:       message,
+			Base:    layout.Base{User: user},
+			Code:    status,
+			Heading: heading,
+			Message: message,
 		}).WithStatus(status)
 		var withHeaders *lweb.Error
 		if errors.As(err, &withHeaders) {

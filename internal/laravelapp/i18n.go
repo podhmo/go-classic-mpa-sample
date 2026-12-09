@@ -3,59 +3,18 @@ package laravelapp
 import (
 	"context"
 	"html/template"
-	"net/http"
 	"time"
-
-	"go.laravel.com/routing"
-	lweb "go.laravel.com/web"
 
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
+	"github.com/podhmo/go-classic-mpa-sample/support/i18n"
 )
 
-type localeContextKey struct{}
-
-type localeState struct {
-	Lang        string
-	CurrentPath string
-}
-
-func defaultLocaleState() localeState {
-	return localeState{Lang: "en", CurrentPath: "/"}
-}
-
-func localeStateFrom(ctx context.Context) localeState {
-	if state, ok := ctx.Value(localeContextKey{}).(localeState); ok {
-		return state
-	}
-
-	return defaultLocaleState()
-}
-
-// localize applies the legacy locale resolution rules to routes owned by
-// Laravel. /locale itself remains a legacy fallback route; this middleware
-// only needs to make the same cookie/Accept-Language choice visible to views.
-func localize(r *lweb.Request, next lweb.Next) *lweb.Response {
-	resolution := legacyweb.ResolveLocale(r.Request)
-	if resolution.RedirectTarget != "" {
-		return lweb.Redirect(resolution.RedirectTarget).
-			WithStatus(http.StatusSeeOther).
-			WithCookie(legacyweb.LangCookie(resolution.Lang))
-	}
-
-	state := localeState{Lang: resolution.Lang, CurrentPath: r.URL.RequestURI()}
-	return next(r.WithContext(context.WithValue(r.Context(), localeContextKey{}, state)))
-}
-
-func Localized(route *routing.Route) *routing.Route {
-	return route.Middleware(lweb.MiddlewareFunc(localize))
-}
-
 func ViewFuncs(ctx context.Context, pullsOn bool) template.FuncMap {
-	lang := func() string { return localeStateFrom(ctx).Lang }
+	lang := func() string { return i18n.StateFrom(ctx).Lang }
 	funcs := template.FuncMap{
 		"lang":           lang,
-		"currentPath":    func() string { return localeStateFrom(ctx).CurrentPath },
+		"currentPath":    func() string { return i18n.StateFrom(ctx).CurrentPath },
 		"jsDict":         func() template.HTMLAttr { return legacyweb.JSDictFor(lang()) },
 		"staticURL":      legacyweb.StaticURL,
 		"modulePreloads": legacyweb.ModulePreloads,

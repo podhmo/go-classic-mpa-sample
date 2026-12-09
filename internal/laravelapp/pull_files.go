@@ -17,6 +17,9 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
+	"github.com/podhmo/go-classic-mpa-sample/support/apperror"
+	"github.com/podhmo/go-classic-mpa-sample/support/i18n"
+	"github.com/podhmo/go-classic-mpa-sample/support/partial"
 )
 
 type pullFilesPage struct {
@@ -109,7 +112,7 @@ func (h *Pulls) Files(r *lweb.Request) *lweb.Response {
 	page := pullFilesPage{workspacePage: base, PR: pr}
 	from, to := h.filesRange(r, pr)
 	changed, err := h.repo.ChangedFiles(r.Context(), from, to)
-	lang := localeStateFrom(r.Context()).Lang
+	lang := i18n.StateFrom(r.Context()).Lang
 	if err != nil {
 		log.Printf("laravelapp: pulls: changed files #%d: %v", pr.ID, err)
 		page.Error = legacyweb.MessageText(lang, "ErrDiffCompute")
@@ -174,16 +177,16 @@ func (h *Pulls) StoreComment(r *lweb.Request) *lweb.Response {
 	if err != nil {
 		return pullError(err)
 	}
-	form := pullCommentInput{lang: localeStateFrom(r.Context()).Lang}
+	form := pullCommentInput{lang: i18n.StateFrom(r.Context()).Lang}
 	detailURL := fmt.Sprintf("/pulls/%d", page.PR.ID)
 	if err := r.ValidateInto(&form); err != nil {
-		if res := invalidPartialForm(r, validationInputError(err), map[string]any{"body": form.Body}, func() *lweb.Response {
+		if res := partial.InvalidForm(r, partial.ValidationInputError(err), map[string]any{"body": form.Body}, func() *lweb.Response {
 			page.CommentDraft = form.Body
 			return lweb.View("pulls.show", page).Fragment("pr_comment_form")
 		}); res != nil {
 			return res
 		}
-		invalid := validationInputError(err)
+		invalid := partial.ValidationInputError(err)
 		if invalid == nil {
 			return lweb.Fail(err)
 		}
@@ -195,7 +198,7 @@ func (h *Pulls) StoreComment(r *lweb.Request) *lweb.Response {
 		lineNo, _ := strconv.Atoi(form.Line)
 		if err := gitrepo.ValidatePath(form.Path); err != nil || lineNo < 1 ||
 			(form.Side != "" && form.Side != "right" && form.Side != "left") {
-			return localizedFailure(http.StatusBadRequest, "ErrBadRequestH", "ErrAnchorInvalid", nil)
+			return apperror.Failure(http.StatusBadRequest, "ErrBadRequestH", "ErrAnchorInvalid", nil)
 		}
 		side := form.Side
 		if side == "" {
@@ -213,7 +216,7 @@ func (h *Pulls) StoreComment(r *lweb.Request) *lweb.Response {
 			}
 		}
 		if cherr != nil || !inDiff {
-			return localizedFailure(http.StatusUnprocessableEntity, "ErrUnprocessableH", "ErrAnchorPath", nil)
+			return apperror.Failure(http.StatusUnprocessableEntity, "ErrUnprocessableH", "ErrAnchorPath", nil)
 		}
 		in.Path, in.Line, in.Side = form.Path, lineNo, side
 		anchorSHA := page.PR.HeadSHA
@@ -246,11 +249,11 @@ func (h *Pulls) StoreComment(r *lweb.Request) *lweb.Response {
 	commentID, err := h.store.CreatePRComment(r, page.PR.ID, in, authorID)
 	if err != nil {
 		if errors.Is(err, store.ErrInvalidAnchor) {
-			return localizedFailure(http.StatusBadRequest, "ErrBadRequestH", "ErrAnchorInvalid", err)
+			return apperror.Failure(http.StatusBadRequest, "ErrBadRequestH", "ErrAnchorInvalid", err)
 		}
 		return pullError(err)
 	}
-	if !wantsPartial(r) {
+	if !partial.Wants(r) {
 		if in.Path != "" || form.Back == "files" {
 			return lweb.Redirect(fmt.Sprintf("%s/files#comment-%d", detailURL, commentID)).WithStatus(http.StatusSeeOther)
 		}
