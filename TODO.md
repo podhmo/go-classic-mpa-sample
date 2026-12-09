@@ -118,7 +118,7 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
   - [x] **Laravel ORM/model 移行判断**: 既存 `internal/store` の system of record を維持するか、Unix timestamp schema conversion を含めて Laravel ORM へ移すかを実験結果から判断する。
 - [x] **minigo storybook 更新追従**: 最新の `x/storybook`（fixture generation 等）で全 story / app mount / export が動くことを確認し、古い制限由来の迂回実装や手順を素直な使い方へ整理する。見つかった upstream 側の不足は minigo issue へ返す。
 
-- [-] **bootstrap constructor surface の narrowing**: upstream skeleton の no-argument `bootstrap.Options()` に近づけつつ、zatudan 固有の startup contract だけを production composition 境界へ残す。現行 inventory と残差は `docs/ja/decisions.md` の「bootstrap constructor surface」参照。
+- [x] **bootstrap constructor surface の narrowing**: upstream skeleton の no-argument `bootstrap.Options()` に近づけつつ、zatudan 固有の startup contract だけを production composition 境界へ残す。現行 inventory と残差は `docs/ja/decisions.md` の「bootstrap constructor surface」参照。
   - [x] **production/test constructor boundary の分離**: production runtime dependency struct から fallback handler injection を外し、genericな `New`/`NewWithDatabase` を test/comparison 用であることを明示する constructor 名へ分ける。
   - [x] **`cmd/zatudan init` の migration ownership 分離**: init が comparison constructor を migration side effect のためだけに組み立てない形へ寄せ、app key/migration/close ownership を明示する。
   - [x] **no-argument `bootstrap.Options` の残差判断**: static assets、API adapter、pull repo startup resolution、comparison fallbackのどれが upstream shape に乗らないかを分類し、乗る部分だけ `Options` へ移す。
@@ -126,5 +126,9 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
   - [x] **static `bootstrap.Options` baseline の公開**: upstream shapeのno-argument Optionsをstatic wiring boundaryとして用意し、production startup inputsとの重複/残差を明示する。
   - [x] **zatudan config customization の `Configure` hook 化**: prebuilt Configをやめ、laraveltest/env overrideが効くupstream shapeへ寄せる。
   - [x] **Laravel seeder registration と laraveltest smoke harness**: seedersをupstream shapeでOptionsへ登録し、RefreshDatabase/SeedOnceを使う最小feature test経路を作る。
+
+- [-] **laraveltest harness 移行**: upstream skeletonの `tests.New` 経路を使い、custom httptest/bootstrap harnessをcanonical production routeのtestから順に置き換える。comparison fallback、trailing slash、API adapter、repo-dependent pullsなどproduction `Options` に乗らない境界は無理に移さない。
+  - [x] **read-only workspace fragment test の移行**: `/workspaces` とfragment/live wiring assertionsを `tests.New` + webtest assertionsへ寄せる。
+  - [ ] **form/CSRF/auth feature test の移行境界 inventory**: redirect-back validation、cookie locale、login/registerのどれが `laraveltest` へ素直に乗るかを小さく分類し、乗るものだけ移す。
 
 Guides referenced below are in the `modern-web-guidance` catalog (`.agents/skills/modern-web-guidance/`): run `npx -y modern-web-guidance@latest retrieve "<id>"` before implementing. Prefer declarative HTML/CSS; JavaScript is allowed only when its behavior can be verified via the storybook (`docs/ja/decisions.md` "JavaScript 方針") — entries marked **JS** need a `/static/` external file (CSP `script-src 'self'`; inline `<script>` stays blocked). When the first JS file lands, update the "No JavaScript." claim in `layout.html`'s footer.

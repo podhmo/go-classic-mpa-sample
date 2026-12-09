@@ -18,6 +18,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
 	"github.com/podhmo/go-classic-mpa-sample/resources"
+	"github.com/podhmo/go-classic-mpa-sample/tests"
 )
 
 func TestWorkspaceSliceUsesLaravelRoutesAndLegacyFallback(t *testing.T) {
@@ -762,35 +763,20 @@ func TestWorkspaceStoreValidationUsesLegacyLocale(t *testing.T) {
 }
 
 func TestWorkspaceListFragmentAndLiveWiring(t *testing.T) {
-	srv, _ := newExperimentServer(t)
-	defer srv.Close()
-	client := experimentClient(t)
+	client := tests.New(t)
 
-	res, err := client.Get(srv.URL + "/workspaces")
-	if err != nil {
-		t.Fatal(err)
-	}
-	full := readBody(t, res)
-	for _, want := range []string{`data-live-workspaces`, `/workspaces/events`, `/workspaces/fragments/list`, `live-workspaces.js`, `data-i18n`} {
-		if !strings.Contains(full, want) {
-			t.Errorf("full workspace page missing %q", want)
-		}
-	}
+	client.Get("/workspaces").AssertOK().
+		AssertSee(`data-live-workspaces`).
+		AssertSee(`/workspaces/events`).
+		AssertSee(`/workspaces/fragments/list`).
+		AssertSee(`live-workspaces.js`).
+		AssertSee(`data-i18n`)
 
-	res, err = client.Get(srv.URL + "/workspaces/fragments/list")
-	if err != nil {
-		t.Fatal(err)
-	}
-	fragment := readBody(t, res)
-	if res.StatusCode != http.StatusOK {
-		t.Fatalf("fragment status = %d, want 200", res.StatusCode)
-	}
-	if !strings.Contains(fragment, `id="workspace-list"`) || !strings.Contains(fragment, `w/default`) {
-		t.Errorf("fragment missing workspace list markup: %.160q", fragment)
-	}
-	if strings.Contains(fragment, "<!DOCTYPE") || strings.Contains(fragment, "site-header") {
-		t.Errorf("fragment should not include the page layout: %.160q", fragment)
-	}
+	client.Get("/workspaces/fragments/list").AssertOK().
+		AssertSee(`id="workspace-list"`).
+		AssertSee(`w/default`).
+		AssertDontSee("<!DOCTYPE").
+		AssertDontSee("site-header")
 }
 
 func TestWorkspaceEventsUsesLaravelEventStream(t *testing.T) {

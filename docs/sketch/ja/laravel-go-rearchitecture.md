@@ -907,3 +907,9 @@ session cookie/lifetime/expire-on-closeはzatudan contractとしてhook内で固
 
 root `tests/tests.go` を追加し、upstream skeletonに倣って `laraveltest.Env` + `RefreshDatabase` + `SeedOnce("master")` を持つ `tests.New` を用意した。SQLiteではtestごとのin-memory databaseへ `migrations.All` が適用され、legacy baseline migrationもその経路で動いた。smoke feature testはmaster workspace rowと `/workspaces` の200/HTML renderを確認する。`go test ./tests/feature -run TestLaravelTestHarnessServesSeededWorkspaces` を通した。UI surfaceは触っていないため `make test-storybook` はこのsliceでは省略した。
 
+## 実装ログ: laraveltest harness の初回適用（2026-12-09）
+
+`TestWorkspaceListFragmentAndLiveWiring` をcustom httptest/bootstrap harnessから `tests.New` へ移した。full pageのlive wiringとfragmentのlayout非含有を `webtest` の `AssertSee` / `AssertDontSee` で表し、master data migration/seedも個別setupなしで満たせた。このtestはcanonical production routeだけを使い、trailing slash・outer API adapter・classic comparison fallback・pull repo overrideを必要としないため、移行境界として適している。
+
+この種のread-only canonical route testから順に置き換える。comparison/trailing/API/pull startup overrideが必要なtestはproduction `Options` の責務ではないため、無理に `laraveltest` へ寄せない。`go test ./tests/feature -run 'TestWorkspaceListFragmentAndLiveWiring|TestLaravelTestHarnessServesSeededWorkspaces'` を通した。UI surfaceは触っていないため `make test-storybook` はこのsliceでは省略した。
+
