@@ -64,19 +64,15 @@ func seedDemoModels(ctx context.Context) error {
 			}
 		}
 
-		demoUsers, err := model.Query[models.User]().Where("name", "=", "demo").Count(ctx)
+		demoHash, err := passwordauth.HashBcryptPassword("demo")
 		if err != nil {
 			return err
 		}
-		if demoUsers == 0 {
-			demoHash, err := passwordauth.HashBcryptPassword("demo")
-			if err != nil {
-				return err
-			}
-			user := models.User{Name: "demo", Password: &demoHash, CreatedAt: time.Now().UTC()}
-			if err := model.Create(ctx, &user); err != nil {
-				return err
-			}
+		if _, _, err := model.FirstOrCreate[models.User](ctx,
+			db.Values{"name": "demo"},
+			db.Values{"password": demoHash, "created_at": time.Now().UTC()},
+		); err != nil {
+			return err
 		}
 		return nil
 	})

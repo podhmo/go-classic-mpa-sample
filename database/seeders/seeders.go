@@ -53,19 +53,10 @@ func EnsureMasterData(ctx context.Context) error {
 		}
 
 		for _, label := range masterLabels {
-			exists, err := model.Query[models.Label]().
-				WhereNull("workspace_id").
-				Where("kind", "=", label.Kind).
-				Where("name", "=", label.Name).
-				Count(ctx)
-			if err != nil {
-				return err
-			}
-			if exists != 0 {
-				continue
-			}
-			label := label
-			if err := model.Create(ctx, &label); err != nil {
+			if _, _, err := model.FirstOrCreate[models.Label](ctx,
+				db.Values{"workspace_id": nil, "kind": label.Kind, "name": label.Name},
+				db.Values{"color": label.Color},
+			); err != nil {
 				return err
 			}
 		}

@@ -1632,3 +1632,7 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 ## numeric route parameterはrouter constraintで絞る（2026-12-10）
 
 - `{id}` / `{cid}` / `{tid}` は数値route parameterなので、handlerへ入る前に `routing.Number` constraintでnon-numericを404へ落とす。workspace slugは既存database rowを締め直す危険があるためconstraintしない。`0`以下のid判定とworkspace scopingは引き続きhandler/supportのapplication contractとする。
+
+## idempotent seed writeはFirstOrCreateを使う（2026-12-10）
+
+- master labelとdemo userの「存在しなければ作る」writeはframeworkの `model.FirstOrCreate` に寄せる。categoryはtable全体がemptyなときだけseedするlegacy contractなのでFirstOrCreateへは変えず、workspaceも「他workspaceがあるならdefaultを復活させない」contractのため対象外とする。

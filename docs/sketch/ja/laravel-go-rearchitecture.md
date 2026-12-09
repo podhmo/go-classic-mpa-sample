@@ -1222,3 +1222,6 @@ issues/discussions/labels/pulls/sub-resource handlersとdiscussion load helper�
 ## 実装ログ: numeric route parameter constraint 化（2026-12-10）
 
 workspace scoped routesとpull routesに `routing.Number` constraintを付け、non-numeric id/cid/tidがrouter layerで404になるようにした。既存feature assertionは同じ404 contractを確認し、route name testも通した。route table構成を変えたため `make test-storybook` も最終確認で実行する。
+## 実装ログ: seeder existence write の `FirstOrCreate` 化（2026-12-10）
+
+master labelとdemo userのcount+createを `model.FirstOrCreate` へ置き換えた。categories/workspaceは個別row idempotenceではなくtable-empty conditional contractなので従来形を残した。seeders testsを通した。backend-only変更のため `make test-storybook` は省略した。
