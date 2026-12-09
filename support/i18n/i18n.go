@@ -9,6 +9,7 @@ import (
 	"go.laravel.com/routing"
 	lweb "go.laravel.com/web"
 
+	"github.com/podhmo/go-classic-mpa-sample/support/routepath"
 	"github.com/podhmo/go-classic-mpa-sample/support/uimessages"
 )
 
@@ -17,6 +18,7 @@ type contextKey struct{}
 type State struct {
 	Lang        string
 	CurrentPath string
+	PreviewURL  string
 }
 
 func defaultState() State {
@@ -41,7 +43,11 @@ func Localize(r *lweb.Request, next lweb.Next) *lweb.Response {
 			WithCookie(uimessages.LangCookie(resolution.Lang))
 	}
 
-	state := State{Lang: resolution.Lang, CurrentPath: r.URL.RequestURI()}
+	previewURL := routepath.MustPath(r, "preview.store")
+	if workspaceSlug := r.PathValue("workspace"); workspaceSlug != "" {
+		previewURL = routepath.MustPath(r, "preview.workspace.store", "workspace", workspaceSlug)
+	}
+	state := State{Lang: resolution.Lang, CurrentPath: r.URL.RequestURI(), PreviewURL: previewURL}
 	return next(r.WithContext(context.WithValue(r.Context(), contextKey{}, state)))
 }
 

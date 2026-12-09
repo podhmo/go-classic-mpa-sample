@@ -29,6 +29,7 @@ func New(ctx context.Context) template.FuncMap {
 		},
 		"lang":           lang,
 		"currentPath":    func() string { return i18n.StateFrom(ctx).CurrentPath },
+		"previewURL":     func() string { return i18n.StateFrom(ctx).PreviewURL },
 		"jsDict":         func() template.HTMLAttr { return uimessages.JSDictFor(lang()) },
 		"staticURL":      resources.StaticURL,
 		"modulePreloads": resources.ModulePreloads,

@@ -10,6 +10,9 @@ let nextID = 0;
 const editorStates = new WeakMap();
 
 function previewURL() {
+  const explicit = document.documentElement.dataset.previewUrl;
+  if (explicit) return explicit;
+  // Legacy storybook/fallback pages do not carry the server-rendered route.
   const match = location.pathname.match(/^\/w\/([^/]+)(?:\/|$)/);
   return match ? `/w/${encodeURIComponent(match[1])}/preview` : "/preview";
 }

@@ -50,6 +50,7 @@ func TestWorkspaceStoreUsesLaravelRouteAndRecordsChange(t *testing.T) {
 	}
 
 	client.Get("/workspaces").AssertOK().
+		AssertSee(`data-preview-url="/preview"`).
 		AssertSee("Laravel Test")
 }
 

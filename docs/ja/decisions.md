@@ -1921,3 +1921,7 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 ## fragment ids queryはpartial inputのshared parserで読む（2026-12-10）
 
 - issue/discussion/pullのlive fragment endpointは同じ `ids` contract（repeated keyとcomma-separatedを混在可、空segment無視、1未満/非数は400）を持つ。resourceごとのparser複製は置かず、`support/partial.IDSet` がこのwire-level入力形状をownする。server-side query-builderの入力型ではなくHTML fragment wireの型なので、validation errorではなく呼び出し側が `ErrInvalidIDs` へ写像する。
+
+## markdown preview endpointはworkspace-scoped routeからserver-rendered URLで受け取る（2026-12-10）
+
+- `markdown-editor.js` は `location.pathname` から `/w/{slug}` を再解釈せず、layoutがrenderした `data-preview-url` を使う。locale middlewareがmatched routeの `workspace` path parameter有無で `preview.workspace.store` / `preview.store` を選ぶため、workspaces indexのようなdefault workspaceを表示するだけのworkspace-less pageは従来どおりglobal previewを使う。legacy storybook/fallbackだけdata attributeがない場合のregex fallbackに残す。

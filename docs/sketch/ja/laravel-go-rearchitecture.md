@@ -1423,3 +1423,6 @@ issue/pull status、label archive、discussion answer、merge methodのfinite vo
 ## 実装ログ: fragment ID query parsing の共通化（2026-12-10）
 
 live fragment endpointの `ids` 解析を `support/partial.IDSet` へ集約し、issue/discussion/pullの重複parserを削除した。3 resourceのfragment feature testsを確認し、backend-only変更のため `make test-storybook` は省略した。
+## 実装ログ: markdown preview URL の route 生成化（2026-12-10）
+
+markdown preview endpointをlocale middlewareでnamed routeから生成し、layoutの `data-preview-url` 経由で `markdown-editor.js` へ渡した。workspace-scoped/workspace-less pageのfeature assertions、preview endpoint tests、`node --check`、`make test-storybook` を確認した。

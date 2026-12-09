@@ -66,6 +66,7 @@ func TestIssueListLaravelFiltersPaginationAndLiveWiring(t *testing.T) {
 	}
 
 	res := client.Get("/w/default/issues").AssertOK().
+		AssertSee(`data-preview-url="/w/default/preview"`).
 		AssertSee("Showing 1–20 of 21 issues").
 		AssertSee("Page 1 of 2").
 		AssertSee(`href="/w/default/issues?page=2"`).

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="{{lang}}" data-i18n='{{jsDict}}' data-user-id="{{if .User}}{{.User.ID}}{{else}}anonymous{{end}}">
+<html lang="{{lang}}" data-i18n='{{jsDict}}' data-user-id="{{if .User}}{{.User.ID}}{{else}}anonymous{{end}}"{{if previewURL}} data-preview-url="{{previewURL}}"{{end}}>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">

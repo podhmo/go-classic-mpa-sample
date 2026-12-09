@@ -72,6 +72,7 @@ func notFoundHandler(pullsOn func(*http.Request) bool, routePath func(*http.Requ
 			"staticURL":   resources.StaticURL,
 			"pullsOn":     func() bool { return pullsOn(r) },
 			"currentPath": func() string { return currentPath(r) },
+			"previewURL":  func() string { return "" },
 			"urlquery":    url.QueryEscape,
 			// Logout intentionally remains CSRF-exempt while legacy pages exist,
 			// so the fallback does not need a token input.

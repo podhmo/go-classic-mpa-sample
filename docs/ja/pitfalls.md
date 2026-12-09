@@ -212,3 +212,7 @@ legacy store DTOはworkspace共有labelを `WorkspaceID=0`、review anchorを空
 - **redirect response自体のcookieを見るときは `WithoutRedirects` にし、error bagは同じjarの次GETで確認できる**: validation redirect-backでdraft cleanup cookie absenceのような最初の303/302 contractを見る場合、redirect追跡後responseではなく `WithoutRedirects()` のresponseで `AssertCookieMissing` する。session error bagは同じclientの `Get(formURL)` で再render確認へ回せる。
 - **`webtest.Response.Cookie` / `AssertCookie` はcookie valueをunescape済みで返す**: Laravel cookie writerはURL encodeするが、wire上のescaped valueではなくbrowserが見るplaintext contractをassertしたい場合は raw draft key を期待値にする。legacy `httptest` の `res.Cookies()` と同じ期待値を持ち込まない。
 - **fragment付きredirect-backは `AssertRedirectBack*` ではなくexact `AssertRedirect` にする**: comment create validationのように `#comments` を付けるredirectは、`AssertRedirectBack` がReferer bare pathとのexact一致へ落ちてfailする。fragment込みのcontractが重要なら `AssertRedirect(path+"#comments").AssertInvalid(...)` で明示する。
+
+## resources/views/layout.html にtemplate funcを足すときはfallback error rendererにもstubが要る
+
+production fallbackはLaravelのview rendererではなく `support/fallback` が `layout.html` + `errors/error.html` を直接parseする。layoutへ新しいfunctionを足すとproduction pageは通ってもstyled 404だけ `function ... not defined` で500になる。fallback専用の値がないfunctionは空値stubを登録し、layout側でも空値ならattributeを出力しない形にするとwire差分を避けられる。
