@@ -8,7 +8,6 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/model"
 
-	"github.com/podhmo/go-classic-mpa-sample/database/demoseed"
 	"github.com/podhmo/go-classic-mpa-sample/models"
 )
 
@@ -92,5 +91,5 @@ func EnsureMasterData(ctx context.Context) error {
 // plain-SQL implementation remains only for the frozen classic compatibility
 // wrapper.
 func EnsureDemoData(ctx context.Context) error {
-	return demoseed.SeedModels(ctx)
+	return seedDemoModels(ctx)
 }

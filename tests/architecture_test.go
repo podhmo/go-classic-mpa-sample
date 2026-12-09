@@ -32,7 +32,6 @@ func dependencyList(t *testing.T, packages ...string) []string {
 func TestProductionPackagesDoNotDependOnInternalCompatibility(t *testing.T) {
 	packages := []string{
 		"./actions",
-		"./database/demoseed",
 		"./database/seeders",
 		"./export",
 		"./gitrepo",

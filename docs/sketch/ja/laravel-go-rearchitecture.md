@@ -1210,3 +1210,6 @@ issues/discussions/labels/pullsのnested prefix routerへ `.Name("<resource>.")`
 ## 実装ログ: classic demo seed SQL の internal compatibility 化（2026-12-10）
 
 plain-SQL `Seed` / `SeedCategories` とclassic seed helpersを `database/demoseed` から `internal/store/seed_demo.go` へ移し、root側は `SeedModels`中心のproduction implementationだけにした。seed corpusはfrozen comparison copyとして意図的に重複させ、classic store testsとproduction seeders testsを通した。backend-only変更のため `make test-storybook` は省略した。
+## 実装ログ: production demo seed implementation の seeders ownership 化（2026-12-10）
+
+`database/demoseed` のmodel/query-builder demo corpusを `database/seeders/demo_data.go` へ移し、exported `SeedModels`をprivate `seedDemoModels`へ畳んだ。architecture inventoryから空になったpackageを外し、classic frozen copy commentも新しいowner名へ更新した。seeders testsとarchitecture testを通した。backend-only変更のため `make test-storybook` は省略した。

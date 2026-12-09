@@ -1616,3 +1616,7 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 
 - root `database/demoseed` はproductionのopt-in demo corpus ownerであり、model/query-builder implementationだけを置く。plain-SQL demo seedはclassic storeでしか使わないため、`internal/store` 内のfrozen compatibility copyへ移す。
 - demo corpusのseed dataはこの境界で意図的に重複させる。classic側はcomparison snapshotなのでproduction corpusの将来変更へ追従せず、production側はframework model ownershipへ寄せ続ける。
+
+## production demo seed implementationはdatabase/seedersに置く（2026-12-10）
+
+- classic plain-SQL copyをinternal storeへ移した後、root `database/demoseed` はproduction seedersからしか使われない薄い分離だった。upstream Laravel layoutに合わせ、demo corpusとmodel/query-builder seedingを `database/seeders` のprivate implementationへ移し、独立packageは残さない。classic frozen copyはこのproduction implementationをimportしない。

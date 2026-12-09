@@ -1,5 +1,4 @@
-// Package demoseed owns the production opt-in demo corpus.
-package demoseed
+package seeders
 
 import (
 	"context"
@@ -27,10 +26,10 @@ type seedCategory struct {
 	Format      string
 }
 
-// SeedModels inserts the demo corpus through Laravel models and the query
+// seedDemoModels inserts the demo corpus through Laravel models and the query
 // builder. The frozen classic store keeps its own plain-SQL compatibility copy
 // internally so this production corpus can remain model-owned.
-func SeedModels(ctx context.Context) error {
+func seedDemoModels(ctx context.Context) error {
 	return db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
 		issues, err := model.Query[models.Issue]().Count(ctx)
 		if err != nil {

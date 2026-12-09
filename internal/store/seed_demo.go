@@ -1,6 +1,6 @@
 // This file is the frozen classic comparison copy of the demo seed corpus.
 // It intentionally uses plain SQLite writes and does not track production
-// database/demoseed changes.
+// database/seeders changes.
 package store
 
 import (
