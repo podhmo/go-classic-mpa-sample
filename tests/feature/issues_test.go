@@ -275,99 +275,69 @@ func TestIssueEventsUsesLaravelEventStream(t *testing.T) {
 }
 
 func TestIssueCreateUsesLaravelRoutesAndAuthenticatedAuthor(t *testing.T) {
-	srv, st := newExperimentServer(t)
-	defer srv.Close()
-	client := experimentClient(t)
+	client := tests.New(t)
+	user := client.Create(factories.User, func(user *models.User) { user.Name = "alice" })
+	ws, err := model.Query[models.Workspace]().Where("slug", "=", "default").First(client.Context())
+	if err != nil {
+		t.Fatalf("default workspace: %v", err)
+	}
+	labelA := client.Create(factories.Label.For("workspace", ws), func(label *models.Label) {
+		label.Name = "create-issue-a"
+		label.Color = "#123456"
+	})
+	labelB := client.Create(factories.Label.For("workspace", ws), func(label *models.Label) {
+		label.Name = "create-issue-b"
+		label.Color = "#654321"
+	})
 
-	hash, err := auth.HashBcryptPassword("password")
-	if err != nil {
-		t.Fatalf("HashBcryptPassword: %v", err)
-	}
-	userID, err := st.CreateUser(t.Context(), "alice", hash)
-	if err != nil {
-		t.Fatalf("CreateUser: %v", err)
-	}
-	loginLaravel(t, client, srv.URL, "alice", "password")
+	client.Get("/login").AssertOK()
+	client.Post("/login", url.Values{
+		"name":     {"alice"},
+		"password": {"password"},
+		"next":     {"/w/default/issues/new"},
+	}).AssertRedirect("/w/default/issues/new")
 
-	labelA, err := st.CreateLabel(t.Context(), 1, store.KindLabelIssue, store.LabelInput{Name: "create-issue-a", Color: "#123456"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	labelB, err := st.CreateLabel(t.Context(), 1, store.KindLabelIssue, store.LabelInput{Name: "create-issue-b", Color: "#654321"})
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	res, err := client.Get(srv.URL + "/w/default/issues/new")
-	if err != nil {
-		t.Fatalf("GET new issue: %v", err)
-	}
-	formHTML := readBody(t, res)
-	if res.StatusCode != http.StatusOK {
-		t.Fatalf("GET new issue status = %d, want 200", res.StatusCode)
-	}
-	for _, want := range []string{
-		`action="/w/default/issues"`,
-		`page-form.js`,
-		`partial-submit.js`,
-		`name="label_id[]"`,
-		`data-error="f-title-error"`,
-		`href="/w/default/issues/new">New issue</a>`,
-	} {
-		if !strings.Contains(formHTML, want) {
-			t.Errorf("new issue form missing %q", want)
-		}
-	}
-	token := csrfToken(t, formHTML)
+	formURL := "/w/default/issues/new"
+	client.Get(formURL).AssertOK().
+		AssertSee(`action="/w/default/issues"`).
+		AssertSee(`page-form.js`).
+		AssertSee(`partial-submit.js`).
+		AssertSee(`name="label_id[]"`).
+		AssertSee(`data-error="f-title-error"`).
+		AssertSee(`href="/w/default/issues/new">New issue</a>`)
 
 	draftKey := "draft:anonymous:/w/default/issues:f-body"
-	res, err = client.PostForm(srv.URL+"/w/default/issues", url.Values{
-		"_token":     {token},
+	res := client.WithoutRedirects().Post("/w/default/issues", url.Values{
 		"title":      {"  Laravel issue  "},
 		"body":       {"created **bold**"},
-		"label_id[]": {strconv.FormatInt(labelA, 10), strconv.FormatInt(labelB, 10), "bogus"},
+		"label_id[]": {strconv.FormatInt(labelA.ID, 10), strconv.FormatInt(labelB.ID, 10), "bogus"},
 		"draft_key":  {draftKey},
 	})
-	if err != nil {
-		t.Fatalf("POST issue: %v", err)
-	}
-	_ = readBody(t, res)
-	if res.StatusCode != http.StatusSeeOther {
-		t.Fatalf("create status = %d, want 303", res.StatusCode)
-	}
+	res.AssertStatus(http.StatusSeeOther).AssertCookie("zatudan_draft_posted", draftKey)
 	location := res.Header.Get("Location")
 	if !strings.HasPrefix(location, "/w/default/issues/") {
 		t.Fatalf("create Location = %q, want issue detail", location)
 	}
-	var cookie *http.Cookie
-	for _, c := range res.Cookies() {
-		if c.Name == "zatudan_draft_posted" {
-			cookie = c
-		}
-	}
-	if cookie == nil || cookie.Value != url.QueryEscape(draftKey) {
-		t.Fatalf("draft cookie = %#v, want escaped %q", cookie, draftKey)
-	}
-
 	id, err := strconv.ParseInt(strings.TrimPrefix(location, "/w/default/issues/"), 10, 64)
 	if err != nil {
 		t.Fatalf("parse created id from %q: %v", location, err)
 	}
-	created, err := st.GetIssue(t.Context(), id)
+
+	created, err := model.Query[models.Issue]().With("author", "labels").Where("id", "=", id).First(client.Context())
 	if err != nil {
-		t.Fatalf("GetIssue: %v", err)
+		t.Fatalf("find created issue: %v", err)
 	}
-	if created.Title != "Laravel issue" || created.Body != "created **bold**" || created.Status != store.StatusOpen || created.Version != 1 {
+	if created.Title != "Laravel issue" || created.Body != "created **bold**" || created.Status != models.IssueStatusOpen || created.Version != 1 {
 		t.Errorf("created issue mismatch: %+v", created)
 	}
 	if len(created.Labels) != 2 {
 		t.Errorf("created labels = %+v, want two valid labels", created.Labels)
 	}
-	if created.Author == nil || created.Author.ID != userID || created.Author.Name != "alice" {
-		t.Errorf("created author = %+v, want alice (%d)", created.Author, userID)
+	if created.Author == nil || created.Author.ID != user.ID || created.Author.Name != "alice" {
+		t.Errorf("created author = %+v, want alice (%d)", created.Author, user.ID)
 	}
 
-	changes, err := st.ListChanges(t.Context(), 0)
+	changes, err := actions.ListChanges(client.Context(), 0)
 	if err != nil {
 		t.Fatalf("ListChanges: %v", err)
 	}

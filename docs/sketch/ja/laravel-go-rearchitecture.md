@@ -1005,3 +1005,7 @@ legacy contract owner抽出後、classic storybookはminigo interpret時に `[]s
 
 `TestIssueEditUsesLaravelRoutes` を `tests.New`、factory label、production `actions.CreateIssue` によるlabel付きfixtureへ移した。form contract、303 redirect、draft cleanup cookie、version increment、unchecked label replacementをwebtest/model/database assertionで確認する。cookieは `webtest` のunescape済みplaintext contractで検証する。`go test ./tests/feature -run TestIssueEditUsesLaravelRoutes` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。
 
+## 実装ログ: issue create canonical route の laraveltest 移行（2026-12-09）
+
+`TestIssueCreateUsesLaravelRoutesAndAuthenticatedAuthor` を `tests.New`、factory user/label、webtest login/form POSTへ移した。trim済みtitle、valid label filtering、authenticated author、draft cleanup cookie、production `actions.ListChanges` のissues/workspaces invalidation hintをmodel relation eager loadとaction queryで確認する。`go test ./tests/feature -run TestIssueCreateUsesLaravelRoutesAndAuthenticatedAuthor` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。
+
