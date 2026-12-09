@@ -181,3 +181,7 @@ Laravel Goの `exists=...` aggregateは `*bool` もboolも受けられる。`*bo
 ## Laravel standard handler fallbackでは web.View のrequest-bound helperを前提にできない（2026-12-09）
 
 `routing.Handle` / `web.WrapHandler` へ渡すstandard handlerが受け取るのは `*http.Request` で、Laravel handlerの `*web.Request` ではない。`csrfField` / `currentPath` / `old` のようなrequest-bound view helperが必要なpageをstandard fallback内で `web.View` 相当に描こうすると、request contextの扱いで詰まる。zatudanのstyled 404のようにstandard contract（body未parse、trailing slash保存）が必要なものは、必要なhelperだけを束ねた窄いrendererか、通常のLaravel handlerへ移せるかを先に判断する。
+
+## production model fixtureではnilとzero valueをlegacy DTOへ寄せない（2026-12-09）
+
+legacy store DTOはworkspace共有labelを `WorkspaceID=0`、review anchorを空string/0、moderationをbool+stringで持つが、production modelはnilable fieldを使う。fixtureをmodel ownershipへ移すとき、見た目をlegacyに合わせてzero valueへ潰すとshared labelやconversation commentの意味が変わる。SQL投入直前までproduction shapeを保ち、nullable columnだけを明示的にnil/zeroへ写像する。

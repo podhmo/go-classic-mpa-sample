@@ -5,6 +5,7 @@ package laravelstory
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -16,103 +17,108 @@ import (
 
 	"github.com/podhmo/go-classic-mpa-sample/bootstrap"
 	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
-	"github.com/podhmo/go-classic-mpa-sample/internal/store"
+	"github.com/podhmo/go-classic-mpa-sample/models"
+	"github.com/podhmo/go-classic-mpa-sample/support/moderation"
 )
 
-var workspaces = []*store.Workspace{
-	{ID: 1, Slug: "default", Name: "default", Description: "Storybook workspace.", IssueCount: 3, DiscussionCount: 2},
-	{ID: 2, Slug: "labs", Name: "Labs", Description: "Experimental projects.", IssueCount: 12, DiscussionCount: 4},
+var workspaces = []*models.Workspace{
+	{ID: 1, Slug: "default", Name: "default", Description: "Storybook workspace.", IssuesCount: 3, DiscussionsCount: 2},
+	{ID: 2, Slug: "labs", Name: "Labs", Description: "Experimental projects.", IssuesCount: 12, DiscussionsCount: 4},
 }
 
-var fixtureDiscussionCategories = []*store.DiscussionCategory{
-	{ID: 21, Name: "General", Slug: "general", Format: store.CategoryFormatOpen},
-	{ID: 22, Name: "Q&A", Slug: "qa", Format: store.CategoryFormatQA},
+var fixtureDiscussionCategories = []*models.DiscussionCategory{
+	{ID: 21, Name: "General", Slug: "general", Format: models.DiscussionFormatOpen},
+	{ID: 22, Name: "Q&A", Slug: "qa", Format: models.DiscussionFormatQA},
 }
 
-var fixtureDiscussions = []*store.Discussion{
-	{ID: 201, WorkspaceID: 1, Category: store.DiscussionCategory{ID: 21, Name: "General", Slug: "general", Format: store.CategoryFormatOpen}, Title: "Compare discussion filters", Body: "Laravel fixture.", Answered: false, Version: 1, CreatedAt: time.Date(2026, 12, 5, 8, 0, 0, 0, time.UTC), UpdatedAt: time.Date(2026, 12, 5, 8, 0, 0, 0, time.UTC)},
-	{ID: 202, WorkspaceID: 1, Category: store.DiscussionCategory{ID: 22, Name: "Q&A", Slug: "qa", Format: store.CategoryFormatQA}, Title: "How should answer invalidation work?", Body: "Question fixture.", Answered: true, Version: 1, CreatedAt: time.Date(2026, 12, 4, 8, 0, 0, 0, time.UTC), UpdatedAt: time.Date(2026, 12, 4, 8, 0, 0, 0, time.UTC)},
+var fixtureDiscussions = []*models.Discussion{
+	{ID: 201, WorkspaceID: 1, CategoryID: 21, Title: "Compare discussion filters", Body: "Laravel fixture.", Version: 1, CreatedAt: time.Date(2026, 12, 5, 8, 0, 0, 0, time.UTC), UpdatedAt: time.Date(2026, 12, 5, 8, 0, 0, 0, time.UTC)},
+	{ID: 202, WorkspaceID: 1, CategoryID: 22, Title: "How should answer invalidation work?", Body: "Question fixture.", Version: 1, CreatedAt: time.Date(2026, 12, 4, 8, 0, 0, 0, time.UTC), UpdatedAt: time.Date(2026, 12, 4, 8, 0, 0, 0, time.UTC)},
 }
 
-var fixtureComments = []*store.Comment{
+var fixtureComments = []*models.Comment{
 	{ID: 301, IssueID: 101, Body: "A **markdown** comment fixture.", CreatedAt: time.Date(2026, 12, 5, 9, 30, 0, 0, time.UTC)},
-	{ID: 302, IssueID: 101, Body: "Hidden comment fixture.", CreatedAt: time.Date(2026, 12, 5, 9, 45, 0, 0, time.UTC), Moderation: store.Moderation{Hidden: true, HiddenReason: store.HideReasonSpam}},
+	{ID: 302, IssueID: 101, Body: "Hidden comment fixture.", CreatedAt: time.Date(2026, 12, 5, 9, 45, 0, 0, time.UTC), HiddenAt: ptr(time.Date(2026, 12, 5, 9, 45, 0, 0, time.UTC)), HiddenReason: ptr(moderation.HideReasonSpam)},
 }
 
-var fixtureDiscussionThreads = []*store.DiscussionThread{
-	{ID: 401, DiscussionID: 201, Body: "First thread fixture with **markdown**.", Version: 1, CreatedAt: time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC), Comments: []*store.DiscussionComment{
+var fixtureDiscussionThreads = []*models.DiscussionThread{
+	{ID: 401, DiscussionID: 201, Body: "First thread fixture with **markdown**.", Version: 1, CreatedAt: time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC), Comments: []models.DiscussionComment{
 		{ID: 501, ThreadID: 401, Body: "Reply fixture.", Version: 1, CreatedAt: time.Date(2026, 12, 5, 10, 15, 0, 0, time.UTC)},
-		{ID: 502, ThreadID: 401, Body: "Hidden reply fixture.", Version: 1, CreatedAt: time.Date(2026, 12, 5, 10, 20, 0, 0, time.UTC), Moderation: store.Moderation{Hidden: true, HiddenReason: store.HideReasonOutdated}},
+		{ID: 502, ThreadID: 401, Body: "Hidden reply fixture.", Version: 1, CreatedAt: time.Date(2026, 12, 5, 10, 20, 0, 0, time.UTC), HiddenAt: ptr(time.Date(2026, 12, 5, 10, 20, 0, 0, time.UTC)), HiddenReason: ptr(moderation.HideReasonOutdated)},
 	}},
 	{ID: 402, DiscussionID: 202, IsAnswer: true, Body: "Accepted answer fixture.", Version: 1, CreatedAt: time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC)},
 }
 
-var fixturePulls = []*store.PullRequest{
-	{ID: 601, BaseRef: "refs/heads/main", HeadRef: "refs/heads/feat/live-fragments", Title: "Refetch pull fragments after SSE hints", Body: "Laravel pull fixture.", Status: store.PRStatusOpen, Version: 1, CreatedAt: time.Date(2026, 12, 6, 8, 0, 0, 0, time.UTC), UpdatedAt: time.Date(2026, 12, 6, 8, 0, 0, 0, time.UTC)},
-	{ID: 602, BaseRef: "refs/heads/main", HeadRef: "refs/heads/feat/review-anchors", Title: "Anchor review comments to diff lines", Body: "Fixture.", Status: store.PRStatusMerged, Version: 2, CreatedAt: time.Date(2026, 12, 5, 8, 0, 0, 0, time.UTC), UpdatedAt: time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC)},
-	{ID: 603, BaseRef: "refs/heads/main", HeadRef: "refs/heads/feat/pin-repair", Title: "Repair stale pull pins", Body: "Fixture.", Status: store.PRStatusClosed, Version: 1, CreatedAt: time.Date(2026, 12, 4, 8, 0, 0, 0, time.UTC), UpdatedAt: time.Date(2026, 12, 4, 9, 0, 0, 0, time.UTC)},
+var fixturePulls = []*models.PullRequest{
+	{ID: 601, BaseRef: "refs/heads/main", HeadRef: "refs/heads/feat/live-fragments", Title: "Refetch pull fragments after SSE hints", Body: "Laravel pull fixture.", Status: models.PullStatusOpen, Version: 1, CreatedAt: time.Date(2026, 12, 6, 8, 0, 0, 0, time.UTC), UpdatedAt: time.Date(2026, 12, 6, 8, 0, 0, 0, time.UTC)},
+	{ID: 602, BaseRef: "refs/heads/main", HeadRef: "refs/heads/feat/review-anchors", Title: "Anchor review comments to diff lines", Body: "Fixture.", Status: models.PullStatusMerged, Version: 2, CreatedAt: time.Date(2026, 12, 5, 8, 0, 0, 0, time.UTC), UpdatedAt: time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC)},
+	{ID: 603, BaseRef: "refs/heads/main", HeadRef: "refs/heads/feat/pin-repair", Title: "Repair stale pull pins", Body: "Fixture.", Status: models.PullStatusClosed, Version: 1, CreatedAt: time.Date(2026, 12, 4, 8, 0, 0, 0, time.UTC), UpdatedAt: time.Date(2026, 12, 4, 9, 0, 0, 0, time.UTC)},
 }
 
-var fixturePRComments = []*store.PRComment{
+var fixturePRComments = []*models.PullComment{
 	{ID: 701, PRID: 601, Body: "Conversation comment fixture with **markdown**.", Version: 1, CreatedAt: time.Date(2026, 12, 6, 9, 0, 0, 0, time.UTC)},
-	{ID: 702, PRID: 601, Path: "internal/live/client.js", Line: 12, Side: "right", AnchorSHA: "abcdef0123456789abcdef0123456789abcdef01", DiffSnippet: "@@ -10,6 +10,7 @@", Body: "Anchored fixture.", Version: 1, CreatedAt: time.Date(2026, 12, 6, 9, 15, 0, 0, time.UTC)},
-	{ID: 703, PRID: 601, Body: "Hidden moderation fixture.", Version: 1, CreatedAt: time.Date(2026, 12, 6, 9, 30, 0, 0, time.UTC), Moderation: store.Moderation{Hidden: true, HiddenReason: store.HideReasonOutdated}},
+	{ID: 702, PRID: 601, Path: ptr("internal/live/client.js"), Line: ptr(int64(12)), Side: "right", AnchorSHA: ptr("abcdef0123456789abcdef0123456789abcdef01"), DiffSnippet: ptr("@@ -10,6 +10,7 @@"), Body: "Anchored fixture.", Version: 1, CreatedAt: time.Date(2026, 12, 6, 9, 15, 0, 0, time.UTC)},
+	{ID: 703, PRID: 601, Body: "Hidden moderation fixture.", Version: 1, CreatedAt: time.Date(2026, 12, 6, 9, 30, 0, 0, time.UTC), HiddenAt: ptr(time.Date(2026, 12, 6, 9, 30, 0, 0, time.UTC)), HiddenReason: ptr(moderation.HideReasonOutdated)},
 }
 
-var fixtureIssues = []*store.Issue{
-	{ID: 101, WorkspaceID: 1, Title: "Migrate the issue list", Body: "Laravel vertical slice fixture.", Status: store.StatusOpen, Version: 1, CreatedAt: time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC), UpdatedAt: time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC)},
-	{ID: 102, WorkspaceID: 1, Title: "Compare pagination contracts", Body: "Fixture.", Status: store.StatusOpen, Version: 1, CreatedAt: time.Date(2026, 12, 4, 9, 0, 0, 0, time.UTC), UpdatedAt: time.Date(2026, 12, 4, 9, 0, 0, 0, time.UTC)},
-	{ID: 103, WorkspaceID: 1, Title: "Close the migration loop", Body: "Fixture.", Status: store.StatusClosed, Version: 1, CreatedAt: time.Date(2026, 12, 3, 9, 0, 0, 0, time.UTC), UpdatedAt: time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)},
+var fixtureIssues = []*models.Issue{
+	{ID: 101, WorkspaceID: 1, Title: "Migrate the issue list", Body: "Laravel vertical slice fixture.", Status: models.IssueStatusOpen, Version: 1, CreatedAt: time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC), UpdatedAt: time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC)},
+	{ID: 102, WorkspaceID: 1, Title: "Compare pagination contracts", Body: "Fixture.", Status: models.IssueStatusOpen, Version: 1, CreatedAt: time.Date(2026, 12, 4, 9, 0, 0, 0, time.UTC), UpdatedAt: time.Date(2026, 12, 4, 9, 0, 0, 0, time.UTC)},
+	{ID: 103, WorkspaceID: 1, Title: "Close the migration loop", Body: "Fixture.", Status: models.IssueStatusClosed, Version: 1, CreatedAt: time.Date(2026, 12, 3, 9, 0, 0, 0, time.UTC), UpdatedAt: time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)},
 }
 
-type fixtureStore struct {
-	workspaces []*store.Workspace
+var errFixtureNotFound = errors.New("storybook fixture not found")
+
+func ptr[T any](v T) *T { return &v }
+
+type fixtureIndex struct {
+	workspaces []*models.Workspace
 }
 
-func (s fixtureStore) WorkspaceBySlug(_ context.Context, slug string) (*store.Workspace, error) {
+func (s fixtureIndex) workspaceBySlug(slug string) (*models.Workspace, error) {
 	for _, ws := range s.workspaces {
 		if ws.Slug == slug {
 			return ws, nil
 		}
 	}
-	return nil, store.ErrNotFound
+	return nil, errFixtureNotFound
 }
 
-func (s fixtureStore) GetPullRequest(_ context.Context, id int64) (*store.PullRequest, error) {
+func (s fixtureIndex) pullRequest(id int64) (*models.PullRequest, error) {
 	for _, pr := range fixturePulls {
 		if pr.ID == id {
 			return pr, nil
 		}
 	}
-	return nil, store.ErrNotFound
+	return nil, errFixtureNotFound
 }
 
-func (s fixtureStore) GetIssueInWorkspace(_ context.Context, wsID, id int64) (*store.Issue, error) {
+func (s fixtureIndex) issueInWorkspace(wsID, id int64) (*models.Issue, error) {
 	for _, issue := range fixtureIssues {
 		if issue.WorkspaceID == wsID && issue.ID == id {
 			return issue, nil
 		}
 	}
-	return nil, store.ErrNotFound
+	return nil, errFixtureNotFound
 }
 
-func (s fixtureStore) GetDiscussion(_ context.Context, id int64) (*store.Discussion, error) {
+func (s fixtureIndex) discussion(id int64) (*models.Discussion, error) {
 	for _, discussion := range fixtureDiscussions {
 		if discussion.ID == id {
 			return discussion, nil
 		}
 	}
-	return nil, store.ErrNotFound
+	return nil, errFixtureNotFound
 }
 
-var fixtureLabels = []*store.Label{
-	{ID: 11, WorkspaceID: 1, Kind: store.KindLabelIssue, Name: "bug", Color: "#d73a4a", Version: 1},
-	{ID: 12, WorkspaceID: 0, Kind: store.KindLabelIssue, Name: "documentation", Color: "#0075ca", Version: 1},
-	{ID: 13, WorkspaceID: 1, Kind: store.KindLabelDiscussion, Name: "question", Color: "#d4a72c", Version: 1},
-	{ID: 14, WorkspaceID: 1, Kind: store.KindLabelIssue, Name: "wontfix", Color: "#8250df", Version: 1, Archived: true},
+var fixtureLabels = []*models.Label{
+	{ID: 11, WorkspaceID: ptr(int64(1)), Kind: models.LabelKindIssue, Name: "bug", Color: "#d73a4a", Version: 1},
+	{ID: 12, Kind: models.LabelKindIssue, Name: "documentation", Color: "#0075ca", Version: 1},
+	{ID: 13, WorkspaceID: ptr(int64(1)), Kind: models.LabelKindDiscussion, Name: "question", Color: "#d4a72c", Version: 1},
+	{ID: 14, WorkspaceID: ptr(int64(1)), Kind: models.LabelKindIssue, Name: "wontfix", Color: "#8250df", Version: 1, Archived: true},
 }
 
-func fixture(name string) []*store.Workspace {
+func fixture(name string) []*models.Workspace {
 	if name == "empty" {
 		return nil
 	}
@@ -162,8 +168,8 @@ func seedStorybookWorkspaceModels(database *bootstrap.Database, fixtureName stri
 	}
 	for _, label := range fixtureLabels {
 		var workspaceID any
-		if label.WorkspaceID != 0 {
-			workspaceID = label.WorkspaceID
+		if label.WorkspaceID != nil {
+			workspaceID = *label.WorkspaceID
 		}
 		archived := 0
 		if label.Archived {
@@ -195,7 +201,7 @@ func seedStorybookWorkspaceModels(database *bootstrap.Database, fixtureName stri
 	for _, discussion := range fixtureDiscussions {
 		if _, err := tx.ExecContext(ctx,
 			"INSERT INTO discussions(id, workspace_id, category_id, title, body, version, created_at, updated_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?)",
-			discussion.ID, discussion.WorkspaceID, discussion.Category.ID, discussion.Title, discussion.Body, discussion.Version, storyTime, storyTime); err != nil {
+			discussion.ID, discussion.WorkspaceID, discussion.CategoryID, discussion.Title, discussion.Body, discussion.Version, storyTime, storyTime); err != nil {
 			return err
 		}
 	}
@@ -223,9 +229,11 @@ func seedStorybookWorkspaceModels(database *bootstrap.Database, fixtureName stri
 		for _, reply := range thread.Comments {
 			replyCreatedAt := reply.CreatedAt.UTC().Format("2006-01-02 15:04:05")
 			var hiddenAt, hiddenReason any
-			if reply.Hidden {
+			if reply.Hidden() {
 				hiddenAt = replyCreatedAt
-				hiddenReason = reply.HiddenReason
+				if reply.HiddenReason != nil {
+					hiddenReason = *reply.HiddenReason
+				}
 			}
 			if _, err := tx.ExecContext(ctx,
 				"INSERT INTO discussion_comments(id, thread_id, body, version, created_at, hidden_at, hidden_reason) VALUES(?, ?, ?, ?, ?, ?, ?)",
@@ -248,19 +256,21 @@ func seedStorybookWorkspaceModels(database *bootstrap.Database, fixtureName stri
 		createdAt := comment.CreatedAt.UTC().Format("2006-01-02 15:04:05")
 		var path, anchorSHA, diffSnippet, hiddenAt, hiddenReason any
 		var line any
-		if comment.Path != "" {
-			path = comment.Path
-			line = comment.Line
+		if comment.PathValue() != "" {
+			path = comment.PathValue()
+			line = int64(comment.LineValue())
 		}
-		if comment.AnchorSHA != "" {
-			anchorSHA = comment.AnchorSHA
+		if comment.AnchorSHAValue() != "" {
+			anchorSHA = comment.AnchorSHAValue()
 		}
-		if comment.DiffSnippet != "" {
-			diffSnippet = comment.DiffSnippet
+		if comment.DiffSnippetValue() != "" {
+			diffSnippet = comment.DiffSnippetValue()
 		}
-		if comment.Hidden {
+		if comment.Hidden() {
 			hiddenAt = createdAt
-			hiddenReason = comment.HiddenReason
+			if comment.HiddenReason != nil {
+				hiddenReason = *comment.HiddenReason
+			}
 		}
 		side := comment.Side
 		if side == "" {
@@ -501,8 +511,8 @@ func isLiveFixturePath(r *http.Request) bool {
 		if err != nil {
 			return false
 		}
-		st := fixtureStore{workspaces: fixture(requestFixtureName(r))}
-		if _, err := st.GetPullRequest(r.Context(), id); err != nil {
+		st := fixtureIndex{workspaces: fixture(requestFixtureName(r))}
+		if _, err := st.pullRequest(id); err != nil {
 			return false
 		}
 		if len(parts) == 3 && parts[2] == "events" {
@@ -513,8 +523,8 @@ func isLiveFixturePath(r *http.Request) bool {
 	if len(parts) < 4 || parts[0] != "w" {
 		return false
 	}
-	st := fixtureStore{workspaces: fixture(requestFixtureName(r))}
-	ws, err := st.WorkspaceBySlug(r.Context(), parts[1])
+	st := fixtureIndex{workspaces: fixture(requestFixtureName(r))}
+	ws, err := st.workspaceBySlug(parts[1])
 	if err != nil {
 		return false
 	}
@@ -536,11 +546,11 @@ func isLiveFixturePath(r *http.Request) bool {
 		return false
 	}
 	if kind == "issues" {
-		if _, err := st.GetIssueInWorkspace(r.Context(), ws.ID, id); err != nil {
+		if _, err := st.issueInWorkspace(ws.ID, id); err != nil {
 			return false
 		}
 	} else {
-		discussion, err := st.GetDiscussion(r.Context(), id)
+		discussion, err := st.discussion(id)
 		if err != nil || discussion.WorkspaceID != ws.ID {
 			return false
 		}

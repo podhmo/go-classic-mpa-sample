@@ -738,3 +738,9 @@ production handler/supportは `uimessages` を直接使い、`support/viewfuncs`
 production fallbackを `support/fallback.NotFoundHandler` へ移し、`bootstrap.NewServer` は `internal/web.NewFallback` と `compatibility.CurrentUser` を使わなくなった。adapterはLaravel production view/layoutを窄いstandard rendererで実行し、locale resolution、security headers、anonymous/current user headerを保つ。`handlers/compatibility` からfrozen `store.User` conversionを削除し、classic側の `WithUserResolver` も撤去した。
 
 この時点で `routes` / `handlers/compatibility` / production `handlers` / `support` から `internal/store` へのdependencyは消えた。`bootstrap` に残るstore到達は `/api/v1` compatibility ownerである `internal/api` 経由だけで、styled fallbackやSSR helper由来ではない。残るTODOはstorybook fixtureのlegacy DTO利用である。対象test、compat/trailing slash/current user fallback test、`go test ./...`、`go vet ./...`、gofmt、`make test-storybook` を通した。
+
+## 実装ログ: storybook fixture の production model ownership化（2026-12-09）
+
+Laravel storybookのworkspace/category/issue/discussion/thread/pull/comment/label fixtureを `internal/store` DTOから `models` shapeへ置き換えた。hide reasonは `support/moderation`、nullable relation/anchor/moderation fieldはpointerを保つfixtureにし、route claim lookupはstore互換を装わない `fixtureIndex` へ改名・縮小した。seeding SQLの形は変えず、production model vocabularyだけを正にした。
+
+これでproduction legacy type dependency narrowingの子sliceは完了した。production `handlers` / `support` / `routes` / `internal/laravelstory` から `internal/store` への直接依存はなく、残るbootstrap由来の到達は `/api/v1` compatibility ownerである `internal/api` 経由に限定される。`go test ./...`、`go vet ./...`、gofmt、`make test-storybook` を通した。

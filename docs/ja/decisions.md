@@ -1379,3 +1379,9 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 - production styled 404 fallbackは `support/fallback.NotFoundHandler` が持ち、classic `internal/web.NewFallback` と `store.User` conversionをstartup compositionから外した。adapterは `resources/views/layout.html` と `resources/views/errors/error.html` を使い、locale/cookie、security headers、匿名/ログインheader、pulls nav状態をproduction model/helperだけでrenderする。
 - `handlers/compatibility` はworkspace-less redirectの失敗時fallbackとしてこのstandard handlerを受け取るだけにし、`store.User` adapterを削除した。これで `routes` と `handlers/compatibility` から `internal/store` へのpackage dependencyは消えた。
 - `bootstrap` はAPI compatibility mountのために `internal/api` 経由ではstoreへ到達するが、これは `/api/v1` machine contractのintentional dependencyであり、styled fallback user shapeとは分ける。classic `internal/web` 側の `WithUserResolver` はproduction adapter専用だったため削除した。
+
+## Laravel storybook fixtureは production model shape を正にする（2026-12-09）
+
+- `internal/laravelstory` のfixtureはfrozen `store` DTOではなく `models` / `support/moderation` のproduction vocabularyで書く。route claim用の簡易lookupもstore互換interfaceではなくfixture専用の `fixtureIndex` に縮めた。
+- production modelではshared labelの `WorkspaceID`、moderationの `HiddenAt/HiddenReason`、pull review anchorの `Path/Line/AnchorSHA/DiffSnippet` がnullableなので、SQL fixture投入時にnil/zeroの差を保つ。legacy DTOのzero-value shapeへ寄せる変換層は作らない。
+- storybook app自体はbootstrap経由でAPI compatibility compositionを含むため、package dependency上は `internal/api` 経由でstoreへ到達しうる。これはfixture ownershipとは別の `/api/v1` machine contractのintentional dependencyとして残す。
