@@ -43,18 +43,28 @@ func NewServer(deps ServerDependencies) (*Server, error) {
 		return nil, fmt.Errorf("check api tokens: %w", err)
 	}
 
+	apiEnabled := deps.APIToken != "" || hasAPITokens
+	var apiHandler http.Handler
+	if apiEnabled {
+		apiHandler = api.NewLaravel(deps.APIToken, deps.Repo, deps.Database.DB)
+	}
 	legacy := fallback.NotFoundHandler(deps.Repo != nil)
-	infrastructure := MountStatic(MountAPI(
-		legacy,
-		api.NewLaravel(deps.APIToken, deps.Repo, deps.Database.DB),
-		deps.APIToken != "" || hasAPITokens,
-	))
-	app, err := NewWithDatabase(infrastructure, deps.Repo, deps.Database)
+	infrastructure := MountStatic(legacy)
+	// Laravel owns canonical /api/v1 routing. The stdlib mount remains only
+	// on the outer trailing-slash compatibility path, whose frozen behavior
+	// predates Laravel's slash normalization.
+	trailingInfrastructure := MountAPI(infrastructure, apiHandler, apiEnabled)
+	app, err := newWithStartupDependencies(startupDependencies{
+		Legacy:   infrastructure,
+		Repo:     deps.Repo,
+		Database: deps.Database,
+		API:      apiHandler,
+	}, constructorOverrides{})
 	if err != nil {
 		return nil, err
 	}
 	return &Server{
 		App:     app,
-		Handler: FrontController(app, infrastructure),
+		Handler: FrontController(app, trailingInfrastructure),
 	}, nil
 }

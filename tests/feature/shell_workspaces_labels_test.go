@@ -566,7 +566,7 @@ func TestMarkdownPreviewKeepsCrossOriginProtectionAndBodyLimit(t *testing.T) {
 	}
 }
 
-func TestFallbackKeepsLegacyJSONErrorsAndTrailingSlashNotFound(t *testing.T) {
+func TestProductionAPIKeepsFrozenJSONErrorsAndTrailingSlashNotFound(t *testing.T) {
 	srv, _ := newExperimentServer(t)
 	defer srv.Close()
 	client := experimentClient(t)
@@ -590,6 +590,34 @@ func TestFallbackKeepsLegacyJSONErrorsAndTrailingSlashNotFound(t *testing.T) {
 	}
 	if !strings.Contains(body, "Invalid JSON body.") {
 		t.Errorf("malformed JSON body = %.120q, want legacy error contract", body)
+	}
+
+	req, err = http.NewRequest(http.MethodGet, srv.URL+"/api/v1/workspaces", nil)
+	if err != nil {
+		t.Fatalf("NewRequest: %v", err)
+	}
+	req.Header.Set("Authorization", "Bearer test-token")
+	res, err = client.Do(req)
+	if err != nil {
+		t.Fatalf("GET API workspaces: %v", err)
+	}
+	_ = readBody(t, res)
+	if res.StatusCode != http.StatusOK {
+		t.Errorf("API workspaces status = %d, want 200", res.StatusCode)
+	}
+
+	req, err = http.NewRequest(http.MethodGet, srv.URL+"/api/v1/workspaces/", nil)
+	if err != nil {
+		t.Fatalf("NewRequest: %v", err)
+	}
+	req.Header.Set("Authorization", "Bearer test-token")
+	res, err = client.Do(req)
+	if err != nil {
+		t.Fatalf("GET trailing slash API: %v", err)
+	}
+	body = readBody(t, res)
+	if res.StatusCode != http.StatusNotFound || !strings.Contains(body, "Not found.") {
+		t.Errorf("trailing slash API status/body = %d/%.120q, want frozen JSON 404", res.StatusCode, body)
 	}
 
 	res, err = client.Get(srv.URL + "/w/default/issues/")

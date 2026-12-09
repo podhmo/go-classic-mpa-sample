@@ -1438,3 +1438,9 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 - production adapter `internal/laravelapi.Tokens` はproduction user modelを `legacyconv.User` へ写像する。classic backendはfrozen store methodをそのまま使うため追加のclassic wrapperは不要である。
 - このsliceで `internal/api` からproduction databaseを条件分岐して直接参照するコードはなくなった。`NewLaravel` / `newHandler` はadapter constructionのために `*db.DB` を受け取るが、request handlerとauth middlewareは `database` fieldを持たず、production/classic implementation差はconstructor boundaryに閉じる。
 
+## /api/v1 canonical routing は routes/api.go が持ち frozen wire handling は stdlib adapterに残す（2026-12-09）
+
+- version-matched `go.laravel.com v0.3.0` docsでは `routes/api.go` がstatelessでCSRFを持たず、API errorはJSON、`APIPrefix` で `/api/v1` を指定でき、`route.Handle` がstandard handlerへbodyをparseさせない。したがってcanonical pathのrouting ownershipはupstreamどおり `routes/api.go` へ移せる。
+- ただしLaravel defaultのerror envelope `{"message":"Not Found"}`、framework側405、per-resource Laravel handler化はfrozen `/api/v1` contractと一致しない。wire response、validation error、wrong-method 405/`Allow`、body decode errorは引き続き `internal/api` のstdlib compatibility handlerがownする。`routes/api.go` はそのhandlerをexact prefix `/` とsubtree wildcard `/{path...}` の両方で `route.Handle` するだけにする。
+- Laravel kernelはtrailing slashをrouting前に落とすため、frozen stdlib mux semanticsだけはkernel内へ移せない。production serverはcanonical APIをLaravel routeへ通しつつ、trailing slash requestだけouter `MountAPI` compatibility pathへ残す。credentialがないときはAPI route自体を登録せず、従来どおりbrowser fallback 404へ落とす。
+

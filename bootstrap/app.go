@@ -41,6 +41,7 @@ type startupDependencies struct {
 	Legacy   http.Handler
 	Repo     gitrepo.PullOperations
 	Database *Database
+	API      http.Handler
 }
 
 type constructorOverrides struct {
@@ -140,30 +141,32 @@ func storybookBasePath() (string, error) {
 }
 
 func newWithConfigure(legacy http.Handler, repo gitrepo.PullOperations, database *Database, logger *slog.Logger, configure func(*config.Config, *config.Env)) (*laravel.App, error) {
-	if concrete, ok := repo.(*gitrepo.Repo); ok && concrete == nil {
-		repo = nil
-	}
-	appKey := ""
-	if database != nil {
-		key, err := persistentAppKey(database.URL)
-		if err != nil {
-			return nil, err
-		}
-		appKey = key
-	}
-	app, err := laravel.New(options(startupDependencies{
+	return newWithStartupDependencies(startupDependencies{
 		Legacy:   legacy,
 		Repo:     repo,
 		Database: database,
 	}, constructorOverrides{
 		logger:    logger,
-		appKey:    appKey,
 		configure: configure,
-	}))
+	})
+}
+
+func newWithStartupDependencies(deps startupDependencies, overrides constructorOverrides) (*laravel.App, error) {
+	if concrete, ok := deps.Repo.(*gitrepo.Repo); ok && concrete == nil {
+		deps.Repo = nil
+	}
+	if deps.Database != nil {
+		key, err := persistentAppKey(deps.Database.URL)
+		if err != nil {
+			return nil, err
+		}
+		overrides.appKey = key
+	}
+	app, err := laravel.New(options(deps, overrides))
 	if err != nil {
 		return nil, err
 	}
-	if database == nil {
+	if deps.Database == nil {
 		return app, nil
 	}
 	// zatudan's operational contract is store.Open-style automatic migration,
@@ -306,6 +309,10 @@ func options(deps startupDependencies, overrides constructorOverrides) laravel.O
 			m.Replace(lmiddleware.TrimStrings{Except: []string{"path"}})
 			m.Global.Prepend(lweb.MiddlewareFunc(securityHeaders))
 		},
+	}
+	if deps.API != nil {
+		options.Routes.API = routes.API(deps.API)
+		options.Routes.APIPrefix = "/api/v1"
 	}
 	if deps.Database != nil {
 		options.Drivers = []db.Driver{sqlite.Driver}

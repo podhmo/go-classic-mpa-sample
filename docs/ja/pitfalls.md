@@ -185,3 +185,8 @@ Laravel Goの `exists=...` aggregateは `*bool` もboolも受けられる。`*bo
 ## production model fixtureではnilとzero valueをlegacy DTOへ寄せない（2026-12-09）
 
 legacy store DTOはworkspace共有labelを `WorkspaceID=0`、review anchorを空string/0、moderationをbool+stringで持つが、production modelはnilable fieldを使う。fixtureをmodel ownershipへ移すとき、見た目をlegacyに合わせてzero valueへ潰すとshared labelやconversation commentの意味が変わる。SQL投入直前までproduction shapeを保ち、nullable columnだけを明示的にnil/zeroへ写像する。
+
+## Laravel routes/api.goでstdlib handlerをsubtree mountするときはexact prefixとtrailing slashを分ける（2026-12-09）
+
+`route.Handle("/", handler)` はAPI prefixそのものへだけmatchし、subtreeには `/{path...}` が必要である。逆にwildcardだけではprefix exactを外しうる。またLaravel kernelはrouting前にtrailing slashを落とすので、Go `http.ServeMux` のtrailing slash semanticsがfrozen contractになっているAPIは、canonical route化してもouter wrapper側にstdlib pathを残さないと `/api/v1/x/` が404ではなくcanonical routeへ届いてしまう。
+

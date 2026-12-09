@@ -829,3 +829,9 @@ API token lookupを `internal/laravelapi.Tokens` へ移し、bearer middleware�
 
 残る `*db.DB` は `NewLaravel` / `newHandler` でproduction adaptersをconstructするための境界だけである。`go test ./...`、`go vet ./...`、gofmt を通した。UI surfaceは触っていないため `make test-storybook` はこのsliceでは省略した。
 
+## 実装ログ: /api/v1 canonical routing の routes/api.go 化（2026-12-09）
+
+`routes/api.go` を追加し、production compositionでは `/api/v1` のcanonical requestをLaravel router上のAPI groupへ登録するようにした。`APIPrefix` は `/api/v1` で、middleware groupはupstream defaultどおりstatelessだが、実装はper-resource Laravel handlerへ分解せず、frozen wire contractを持つ `internal/api` standard handlerをexact prefixとsubtree wildcardへ `route.Handle` する形に留めた。これによりbody non-parse、custom JSON error envelope、bearer auth、wrong-method 405/`Allow` を既存contractのまま保つ。
+
+kernelがtrailing slashを落とすため、trailing slash requestだけはouter stdlib compatibility pathに残した。credentialがない場合はAPI routeを登録しないfail-closed mountも維持する。feature testでmalformed JSONのfrozen error、canonical workspace list、trailing slash JSON 404を確認し、bootstrap testでcredentialなしのunmounted 404を確認した。`go test ./...`、`go vet ./...`、gofmtを通した。UI surfaceは触っていないため `make test-storybook` はこのsliceでは省略した。
+

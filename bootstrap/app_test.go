@@ -3,6 +3,7 @@ package bootstrap
 import (
 	"context"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -134,5 +135,29 @@ func TestProductionMigrationDropsLegacySessionsButClassicStoreCanRecreate(t *tes
 	}
 	if !strings.Contains(","+strings.Join(legacyTables, ",")+",", ",sessions,") {
 		t.Fatalf("classic store did not recreate sessions table: %v", legacyTables)
+	}
+}
+
+func TestServerLeavesAPIUnmountedWithoutCredentials(t *testing.T) {
+	database, err := OpenDatabase("sqlite:" + filepath.Join(t.TempDir(), "app.db"))
+	if err != nil {
+		t.Fatalf("OpenDatabase: %v", err)
+	}
+	server, err := NewServer(ServerDependencies{Database: database})
+	if err != nil {
+		_ = database.Close()
+		t.Fatalf("NewServer: %v", err)
+	}
+	defer server.App.Close()
+
+	recorder := httptest.NewRecorder()
+	server.Handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/api/v1/workspaces", nil))
+	res := recorder.Result()
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusNotFound {
+		t.Fatalf("unmounted API status = %d, want 404", res.StatusCode)
+	}
+	if ct := res.Header.Get("Content-Type"); strings.Contains(ct, "application/json") {
+		t.Fatalf("unmounted API Content-Type = %q, want browser fallback rather than JSON API", ct)
 	}
 }
