@@ -19,7 +19,6 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/actions"
 	"github.com/podhmo/go-classic-mpa-sample/bootstrap"
 	"github.com/podhmo/go-classic-mpa-sample/database/factories"
-	"github.com/podhmo/go-classic-mpa-sample/internal/auth"
 	"github.com/podhmo/go-classic-mpa-sample/internal/events"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
@@ -622,56 +621,40 @@ func TestIssueStatusUsesLaravelRouteWithCSRFAndPartialArticle(t *testing.T) {
 }
 
 func TestIssueCommentCreateUsesLaravelRouteAndAuthenticatedAuthor(t *testing.T) {
-	srv, st := newExperimentServer(t)
-	defer srv.Close()
-	client := experimentClient(t)
-
-	hash, err := auth.HashBcryptPassword("password")
+	client := tests.New(t)
+	user := client.Create(factories.User, func(user *models.User) { user.Name = "commenter" })
+	ws, err := model.Query[models.Workspace]().Where("slug", "=", "default").First(client.Context())
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("default workspace: %v", err)
 	}
-	userID, err := st.CreateUser(t.Context(), "commenter", hash)
-	if err != nil {
-		t.Fatal(err)
-	}
-	loginLaravel(t, client, srv.URL, "commenter", "password")
-
-	issueID, err := st.CreateIssue(t.Context(), 1, store.IssueInput{Title: "comment target", Body: "body"}, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	detailPath := fmt.Sprintf("/w/default/issues/%d", issueID)
-	res, err := client.Get(srv.URL + detailPath)
-	if err != nil {
-		t.Fatalf("GET detail: %v", err)
-	}
-	formHTML := readBody(t, res)
-	if !strings.Contains(formHTML, "Posting as") {
-		t.Errorf("detail comment form does not show the authenticated author")
-	}
-	token := csrfToken(t, formHTML)
-
-	before, err := st.LatestChangeSeq(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	res, err = client.PostForm(srv.URL+detailPath+"/comments", url.Values{
-		"_token": {token},
-		"body":   {"  first **comment**  "},
+	issue := client.Create(factories.Issue.For("workspace", ws), func(issue *models.Issue) {
+		issue.Title = "comment target"
+		issue.Body = "body"
 	})
+	client.Get("/login").AssertOK()
+	client.Post("/login", url.Values{
+		"name":     {"commenter"},
+		"password": {"password"},
+		"next":     {fmt.Sprintf("/w/default/issues/%d", issue.ID)},
+	}).AssertRedirect(fmt.Sprintf("/w/default/issues/%d", issue.ID))
+
+	detailURL := fmt.Sprintf("/w/default/issues/%d", issue.ID)
+	client.Get(detailURL).AssertOK().AssertSee("Posting as")
+
+	before, err := actions.LatestChangeSeq(client.Context())
 	if err != nil {
-		t.Fatalf("POST comment: %v", err)
+		t.Fatal(err)
 	}
-	_ = readBody(t, res)
-	if res.StatusCode != http.StatusSeeOther {
-		t.Fatalf("comment POST status = %d, want 303", res.StatusCode)
-	}
+	res := client.WithoutRedirects().Post(detailURL+"/comments", url.Values{
+		"body": {"  first **comment**  "},
+	})
+	res.AssertStatus(http.StatusSeeOther)
 	location := res.Header.Get("Location")
-	if !strings.HasPrefix(location, detailPath+"#comment-") {
+	if !strings.HasPrefix(location, detailURL+"#comment-") {
 		t.Fatalf("comment redirect = %q, want detail anchor", location)
 	}
 
-	comments, err := st.ListComments(t.Context(), issueID)
+	comments, err := model.Query[models.Comment]().With("author").Where("issue_id", "=", issue.ID).Get(client.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -682,24 +665,21 @@ func TestIssueCommentCreateUsesLaravelRouteAndAuthenticatedAuthor(t *testing.T) 
 	if comment.Body != "first **comment**" || comment.Version != 1 {
 		t.Errorf("comment body/version = %q/%d, want trimmed body and initial version", comment.Body, comment.Version)
 	}
-	if comment.Author == nil || comment.Author.ID != userID || comment.Author.Name != "commenter" {
+	if comment.Author == nil || comment.Author.ID != user.ID || comment.Author.Name != "commenter" {
 		t.Errorf("comment author = %+v, want authenticated user", comment.Author)
 	}
 
-	changes, err := st.ListChanges(t.Context(), before)
+	changes, err := actions.ListChanges(client.Context(), before)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(changes) != 1 || changes[0].Topic != events.IssueTopic(issueID) || changes[0].Kind != events.KindComment || changes[0].Target != comment.ID {
+	if len(changes) != 1 || changes[0].Topic != events.IssueTopic(issue.ID) || changes[0].Kind != events.KindComment || changes[0].Target != comment.ID {
 		t.Errorf("changes = %+v, want one issue comment hint", changes)
 	}
 
-	res, err = client.PostForm(srv.URL+detailPath+"/comments", url.Values{"body": {"csrfless"}})
-	if err != nil {
-		t.Fatalf("POST comment without CSRF: %v", err)
-	}
-	_ = readBody(t, res)
-	assertCSRFMismatch(t, res)
+	client.WithHeader("Sec-Fetch-Site", "cross-site").Post(detailURL+"/comments", url.Values{"body": {"csrfless"}}).
+		AssertStatus(http.StatusForbidden).
+		AssertHeader("X-CSRF-Error", "token-mismatch")
 }
 
 func TestIssueCommentPartialPostUsesAppendAndValidationFragments(t *testing.T) {

@@ -1021,3 +1021,7 @@ legacy contract owner抽出後、classic storybookはminigo interpret時に `[]s
 
 `TestIssueDetailUsesLaravelRouteAndRendersSharedContract` をproduction actionによるlinked issue/comment/label fixtureへ移し、detail HTML contract、markdown endpoint、session cookie、missing 404をwebtest assertionで確認するようにした。`TestIssueStatusUsesLaravelRouteWithCSRFAndPartialArticle` もfactory issueへ移し、CSRF negativeはbrowser-like clientの `Sec-Fetch-Site` をcross-siteへ変えて検証する。same-origin POST、partial article fragment、same-status updated_at不変、invalid status 400をproduction model assertionで確認する。`go test ./tests/feature -run 'TestIssue(DetailUsesLaravelRouteAndRendersSharedContract|StatusUsesLaravelRouteWithCSRFAndPartialArticle)'` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。
 
+## 実装ログ: issue comment create route の laraveltest 移行（2026-12-09）
+
+`TestIssueCommentCreateUsesLaravelRouteAndAuthenticatedAuthor` をfactory user/issue、webtest login/form POSTへ移した。trim済みbody、authenticated author relation、initial version、production `actions.LatestChangeSeq` / `ListChanges` のissue comment hint、cross-site CSRF negativeを確認する。これで `tests/feature/issues_test.go` からlegacy password helper importは消えた。`go test ./tests/feature -run TestIssueCommentCreateUsesLaravelRouteAndAuthenticatedAuthor` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。
+
