@@ -1045,3 +1045,6 @@ legacy contract owner抽出後、classic storybookはminigo interpret時に `[]s
 
 `TestIssueMarkdownAndDetailEventsUseLaravelRoutes` を通常responseとstreaming boundaryへ分けた。markdown exportは `TestIssueMarkdownUsesLaravelRoute` としてfactory issue/commentとwebtest header/body assertionへ移し、detail SSEは `TestIssueDetailEventsUseLaravelEventStream` としてreal network harnessに残す。SSE testがcustomなのはlegacy fallbackやstore contractのためではなく、open streamをincrementalに読む必要があるためである。`go test ./tests/feature -run 'TestIssue(MarkdownUsesLaravelRoute|DetailEventsUseLaravelEventStream)'` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。
 
+## 実装ログ: discussion list/create/edit/delete test の laraveltest 移行（2026-12-10）
+
+`tests/feature/discussions_test.go` の通常responseを `tests.New` へ移した。list/filter/paginationはworkspace/category master data、factory label、production `actions.CreateDiscussion` / `CreateDiscussionThread` / `SetThreadAnswer` のfixture graphで検証し、create/edit/deleteはfactory graphまたはproduction action setupとwebtest redirect/cookie/assertionへ寄せた。CSRF token scrapingはbrowser-like same-origin form POSTを使う方針へ揃え、DB確認はLaravel model queryとproduction `actions.ListChanges` に置き換えた。open streamをincrementalに読む2つのlist SSE testだけcustom harnessに残る。`go test ./tests/feature -run 'TestDiscussion(ListLaravel|Create|Edit|Delete)' -count=1` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。

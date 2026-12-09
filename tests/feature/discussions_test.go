@@ -2,7 +2,6 @@ package feature_test
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -13,11 +12,49 @@ import (
 	"testing"
 	"time"
 
+	"go.laravel.com/db"
+	"go.laravel.com/model"
+
+	"github.com/podhmo/go-classic-mpa-sample/actions"
 	"github.com/podhmo/go-classic-mpa-sample/bootstrap"
+	"github.com/podhmo/go-classic-mpa-sample/database/factories"
 	"github.com/podhmo/go-classic-mpa-sample/internal/events"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
+	"github.com/podhmo/go-classic-mpa-sample/models"
+	"github.com/podhmo/go-classic-mpa-sample/tests"
 )
+
+func workspaceBySlug(t *testing.T, ctx context.Context, slug string) models.Workspace {
+	t.Helper()
+	workspace, err := model.Query[models.Workspace]().Where("slug", "=", slug).First(ctx)
+	if err != nil {
+		t.Fatalf("workspace %q: %v", slug, err)
+	}
+	return workspace
+}
+
+func discussionCategoryBySlug(t *testing.T, ctx context.Context, slug string) models.DiscussionCategory {
+	t.Helper()
+	category, err := model.Query[models.DiscussionCategory]().Where("slug", "=", slug).First(ctx)
+	if err != nil {
+		t.Fatalf("discussion category %q: %v", slug, err)
+	}
+	return category
+}
+
+func discussionWithRelations(t *testing.T, ctx context.Context, id int64) models.Discussion {
+	t.Helper()
+	discussion, err := model.Query[models.Discussion]().
+		With("category", "labels").
+		WithExists("answer_threads").
+		Where("id", "=", id).
+		First(ctx)
+	if err != nil {
+		t.Fatalf("discussion %d: %v", id, err)
+	}
+	return discussion
+}
 
 func TestDiscussionEventsOutliveServerWriteTimeout(t *testing.T) {
 	st, err := store.Open(filepath.Join(t.TempDir(), "test.db"))
@@ -77,98 +114,68 @@ func TestDiscussionEventsOutliveServerWriteTimeout(t *testing.T) {
 }
 
 func TestDiscussionListLaravelFiltersPaginationAndLiveWiring(t *testing.T) {
-	srv, st := newExperimentServer(t)
-	defer srv.Close()
-	client := experimentClient(t)
+	client := tests.New(t)
+	ws := workspaceBySlug(t, client.Context(), "default")
+	general := discussionCategoryBySlug(t, client.Context(), "general")
+	qa := discussionCategoryBySlug(t, client.Context(), "qa")
+	label := client.Create(factories.Label.For("workspace", ws).State(factories.DiscussionLabel), func(label *models.Label) {
+		label.Name = "migration"
+		label.Color = "#123456"
+	})
 
-	categories, err := st.ListDiscussionCategories(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	var generalID, qaID int64
-	for _, category := range categories {
-		switch category.Slug {
-		case "general":
-			generalID = category.ID
-		case "qa":
-			qaID = category.ID
-		}
-	}
-	labelID, err := st.CreateLabel(t.Context(), 1, store.KindLabelDiscussion, store.LabelInput{Name: "migration", Color: "#123456"})
-	if err != nil {
-		t.Fatal(err)
-	}
 	var firstID int64
 	for i := 0; i < 21; i++ {
 		labels := []int64(nil)
 		if i == 20 {
-			labels = []int64{labelID}
+			labels = []int64{label.ID}
 		}
-		id, err := st.CreateDiscussion(t.Context(), 1, store.DiscussionInput{Title: fmt.Sprintf("filter-me discussion-%02d", i), Body: "body", CategoryID: generalID, LabelIDs: labels}, 0)
+		discussion, err := actions.CreateDiscussion(client.Context(), ws.ID, actions.DiscussionInput{
+			Title:      fmt.Sprintf("filter-me discussion-%02d", i),
+			Body:       "body",
+			CategoryID: general.ID,
+			LabelIDs:   labels,
+		}, 0)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if i == 0 {
-			firstID = id
+			firstID = discussion.ID
 		}
 	}
-	qaDiscussionID, err := st.CreateDiscussion(t.Context(), 1, store.DiscussionInput{Title: "question in qa", Body: "body", CategoryID: qaID}, 0)
+	qaDiscussion, err := actions.CreateDiscussion(client.Context(), ws.ID, actions.DiscussionInput{Title: "question in qa", Body: "body", CategoryID: qa.ID}, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	threadID, err := st.CreateDiscussionThread(t.Context(), qaDiscussionID, "the answer", 0)
+	thread, err := actions.CreateDiscussionThread(client.Context(), qaDiscussion.ID, "the answer", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := st.SetThreadAnswer(t.Context(), qaDiscussionID, threadID, true); err != nil {
+	if err := actions.SetThreadAnswer(client.Context(), qaDiscussion.ID, thread.ID, true); err != nil {
 		t.Fatal(err)
 	}
 
-	res, err := client.Get(srv.URL + "/w/default/discussions")
-	if err != nil {
-		t.Fatalf("GET discussions: %v", err)
-	}
-	body := readBody(t, res)
-	if res.StatusCode != http.StatusOK {
-		t.Fatalf("discussions status = %d, want 200", res.StatusCode)
-	}
-	for _, want := range []string{
-		"Showing 1–20 of 22 discussions",
-		"Page 1 of 2",
-		`href="/w/default/discussions?page=2"`,
-		`data-live-discussions`,
-		`/w/default/discussions/events`,
-		`/w/default/discussions/fragments/list`,
-		`live-discussions.js`,
-		`search-highlight.js`,
-		`pagination-transition.js`,
-		`nav-menu.js`,
-		`@view-transition`,
-		`href="/w/default/discussions/new">New discussion</a>`,
-	} {
-		if !strings.Contains(body, want) {
-			t.Errorf("discussion list missing %q", want)
-		}
-	}
+	res := client.Get("/w/default/discussions").AssertOK().
+		AssertSee("Showing 1–20 of 22 discussions").
+		AssertSee("Page 1 of 2").
+		AssertSee(`href="/w/default/discussions?page=2"`).
+		AssertSee(`data-live-discussions`).
+		AssertSee(`/w/default/discussions/events`).
+		AssertSee(`/w/default/discussions/fragments/list`).
+		AssertSee(`live-discussions.js`).
+		AssertSee(`search-highlight.js`).
+		AssertSee(`pagination-transition.js`).
+		AssertSee(`nav-menu.js`).
+		AssertSee(`@view-transition`).
+		AssertSee(`href="/w/default/discussions/new">New discussion</a>`)
 	if got := res.Header.Get("Speculation-Rules"); !strings.HasPrefix(got, `"/static/speculation-rules.json?v=`) {
 		t.Errorf("Speculation-Rules = %q, want quoted static rules URL", got)
 	}
 
-	res, err = client.Get(srv.URL + "/w/default/discussions?sort=oldest&page=2")
-	if err != nil {
-		t.Fatalf("GET page 2: %v", err)
-	}
-	body = readBody(t, res)
-	if !strings.Contains(body, "Showing 21–22 of 22 discussions") || !strings.Contains(body, "Page 2 of 2") {
-		t.Errorf("oldest page 2 pagination mismatch:\n%s", body)
-	}
-	res, err = client.Get(srv.URL + "/w/default/discussions?sort=oldest")
-	if err != nil {
-		t.Fatalf("GET oldest page 1: %v", err)
-	}
-	if !strings.Contains(readBody(t, res), fmt.Sprintf("/w/default/discussions/%d", firstID)) {
-		t.Errorf("oldest page 1 does not contain the first-created discussion")
-	}
+	client.Get("/w/default/discussions?sort=oldest&page=2").AssertOK().
+		AssertSee("Showing 21–22 of 22 discussions").
+		AssertSee("Page 2 of 2")
+	client.Get("/w/default/discussions?sort=oldest").AssertOK().
+		AssertSee(fmt.Sprintf("/w/default/discussions/%d", firstID))
 
 	for path, want := range map[string]struct {
 		count, text string
@@ -179,125 +186,70 @@ func TestDiscussionListLaravelFiltersPaginationAndLiveWiring(t *testing.T) {
 		"/w/default/discussions?q=filter-me":    {"Showing 1–20 of 21 discussions", "filter-me discussion-20"},
 		"/w/default/discussions?answered=bogus": {"Showing 1–20 of 22 discussions", "filter-me discussion-20"},
 	} {
-		res, err = client.Get(srv.URL + path)
-		if err != nil {
-			t.Fatalf("GET %s: %v", path, err)
-		}
-		body = readBody(t, res)
-		if !strings.Contains(body, want.count) || !strings.Contains(body, want.text) {
-			t.Errorf("%s mismatch:\n%s", path, body)
-		}
+		client.Get(path).AssertOK().
+			AssertSee(want.count).
+			AssertSee(want.text)
 	}
 
-	res, err = client.Get(srv.URL + "/w/default/discussions?page=999")
-	if err != nil {
-		t.Fatalf("GET clamped page: %v", err)
-	}
-	body = readBody(t, res)
-	if !strings.Contains(body, "Showing 21–22 of 22 discussions") || !strings.Contains(body, "Page 2 of 2") {
-		t.Errorf("page 999 was not clamped to the last page:\n%s", body)
-	}
+	client.Get("/w/default/discussions?page=999").AssertOK().
+		AssertSee("Showing 21–22 of 22 discussions").
+		AssertSee("Page 2 of 2")
 
-	res, err = client.Get(srv.URL + "/w/default/discussions/fragments/list?answered=yes")
-	if err != nil {
-		t.Fatalf("GET discussion fragment: %v", err)
-	}
-	fragment := readBody(t, res)
-	if !strings.Contains(fragment, `id="discussion-list"`) || !strings.Contains(fragment, "question in qa") || !strings.Contains(fragment, "badge-answered") {
-		t.Errorf("answered fragment mismatch: %.160q", fragment)
-	}
-	if strings.Contains(fragment, "<!DOCTYPE") || strings.Contains(fragment, "site-header") {
-		t.Errorf("fragment should not include the page layout")
-	}
+	client.Get("/w/default/discussions/fragments/list?answered=yes").AssertOK().
+		AssertSee(`id="discussion-list"`).
+		AssertSee("question in qa").
+		AssertSee("badge-answered").
+		AssertDontSee("<!DOCTYPE").
+		AssertDontSee("site-header")
 }
 
 func TestDiscussionCreateUsesLaravelRoutes(t *testing.T) {
-	srv, st := newExperimentServer(t)
-	defer srv.Close()
-	client := experimentClient(t)
+	client := tests.New(t)
+	ws := workspaceBySlug(t, client.Context(), "default")
+	category := discussionCategoryBySlug(t, client.Context(), "general")
+	labelA := client.Create(factories.Label.For("workspace", ws).State(factories.DiscussionLabel), func(label *models.Label) {
+		label.Name = "migration-a"
+		label.Color = "#123456"
+	})
+	labelB := client.Create(factories.Label.For("workspace", ws).State(factories.DiscussionLabel), func(label *models.Label) {
+		label.Name = "migration-b"
+		label.Color = "#654321"
+	})
 
-	categories, err := st.ListDiscussionCategories(t.Context())
-	if err != nil || len(categories) == 0 {
-		t.Fatalf("ListDiscussionCategories: %v len=%d", err, len(categories))
-	}
-	categoryID := categories[0].ID
-
-	labelA, err := st.CreateLabel(t.Context(), 1, store.KindLabelDiscussion, store.LabelInput{Name: "migration-a", Color: "#123456"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	labelB, err := st.CreateLabel(t.Context(), 1, store.KindLabelDiscussion, store.LabelInput{Name: "migration-b", Color: "#654321"})
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	res, err := client.Get(srv.URL + "/w/default/discussions/new")
-	if err != nil {
-		t.Fatalf("GET new discussion: %v", err)
-	}
-	formHTML := readBody(t, res)
-	if res.StatusCode != http.StatusOK {
-		t.Fatalf("GET new discussion status = %d, want 200", res.StatusCode)
-	}
-	for _, want := range []string{
-		`action="/w/default/discussions"`,
-		`page-form.js`,
-		`name="label_id[]"`,
-		`data-error="f-title-error"`,
-		`href="/w/default/discussions/new">New discussion</a>`,
-	} {
-		if !strings.Contains(formHTML, want) {
-			t.Errorf("new discussion form missing %q", want)
-		}
-	}
-	token := csrfToken(t, formHTML)
+	client.Get("/w/default/discussions/new").AssertOK().
+		AssertSee(`action="/w/default/discussions"`).
+		AssertSee(`page-form.js`).
+		AssertSee(`name="label_id[]"`).
+		AssertSee(`data-error="f-title-error"`).
+		AssertSee(`href="/w/default/discussions/new">New discussion</a>`)
 
 	draftKey := "draft:anonymous:/w/default/discussions:f-body"
-	res, err = client.PostForm(srv.URL+"/w/default/discussions", url.Values{
-		"_token":      {token},
+	res := client.WithoutRedirects().Post("/w/default/discussions", url.Values{
 		"title":       {"  Laravel discussion  "},
 		"body":        {"created **bold**"},
-		"category_id": {strconv.FormatInt(categoryID, 10)},
-		"label_id[]":  {strconv.FormatInt(labelA, 10), strconv.FormatInt(labelB, 10), "bogus"},
+		"category_id": {strconv.FormatInt(category.ID, 10)},
+		"label_id[]":  {strconv.FormatInt(labelA.ID, 10), strconv.FormatInt(labelB.ID, 10), "bogus"},
 		"draft_key":   {draftKey},
 	})
-	if err != nil {
-		t.Fatalf("POST discussion: %v", err)
-	}
-	_ = readBody(t, res)
-	if res.StatusCode != http.StatusSeeOther {
-		t.Fatalf("create status = %d, want 303", res.StatusCode)
-	}
+	res.AssertStatus(http.StatusSeeOther).AssertCookie("zatudan_draft_posted", draftKey)
 	location := res.Header.Get("Location")
 	if !strings.HasPrefix(location, "/w/default/discussions/") {
 		t.Fatalf("create Location = %q, want discussion detail", location)
-	}
-	var cookie *http.Cookie
-	for _, c := range res.Cookies() {
-		if c.Name == "zatudan_draft_posted" {
-			cookie = c
-		}
-	}
-	if cookie == nil || cookie.Value != url.QueryEscape(draftKey) {
-		t.Fatalf("draft cookie = %#v, want escaped %q", cookie, draftKey)
 	}
 
 	id, err := strconv.ParseInt(strings.TrimPrefix(location, "/w/default/discussions/"), 10, 64)
 	if err != nil {
 		t.Fatalf("parse created id from %q: %v", location, err)
 	}
-	created, err := st.GetDiscussion(t.Context(), id)
-	if err != nil {
-		t.Fatalf("GetDiscussion: %v", err)
-	}
-	if created.Title != "Laravel discussion" || created.Body != "created **bold**" || created.Category.ID != categoryID || created.Version != 1 {
+	created := discussionWithRelations(t, client.Context(), id)
+	if created.Title != "Laravel discussion" || created.Body != "created **bold**" || created.Category.ID != category.ID || created.Version != 1 {
 		t.Errorf("created discussion mismatch: %+v", created)
 	}
 	if len(created.Labels) != 2 {
 		t.Errorf("created labels = %+v, want two valid labels", created.Labels)
 	}
 
-	changes, err := st.ListChanges(t.Context(), 0)
+	changes, err := actions.ListChanges(client.Context(), 0)
 	if err != nil {
 		t.Fatalf("ListChanges: %v", err)
 	}
@@ -313,219 +265,124 @@ func TestDiscussionCreateUsesLaravelRoutes(t *testing.T) {
 }
 
 func TestDiscussionCreateValidationRedirectsBackWithOldInput(t *testing.T) {
-	srv, _ := newExperimentServer(t)
-	defer srv.Close()
-	client := experimentClient(t)
+	client := tests.New(t)
+	formURL := "/w/default/discussions/new"
+	client.Get(formURL).AssertOK()
 
-	res, err := client.Get(srv.URL + "/w/default/discussions/new")
-	if err != nil {
-		t.Fatalf("GET new discussion: %v", err)
-	}
-	token := csrfToken(t, readBody(t, res))
-	res, err = client.PostForm(srv.URL+"/w/default/discussions", url.Values{
-		"_token":      {token},
+	res := client.WithoutRedirects().From(formURL).Post("/w/default/discussions", url.Values{
 		"title":       {"   "},
 		"body":        {"keep me"},
 		"category_id": {""},
 	})
-	if err != nil {
-		t.Fatalf("POST invalid discussion: %v", err)
-	}
-	_ = readBody(t, res)
-	if res.StatusCode != http.StatusFound {
-		t.Fatalf("invalid create status = %d, want redirect-back 302", res.StatusCode)
-	}
-	location := res.Header.Get("Location")
-	if u, err := url.Parse(location); err != nil || u.Path != "/w/default/discussions/new" {
-		t.Fatalf("redirect-back Location = %q, want form path", location)
-	}
-	for _, c := range res.Cookies() {
-		if c.Name == "zatudan_draft_posted" {
-			t.Fatalf("invalid create set draft cookie: %#v", c)
-		}
-	}
+	res.AssertRedirectBackWithErrors("title", "category_id")
+	res.AssertCookieMissing("zatudan_draft_posted")
 
-	res, err = client.Get(location)
-	if err != nil {
-		t.Fatalf("GET redirect-back: %v", err)
-	}
-	body := readBody(t, res)
-	for _, want := range []string{
-		"Title is required.",
-		"Category is required.",
-		`>keep me</textarea>`,
-		`aria-invalid="true"`,
-	} {
-		if !strings.Contains(body, want) {
-			t.Errorf("validation re-render missing %q", want)
-		}
-	}
+	client.Get(formURL).AssertOK().
+		AssertSee("Title is required.").
+		AssertSee("Category is required.").
+		AssertSee(`>keep me</textarea>`).
+		AssertSee(`aria-invalid="true"`)
 }
 
 func TestDiscussionCreatePartialPostUses422FormFragment(t *testing.T) {
-	srv, st := newExperimentServer(t)
-	defer srv.Close()
-	client := experimentClient(t)
+	client := tests.New(t)
+	ws := workspaceBySlug(t, client.Context(), "default")
+	label := client.Create(factories.Label.For("workspace", ws).State(factories.DiscussionLabel), func(label *models.Label) {
+		label.Name = "partial-discussion"
+		label.Color = "#123456"
+	})
+	client.Get("/w/default/discussions/new").AssertOK().
+		AssertSee(`data-partial`).
+		AssertSee(`partial-submit.js`)
 
-	labelID, err := st.CreateLabel(t.Context(), 1, store.KindLabelDiscussion, store.LabelInput{Name: "partial-discussion", Color: "#123456"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	res, err := client.Get(srv.URL + "/w/default/discussions/new")
-	if err != nil {
-		t.Fatalf("GET new discussion: %v", err)
-	}
-	formHTML := readBody(t, res)
-	if !strings.Contains(formHTML, `data-partial`) || !strings.Contains(formHTML, `partial-submit.js`) {
-		t.Fatalf("discussion form is not wired for partial submit")
-	}
-	token := csrfToken(t, formHTML)
-
-	res = postPartialForm(t, client, srv.URL+"/w/default/discussions", url.Values{
-		"_token":     {token},
+	res := client.WithHeader("X-Partial", "1").Post("/w/default/discussions", url.Values{
 		"title":      {""},
 		"body":       {"keep the partial draft"},
-		"label_id[]": {strconv.FormatInt(labelID, 10)},
+		"label_id[]": {strconv.FormatInt(label.ID, 10)},
 	})
-	body := readBody(t, res)
-	if res.StatusCode != http.StatusUnprocessableEntity {
-		t.Fatalf("invalid partial status = %d, want 422", res.StatusCode)
-	}
-	if !strings.HasPrefix(strings.TrimSpace(body), "<form") {
-		t.Fatalf("422 partial response must start with the re-rendered form: %.160q", body)
-	}
-	if strings.Contains(body, "<!DOCTYPE") || strings.Contains(body, "site-header") {
-		t.Errorf("422 partial response includes the page layout")
-	}
-	for _, want := range []string{
-		"Title is required.",
-		"Category is required.",
-		`>keep the partial draft</textarea>`,
-		fmt.Sprintf(`value="%d" checked`, labelID),
-		`aria-invalid="true"`,
-	} {
-		if !strings.Contains(body, want) {
-			t.Errorf("422 partial form missing %q: %s", want, body)
-		}
+	res.AssertStatus(http.StatusUnprocessableEntity).
+		AssertSee("Title is required.").
+		AssertSee("Category is required.").
+		AssertSee(`>keep the partial draft</textarea>`).
+		AssertSee(fmt.Sprintf(`value="%d" checked`, label.ID)).
+		AssertSee(`aria-invalid="true"`).
+		AssertDontSee("<!DOCTYPE").
+		AssertDontSee("site-header")
+	if !strings.HasPrefix(strings.TrimSpace(res.Body), "<form") {
+		t.Fatalf("422 partial response must start with the re-rendered form: %.160q", res.Body)
 	}
 }
 
 func TestDiscussionCreatePartialPostReturnsRedirectFragment(t *testing.T) {
-	srv, st := newExperimentServer(t)
-	defer srv.Close()
-	client := experimentClient(t)
-
-	categories, err := st.ListDiscussionCategories(t.Context())
-	if err != nil || len(categories) == 0 {
-		t.Fatalf("ListDiscussionCategories: %v len=%d", err, len(categories))
-	}
-	res, err := client.Get(srv.URL + "/w/default/discussions/new")
-	if err != nil {
-		t.Fatalf("GET new discussion: %v", err)
-	}
-	token := csrfToken(t, readBody(t, res))
+	client := tests.New(t)
+	category := discussionCategoryBySlug(t, client.Context(), "general")
+	client.Get("/w/default/discussions/new").AssertOK()
 
 	draftKey := "draft:anonymous:/w/default/discussions:f-body"
-	res = postPartialForm(t, client, srv.URL+"/w/default/discussions", url.Values{
-		"_token":      {token},
+	res := client.WithHeader("X-Partial", "1").Post("/w/default/discussions", url.Values{
 		"title":       {"partial created discussion"},
 		"body":        {"created through a fragment"},
-		"category_id": {strconv.FormatInt(categories[0].ID, 10)},
+		"category_id": {strconv.FormatInt(category.ID, 10)},
 		"draft_key":   {draftKey},
 	})
-	body := readBody(t, res)
-	if res.StatusCode != http.StatusOK {
-		t.Fatalf("successful partial status = %d, want 200", res.StatusCode)
-	}
-	if !strings.HasPrefix(strings.TrimSpace(body), `<div id="discussion-form-content" data-partial-redirect="/w/default/discussions/`) {
-		t.Fatalf("success partial response must be a redirect fragment: %.200q", body)
-	}
-	if strings.Contains(body, "<!DOCTYPE") || strings.Contains(body, "site-header") {
-		t.Errorf("success partial response includes the page layout")
-	}
-	var cookie *http.Cookie
-	for _, c := range res.Cookies() {
-		if c.Name == "zatudan_draft_posted" {
-			cookie = c
-		}
-	}
-	if cookie == nil || cookie.Value != url.QueryEscape(draftKey) {
-		t.Fatalf("draft cookie = %#v, want escaped %q", cookie, draftKey)
-	}
+	res.AssertOK().
+		AssertSee(`<div id="discussion-form-content" data-partial-redirect="/w/default/discussions/`).
+		AssertDontSee("<!DOCTYPE").
+		AssertDontSee("site-header").
+		AssertCookie("zatudan_draft_posted", draftKey)
 
-	created, err := st.GetDiscussion(t.Context(), 1)
+	created, err := model.Query[models.Discussion]().Where("title", "=", "partial created discussion").First(client.Context())
 	if err != nil {
-		t.Fatalf("GetDiscussion: %v", err)
+		t.Fatalf("created discussion: %v", err)
 	}
-	if created.Title != "partial created discussion" || created.Body != "created through a fragment" {
+	if created.Body != "created through a fragment" {
 		t.Errorf("created discussion mismatch: %+v", created)
 	}
 }
 
 func TestDiscussionEditUsesLaravelRoutes(t *testing.T) {
-	srv, st := newExperimentServer(t)
-	defer srv.Close()
-	client := experimentClient(t)
-
-	categories, err := st.ListDiscussionCategories(t.Context())
-	if err != nil || len(categories) < 2 {
-		t.Fatalf("ListDiscussionCategories: %v len=%d", err, len(categories))
-	}
-	labelID, err := st.CreateLabel(t.Context(), 1, store.KindLabelDiscussion, store.LabelInput{Name: "edit-label", Color: "#123456"})
+	client := tests.New(t)
+	ws := workspaceBySlug(t, client.Context(), "default")
+	general := discussionCategoryBySlug(t, client.Context(), "general")
+	ideas := discussionCategoryBySlug(t, client.Context(), "ideas")
+	label := client.Create(factories.Label.For("workspace", ws).State(factories.DiscussionLabel), func(label *models.Label) {
+		label.Name = "edit-label"
+		label.Color = "#123456"
+	})
+	discussion, err := actions.CreateDiscussion(client.Context(), ws.ID, actions.DiscussionInput{
+		Title:      "before edit",
+		Body:       "before **body**",
+		CategoryID: general.ID,
+		LabelIDs:   []int64{label.ID},
+	}, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	discussionID, err := st.CreateDiscussion(t.Context(), 1, store.DiscussionInput{Title: "before edit", Body: "before **body**", CategoryID: categories[0].ID, LabelIDs: []int64{labelID}}, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	path := fmt.Sprintf("/w/default/discussions/%d/edit", discussionID)
-	res, err := client.Get(srv.URL + path)
-	if err != nil {
-		t.Fatalf("GET edit: %v", err)
-	}
-	formHTML := readBody(t, res)
-	if res.StatusCode != http.StatusOK {
-		t.Fatalf("GET edit status = %d, want 200", res.StatusCode)
-	}
-	for _, want := range []string{
-		`action="/w/default/discussions/` + strconv.FormatInt(discussionID, 10) + `/edit"`,
-		`value="before edit"`,
-		`before **body**`,
-		`name="version" value="1"`,
-		`name="label_id[]"`,
-		`page-form.js`,
-		`partial-submit.js`,
-	} {
-		if !strings.Contains(formHTML, want) {
-			t.Errorf("edit form missing %q", want)
-		}
-	}
-	token := csrfToken(t, formHTML)
+	editURL := fmt.Sprintf("/w/default/discussions/%d/edit", discussion.ID)
 
-	res, err = client.PostForm(srv.URL+path, url.Values{
-		"_token":      {token},
+	client.Get(editURL).AssertOK().
+		AssertSee(`action="/w/default/discussions/` + strconv.FormatInt(discussion.ID, 10) + `/edit"`).
+		AssertSee(`value="before edit"`).
+		AssertSee(`before **body**`).
+		AssertSee(`name="version" value="1"`).
+		AssertSee(`name="label_id[]"`).
+		AssertSee(`page-form.js`).
+		AssertSee(`partial-submit.js`)
+
+	draftKey := "draft:anonymous:/w/default/discussions/" + strconv.FormatInt(discussion.ID, 10) + "/edit:f-body"
+	res := client.WithoutRedirects().Post(editURL, url.Values{
 		"title":       {"after edit"},
 		"body":        {"after **body**"},
-		"category_id": {strconv.FormatInt(categories[1].ID, 10)},
+		"category_id": {strconv.FormatInt(ideas.ID, 10)},
 		"version":     {"1"},
-		"draft_key":   {"draft:anonymous:/w/default/discussions/" + strconv.FormatInt(discussionID, 10) + "/edit:f-body"},
+		"draft_key":   {draftKey},
 	})
-	if err != nil {
-		t.Fatalf("POST edit: %v", err)
-	}
-	_ = readBody(t, res)
-	if res.StatusCode != http.StatusSeeOther {
-		t.Fatalf("edit status = %d, want 303", res.StatusCode)
-	}
-	if got, want := res.Header.Get("Location"), fmt.Sprintf("/w/default/discussions/%d", discussionID); got != want {
-		t.Fatalf("edit redirect = %q, want %q", got, want)
-	}
-	updated, err := st.GetDiscussion(t.Context(), discussionID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if updated.Title != "after edit" || updated.Body != "after **body**" || updated.Category.ID != categories[1].ID || updated.Version != 2 {
+	res.AssertStatus(http.StatusSeeOther).
+		AssertRedirect(fmt.Sprintf("/w/default/discussions/%d", discussion.ID)).
+		AssertCookie("zatudan_draft_posted", draftKey)
+
+	updated := discussionWithRelations(t, client.Context(), discussion.ID)
+	if updated.Title != "after edit" || updated.Body != "after **body**" || updated.Category.ID != ideas.ID || updated.Version != 2 {
 		t.Errorf("updated discussion mismatch: %+v", updated)
 	}
 	if len(updated.Labels) != 0 {
@@ -534,121 +391,79 @@ func TestDiscussionEditUsesLaravelRoutes(t *testing.T) {
 }
 
 func TestDiscussionEditValidationAndConflict(t *testing.T) {
-	srv, st := newExperimentServer(t)
-	defer srv.Close()
-	client := experimentClient(t)
+	client := tests.New(t)
+	ws := workspaceBySlug(t, client.Context(), "default")
+	category := discussionCategoryBySlug(t, client.Context(), "general")
+	discussion, err := actions.CreateDiscussion(client.Context(), ws.ID, actions.DiscussionInput{Title: "validation target", Body: "before", CategoryID: category.ID}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	editURL := fmt.Sprintf("/w/default/discussions/%d/edit", discussion.ID)
+	client.Get(editURL).AssertOK()
 
-	categories, err := st.ListDiscussionCategories(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	discussionID, err := st.CreateDiscussion(t.Context(), 1, store.DiscussionInput{Title: "validation target", Body: "before", CategoryID: categories[0].ID}, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	path := fmt.Sprintf("/w/default/discussions/%d/edit", discussionID)
-	res, err := client.Get(srv.URL + path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	token := csrfToken(t, readBody(t, res))
-
-	res, err = client.PostForm(srv.URL+path, url.Values{
-		"_token":      {token},
+	client.WithoutRedirects().From(editURL).Post(editURL, url.Values{
 		"title":       {""},
 		"body":        {"edited draft"},
-		"category_id": {strconv.FormatInt(categories[0].ID, 10)},
+		"category_id": {strconv.FormatInt(category.ID, 10)},
 		"version":     {"1"},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	_ = readBody(t, res)
-	if res.StatusCode != http.StatusFound {
-		t.Fatalf("invalid edit status = %d, want redirect-back 302", res.StatusCode)
-	}
-	res, err = client.Get(res.Header.Get("Location"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	body := readBody(t, res)
-	if !strings.Contains(body, "Title is required.") || !strings.Contains(body, `>edited draft</textarea>`) {
-		t.Errorf("edit validation re-render missing error/old input")
-	}
+	}).AssertRedirectBackWithErrors("title")
+	client.Get(editURL).AssertOK().
+		AssertSee("Title is required.").
+		AssertSee(`>edited draft</textarea>`)
 
-	if err := st.UpdateDiscussion(t.Context(), discussionID, store.DiscussionInput{Title: "someone else", Body: "concurrent", CategoryID: categories[0].ID}); err != nil {
+	if err := actions.UpdateDiscussion(client.Context(), discussion.ID, actions.DiscussionInput{Title: "someone else", Body: "concurrent", CategoryID: category.ID}); err != nil {
 		t.Fatal(err)
 	}
-	res, err = client.PostForm(srv.URL+path, url.Values{
-		"_token":      {token},
+	client.Post(editURL, url.Values{
 		"title":       {"stale write"},
 		"body":        {"stale"},
-		"category_id": {strconv.FormatInt(categories[0].ID, 10)},
+		"category_id": {strconv.FormatInt(category.ID, 10)},
 		"version":     {"1"},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	_ = readBody(t, res)
-	if res.StatusCode != http.StatusConflict {
-		t.Fatalf("stale edit status = %d, want 409", res.StatusCode)
-	}
+	}).AssertStatus(http.StatusConflict)
 }
 
 func TestDiscussionEditMovingToOpenClearsAnswerThroughModelAction(t *testing.T) {
-	srv, st := newExperimentServer(t)
-	defer srv.Close()
-	client := experimentClient(t)
-
-	qaID := discussionCategoryID(t, st, store.CategoryFormatQA)
-	openID := discussionCategoryID(t, st, store.CategoryFormatOpen)
-	discussionID, err := st.CreateDiscussion(t.Context(), 1, store.DiscussionInput{Title: "answered question", Body: "body", CategoryID: qaID}, 0)
+	client := tests.New(t)
+	ws := workspaceBySlug(t, client.Context(), "default")
+	qa := discussionCategoryBySlug(t, client.Context(), "qa")
+	open := discussionCategoryBySlug(t, client.Context(), "general")
+	discussion, err := actions.CreateDiscussion(client.Context(), ws.ID, actions.DiscussionInput{Title: "answered question", Body: "body", CategoryID: qa.ID}, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	threadID, err := st.CreateDiscussionThread(t.Context(), discussionID, "answer", 0)
+	thread, err := actions.CreateDiscussionThread(client.Context(), discussion.ID, "answer", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := st.SetThreadAnswer(t.Context(), discussionID, threadID, true); err != nil {
+	if err := actions.SetThreadAnswer(client.Context(), discussion.ID, thread.ID, true); err != nil {
 		t.Fatal(err)
 	}
 
-	path := fmt.Sprintf("/w/default/discussions/%d/edit", discussionID)
-	res, err := client.Get(srv.URL + path)
+	editURL := fmt.Sprintf("/w/default/discussions/%d/edit", discussion.ID)
+	client.Get(editURL).AssertOK()
+	before, err := actions.LatestChangeSeq(client.Context())
 	if err != nil {
-		t.Fatalf("GET edit: %v", err)
+		t.Fatal(err)
 	}
-	token := csrfToken(t, readBody(t, res))
-	res, err = client.PostForm(srv.URL+path, url.Values{
-		"_token":      {token},
+	client.WithoutRedirects().Post(editURL, url.Values{
 		"title":       {"answered question"},
 		"body":        {"body"},
-		"category_id": {strconv.FormatInt(openID, 10)},
+		"category_id": {strconv.FormatInt(open.ID, 10)},
 		"version":     {"1"},
-	})
-	if err != nil {
-		t.Fatalf("POST edit: %v", err)
-	}
-	_ = readBody(t, res)
-	if res.StatusCode != http.StatusSeeOther {
-		t.Fatalf("edit status = %d, want 303", res.StatusCode)
-	}
-	updated, err := st.GetDiscussion(t.Context(), discussionID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if updated.Category.ID != openID || updated.Answered {
+	}).AssertStatus(http.StatusSeeOther)
+
+	updated := discussionWithRelations(t, client.Context(), discussion.ID)
+	if updated.Category.ID != open.ID || updated.Answered {
 		t.Fatalf("updated discussion = %+v, want open category without answer", updated)
 	}
 
-	changes, err := st.ListChanges(t.Context(), 0)
+	changes, err := actions.ListChanges(client.Context(), before)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var resync bool
 	for _, change := range changes {
-		if change.Topic == events.DiscussionTopic(discussionID) && change.Kind == events.KindResync && change.Target == discussionID {
+		if change.Topic == events.DiscussionTopic(discussion.ID) && change.Kind == events.KindResync && change.Target == discussion.ID {
 			resync = true
 		}
 	}
@@ -658,42 +473,22 @@ func TestDiscussionEditMovingToOpenClearsAnswerThroughModelAction(t *testing.T) 
 }
 
 func TestDiscussionDeleteUsesLaravelRoutes(t *testing.T) {
-	srv, st := newExperimentServer(t)
-	defer srv.Close()
-	client := experimentClient(t)
+	client := tests.New(t)
+	ws := workspaceBySlug(t, client.Context(), "default")
+	category := discussionCategoryBySlug(t, client.Context(), "general")
+	discussion := client.Create(factories.Discussion.For("workspace", ws).For("category", category), func(discussion *models.Discussion) {
+		discussion.Title = "delete me"
+		discussion.Body = "body"
+	})
+	deleteURL := fmt.Sprintf("/w/default/discussions/%d/delete", discussion.ID)
 
-	categories, err := st.ListDiscussionCategories(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	discussionID, err := st.CreateDiscussion(t.Context(), 1, store.DiscussionInput{Title: "delete me", Body: "body", CategoryID: categories[0].ID}, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	path := fmt.Sprintf("/w/default/discussions/%d/delete", discussionID)
-	res, err := client.Get(srv.URL + path)
-	if err != nil {
-		t.Fatalf("GET delete confirm: %v", err)
-	}
-	form := readBody(t, res)
-	if res.StatusCode != http.StatusOK || !strings.Contains(form, "Are you sure you want to delete") {
-		t.Fatalf("delete confirm status/body = %d/%.160q", res.StatusCode, form)
-	}
-	token := csrfToken(t, form)
-
-	res, err = client.PostForm(srv.URL+path, url.Values{"_token": {token}})
-	if err != nil {
-		t.Fatalf("POST delete: %v", err)
-	}
-	_ = readBody(t, res)
-	if res.StatusCode != http.StatusSeeOther {
-		t.Fatalf("delete status = %d, want 303", res.StatusCode)
-	}
-	if got := res.Header.Get("Location"); got != "/w/default/discussions" {
-		t.Errorf("delete redirect = %q, want /w/default/discussions", got)
-	}
-	if _, err := st.GetDiscussion(t.Context(), discussionID); !errors.Is(err, store.ErrNotFound) {
-		t.Errorf("GetDiscussion after delete error = %v, want ErrNotFound", err)
+	client.Get(deleteURL).AssertOK().
+		AssertSee("Are you sure you want to delete")
+	client.WithoutRedirects().Post(deleteURL, url.Values{}).
+		AssertStatus(http.StatusSeeOther).
+		AssertRedirect("/w/default/discussions")
+	if _, err := model.Find[models.Discussion](client.Context(), discussion.ID); !db.IsNotFound(err) {
+		t.Errorf("find discussion after delete error = %v, want not found", err)
 	}
 }
 

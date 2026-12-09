@@ -140,7 +140,9 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
   - [x] **issue create/edit validation の laraveltest 移行**: workspace/label/issue factory graphとredirect-back assertionsへ寄せ、stale versionやpartial responseは別境界として残す。
   - [x] **issue stale/partial write の laraveltest 移行**: production action/factoryでstale version conflictと `X-Partial` create/edit form responseを検証し、custom harness依存を減らす。
   - [x] **issue list/detail/write route の laraveltest 移行残り**: CRUD画面、filter/pagination、status/comment等のcustom harness使用をfactory graphとwebtest assertionsへ段階的に寄せる。
-  - [ ] **discussion route の laraveltest 移行**: discussions/threads/replies/answers/moderationのcanonical routeをfactory graphとwebtest assertionsへ移し、SSE/comparison boundaryは残す。
+  - [-] **discussion route の laraveltest 移行**: discussions/threads/replies/answers/moderationのcanonical routeをfactory graphとwebtest assertionsへ移し、SSE/comparison boundaryは残す。
+    - [x] **discussion list/create/edit/delete route の laraveltest 移行**: filter/pagination、form validation、partial POST、optimistic conflict、answer clearing、deleteをproduction action/model assertionへ移す。
+    - [ ] **discussion detail/post/answer/moderation route の laraveltest 移行**: detail fragments、thread/reply create/edit/delete、answer mark、hide/unhide、markdown/canonical redirectを移す。
 
 - [x] **zatu local backend の legacy store embedding 除去**: localBackendが全Backend methodをproduction load/actionでimplement済みかを確認し、embedded fallbackとschema ownership残差を小さく外す。
 - [x] **zatu local CLI testsのproduction backend化**: localOptionsがclassic store seamへ寄っている既存testを default localBackend へ段階移行し、frozen output/error contractの差分を分類する。
