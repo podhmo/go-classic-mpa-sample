@@ -1973,3 +1973,7 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 ## 通常form inputのtrimはglobal TrimStringsだけに任せる（2026-12-10）
 
 - Laravel Goのglobal `TrimStrings` はrouting前にrequest inputへ適用され、zatudanではdiff anchorの `path` だけを例外にしている。auth/label formがRules内で再度 `TrimSpace` するとvalidation ruleがinput mutateを兼ねて二重所有になるため削除する。markdown previewやquery検索語などtrimしない/別意味論のinputだけが個別処理を持つ。
+
+## classic-only auth link query連結はfrozen internal/webへ置く（2026-12-10）
+
+- production resources viewはnamed routeのquery paramsでlogin/registerリンクを生成するため、context-freeな `AuthURL` はproduction contractではない。classic internal/webだけが使うfrozen helperなので実装ごとinternal/webへ移し、production `support/authflow` にはinput bounds/throttling/SafeNextのshared ruleだけを残す。

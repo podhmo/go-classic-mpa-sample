@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -54,7 +55,7 @@ func (p authFormPage) anyError() bool {
 // AuthURL carries the sanitized return target across the login/register
 // footer link so switching account modes does not lose it.
 func AuthURL(path, next string) string {
-	return authflow.AuthURL(path, next)
+	return path + "?next=" + url.QueryEscape(next)
 }
 
 // SafeNext limits the post-login redirect to same-site paths; anything

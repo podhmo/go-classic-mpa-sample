@@ -3,7 +3,6 @@
 package authflow
 
 import (
-	"net/url"
 	"strings"
 	"time"
 )
@@ -21,12 +20,6 @@ const (
 	// between "no such user" and "wrong password".
 	FailedLoginDelay = 200 * time.Millisecond
 )
-
-// AuthURL carries the sanitized return target across the login/register
-// footer link so switching account modes does not lose it.
-func AuthURL(path, next string) string {
-	return path + "?next=" + url.QueryEscape(next)
-}
 
 // SafeNext limits the post-login redirect to same-site paths; anything else
 // falls back to /issues. Backslashes are rejected because browsers normalize
