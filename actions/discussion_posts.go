@@ -16,13 +16,15 @@ import (
 // activity timestamp, and records the thread invalidation hint atomically.
 func CreateDiscussionThread(ctx context.Context, discussionID int64, body string, authorID int64) (*models.DiscussionThread, error) {
 	return db.TransactionValueWithAttempts(ctx, 3, func(ctx context.Context) (*models.DiscussionThread, error) {
-		if _, err := model.Find[models.Discussion](ctx, discussionID); db.IsNotFound(err) {
+		discussion, err := model.Find[models.Discussion](ctx, discussionID)
+		if db.IsNotFound(err) {
 			return nil, sql.ErrNoRows
-		} else if err != nil {
+		}
+		if err != nil {
 			return nil, err
 		}
-		thread := &models.DiscussionThread{DiscussionID: discussionID, Body: body, AuthorID: nullableID(authorID)}
-		if err := model.Create(ctx, thread); err != nil {
+		thread := &models.DiscussionThread{Body: body, AuthorID: nullableID(authorID)}
+		if err := model.CreateRelated(ctx, &discussion, "threads", thread); err != nil {
 			return nil, err
 		}
 		if _, err := model.Query[models.Discussion]().Where("id", "=", discussionID).Update(ctx, db.Values{"updated_at": thread.CreatedAt}); err != nil {
@@ -44,17 +46,19 @@ func CreateDiscussionReply(ctx context.Context, discussionID, threadID int64, bo
 		} else if err != nil {
 			return nil, err
 		}
-		if _, err := model.Query[models.DiscussionThread]().
+		thread, err := model.Query[models.DiscussionThread]().
 			Where("id", "=", threadID).
 			Where("discussion_id", "=", discussionID).
-			First(ctx); db.IsNotFound(err) {
+			First(ctx)
+		if db.IsNotFound(err) {
 			return nil, ErrInvalidThread
-		} else if err != nil {
+		}
+		if err != nil {
 			return nil, err
 		}
 
-		reply := &models.DiscussionComment{ThreadID: threadID, Body: body, AuthorID: nullableID(authorID)}
-		if err := model.Create(ctx, reply); err != nil {
+		reply := &models.DiscussionComment{Body: body, AuthorID: nullableID(authorID)}
+		if err := model.CreateRelated(ctx, &thread, "comments", reply); err != nil {
 			return nil, err
 		}
 		if _, err := model.Query[models.Discussion]().Where("id", "=", discussionID).Update(ctx, db.Values{"updated_at": reply.CreatedAt}); err != nil {

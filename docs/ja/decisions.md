@@ -1723,3 +1723,8 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 
 - issue list検索のlabel/author条件とlabel dropdown filterは、pivot/user tableのcorrelated subqueryを手書きせず `WhereHas` へ寄せる。case-insensitive label名、issue kind、shared/current workspace scope、関連rowの存在条件は変えない。
 - pivot table自体はissue-label relationship metadataが所有する。raw correlated SQLが残るのはaliasやjoinが本質的な検索ではなく、write-sideのarchived-label retentionとdiscussion chain integrityだけに限定する。
+
+## child timeline createはCreateRelatedに置く（2026-12-10）
+
+- issue/pull commentとdiscussion thread/reply creationはparent rowの存在確認後、foreign keyを手書きせず `model.CreateRelated` を使う。parent activity timestampの同一値更新、invalid thread error、optimistic edit/delete scopeは変えない。
+- write-side update/deleteはparent rowを再度読むコストを避けるためforeign key predicateを保持するが、insertではrelationship metadataをownerにする。

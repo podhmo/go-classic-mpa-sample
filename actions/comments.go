@@ -17,14 +17,16 @@ import (
 // records the detail invalidation hint atomically.
 func CreateComment(ctx context.Context, issueID int64, body string, authorID int64) (*models.Comment, error) {
 	return db.TransactionValueWithAttempts(ctx, 3, func(ctx context.Context) (*models.Comment, error) {
-		if _, err := model.Find[models.Issue](ctx, issueID); db.IsNotFound(err) {
+		issue, err := model.Find[models.Issue](ctx, issueID)
+		if db.IsNotFound(err) {
 			return nil, sql.ErrNoRows
-		} else if err != nil {
+		}
+		if err != nil {
 			return nil, err
 		}
 
-		comment := &models.Comment{IssueID: issueID, Body: body, AuthorID: nullableID(authorID)}
-		if err := model.Create(ctx, comment); err != nil {
+		comment := &models.Comment{Body: body, AuthorID: nullableID(authorID)}
+		if err := model.CreateRelated(ctx, &issue, "comments", comment); err != nil {
 			return nil, err
 		}
 		if _, err := model.Query[models.Issue]().Where("id", "=", issueID).Update(ctx, db.Values{"updated_at": comment.CreatedAt}); err != nil {

@@ -1279,3 +1279,6 @@ changes tableのinsert/list/purgeを `models.Change` 経由へ移した。aggreg
 ## 実装ログ: issue list filter の relationship 化（2026-12-10）
 
 issue listのlabel/author filterを `WhereHas` へ移し、issue_labels/usersのhand-written correlated subqueryをread pathから除去した。backend-only変更のため `make test-storybook` は省略した。
+## 実装ログ: child timeline create の CreateRelated 化（2026-12-10）
+
+issue/pull commentとdiscussion thread/reply creationを `model.CreateRelated` へ移した。backend-only変更のため `make test-storybook` は省略した。

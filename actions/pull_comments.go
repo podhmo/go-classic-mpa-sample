@@ -93,9 +93,11 @@ func CreatePRComment(ctx context.Context, prID int64, in PullCommentInput, autho
 		return nil, ErrInvalidAnchor
 	}
 	return db.TransactionValueWithAttempts(ctx, 3, func(ctx context.Context) (*models.PullComment, error) {
-		if _, err := model.Find[models.PullRequest](ctx, prID); db.IsNotFound(err) {
+		pull, err := model.Find[models.PullRequest](ctx, prID)
+		if db.IsNotFound(err) {
 			return nil, sql.ErrNoRows
-		} else if err != nil {
+		}
+		if err != nil {
 			return nil, err
 		}
 
@@ -104,7 +106,6 @@ func CreatePRComment(ctx context.Context, prID int64, in PullCommentInput, autho
 			side = "right"
 		}
 		comment := &models.PullComment{
-			PRID:     prID,
 			Side:     side,
 			Body:     in.Body,
 			AuthorID: nullableID(authorID),
@@ -123,7 +124,7 @@ func CreatePRComment(ctx context.Context, prID int64, in PullCommentInput, autho
 				comment.DiffSnippet = &snippet
 			}
 		}
-		if err := model.Create(ctx, comment); err != nil {
+		if err := model.CreateRelated(ctx, &pull, "comments", comment); err != nil {
 			return nil, err
 		}
 		if _, err := model.Query[models.PullRequest]().Where("id", "=", prID).Update(ctx, db.Values{"updated_at": comment.CreatedAt}); err != nil {
