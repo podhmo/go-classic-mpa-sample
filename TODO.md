@@ -17,7 +17,7 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
   - [-] **legacy contract type owner の抽出**: legacy entity/input/filter/error/validation vocabularyを `internal/legacycontract` へfrozen compatibility contractとして移し、`internal/store` 側はclassic implementation向けalias/delegateへ縮める。resourceごとにAPI/client/CLI boundaryの参照をowner packageへ切り替える。
     - [x] **workspace contract vocabulary の抽出**: Workspace/WorkspaceInput、workspace validation、FieldError共通基盤、duplicate/last-workspace errorを `internal/legacycontract` へ移し、API/client/CLIのworkspace boundaryをowner package参照へ切り替える。
     - [ ] **issue/comment contract vocabulary の抽出**: Issue/Comment/ input/patch/list filter/status/search constantsとissue/comment validation、関連sentinel errorをowner packageへ移す。
-    - [ ] **label contract vocabulary の抽出**: Label/LabelInput/kind constants/label validation/duplicate errorをowner packageへ移す。
+    - [x] **label contract vocabulary の抽出**: Label/LabelInput/kind constants/label validation/duplicate errorをowner packageへ移す。
     - [ ] **discussion contract vocabulary の抽出**: Discussion/Category/Thread/Comment/input/filter/format constants/validation/discussion sentinel errorsをowner packageへ移す。
     - [ ] **pull contract vocabulary の抽出**: PullRequest/PRComment/input/filter/merge metadata/status constants/validation/pull sentinel errorsをowner packageへ移す。
     - [ ] **shared account/moderation/error vocabulary の抽出**: User/APIToken/Moderation、ErrNotFound/ErrVersionConflictなどcross-resource sentinel errorをowner packageへ移す。

@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/podhmo/go-classic-mpa-sample/internal/legacycontract"
 	"github.com/podhmo/go-classic-mpa-sample/internal/legacyconv"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 )
@@ -100,7 +101,7 @@ func issueList(ctx context.Context, o Options, args []string) error {
 		Sort: *sort, Page: *page, PerPage: *limit,
 	}
 	if *label != "" {
-		ids, err := resolveLabelIDs(ctx, b, store.KindLabelIssue, []string{*label})
+		ids, err := resolveLabelIDs(ctx, b, legacycontract.KindLabelIssue, []string{*label})
 		if err != nil {
 			return err
 		}
@@ -246,7 +247,7 @@ func issueCreate(ctx context.Context, o Options, args []string) error {
 	}
 	defer closeQuietly(closer)
 
-	labelIDs, err := resolveLabelIDs(ctx, b, store.KindLabelIssue, labels)
+	labelIDs, err := resolveLabelIDs(ctx, b, legacycontract.KindLabelIssue, labels)
 	if err != nil {
 		return err
 	}
@@ -313,7 +314,7 @@ func issueEdit(ctx context.Context, o Options, args []string) error {
 		}
 	})
 	if len(labels) > 0 {
-		in.LabelIDs, err = resolveLabelIDs(ctx, b, store.KindLabelIssue, labels)
+		in.LabelIDs, err = resolveLabelIDs(ctx, b, legacycontract.KindLabelIssue, labels)
 		if err != nil {
 			return err
 		}
@@ -604,7 +605,7 @@ func labelKindFlag(fs *flag.FlagSet) *string {
 }
 
 func checkKind(k string) error {
-	if k != store.KindLabelIssue && k != store.KindLabelDiscussion {
+	if k != legacycontract.KindLabelIssue && k != legacycontract.KindLabelDiscussion {
 		return usageError{msg: fmt.Sprintf("--kind must be issue|discussion, got %q", k)}
 	}
 	return nil
@@ -674,8 +675,8 @@ func labelCreate(ctx context.Context, o Options, args []string) error {
 	if err := checkKind(*kind); err != nil {
 		return err
 	}
-	in := store.LabelInput{Name: strings.TrimSpace(rest[0]), Color: strings.TrimSpace(*color)}
-	if fe := store.ValidateLabelInput(in); len(fe) > 0 {
+	in := legacycontract.LabelInput{Name: strings.TrimSpace(rest[0]), Color: strings.TrimSpace(*color)}
+	if fe := legacycontract.ValidateLabelInput(in); len(fe) > 0 {
 		keys := make([]string, 0, len(fe))
 		for k := range fe {
 			keys = append(keys, k)
@@ -734,7 +735,7 @@ func labelDelete(ctx context.Context, o Options, args []string) error {
 	// Prefer this workspace's own label when the name exists in both
 	// scopes — the union shows both, and archiving the shared row is the
 	// less reversible, wider-reaching choice.
-	var target *store.Label
+	var target *legacycontract.Label
 	for _, l := range labels {
 		if l.Name != name {
 			continue
@@ -796,7 +797,7 @@ func jsonObject(v any) (map[string]any, error) {
 	return m, nil
 }
 
-func labelNames(labels []store.Label) string {
+func labelNames(labels []legacycontract.Label) string {
 	names := make([]string, 0, len(labels))
 	for _, l := range labels {
 		names = append(names, l.Name)

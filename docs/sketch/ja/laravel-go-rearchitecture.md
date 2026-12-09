@@ -762,3 +762,9 @@ production API implementationとclassic store adapterの分離へ入る前に、
 最初のsliceとして `internal/legacycontract` を追加し、Workspace/WorkspaceInput、workspace validation、FieldError/FieldErrorsとerror code基盤、ErrDuplicateSlug/ErrLastWorkspace/DefaultWorkspaceSlugを移した。`internal/store` は同じ名前のalias/delegateを残すためclassic implementationと既存callerのbehaviorは変わらない。`internal/api` のworkspace scope/DTO/conversion、`internal/client` workspace conversion、`zatu workspace` input validation、CLI backend interfaceのworkspace methodはowner packageを直接参照する。
 
 この時点では `internal/api` / `internal/client` / `internal/cli` は他resource vocabularyのため引き続き `internal/store` をimportする。workspace sliceは依存切断完了ではなく、adapter分離を小さく進めるためのtype owner確立である。`go test ./...`、`go vet ./...`、gofmt を通した。UI surfaceは触っていないため `make test-storybook` はこのsliceでは省略した。
+
+## 実装ログ: label legacy contract vocabulary の抽出（2026-12-09）
+
+Label/LabelInput、kind constants、ErrDuplicateLabel、label validationを `internal/legacycontract` へ移した。`internal/store` はalias/delegateを残し、classic persistence implementationと既存test/callerのbehaviorは変えない。API label endpoint、issue/discussion label resolution、client label conversion、CLI label commands/output、legacyconvのlabel conversionはowner packageを直接参照する。
+
+このsliceで `internal/api/labels.go` と `internal/client/labels.go` はfile-levelでは `internal/store` をimportしなくなったが、package全体は他resource vocabularyを使うためstore依存は残る。`go test ./...`、`go vet ./...`、gofmt を通した。UI surfaceは触っていないため `make test-storybook` はこのsliceでは省略した。

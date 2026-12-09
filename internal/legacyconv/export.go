@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/podhmo/go-classic-mpa-sample/internal/export"
+	"github.com/podhmo/go-classic-mpa-sample/internal/legacycontract"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	"github.com/podhmo/go-classic-mpa-sample/models"
 )
@@ -33,7 +34,7 @@ func userModel(user *store.User) *models.User {
 	return &models.User{ID: user.ID, Name: user.Name, CreatedAt: user.CreatedAt}
 }
 
-func labelModels(labels []store.Label) []models.Label {
+func labelModels(labels []legacycontract.Label) []models.Label {
 	out := make([]models.Label, 0, len(labels))
 	for _, label := range labels {
 		var workspaceID *int64

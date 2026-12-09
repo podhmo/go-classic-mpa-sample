@@ -3,6 +3,7 @@
 package legacyconv
 
 import (
+	"github.com/podhmo/go-classic-mpa-sample/internal/legacycontract"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	"github.com/podhmo/go-classic-mpa-sample/models"
 )
@@ -27,12 +28,12 @@ func UserLike(user any) *store.User {
 	}
 }
 
-func Label(label models.Label) store.Label {
+func Label(label models.Label) legacycontract.Label {
 	var workspaceID int64
 	if label.WorkspaceID != nil {
 		workspaceID = *label.WorkspaceID
 	}
-	return store.Label{
+	return legacycontract.Label{
 		ID:          label.ID,
 		WorkspaceID: workspaceID,
 		Kind:        label.Kind,

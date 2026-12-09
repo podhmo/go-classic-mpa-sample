@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/podhmo/go-classic-mpa-sample/internal/legacycontract"
 	"github.com/podhmo/go-classic-mpa-sample/internal/legacyconv"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 )
@@ -260,7 +261,7 @@ func discussionCreate(ctx context.Context, o Options, args []string) error {
 	if err != nil {
 		return err
 	}
-	labelIDs, err := resolveLabelIDs(ctx, b, store.KindLabelDiscussion, labels)
+	labelIDs, err := resolveLabelIDs(ctx, b, legacycontract.KindLabelDiscussion, labels)
 	if err != nil {
 		return err
 	}
@@ -332,7 +333,7 @@ func discussionEdit(ctx context.Context, o Options, args []string) error {
 		changed = true
 	}
 	if len(labels) > 0 {
-		in.LabelIDs, err = resolveLabelIDs(ctx, b, store.KindLabelDiscussion, labels)
+		in.LabelIDs, err = resolveLabelIDs(ctx, b, legacycontract.KindLabelDiscussion, labels)
 		if err != nil {
 			return err
 		}

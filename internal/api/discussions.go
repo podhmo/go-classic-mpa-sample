@@ -98,7 +98,7 @@ func (h *handler) createDiscussion(w http.ResponseWriter, r *http.Request, ws *l
 		writeError(w, http.StatusUnprocessableEntity, "Validation failed.", ferr)
 		return
 	}
-	labelIDs, ferr2, err := h.resolveLabelIDs(r, ws, store.KindLabelDiscussion, in.LabelIDs, in.Labels)
+	labelIDs, ferr2, err := h.resolveLabelIDs(r, ws, legacycontract.KindLabelDiscussion, in.LabelIDs, in.Labels)
 	if err != nil {
 		h.storeError(w, err)
 		return
@@ -171,7 +171,7 @@ func (h *handler) updateDiscussion(w http.ResponseWriter, r *http.Request, ws *l
 		input.CategoryID = resolved
 	}
 	if in.LabelIDs != nil || len(in.Labels) > 0 {
-		labelIDs, ferr2, err := h.resolveLabelIDs(r, ws, store.KindLabelDiscussion, in.LabelIDs, in.Labels)
+		labelIDs, ferr2, err := h.resolveLabelIDs(r, ws, legacycontract.KindLabelDiscussion, in.LabelIDs, in.Labels)
 		if err != nil {
 			h.storeError(w, err)
 			return

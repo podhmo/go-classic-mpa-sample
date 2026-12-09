@@ -67,8 +67,8 @@ type Backend interface {
 	UpdateComment(ctx context.Context, issueID, commentID int64, body string) error
 	DeleteComment(ctx context.Context, issueID, commentID int64) error
 	SetCommentHidden(ctx context.Context, issueID, commentID int64, reason string) error
-	ListLabels(ctx context.Context, kind string) ([]*store.Label, error)
-	CreateLabel(ctx context.Context, kind string, in store.LabelInput, master bool) (int64, error)
+	ListLabels(ctx context.Context, kind string) ([]*legacycontract.Label, error)
+	CreateLabel(ctx context.Context, kind string, in legacycontract.LabelInput, master bool) (int64, error)
 	ArchiveLabel(ctx context.Context, id int64, archived bool) error
 
 	ListDiscussions(ctx context.Context, f store.DiscussionListFilter) ([]*store.Discussion, int, error)
@@ -140,27 +140,27 @@ func (b localBackend) ListComments(ctx context.Context, issueID int64) ([]*store
 	return legacyconv.Comments(comments), err
 }
 
-func (b localBackend) ListLabels(ctx context.Context, kind string) ([]*store.Label, error) {
+func (b localBackend) ListLabels(ctx context.Context, kind string) ([]*legacycontract.Label, error) {
 	labels, err := labelload.Visible(b.conn.Context(ctx), b.wsID, kind, false)
 	if err != nil {
 		return nil, err
 	}
-	out := make([]*store.Label, 0, len(labels))
+	out := make([]*legacycontract.Label, 0, len(labels))
 	for _, label := range labels {
 		out = append(out, cliLegacyLabel(label))
 	}
 	return out, nil
 }
 
-func cliLegacyLabel(label *models.Label) *store.Label {
+func cliLegacyLabel(label *models.Label) *legacycontract.Label {
 	var workspaceID int64
 	if label.WorkspaceID != nil {
 		workspaceID = *label.WorkspaceID
 	}
-	return &store.Label{ID: label.ID, WorkspaceID: workspaceID, Kind: label.Kind, Name: label.Name, Color: label.Color, Version: label.Version, Archived: label.Archived}
+	return &legacycontract.Label{ID: label.ID, WorkspaceID: workspaceID, Kind: label.Kind, Name: label.Name, Color: label.Color, Version: label.Version, Archived: label.Archived}
 }
 
-func (b localBackend) CreateLabel(ctx context.Context, kind string, in store.LabelInput, master bool) (int64, error) {
+func (b localBackend) CreateLabel(ctx context.Context, kind string, in legacycontract.LabelInput, master bool) (int64, error) {
 	wsID := b.wsID
 	if master {
 		wsID = 0

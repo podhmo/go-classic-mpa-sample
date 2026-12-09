@@ -14,6 +14,7 @@ import (
 	"time"
 
 	api "github.com/podhmo/go-classic-mpa-sample/internal/apiwire"
+	"github.com/podhmo/go-classic-mpa-sample/internal/legacycontract"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 )
 
@@ -93,7 +94,7 @@ func moderationMarks(m store.Moderation) string {
 	return s
 }
 
-func labelView(l store.Label) api.Label {
+func labelView(l legacycontract.Label) api.Label {
 	out := api.Label{ID: l.ID, Version: l.Version, Name: l.Name, Color: l.Color, Kind: l.Kind, Archived: l.Archived}
 	if l.WorkspaceID != 0 {
 		wsID := l.WorkspaceID
@@ -102,7 +103,7 @@ func labelView(l store.Label) api.Label {
 	return out
 }
 
-func labelViews(labels []*store.Label) []api.Label {
+func labelViews(labels []*legacycontract.Label) []api.Label {
 	out := make([]api.Label, 0, len(labels))
 	for _, l := range labels {
 		out = append(out, labelView(*l))

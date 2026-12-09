@@ -10,7 +10,6 @@ import (
 
 	"github.com/podhmo/go-classic-mpa-sample/actions"
 	"github.com/podhmo/go-classic-mpa-sample/internal/legacycontract"
-	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 )
 
 // GET /api/v1/w/{ws}/labels?kind=issue|discussion → {"labels": [...]}
@@ -20,10 +19,10 @@ func (h *handler) listLabels(w http.ResponseWriter, r *http.Request, ws *legacyc
 	out := []Label{}
 	kinds := []string{kind}
 	if kind == "" {
-		kinds = []string{store.KindLabelIssue, store.KindLabelDiscussion}
+		kinds = []string{legacycontract.KindLabelIssue, legacycontract.KindLabelDiscussion}
 	}
 	for _, k := range kinds {
-		if k != store.KindLabelIssue && k != store.KindLabelDiscussion {
+		if k != legacycontract.KindLabelIssue && k != legacycontract.KindLabelDiscussion {
 			writeError(w, http.StatusUnprocessableEntity, "Validation failed.", map[string]string{"kind": "Kind must be \"issue\" or \"discussion\"."})
 			return
 		}
@@ -54,17 +53,17 @@ func (h *handler) createLabel(w http.ResponseWriter, r *http.Request, ws *legacy
 	}
 	kind := in.Kind
 	if kind == "" {
-		kind = store.KindLabelIssue
+		kind = legacycontract.KindLabelIssue
 	}
-	if kind != store.KindLabelIssue && kind != store.KindLabelDiscussion {
+	if kind != legacycontract.KindLabelIssue && kind != legacycontract.KindLabelDiscussion {
 		writeError(w, http.StatusUnprocessableEntity, "Validation failed.", map[string]string{"kind": "Kind must be \"issue\" or \"discussion\"."})
 		return
 	}
-	input := store.LabelInput{
+	input := legacycontract.LabelInput{
 		Name:  strings.TrimSpace(deref(in.Name)),
 		Color: strings.TrimSpace(deref(in.Color)),
 	}
-	if fe := store.ValidateLabelInput(input); len(fe) > 0 {
+	if fe := legacycontract.ValidateLabelInput(input); len(fe) > 0 {
 		writeError(w, http.StatusUnprocessableEntity, "Validation failed.", fields(fe))
 		return
 	}
@@ -100,14 +99,14 @@ func (h *handler) updateLabel(w http.ResponseWriter, r *http.Request, ws *legacy
 	if !ok {
 		return
 	}
-	input := store.LabelInput{Name: l.Name, Color: l.Color, ExpectedVersion: expected}
+	input := legacycontract.LabelInput{Name: l.Name, Color: l.Color, ExpectedVersion: expected}
 	if in.Name != nil {
 		input.Name = strings.TrimSpace(*in.Name)
 	}
 	if in.Color != nil {
 		input.Color = strings.TrimSpace(*in.Color)
 	}
-	if fe := store.ValidateLabelInput(input); len(fe) > 0 {
+	if fe := legacycontract.ValidateLabelInput(input); len(fe) > 0 {
 		writeError(w, http.StatusUnprocessableEntity, "Validation failed.", fields(fe))
 		return
 	}
@@ -140,7 +139,7 @@ func (h *handler) deleteLabel(w http.ResponseWriter, r *http.Request, ws *legacy
 // labelInScope loads the {id} label and applies the same scope rule the
 // HTML handlers use: master labels anywhere, workspace labels only in
 // their own workspace.
-func (h *handler) labelInScope(w http.ResponseWriter, r *http.Request, ws *legacycontract.Workspace) (*store.Label, bool) {
+func (h *handler) labelInScope(w http.ResponseWriter, r *http.Request, ws *legacycontract.Workspace) (*legacycontract.Label, bool) {
 	id, ok := h.pathID(w, r, "id")
 	if !ok {
 		return nil, false
@@ -160,7 +159,7 @@ func (h *handler) labelInScope(w http.ResponseWriter, r *http.Request, ws *legac
 // labelStoreError maps label-specific store errors; everything else falls
 // through to storeError.
 func (h *handler) labelStoreError(w http.ResponseWriter, err error) {
-	if isEither(err, actions.ErrDuplicateLabel, store.ErrDuplicateLabel) {
+	if isEither(err, actions.ErrDuplicateLabel, legacycontract.ErrDuplicateLabel) {
 		writeError(w, http.StatusUnprocessableEntity, "Validation failed.", map[string]string{"name": "A label with this name already exists in that scope."})
 		return
 	}

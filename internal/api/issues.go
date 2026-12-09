@@ -28,7 +28,7 @@ func (h *handler) listIssues(w http.ResponseWriter, r *http.Request, ws *legacyc
 	if lid := q.Get("label_id"); lid != "" {
 		f.LabelID = int64(queryInt(r, "label_id", 0))
 	} else if name := q.Get("label"); name != "" {
-		label, err := h.labelByNameRead(r, ws.ID, store.KindLabelIssue, name)
+		label, err := h.labelByNameRead(r, ws.ID, legacycontract.KindLabelIssue, name)
 		if isNotFound(err) {
 			writeError(w, http.StatusUnprocessableEntity, "Validation failed.", map[string]string{"label": "Unknown label: " + name})
 			return
@@ -114,7 +114,7 @@ func (h *handler) createIssue(w http.ResponseWriter, r *http.Request, ws *legacy
 	}
 	title := strings.TrimSpace(deref(in.Title))
 	body := strings.TrimSpace(deref(in.Body))
-	labelIDs, ferr, err := h.resolveLabelIDs(r, ws, store.KindLabelIssue, in.LabelIDs, in.Labels)
+	labelIDs, ferr, err := h.resolveLabelIDs(r, ws, legacycontract.KindLabelIssue, in.LabelIDs, in.Labels)
 	if err != nil {
 		h.storeError(w, err)
 		return
@@ -170,7 +170,7 @@ func (h *handler) updateIssue(w http.ResponseWriter, r *http.Request, ws *legacy
 		validation.Body = body
 	}
 	if in.LabelIDs != nil || len(in.Labels) > 0 {
-		labelIDs, ferr, err := h.resolveLabelIDs(r, ws, store.KindLabelIssue, in.LabelIDs, in.Labels)
+		labelIDs, ferr, err := h.resolveLabelIDs(r, ws, legacycontract.KindLabelIssue, in.LabelIDs, in.Labels)
 		if err != nil {
 			h.storeError(w, err)
 			return
@@ -292,7 +292,7 @@ func deref(s *string) string {
 	return *s
 }
 
-func labelDTO(l store.Label) Label {
+func labelDTO(l legacycontract.Label) Label {
 	out := Label{ID: l.ID, Version: l.Version, Name: l.Name, Color: l.Color, Kind: l.Kind, Archived: l.Archived}
 	if l.WorkspaceID != 0 {
 		id := l.WorkspaceID
@@ -354,7 +354,7 @@ func (h *handler) resolveLabelIDs(r *http.Request, ws *legacycontract.Workspace,
 	if err != nil {
 		return nil, nil, err
 	}
-	byName := map[string]*store.Label{}
+	byName := map[string]*legacycontract.Label{}
 	for _, l := range all {
 		if old := byName[l.Name]; old == nil || (old.WorkspaceID == 0 && l.WorkspaceID == ws.ID) {
 			byName[l.Name] = l

@@ -6,7 +6,6 @@ package store
 
 import (
 	"fmt"
-	"regexp"
 	"unicode/utf8"
 
 	"github.com/podhmo/go-classic-mpa-sample/internal/legacycontract"
@@ -64,29 +63,11 @@ func ValidateDiscussionInput(in DiscussionInput) FieldErrors {
 }
 
 // MaxLabelNameRunes is the label name length limit.
-const MaxLabelNameRunes = 64
+const MaxLabelNameRunes = legacycontract.MaxLabelNameRunes
 
-// labelColorRE is the color rule for labels — they render through the
-// --label-color CSS custom property, so only a 6-digit hex color is
-// accepted.
-var labelColorRE = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
-
-// ValidateLabelInput validates a LabelInput value.
+// ValidateLabelInput delegates to the frozen compatibility contract owner.
 func ValidateLabelInput(in LabelInput) FieldErrors {
-	var errs FieldErrors
-	switch {
-	case in.Name == "":
-		errs = FieldErrors{"name": required("Name is required.")}
-	case utf8.RuneCountInString(in.Name) > MaxLabelNameRunes:
-		errs = FieldErrors{"name": tooLong(fmt.Sprintf("Name must be %d characters or fewer.", MaxLabelNameRunes), MaxLabelNameRunes)}
-	}
-	if !labelColorRE.MatchString(in.Color) {
-		if errs == nil {
-			errs = FieldErrors{}
-		}
-		errs["color"] = FieldError{Code: ErrCodeHexColor, Message: "Color must be a hex color like #d73a4a."}
-	}
-	return errs
+	return legacycontract.ValidateLabelInput(in)
 }
 
 // WorkspaceSlugPattern exposes the slug regex text for error messages.

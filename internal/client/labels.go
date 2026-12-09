@@ -1,4 +1,4 @@
-// Label endpoints → store domain types.
+// Label endpoints → frozen legacy contract types.
 package client
 
 import (
@@ -7,12 +7,12 @@ import (
 	"net/url"
 
 	api "github.com/podhmo/go-classic-mpa-sample/internal/apiwire"
-	"github.com/podhmo/go-classic-mpa-sample/internal/store"
+	"github.com/podhmo/go-classic-mpa-sample/internal/legacycontract"
 )
 
 // ListLabels reads the workspace's label union (shared master rows plus
 // its own) for the given kind.
-func (c *Client) ListLabels(ctx context.Context, kind string) ([]*store.Label, error) {
+func (c *Client) ListLabels(ctx context.Context, kind string) ([]*legacycontract.Label, error) {
 	var res struct {
 		Labels []api.Label `json:"labels"`
 	}
@@ -20,7 +20,7 @@ func (c *Client) ListLabels(ctx context.Context, kind string) ([]*store.Label, e
 	if err := c.doWorkspaceRecordEndpoint(ctx, "GET", c.wsPath("labels")+"?"+q.Encode(), nil, &res); err != nil {
 		return nil, err
 	}
-	out := make([]*store.Label, 0, len(res.Labels))
+	out := make([]*legacycontract.Label, 0, len(res.Labels))
 	for _, l := range res.Labels {
 		l := labelFromDTO(l)
 		out = append(out, &l)
@@ -30,7 +30,7 @@ func (c *Client) ListLabels(ctx context.Context, kind string) ([]*store.Label, e
 
 // CreateLabel posts a new label; master=true makes it a shared label
 // visible in every workspace.
-func (c *Client) CreateLabel(ctx context.Context, kind string, in store.LabelInput, master bool) (int64, error) {
+func (c *Client) CreateLabel(ctx context.Context, kind string, in legacycontract.LabelInput, master bool) (int64, error) {
 	var res struct {
 		Label api.Label `json:"label"`
 	}
@@ -53,8 +53,8 @@ func (c *Client) ArchiveLabel(ctx context.Context, id int64, archived bool) erro
 	return c.doWorkspaceRecordEndpoint(ctx, "DELETE", c.wsPath("labels/")+fmt.Sprint(id), nil, nil)
 }
 
-func labelFromDTO(l api.Label) store.Label {
-	out := store.Label{ID: l.ID, Version: l.Version, Name: l.Name, Color: l.Color, Kind: l.Kind, Archived: l.Archived}
+func labelFromDTO(l api.Label) legacycontract.Label {
+	out := legacycontract.Label{ID: l.ID, Version: l.Version, Name: l.Name, Color: l.Color, Kind: l.Kind, Archived: l.Archived}
 	if l.WorkspaceID != nil {
 		out.WorkspaceID = *l.WorkspaceID
 	}
