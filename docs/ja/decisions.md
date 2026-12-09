@@ -1860,3 +1860,7 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 ## discussion post actionもbase pathではなく個別named routeを受け取る（2026-12-10）
 
 - discussion thread/reply actionもshared comment actionと同じく、callerがthreads/repliesのedit/hide/unhide/delete routeを生成し、templateへ個別URLとして渡す。3層nested pathのshapeをtemplateへ残さない。
+
+## detail live list URLもnamed routeから生成する（2026-12-10）
+
+- detail pageのclient-side resyncが参照するcollection URLは `routePath` へ寄せる。`data-live-fragments`はJSがresource種別ごとのsuffixをjoinするbase contractでcanonical endpointではないため、このsliceでは手書きbaseに残す。

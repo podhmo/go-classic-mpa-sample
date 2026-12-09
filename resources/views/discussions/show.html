@@ -18,7 +18,7 @@
 
 {{template "discussion_article" .}}
 
-<section id="comments" class="comments" data-live-kind="discussion" data-live-events="{{routePath "discussions.events.detail" "workspace" .Workspace.Slug "id" .Discussion.ID}}" data-live-fragments="/w/{{.Workspace.Slug}}/discussions/{{.Discussion.ID}}/fragments" data-live-list="/w/{{.Workspace.Slug}}/discussions">
+<section id="comments" class="comments" data-live-kind="discussion" data-live-events="{{routePath "discussions.events.detail" "workspace" .Workspace.Slug "id" .Discussion.ID}}" data-live-fragments="/w/{{.Workspace.Slug}}/discussions/{{.Discussion.ID}}/fragments" data-live-list="{{routePath "discussions.index" "workspace" .Workspace.Slug}}">
   <ol class="comment-list" role="list"{{if not .Threads}} hidden{{end}}>
     {{range .Threads}}{{template "discussion_comment" (dict "Discussion" $.Discussion "Workspace" $.Workspace "C" .)}}{{end}}
   </ol>

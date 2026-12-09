@@ -1378,3 +1378,6 @@ issue/pull comment edit/hide/unhide/deleteリンクを `routePath` へ移した�
 ## 実装ログ: discussion post action URL の named route 化（2026-12-10）
 
 thread/reply edit/hide/unhide/deleteリンクを `routePath` へ移した。template surfaceを触ったため `make test-storybook` を実行した。
+## 実装ログ: detail live list URL の named route 化（2026-12-10）
+
+issue/discussion detailの `data-live-list` を `routePath` へ移した。template surfaceを触ったため `make test-storybook` を実行した。
