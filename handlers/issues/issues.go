@@ -18,6 +18,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/resources"
 	"github.com/podhmo/go-classic-mpa-sample/services"
 	"github.com/podhmo/go-classic-mpa-sample/support/apperror"
+	"github.com/podhmo/go-classic-mpa-sample/support/draft"
 	"github.com/podhmo/go-classic-mpa-sample/support/i18n"
 	"github.com/podhmo/go-classic-mpa-sample/support/inputlimits"
 	"github.com/podhmo/go-classic-mpa-sample/support/issueload"
@@ -436,16 +437,7 @@ func Store(r *lweb.Request) *lweb.Response {
 	} else {
 		res = lweb.Redirect(detailURL).WithStatus(http.StatusSeeOther)
 	}
-	if form.DraftKey != "" {
-		res = res.WithCookie(&http.Cookie{
-			Name:     "zatudan_draft_posted",
-			Value:    form.DraftKey,
-			Path:     "/",
-			MaxAge:   30,
-			SameSite: http.SameSiteLaxMode,
-		})
-	}
-	return res
+	return draft.WithCookie(res, form.DraftKey)
 }
 
 func editPage(r *lweb.Request) (issueFormPage, *models.Issue, error) {
@@ -539,16 +531,7 @@ func Update(r *lweb.Request) *lweb.Response {
 	} else {
 		res = lweb.Redirect(page.DetailURL).WithStatus(http.StatusSeeOther)
 	}
-	if form.DraftKey != "" {
-		res = res.WithCookie(&http.Cookie{
-			Name:     "zatudan_draft_posted",
-			Value:    form.DraftKey,
-			Path:     "/",
-			MaxAge:   30,
-			SameSite: http.SameSiteLaxMode,
-		})
-	}
-	return res
+	return draft.WithCookie(res, form.DraftKey)
 }
 
 func deletePage(r *lweb.Request) (issueDeletePage, error) {

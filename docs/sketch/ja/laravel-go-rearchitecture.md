@@ -1480,3 +1480,6 @@ auth/label formの手動 `TrimSpace` を削除し、whitespace auth validation�
 ## 実装ログ: list search query trim の middleware 一元化（2026-12-10）
 
 issue/discussion/pull listの手動query trimを削除し、leading/trailing space付き検索語のregression assertionsを追加した。backend query handlingのみのため `make test-storybook` は省略した。
+## 実装ログ: draft cleanup cookie付与の helper 統一（2026-12-10）
+
+issue/discussion create/editで重複していた `zatudan_draft_posted` cookie literalを `draft.WithCookie` へ寄せ、pullと同じownerへ統一した。draft cleanup assertionsを持つcreate feature testsを確認し、backend response assemblyのみのため `make test-storybook` は省略した。
