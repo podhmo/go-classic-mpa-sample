@@ -2,7 +2,6 @@
 package labelarchives
 
 import (
-	"fmt"
 	"net/http"
 
 	lweb "go.laravel.com/web"
@@ -10,6 +9,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/actions"
 	"github.com/podhmo/go-classic-mpa-sample/support/apperror"
 	"github.com/podhmo/go-classic-mpa-sample/support/labelload"
+	"github.com/podhmo/go-classic-mpa-sample/support/routepath"
 	"github.com/podhmo/go-classic-mpa-sample/support/workspace"
 )
 
@@ -34,5 +34,9 @@ func Store(r *lweb.Request) *lweb.Response {
 	if err := actions.ArchiveLabel(r, label.ID, archived); err != nil {
 		return workspace.Error(err)
 	}
-	return lweb.Redirect(fmt.Sprintf("/w/%s/labels", ws.Slug)).WithStatus(http.StatusSeeOther)
+	labelsURL, err := routepath.Path(r, "labels.index", "workspace", ws.Slug)
+	if err != nil {
+		return lweb.Fail(err)
+	}
+	return lweb.Redirect(labelsURL).WithStatus(http.StatusSeeOther)
 }

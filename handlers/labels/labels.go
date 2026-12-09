@@ -17,6 +17,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/support/labelload"
 	"github.com/podhmo/go-classic-mpa-sample/support/layout"
 	"github.com/podhmo/go-classic-mpa-sample/support/partial"
+	"github.com/podhmo/go-classic-mpa-sample/support/routepath"
 	"github.com/podhmo/go-classic-mpa-sample/support/uimessages"
 	"github.com/podhmo/go-classic-mpa-sample/support/workspace"
 )
@@ -168,7 +169,11 @@ func Store(r *lweb.Request) *lweb.Response {
 		}
 		return lweb.View("labels.index", page).Fragment("labels-content")
 	}
-	return lweb.Redirect("/w/" + ws.Slug + "/labels").WithStatus(http.StatusSeeOther)
+	labelsURL, err := routepath.Path(r, "labels.index", "workspace", ws.Slug)
+	if err != nil {
+		return lweb.Fail(err)
+	}
+	return lweb.Redirect(labelsURL).WithStatus(http.StatusSeeOther)
 }
 
 func editPage(r *lweb.Request) (labelEditPage, error) {
@@ -181,10 +186,14 @@ func editPage(r *lweb.Request) (labelEditPage, error) {
 		return labelEditPage{}, err
 	}
 	id := label.ID
+	action, err := routepath.Path(r, "labels.update", "workspace", page.Workspace.Slug, "id", id)
+	if err != nil {
+		return labelEditPage{}, err
+	}
 	return labelEditPage{
 		Base:   page.Base,
 		Label:  label,
-		Action: fmt.Sprintf("/w/%s/labels/%d/edit", page.Workspace.Slug, id),
+		Action: action,
 	}, nil
 }
 
@@ -224,5 +233,9 @@ func Update(r *lweb.Request) *lweb.Response {
 	case err != nil:
 		return workspace.Error(err)
 	}
-	return lweb.Redirect("/w/" + page.Workspace.Slug + "/labels").WithStatus(http.StatusSeeOther)
+	labelsURL, err := routepath.Path(r, "labels.index", "workspace", page.Workspace.Slug)
+	if err != nil {
+		return lweb.Fail(err)
+	}
+	return lweb.Redirect(labelsURL).WithStatus(http.StatusSeeOther)
 }

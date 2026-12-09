@@ -1819,3 +1819,7 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 ## hardcoded detail URL helperは残さない（2026-12-10）
 
 - nested form/redirectのnamed route化が完了した時点で、support loaderのhardcoded detail URL helperは二重所有になる。callerが残っていないことを確認して削除し、canonical pathはroute table側だけを正にする。
+
+## label mutation URLもnamed routeから生成する（2026-12-10）
+
+- label store/update/archive redirectとedit form actionは `routepath` 経由にする。labelはshared/workspace scopeがあってもcanonical browser routeは常に現在workspace配下なので、route parameterにはvisible routeのworkspace slugを使う。

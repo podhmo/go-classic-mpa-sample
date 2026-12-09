@@ -1348,3 +1348,6 @@ discussion thread/reply edit/delete form action/cancelを `routepath` へ移し�
 ## 実装ログ: discussion detail URL helper の重複排除（2026-12-10）
 
 未使用化したhardcoded `discussionload.URL` とwrapperを削除した。backend/internal変更で出力pathは不変のため `make test-storybook` は省略した。
+## 実装ログ: label mutation URL の named route 化（2026-12-10）
+
+label store/update/archive redirectとedit form actionを `routepath` へ移した。backend/internal変更で出力pathは不変のため `make test-storybook` は省略した。
