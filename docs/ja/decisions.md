@@ -1685,3 +1685,8 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 ## pull comment write queryはtype-aware model builderに置く（2026-12-10）
 
 - pull comment update/delete/hideとparent pull touchはtable名文字列ではなく `model.Query[models.PullComment]` / `model.Query[models.PullRequest]` を使う。optimistic version predicate、edited_atのchanged-only CASE、pull scoping、affected-row not-found semanticsは変えない。
+
+## discussion post write queryはtype-aware model builderに置く（2026-12-10）
+
+- discussion thread/reply/answer/moderation writeはtable名文字列ではなく `model.Query[models.Discussion]` / `DiscussionThread` / `DiscussionComment` を使う。optimistic version predicate、answer move、edited_atのchanged-only CASE、affected-row not-found semanticsは変えない。
+- replyのdiscussion chainを保証するcorrelated EXISTSだけはaliased raw queryに残す。outer queryのownershipはmodel builderに置き、subqueryはrelationship constraintのSQL boundaryとして明示する。

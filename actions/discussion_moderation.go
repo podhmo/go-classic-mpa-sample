@@ -17,7 +17,7 @@ import (
 // the text changed, with legacy optimistic-concurrency semantics.
 func UpdateDiscussionThread(ctx context.Context, discussionID, threadID int64, body string, expectedVersion int64) error {
 	return db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
-		query := db.Table("discussion_threads").Where("id", "=", threadID).Where("discussion_id", "=", discussionID)
+		query := model.Query[models.DiscussionThread]().Where("id", "=", threadID).Where("discussion_id", "=", discussionID)
 		if expectedVersion > 0 {
 			query = query.Where("version", "=", expectedVersion)
 		}
@@ -30,7 +30,7 @@ func UpdateDiscussionThread(ctx context.Context, discussionID, threadID int64, b
 			return err
 		}
 		if affected == 0 {
-			exists, err := db.Table("discussion_threads").Where("id", "=", threadID).Where("discussion_id", "=", discussionID).Count(ctx)
+			exists, err := model.Query[models.DiscussionThread]().Where("id", "=", threadID).Where("discussion_id", "=", discussionID).Count(ctx)
 			if err != nil {
 				return err
 			}
@@ -85,7 +85,7 @@ func SetDiscussionThreadHidden(ctx context.Context, discussionID, threadID int64
 			values["hidden_at"] = time.Now().UTC()
 			values["hidden_reason"] = reason
 		}
-		affected, err := db.Table("discussion_threads").
+		affected, err := model.Query[models.DiscussionThread]().
 			Where("id", "=", threadID).
 			Where("discussion_id", "=", discussionID).
 			Update(ctx, values)
@@ -99,12 +99,12 @@ func SetDiscussionThreadHidden(ctx context.Context, discussionID, threadID int64
 	})
 }
 
-func discussionReplyQuery(discussionID, threadID, commentID int64) *db.Query {
+func discussionReplyQuery(discussionID, threadID, commentID int64) *model.Builder[models.DiscussionComment] {
 	thread := db.Table("discussion_threads as t").
 		SelectRaw("1").
 		WhereColumn("t.id", "=", "discussion_comments.thread_id").
 		Where("t.discussion_id", "=", discussionID)
-	return db.Table("discussion_comments").
+	return model.Query[models.DiscussionComment]().
 		Where("id", "=", commentID).
 		Where("thread_id", "=", threadID).
 		WhereExists(thread)
