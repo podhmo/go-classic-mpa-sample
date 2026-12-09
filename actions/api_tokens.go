@@ -19,11 +19,8 @@ func CreateAPIToken(ctx context.Context, userID int64) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if err := db.Table("api_tokens").Insert(ctx, db.Values{
-		"id":         passwordauth.HashToken(token),
-		"user_id":    userID,
-		"created_at": time.Now().UTC(),
-	}); err != nil {
+	stored := &models.APIToken{ID: passwordauth.HashToken(token), UserID: userID}
+	if err := model.Create(ctx, stored); err != nil {
 		return "", err
 	}
 	return token, nil
@@ -31,26 +28,24 @@ func CreateAPIToken(ctx context.Context, userID int64) (string, error) {
 
 // APITokenUser resolves a plaintext token to its owning user.
 func APITokenUser(ctx context.Context, token string) (*models.User, error) {
-	userID, err := db.Table("api_tokens").Where("id", "=", passwordauth.HashToken(token)).Value[int64](ctx, "user_id")
+	stored, err := model.Query[models.APIToken]().
+		With("user").
+		Find(ctx, passwordauth.HashToken(token))
 	if db.IsNotFound(err) {
 		return nil, sql.ErrNoRows
 	}
 	if err != nil {
 		return nil, err
 	}
-	user, err := model.Find[models.User](ctx, userID)
-	if db.IsNotFound(err) {
+	if stored.User == nil {
 		return nil, sql.ErrNoRows
 	}
-	if err != nil {
-		return nil, err
-	}
-	return &user, nil
+	return stored.User, nil
 }
 
 // DeleteAPIToken revokes by plaintext value; missing tokens are a no-op.
 func DeleteAPIToken(ctx context.Context, token string) error {
-	_, err := db.Table("api_tokens").Where("id", "=", passwordauth.HashToken(token)).Delete(ctx)
+	_, err := model.Query[models.APIToken]().Where("id", "=", passwordauth.HashToken(token)).Delete(ctx)
 	return err
 }
 
@@ -61,40 +56,31 @@ type APIToken struct {
 	User      *models.User
 }
 
-type apiTokenRow struct {
-	ID            string    `db:"id"`
-	CreatedAt     time.Time `db:"created_at"`
-	UserID        int64     `db:"user_id"`
-	UserName      string    `db:"user_name"`
-	UserCreatedAt time.Time `db:"user_created_at"`
-}
-
 // ListAPITokens returns token metadata newest first. Plaintext is never
 // recoverable because ID is the stored hash.
 func ListAPITokens(ctx context.Context) ([]*APIToken, error) {
-	rows, err := db.Table("api_tokens as t").
-		Select("t.id", "t.created_at", "u.id as user_id", "u.name as user_name", "u.created_at as user_created_at").
-		Join("users as u", "u.id", "=", "t.user_id").
-		OrderByDesc("t.created_at").
-		OrderByDesc("t.id").
-		Get[apiTokenRow](ctx)
+	rows, err := model.Query[models.APIToken]().
+		With("user").
+		OrderByDesc("created_at").
+		OrderByDesc("id").
+		Get(ctx)
 	if err != nil {
 		return nil, err
 	}
 	out := make([]*APIToken, 0, len(rows))
-	for _, row := range rows {
-		out = append(out, &APIToken{
-			ID:        row.ID,
-			CreatedAt: row.CreatedAt,
-			User:      &models.User{ID: row.UserID, Name: row.UserName, CreatedAt: row.UserCreatedAt},
-		})
+	for i := range rows {
+		row := &rows[i]
+		if row.User == nil {
+			continue
+		}
+		out = append(out, &APIToken{ID: row.ID, CreatedAt: row.CreatedAt, User: row.User})
 	}
 	return out, nil
 }
 
 // DeleteAPITokenByID revokes by the stored hash id shown in token listings.
 func DeleteAPITokenByID(ctx context.Context, hash string) error {
-	affected, err := db.Table("api_tokens").Where("id", "=", hash).Delete(ctx)
+	affected, err := model.Query[models.APIToken]().Where("id", "=", hash).Delete(ctx)
 	if err != nil {
 		return err
 	}
@@ -106,7 +92,7 @@ func DeleteAPITokenByID(ctx context.Context, hash string) error {
 
 // HasAPITokens reports whether any per-user API token exists.
 func HasAPITokens(ctx context.Context) (bool, error) {
-	count, err := db.Table("api_tokens").Count(ctx)
+	count, err := model.Query[models.APIToken]().Count(ctx)
 	return count > 0, err
 }
 

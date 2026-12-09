@@ -1243,3 +1243,6 @@ classic store/web専用のbcrypt helperを `internal/legacybcrypt` へ移し、`
 ## 実装ログ: label route model binding の共有化（2026-12-10）
 
 `labelload.FromRouteVisible` を追加し、label edit/archiveのmanual path parse+scope checkを置き換えた。別workspace-owned labelのedit/archiveが404であることをfeature assertionへ追加した。backend-only変更のため `make test-storybook` は省略した。
+## 実装ログ: API token persistence の model 化（2026-12-10）
+
+`models.APIToken` を追加し、token create/resolve/list/deleteをmodel create・relationship eager load・model queryへ移した。plaintext非保持、hash primary key、missing token no-op/not-found semanticsは変えない。backend-only変更のため `make test-storybook` は省略した。

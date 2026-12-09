@@ -1666,3 +1666,8 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 
 - label edit/archiveはmanual `PathInt`、ID lookup、shared/workspace scope checkを重複させず、`labelload.FromRouteVisible` に集約する。shared master labelはどのworkspace routeからも既存どおり操作でき、別workspace-owned labelはnot-foundである。
 - `labelload.ByID` はCLI/APIなどroute parameterを持たないmachine lookupとして残す。
+
+## API token persistenceはmodel ownershipに置く（2026-12-10）
+
+- `api_tokens` はmachine compatibility向けだがproduction actionsが直接所有する永続化なので、`models.APIToken` と `user` belongs_to relationshipを用意する。plaintext tokenはこれまでどおり保存せず、stored hashをprimary keyとして明示insertする。
+- token metadata listの手書きjoin projectionはrelationship eager loadへ寄せる。inner join相当のcontractを保つため、userを解決できないrowはlist/resolutionで欠損扱いにする。revoke no-op/not-found distinctionが必要な場所ではhookなしのbuilder deleteを使う。
