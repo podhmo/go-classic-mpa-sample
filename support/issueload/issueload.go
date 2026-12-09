@@ -12,9 +12,9 @@ import (
 	"go.laravel.com/model"
 	lweb "go.laravel.com/web"
 
-	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	"github.com/podhmo/go-classic-mpa-sample/models"
 	"github.com/podhmo/go-classic-mpa-sample/support/layout"
+	"github.com/podhmo/go-classic-mpa-sample/support/pager"
 	"github.com/podhmo/go-classic-mpa-sample/support/workspace"
 )
 
@@ -37,12 +37,12 @@ func issueByID(ctx context.Context, id int64) (*models.Issue, error) {
 	return &issue, nil
 }
 
-func filteredIssues(wsID int64, f store.ListFilter) *model.Builder[models.Issue] {
+func filteredIssues(wsID int64, f ListFilter) *model.Builder[models.Issue] {
 	query := model.Query[models.Issue]().Where("workspace_id", "=", wsID)
-	search := store.ParseIssueSearchQuery(f.Query)
+	search := ParseSearchQuery(f.Query)
 	status := f.Status
 	if status == "" {
-		status = store.StatusOpen
+		status = models.IssueStatusOpen
 		if len(search.Statuses) > 0 {
 			status = "all"
 		}
@@ -62,7 +62,7 @@ func filteredIssues(wsID int64, f store.ListFilter) *model.Builder[models.Issue]
 		query = query.WhereRaw(`EXISTS (
 			SELECT 1 FROM issue_labels il JOIN labels l ON l.id = il.label_id
 			WHERE il.issue_id = issues.id AND l.kind = ? AND lower(l.name) = lower(?)
-			AND (l.workspace_id IS NULL OR l.workspace_id = ?))`, store.KindLabelIssue, name, wsID)
+			AND (l.workspace_id IS NULL OR l.workspace_id = ?))`, models.LabelKindIssue, name, wsID)
 	}
 	for _, name := range search.Authors {
 		query = query.WhereRaw("EXISTS (SELECT 1 FROM users ua WHERE ua.id = issues.author_id AND ua.name = ?)", name)
@@ -76,7 +76,7 @@ func filteredIssues(wsID int64, f store.ListFilter) *model.Builder[models.Issue]
 // ListIssues reads one browser list page with authors and labels eager-loaded,
 // plus the total before pagination. The filter SQL keeps the legacy search
 // contract while the projection moves onto Laravel models.
-func ListIssues(ctx context.Context, wsID int64, f store.ListFilter) ([]*models.Issue, int, error) {
+func ListIssues(ctx context.Context, wsID int64, f ListFilter) ([]*models.Issue, int, error) {
 	filtered := filteredIssues(wsID, f)
 	total, err := filtered.Count(ctx)
 	if err != nil {
@@ -84,14 +84,14 @@ func ListIssues(ctx context.Context, wsID int64, f store.ListFilter) ([]*models.
 	}
 
 	page := f.Page
-	if page < 1 || page > store.MaxListPage {
+	if page < 1 || page > pager.MaxListPage {
 		page = 1
 	}
 	perPage := f.PerPage
 	if perPage <= 0 {
-		perPage = store.DefaultListPerPage
-	} else if perPage > store.MaxListPerPage {
-		perPage = store.MaxListPerPage
+		perPage = pager.DefaultListPerPage
+	} else if perPage > pager.MaxListPerPage {
+		perPage = pager.MaxListPerPage
 	}
 	query := filtered.
 		With("author").
@@ -130,7 +130,7 @@ func IssueInWorkspace(ctx context.Context, wsID, issueID int64) (*models.Issue, 
 }
 
 // ListComments reads an issue's timeline with authors through Laravel model
-// relationships, returning the legacy DTOs the current templates expect.
+// relationships, with authors eager-loaded.
 func ListComments(ctx context.Context, issueID int64) ([]*models.Comment, error) {
 	comments, err := model.Query[models.Comment]().
 		With("author").

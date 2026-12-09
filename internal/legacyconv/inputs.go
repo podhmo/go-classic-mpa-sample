@@ -1,0 +1,53 @@
+package legacyconv
+
+import (
+	"github.com/podhmo/go-classic-mpa-sample/actions"
+	"github.com/podhmo/go-classic-mpa-sample/internal/store"
+	"github.com/podhmo/go-classic-mpa-sample/support/discussionload"
+	"github.com/podhmo/go-classic-mpa-sample/support/issueload"
+)
+
+// IssueFilter converts the frozen legacy list filter at API/CLI boundaries
+// to the production issue query input.
+func IssueFilter(f store.ListFilter) issueload.ListFilter {
+	return issueload.ListFilter{
+		Status: f.Status, Query: f.Query, LabelID: f.LabelID,
+		Sort: f.Sort, Page: f.Page, PerPage: f.PerPage,
+	}
+}
+
+// DiscussionFilter converts the frozen legacy discussion list filter at
+// API/CLI boundaries to the production query input.
+func DiscussionFilter(f store.DiscussionListFilter) discussionload.ListFilter {
+	return discussionload.ListFilter{
+		CategorySlug: f.CategorySlug, Answered: f.Answered, Query: f.Query,
+		Sort: f.Sort, Page: f.Page, PerPage: f.PerPage,
+	}
+}
+
+// IssueInput converts the frozen legacy write input to the production action
+// input.
+func IssueInput(input store.IssueInput) actions.IssueInput {
+	return actions.IssueInput{
+		Title: input.Title, Body: input.Body, LabelIDs: input.LabelIDs,
+		ExpectedVersion: input.ExpectedVersion,
+	}
+}
+
+// IssuePatch converts the frozen legacy patch input to the production action
+// input.
+func IssuePatch(patch store.IssuePatch) actions.IssuePatch {
+	return actions.IssuePatch{
+		Title: patch.Title, Body: patch.Body, LabelIDs: patch.LabelIDs,
+		SetLabels: patch.SetLabels, ExpectedVersion: patch.ExpectedVersion,
+	}
+}
+
+// DiscussionInput converts the frozen legacy write input to the production
+// action input.
+func DiscussionInput(input store.DiscussionInput) actions.DiscussionInput {
+	return actions.DiscussionInput{
+		Title: input.Title, Body: input.Body, CategoryID: input.CategoryID,
+		LabelIDs: input.LabelIDs, ExpectedVersion: input.ExpectedVersion,
+	}
+}

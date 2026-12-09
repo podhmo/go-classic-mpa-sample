@@ -169,3 +169,7 @@ legacy templateは `.Hidden` / `.Edited` / `.HiddenReason` をembedded `store.Mo
 ## WithExistsの*boolはtemplateでは真偽値に見えない（2026-12-09）
 
 Laravel Goの `exists=...` aggregateは `*bool` もboolも受けられる。`*bool` はload済みならfalseでもnon-nilなので、Go templateの `{{if .Answered}}` では常にtruthyになる。SSR templateへ直接渡すmodelではplain boolを使い、「aggregateをloadしたか」を区別する必要があるmachine boundaryだけpointerを検討する。
+
+## Go template functionの引数型は Go compile では検出されない（2026-12-09）
+
+`issueStatusURL` のようなtemplate functionは、登録時のGo関数シグネチャとtemplate内の呼び出しが実行時まで結合されない。filter/inputをlegacy DTOからproduction typeへ替えたとき `go test ./...` のcompileは通っても、fixtureが旧typeのままだとrender時にだけ失敗しうる。view modelの型を替えるsliceでは `make test-storybook` も回し、template helperを通る代表pageを確認する。

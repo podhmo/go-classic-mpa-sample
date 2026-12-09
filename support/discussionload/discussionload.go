@@ -13,9 +13,9 @@ import (
 	"go.laravel.com/model"
 	lweb "go.laravel.com/web"
 
-	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	"github.com/podhmo/go-classic-mpa-sample/models"
 	"github.com/podhmo/go-classic-mpa-sample/support/layout"
+	"github.com/podhmo/go-classic-mpa-sample/support/pager"
 	"github.com/podhmo/go-classic-mpa-sample/support/workspace"
 )
 
@@ -39,7 +39,18 @@ func discussionQuery() *model.Builder[models.Discussion] {
 		})
 }
 
-func filteredDiscussions(wsID int64, f store.DiscussionListFilter) *model.Builder[models.Discussion] {
+// ListFilter controls ListDiscussions. Zero values apply the defaults
+// documented per field.
+type ListFilter struct {
+	CategorySlug string // "" means all categories
+	Answered     string // "", "yes" (has an answer thread), or "no"
+	Query        string // case-insensitive substring match on title OR body
+	Sort         string // "newest" (default, created_at DESC) or "oldest" (ASC)
+	Page         int    // 1-based; invalid or absurd values fall back to 1
+	PerPage      int    // <= 0 defaults to 20
+}
+
+func filteredDiscussions(wsID int64, f ListFilter) *model.Builder[models.Discussion] {
 	query := discussionSummaryQuery().Where("workspace_id", "=", wsID)
 	if f.CategorySlug != "" {
 		query = query.WhereRelationEq("category", "slug", f.CategorySlug)
@@ -58,21 +69,21 @@ func filteredDiscussions(wsID int64, f store.DiscussionListFilter) *model.Builde
 
 // ListDiscussions reads one browser list page with category/author/labels and
 // the answer existence aggregate eager-loaded, plus the total before pagination.
-func ListDiscussions(ctx context.Context, wsID int64, f store.DiscussionListFilter) ([]*models.Discussion, int, error) {
+func ListDiscussions(ctx context.Context, wsID int64, f ListFilter) ([]*models.Discussion, int, error) {
 	filtered := filteredDiscussions(wsID, f)
 	total, err := filtered.Count(ctx)
 	if err != nil {
 		return nil, 0, err
 	}
 	page := f.Page
-	if page < 1 || page > store.MaxListPage {
+	if page < 1 || page > pager.MaxListPage {
 		page = 1
 	}
 	perPage := f.PerPage
 	if perPage <= 0 {
-		perPage = store.DefaultListPerPage
-	} else if perPage > store.MaxListPerPage {
-		perPage = store.MaxListPerPage
+		perPage = pager.DefaultListPerPage
+	} else if perPage > pager.MaxListPerPage {
+		perPage = pager.MaxListPerPage
 	}
 	query := filtered.Limit(perPage).Offset((page - 1) * perPage)
 	if f.Sort == "oldest" {

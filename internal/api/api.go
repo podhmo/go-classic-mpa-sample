@@ -402,7 +402,7 @@ func (h *handler) listIssuesRead(r *http.Request, wsID int64, f store.ListFilter
 	if h.database == nil {
 		return h.store.ListIssues(r.Context(), wsID, f)
 	}
-	issues, total, err := issueload.ListIssues(h.database.Context(r.Context()), wsID, f)
+	issues, total, err := issueload.ListIssues(h.database.Context(r.Context()), wsID, legacyconv.IssueFilter(f))
 	return legacyconv.Issues(issues), total, err
 }
 
@@ -484,7 +484,7 @@ func (h *handler) listDiscussionsRead(r *http.Request, wsID int64, f store.Discu
 	if h.database == nil {
 		return h.store.ListDiscussions(r.Context(), wsID, f)
 	}
-	discussions, total, err := discussionload.ListDiscussions(h.database.Context(r.Context()), wsID, f)
+	discussions, total, err := discussionload.ListDiscussions(h.database.Context(r.Context()), wsID, legacyconv.DiscussionFilter(f))
 	return legacyconv.Discussions(discussions), total, err
 }
 
@@ -565,7 +565,7 @@ func (h *handler) createDiscussionWrite(r *http.Request, wsID int64, input store
 	if h.database == nil {
 		return h.store.CreateDiscussion(r.Context(), wsID, input, authorID)
 	}
-	discussion, err := actions.CreateDiscussion(h.database.Context(r.Context()), wsID, input, authorID)
+	discussion, err := actions.CreateDiscussion(h.database.Context(r.Context()), wsID, legacyconv.DiscussionInput(input), authorID)
 	if err != nil {
 		return 0, err
 	}
@@ -576,7 +576,7 @@ func (h *handler) updateDiscussionWrite(r *http.Request, id int64, input store.D
 	if h.database == nil {
 		return h.store.UpdateDiscussion(r.Context(), id, input)
 	}
-	return actions.UpdateDiscussion(h.database.Context(r.Context()), id, input)
+	return actions.UpdateDiscussion(h.database.Context(r.Context()), id, legacyconv.DiscussionInput(input))
 }
 
 func (h *handler) deleteDiscussionWrite(r *http.Request, id int64) error {
@@ -837,7 +837,7 @@ func (h *handler) createIssueWrite(r *http.Request, wsID int64, input store.Issu
 	if h.database == nil {
 		return h.store.CreateIssue(r.Context(), wsID, input, authorID)
 	}
-	issue, err := actions.CreateIssue(h.database.Context(r.Context()), wsID, input, authorID)
+	issue, err := actions.CreateIssue(h.database.Context(r.Context()), wsID, legacyconv.IssueInput(input), authorID)
 	if err != nil {
 		return 0, err
 	}
@@ -848,7 +848,7 @@ func (h *handler) patchIssueWrite(r *http.Request, wsID, id int64, patch store.I
 	if h.database == nil {
 		return h.store.PatchIssueInWorkspace(r.Context(), wsID, id, patch)
 	}
-	return actions.PatchIssue(h.database.Context(r.Context()), wsID, id, patch)
+	return actions.PatchIssue(h.database.Context(r.Context()), wsID, id, legacyconv.IssuePatch(patch))
 }
 
 func (h *handler) setIssueStatusWrite(r *http.Request, id int64, status string) error {

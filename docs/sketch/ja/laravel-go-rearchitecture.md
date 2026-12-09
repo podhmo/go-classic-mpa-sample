@@ -612,3 +612,11 @@ pull list/detail/conversation/files comment readを `support/pullload` のlegacy
 nullable columnはtemplateで誤解されないよう、model側に `Open()`、`Anchored()`、`Hidden()`、`Edited()`、`*Value()` accessorを足した。特に `DiffSnippet` はpointerのまま `{{if}}` に使うとempty stringでもtruthyなので、templateは `DiffSnippetValue` を参照する。`Path`/`Line`/`HiddenReason` も同じ方針でtemplate互換を保った。
 
 `/api/v1`・`zatu` local backendは外部contractがfrozen `store` shapeのため、`internal/legacyconv` のpull conversionで明示的にlegacy DTOへ戻す。pull markdown export本体はmodel projectionをrenderし、classic/API/CLIからは `LegacyPullRequestMarkdown` wrapperを使う。これでentity readの大きなlegacy projectionはほぼ解消し、残る中心はissue/discussion input/filter/patch/status constantsのownershipである。
+
+## 実装ログ: issue/discussion input/filter/patch/status constants の production ownership化（2026-12-09）
+
+issue write input/patchとdiscussion write inputをlegacy `store` typeから `actions` のproduction typeへ移した。browser formは `actions.IssueInput`/`actions.DiscussionInput` を直接組み立て、issue status sub-resourceは `models.IssueStatusOpen/Closed` を見る。discussion format判定も `models.DiscussionFormatQA` へ寄せた。
+
+list filterはread owner側へ移し、`support/issueload.ListFilter` と `support/discussionload.ListFilter` を導入した。issue search parserもproduction `support/issueload` へ移し、legacy `store.ParseIssueSearchQuery` はclassic comparison用のfrozen copyとして残す。pagination boundsはentityごとに複製せず `support/pager` に置いた。
+
+`/api/v1` と `zatu` local backendは外部contractとしてlegacy input/filter/patchを保持するため、`internal/legacyconv` に逆方向のinput/filter conversionを追加した。production pathがlegacy typeへstructurally一致するだけの状態にはせず、境界の変換点を明示した。残る大きなlegacy依存はvalidation helper/limits、pull input/filter、legacy store implementation本体である。

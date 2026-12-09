@@ -122,7 +122,7 @@ type localBackend struct {
 }
 
 func (b localBackend) ListIssues(ctx context.Context, f store.ListFilter) ([]*store.Issue, int, error) {
-	issues, total, err := issueload.ListIssues(b.conn.Context(ctx), b.wsID, f)
+	issues, total, err := issueload.ListIssues(b.conn.Context(ctx), b.wsID, legacyconv.IssueFilter(f))
 	return legacyconv.Issues(issues), total, err
 }
 
@@ -185,7 +185,7 @@ func (b localBackend) ArchiveLabel(ctx context.Context, id int64, archived bool)
 }
 
 func (b localBackend) ListDiscussions(ctx context.Context, f store.DiscussionListFilter) ([]*store.Discussion, int, error) {
-	discussions, total, err := discussionload.ListDiscussions(b.conn.Context(ctx), b.wsID, f)
+	discussions, total, err := discussionload.ListDiscussions(b.conn.Context(ctx), b.wsID, legacyconv.DiscussionFilter(f))
 	return legacyconv.Discussions(discussions), total, err
 }
 
@@ -205,7 +205,7 @@ func (b localBackend) ListDiscussionCategories(ctx context.Context) ([]*store.Di
 }
 
 func (b localBackend) CreateIssue(ctx context.Context, in store.IssueInput, authorID int64) (int64, error) {
-	issue, err := actions.CreateIssue(b.conn.Context(ctx), b.wsID, in, authorID)
+	issue, err := actions.CreateIssue(b.conn.Context(ctx), b.wsID, legacyconv.IssueInput(in), authorID)
 	if err != nil {
 		return 0, err
 	}
@@ -216,7 +216,7 @@ func (b localBackend) UpdateIssue(ctx context.Context, id int64, in store.IssueI
 	if _, err := b.GetIssue(ctx, id); err != nil {
 		return err
 	}
-	return actions.UpdateIssue(b.conn.Context(ctx), id, in)
+	return actions.UpdateIssue(b.conn.Context(ctx), id, legacyconv.IssueInput(in))
 }
 
 func (b localBackend) SetIssueStatus(ctx context.Context, id int64, status string) error {
@@ -266,7 +266,7 @@ func (b localBackend) SetCommentHidden(ctx context.Context, issueID, commentID i
 }
 
 func (b localBackend) CreateDiscussion(ctx context.Context, in store.DiscussionInput, authorID int64) (int64, error) {
-	discussion, err := actions.CreateDiscussion(b.conn.Context(ctx), b.wsID, in, authorID)
+	discussion, err := actions.CreateDiscussion(b.conn.Context(ctx), b.wsID, legacyconv.DiscussionInput(in), authorID)
 	if err != nil {
 		return 0, err
 	}
@@ -277,7 +277,7 @@ func (b localBackend) UpdateDiscussion(ctx context.Context, id int64, in store.D
 	if _, err := b.GetDiscussion(ctx, id); err != nil {
 		return err
 	}
-	return actions.UpdateDiscussion(b.conn.Context(ctx), id, in)
+	return actions.UpdateDiscussion(b.conn.Context(ctx), id, legacyconv.DiscussionInput(in))
 }
 
 func (b localBackend) DeleteDiscussion(ctx context.Context, id int64) error {

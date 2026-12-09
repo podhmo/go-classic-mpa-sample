@@ -2,6 +2,11 @@ package models
 
 import "time"
 
+const (
+	IssueStatusOpen   = "open"
+	IssueStatusClosed = "closed"
+)
+
 // Issue is a workspace-scoped issue backing browser list/detail projections
 // and issue write actions.
 type Issue struct {

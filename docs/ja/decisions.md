@@ -1248,3 +1248,10 @@ store 側は create/delete だけでなく、list row に表示される title/c
 - pull browser projectionはlegacy `store.PullRequest`/`store.PRComment` DTOへ変換せず、author eager-load済みの `models.PullRequest` / `models.PullComment` を使う。git diff helper、merge/repair-pin/closeのaction入口も同じmodel projectionを受け取る。
 - nullable SHA/anchor/path/line/snippetはDB表現のpointerをそのままtemplateやgit helperへ漏らさず、modelの `Open()`/`Anchored()`/`Hidden()`/`Edited()` と `*Value()` accessorで読む。legacy zero anchorとの互換はboundary conversionでだけ行う。
 - `/api/v1`・`zatu` local backendはfrozen `store` shapeを外部contractに持つため、`internal/legacyconv` のpull conversionで境界変換する。pull markdown export本体はmodel projectionを受け取り、classic/API/CLI向けの `LegacyPullRequestMarkdown` wrapperだけlegacy DTOを受ける。
+
+## issue/discussion input/filter/patch/status constants は production owner を持つ（2026-12-09）
+
+- issue write input/patchは `actions.IssueInput`/`actions.IssuePatch`、discussion write inputは `actions.DiscussionInput` が所有する。browser handlerはlegacy `store` inputへ変換せず、そのままproduction actionへ渡す。
+- issue/discussion list filterはread ownerである `support/issueload.ListFilter`/`support/discussionload.ListFilter` が持つ。issueの `is:`/`label:`/`author:` search parserもproduction `support/issueload` へ移し、legacy parserはclassic comparisonのfrozen copyとして残す。
+- issue statusは `models.IssueStatusOpen/Closed`、discussion category formatは既存の `models.DiscussionFormatOpen/QA`、label kindは `models.LabelKindIssue/Discussion` をproduction側の定数とする。list pagination boundsは `support/pager` に置き、legacy `store` の同名定数はclassic/API compatibility用のfrozen copyとする。
+- `/api/v1` と `zatu` local backendは引き続きlegacy `store` input/filter/patchを外部contractに使う。境界では `internal/legacyconv` のinput/filter conversionでproduction typeへ明示変換し、暗黙のstruct一致に依存しない。

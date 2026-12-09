@@ -9,7 +9,6 @@ import (
 	"go.laravel.com/model"
 
 	"github.com/podhmo/go-classic-mpa-sample/internal/events"
-	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	"github.com/podhmo/go-classic-mpa-sample/models"
 )
 
@@ -92,7 +91,7 @@ func SetThreadAnswer(ctx context.Context, discussionID, threadID int64, answer b
 		} else if err != nil {
 			return err
 		}
-		if answer && category.Format != store.CategoryFormatQA {
+		if answer && category.Format != models.DiscussionFormatQA {
 			return ErrNotAnswerable
 		}
 

@@ -102,7 +102,7 @@ type discussionListPage struct {
 	layout.Base
 	Discussions     []*models.Discussion
 	Categories      []*models.DiscussionCategory
-	Filter          store.DiscussionListFilter
+	Filter          discussionload.ListFilter
 	Total           int
 	Page            int
 	TotalPages      int
@@ -123,7 +123,7 @@ type discussionFormPage struct {
 	Heading     string
 	Action      string
 	SubmitLabel string
-	Input       store.DiscussionInput
+	Input       actions.DiscussionInput
 	Categories  []*models.DiscussionCategory
 	Labels      []*models.Label
 	DetailURL   string
@@ -157,8 +157,8 @@ func (f *discussionInput) Rules() validation.Rules {
 	)
 }
 
-func (f *discussionInput) storeInput() store.DiscussionInput {
-	in := store.DiscussionInput{Title: f.Title, Body: f.Body, ExpectedVersion: f.Version}
+func (f *discussionInput) actionInput() actions.DiscussionInput {
+	in := actions.DiscussionInput{Title: f.Title, Body: f.Body, ExpectedVersion: f.Version}
 	if f.CategoryID != nil {
 		in.CategoryID = *f.CategoryID
 	}
@@ -184,15 +184,15 @@ func discussionOldInput(form discussionInput) map[string]any {
 	}
 }
 
-func parseDiscussionListFilter(r *lweb.Request) store.DiscussionListFilter {
+func parseDiscussionListFilter(r *lweb.Request) discussionload.ListFilter {
 	q := r.URL.Query()
-	f := store.DiscussionListFilter{
+	f := discussionload.ListFilter{
 		CategorySlug: q.Get("category"),
 		Answered:     q.Get("answered"),
 		Query:        strings.TrimSpace(q.Get("q")),
 		Sort:         q.Get("sort"),
 		Page:         1,
-		PerPage:      store.DefaultListPerPage,
+		PerPage:      pager.DefaultListPerPage,
 	}
 	if f.Answered != "yes" && f.Answered != "no" {
 		f.Answered = ""
@@ -204,7 +204,7 @@ func parseDiscussionListFilter(r *lweb.Request) store.DiscussionListFilter {
 	return f
 }
 
-func discussionListURL(ws *models.Workspace, f store.DiscussionListFilter) string {
+func discussionListURL(ws *models.Workspace, f discussionload.ListFilter) string {
 	v := url.Values{}
 	if f.CategorySlug != "" {
 		v.Set("category", f.CategorySlug)
@@ -227,7 +227,7 @@ func discussionListURL(ws *models.Workspace, f store.DiscussionListFilter) strin
 	return "/w/" + ws.Slug + "/discussions"
 }
 
-func discussionPageURL(ws *models.Workspace, f store.DiscussionListFilter, page int) string {
+func discussionPageURL(ws *models.Workspace, f discussionload.ListFilter, page int) string {
 	f.Page = page
 	return discussionListURL(ws, f)
 }
@@ -254,7 +254,7 @@ func (h *dependencies) listPage(r *lweb.Request) (discussionListPage, error) {
 	if err != nil {
 		return discussionListPage{}, err
 	}
-	perPage := store.DefaultListPerPage
+	perPage := pager.DefaultListPerPage
 	totalPages := (total + perPage - 1) / perPage
 	if total > 0 && f.Page > totalPages {
 		f.Page = totalPages
@@ -329,7 +329,7 @@ func (h *dependencies) Events(r *lweb.Request) *lweb.Response {
 	})
 }
 
-func (h *dependencies) formPage(r *lweb.Request, input store.DiscussionInput, heading, action, submitLabel, detailURL string) (discussionFormPage, error) {
+func (h *dependencies) formPage(r *lweb.Request, input actions.DiscussionInput, heading, action, submitLabel, detailURL string) (discussionFormPage, error) {
 	base, err := h.workspacePage(r)
 	if err != nil {
 		return discussionFormPage{}, err
@@ -338,7 +338,7 @@ func (h *dependencies) formPage(r *lweb.Request, input store.DiscussionInput, he
 	if err != nil {
 		return discussionFormPage{}, err
 	}
-	labels, err := labelload.Visible(r, base.Workspace.ID, store.KindLabelDiscussion, false)
+	labels, err := labelload.Visible(r, base.Workspace.ID, models.LabelKindDiscussion, false)
 	if err != nil {
 		return discussionFormPage{}, err
 	}
@@ -356,14 +356,14 @@ func (h *dependencies) formPage(r *lweb.Request, input store.DiscussionInput, he
 
 func (h *dependencies) Create(r *lweb.Request) *lweb.Response {
 	lang := i18n.StateFrom(r.Context()).Lang
-	page, err := h.formPage(r, store.DiscussionInput{}, legacyweb.MessageText(lang, "NewDiscussion"), "/w/"+r.PathValue("workspace")+"/discussions", legacyweb.MessageText(lang, "CreateDiscussion"), "")
+	page, err := h.formPage(r, actions.DiscussionInput{}, legacyweb.MessageText(lang, "NewDiscussion"), "/w/"+r.PathValue("workspace")+"/discussions", legacyweb.MessageText(lang, "CreateDiscussion"), "")
 	if err != nil {
 		return workspace.Error(err)
 	}
 	return lweb.View("discussions.form", page)
 }
 
-func (h *dependencies) createFormFragment(r *lweb.Request, input store.DiscussionInput) *lweb.Response {
+func (h *dependencies) createFormFragment(r *lweb.Request, input actions.DiscussionInput) *lweb.Response {
 	lang := i18n.StateFrom(r.Context()).Lang
 	page, err := h.formPage(r, input, legacyweb.MessageText(lang, "NewDiscussion"), "/w/"+r.PathValue("workspace")+"/discussions", legacyweb.MessageText(lang, "CreateDiscussion"), "")
 	if err != nil {
@@ -374,7 +374,7 @@ func (h *dependencies) createFormFragment(r *lweb.Request, input store.Discussio
 
 func (h *dependencies) createFormInvalid(r *lweb.Request, invalid *lweb.InputError, form discussionInput) *lweb.Response {
 	return partial.InvalidForm(r, invalid, discussionOldInput(form), func() *lweb.Response {
-		return h.createFormFragment(r, form.storeInput())
+		return h.createFormFragment(r, form.actionInput())
 	})
 }
 
@@ -395,7 +395,7 @@ func (h *dependencies) Store(r *lweb.Request) *lweb.Response {
 	if base.User != nil {
 		authorID = base.User.ID
 	}
-	input := form.storeInput()
+	input := form.actionInput()
 	discussion, err := actions.CreateDiscussion(r, base.Workspace.ID, input, authorID)
 	if errors.Is(err, actions.ErrInvalidCategory) {
 		message := legacyweb.MessageText(form.lang, "CategoryRequired")
@@ -444,7 +444,7 @@ func (h *dependencies) editPage(r *lweb.Request) (discussionFormPage, *models.Di
 	if err != nil {
 		return discussionFormPage{}, nil, err
 	}
-	input := store.DiscussionInput{
+	input := actions.DiscussionInput{
 		Title:           discussion.Title,
 		Body:            discussion.Body,
 		CategoryID:      discussion.CategoryID,
@@ -504,7 +504,7 @@ func (h *dependencies) Update(r *lweb.Request) *lweb.Response {
 		return res
 	}
 
-	input := form.storeInput()
+	input := form.actionInput()
 	err = actions.UpdateDiscussion(r, discussion.ID, input)
 	if errors.Is(err, actions.ErrInvalidCategory) {
 		message := legacyweb.MessageText(form.lang, "CategoryRequired")

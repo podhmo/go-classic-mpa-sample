@@ -101,7 +101,7 @@ type issueListPage struct {
 	layout.Base
 	Issues          []*models.Issue
 	Labels          []*models.Label
-	Filter          store.ListFilter
+	Filter          issueload.ListFilter
 	Total           int
 	Page            int
 	TotalPages      int
@@ -123,7 +123,7 @@ type issueFormPage struct {
 	Heading     string
 	Action      string
 	SubmitLabel string
-	Input       store.IssueInput
+	Input       actions.IssueInput
 	Labels      []*models.Label
 	DetailURL   string
 }
@@ -158,8 +158,8 @@ func (f *issueInput) Rules() validation.Rules {
 	)
 }
 
-func (f *issueInput) storeInput() store.IssueInput {
-	in := store.IssueInput{Title: f.Title, Body: f.Body, ExpectedVersion: f.Version}
+func (f *issueInput) actionInput() actions.IssueInput {
+	in := actions.IssueInput{Title: f.Title, Body: f.Body, ExpectedVersion: f.Version}
 	for _, raw := range f.LabelIDs {
 		if id, err := strconv.ParseInt(raw, 10, 64); err == nil && id > 0 {
 			in.LabelIDs = append(in.LabelIDs, id)
@@ -177,23 +177,23 @@ func issueOldInput(form issueInput) map[string]any {
 	}
 }
 
-func parseIssueListFilter(r *lweb.Request) store.ListFilter {
+func parseIssueListFilter(r *lweb.Request) issueload.ListFilter {
 	q := r.URL.Query()
-	f := store.ListFilter{
+	f := issueload.ListFilter{
 		Status:  q.Get("status"),
 		Query:   strings.TrimSpace(q.Get("q")),
 		Sort:    q.Get("sort"),
 		Page:    1,
-		PerPage: store.DefaultListPerPage,
+		PerPage: pager.DefaultListPerPage,
 	}
 	if rawStatus := q.Get("status"); rawStatus != "" {
 		switch f.Status {
-		case store.StatusOpen, store.StatusClosed, "all":
+		case models.IssueStatusOpen, models.IssueStatusClosed, "all":
 		default:
-			f.Status = store.StatusOpen
+			f.Status = models.IssueStatusOpen
 		}
-	} else if len(store.ParseIssueSearchQuery(f.Query).Statuses) == 0 {
-		f.Status = store.StatusOpen
+	} else if len(issueload.ParseSearchQuery(f.Query).Statuses) == 0 {
+		f.Status = models.IssueStatusOpen
 	}
 	if f.Sort != "oldest" {
 		f.Sort = ""
@@ -207,9 +207,9 @@ func parseIssueListFilter(r *lweb.Request) store.ListFilter {
 	return f
 }
 
-func issueListURL(ws *models.Workspace, f store.ListFilter, explicitOpen bool) string {
+func issueListURL(ws *models.Workspace, f issueload.ListFilter, explicitOpen bool) string {
 	v := url.Values{}
-	if f.Status != "" && (f.Status != store.StatusOpen || explicitOpen) {
+	if f.Status != "" && (f.Status != models.IssueStatusOpen || explicitOpen) {
 		v.Set("status", f.Status)
 	}
 	if f.Query != "" {
@@ -230,18 +230,18 @@ func issueListURL(ws *models.Workspace, f store.ListFilter, explicitOpen bool) s
 	return "/w/" + ws.Slug + "/issues"
 }
 
-func issuePageURL(ws *models.Workspace, f store.ListFilter, page int) string {
+func issuePageURL(ws *models.Workspace, f issueload.ListFilter, page int) string {
 	f.Page = page
 	return issueListURL(ws, f, false)
 }
 
-func StatusURL(ws *models.Workspace, f store.ListFilter, status string) string {
+func StatusURL(ws *models.Workspace, f issueload.ListFilter, status string) string {
 	f.Status = status
 	f.Page = 1
 	return issueListURL(ws, f, f.Query != "")
 }
 
-func LabelURL(ws *models.Workspace, f store.ListFilter, labelID int64) string {
+func LabelURL(ws *models.Workspace, f issueload.ListFilter, labelID int64) string {
 	f.LabelID = labelID
 	f.Page = 1
 	return issueListURL(ws, f, false)
@@ -269,7 +269,7 @@ func (h *dependencies) listPage(r *lweb.Request) (issueListPage, error) {
 	if err != nil {
 		return issueListPage{}, err
 	}
-	perPage := store.DefaultListPerPage
+	perPage := pager.DefaultListPerPage
 	totalPages := (total + perPage - 1) / perPage
 	if total > 0 && f.Page > totalPages {
 		f.Page = totalPages
@@ -278,7 +278,7 @@ func (h *dependencies) listPage(r *lweb.Request) (issueListPage, error) {
 			return issueListPage{}, err
 		}
 	}
-	labels, err := labelload.Visible(r, ws.ID, store.KindLabelIssue, false)
+	labels, err := labelload.Visible(r, ws.ID, models.LabelKindIssue, false)
 	if err != nil {
 		return issueListPage{}, err
 	}
@@ -293,7 +293,7 @@ func (h *dependencies) listPage(r *lweb.Request) (issueListPage, error) {
 		TotalPages: totalPages,
 		Pager:      pager.New(f.Page, totalPages, func(page int) string { return issuePageURL(ws, f, page) }),
 		HasActiveFilter: f.Query != "" || f.LabelID != 0 ||
-			f.Status != store.StatusOpen || f.Sort != "",
+			f.Status != models.IssueStatusOpen || f.Sort != "",
 		StatusExplicit: r.URL.Query().Get("status") != "",
 	}
 	if total > 0 {
@@ -446,12 +446,12 @@ func (h *dependencies) CommentsFragment(r *lweb.Request) *lweb.Response {
 	return lweb.View("issues.show", page).Fragment("issue_comments_update")
 }
 
-func (h *dependencies) formPage(r *lweb.Request, input store.IssueInput, heading, action, submitLabel, detailURL string) (issueFormPage, error) {
+func (h *dependencies) formPage(r *lweb.Request, input actions.IssueInput, heading, action, submitLabel, detailURL string) (issueFormPage, error) {
 	base, err := h.workspacePage(r)
 	if err != nil {
 		return issueFormPage{}, err
 	}
-	labels, err := labelload.Visible(r, base.Workspace.ID, store.KindLabelIssue, false)
+	labels, err := labelload.Visible(r, base.Workspace.ID, models.LabelKindIssue, false)
 	if err != nil {
 		return issueFormPage{}, err
 	}
@@ -468,14 +468,14 @@ func (h *dependencies) formPage(r *lweb.Request, input store.IssueInput, heading
 
 func (h *dependencies) Create(r *lweb.Request) *lweb.Response {
 	lang := i18n.StateFrom(r.Context()).Lang
-	page, err := h.formPage(r, store.IssueInput{}, legacyweb.MessageText(lang, "NewIssue"), "/w/"+r.PathValue("workspace")+"/issues", legacyweb.MessageText(lang, "CreateIssue"), "")
+	page, err := h.formPage(r, actions.IssueInput{}, legacyweb.MessageText(lang, "NewIssue"), "/w/"+r.PathValue("workspace")+"/issues", legacyweb.MessageText(lang, "CreateIssue"), "")
 	if err != nil {
 		return workspace.Error(err)
 	}
 	return lweb.View("issues.form", page)
 }
 
-func (h *dependencies) createFormFragment(r *lweb.Request, input store.IssueInput) *lweb.Response {
+func (h *dependencies) createFormFragment(r *lweb.Request, input actions.IssueInput) *lweb.Response {
 	lang := i18n.StateFrom(r.Context()).Lang
 	page, err := h.formPage(r, input, legacyweb.MessageText(lang, "NewIssue"), "/w/"+r.PathValue("workspace")+"/issues", legacyweb.MessageText(lang, "CreateIssue"), "")
 	if err != nil {
@@ -486,7 +486,7 @@ func (h *dependencies) createFormFragment(r *lweb.Request, input store.IssueInpu
 
 func (h *dependencies) createFormInvalid(r *lweb.Request, invalid *lweb.InputError, form issueInput) *lweb.Response {
 	return partial.InvalidForm(r, invalid, issueOldInput(form), func() *lweb.Response {
-		return h.createFormFragment(r, form.storeInput())
+		return h.createFormFragment(r, form.actionInput())
 	})
 }
 
@@ -507,7 +507,7 @@ func (h *dependencies) Store(r *lweb.Request) *lweb.Response {
 	if base.User != nil {
 		authorID = base.User.ID
 	}
-	input := form.storeInput()
+	input := form.actionInput()
 	issue, err := actions.CreateIssue(r, base.Workspace.ID, input, authorID)
 	if err != nil {
 		return workspace.Error(err)
@@ -549,7 +549,7 @@ func (h *dependencies) editPage(r *lweb.Request) (issueFormPage, *models.Issue, 
 	if err != nil {
 		return issueFormPage{}, nil, err
 	}
-	input := store.IssueInput{
+	input := actions.IssueInput{
 		Title:           issue.Title,
 		Body:            issue.Body,
 		ExpectedVersion: issue.Version,
@@ -608,7 +608,7 @@ func (h *dependencies) Update(r *lweb.Request) *lweb.Response {
 		return res
 	}
 
-	input := form.storeInput()
+	input := form.actionInput()
 	err = actions.UpdateIssue(r, issue.ID, input)
 	if errors.Is(err, actions.ErrVersionConflict) {
 		return lweb.Abort(http.StatusConflict)

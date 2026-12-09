@@ -1,5 +1,10 @@
 package models
 
+const (
+	LabelKindIssue      = "issue"
+	LabelKindDiscussion = "discussion"
+)
+
 // Label is managed issue/discussion metadata. WorkspaceID is nil for the
 // shared master rows; legacy store projections translate that nil to 0.
 type Label struct {

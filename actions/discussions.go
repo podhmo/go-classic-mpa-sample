@@ -9,7 +9,6 @@ import (
 	"go.laravel.com/model"
 
 	"github.com/podhmo/go-classic-mpa-sample/internal/events"
-	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	"github.com/podhmo/go-classic-mpa-sample/models"
 )
 
@@ -24,9 +23,19 @@ func discussionCategory(ctx context.Context, id int64) (*models.DiscussionCatego
 	return &category, nil
 }
 
+// DiscussionInput carries validated form values for create/update. Positive
+// ExpectedVersion makes update conditional.
+type DiscussionInput struct {
+	Title           string
+	Body            string
+	CategoryID      int64
+	LabelIDs        []int64
+	ExpectedVersion int64
+}
+
 // CreateDiscussion creates a discussion, replaces its valid label links, and
 // records list/workspace-count invalidation hints atomically.
-func CreateDiscussion(ctx context.Context, wsID int64, input store.DiscussionInput, authorID int64) (*models.Discussion, error) {
+func CreateDiscussion(ctx context.Context, wsID int64, input DiscussionInput, authorID int64) (*models.Discussion, error) {
 	return db.TransactionValueWithAttempts(ctx, 3, func(ctx context.Context) (*models.Discussion, error) {
 		if _, err := discussionCategory(ctx, input.CategoryID); err != nil {
 			return nil, err
@@ -57,7 +66,7 @@ func CreateDiscussion(ctx context.Context, wsID int64, input store.DiscussionInp
 // UpdateDiscussion replaces mutable fields and labels with legacy optimistic-
 // concurrency semantics. Moving away from a qa category clears stranded
 // answer marks and emits the resync hint in the same transaction.
-func UpdateDiscussion(ctx context.Context, id int64, input store.DiscussionInput) error {
+func UpdateDiscussion(ctx context.Context, id int64, input DiscussionInput) error {
 	return db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
 		category, err := discussionCategory(ctx, input.CategoryID)
 		if err != nil {
@@ -104,7 +113,7 @@ func UpdateDiscussion(ctx context.Context, id int64, input store.DiscussionInput
 		if err := RecordChange(ctx, events.Change{Topic: events.DiscussionsTopic, Kind: events.KindEdit, Target: discussion.ID}); err != nil {
 			return err
 		}
-		if category.Format != store.CategoryFormatQA {
+		if category.Format != models.DiscussionFormatQA {
 			result, err := db.Exec(ctx,
 				"UPDATE discussion_threads SET is_answer = 0 WHERE discussion_id = ? AND is_answer = 1",
 				discussion.ID)

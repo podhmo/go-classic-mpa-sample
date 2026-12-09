@@ -9,19 +9,37 @@ import (
 	"go.laravel.com/model"
 
 	"github.com/podhmo/go-classic-mpa-sample/internal/events"
-	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	"github.com/podhmo/go-classic-mpa-sample/models"
 )
 
+// IssueInput carries validated form values for create/update. Positive
+// ExpectedVersion makes update conditional.
+type IssueInput struct {
+	Title           string
+	Body            string
+	LabelIDs        []int64
+	ExpectedVersion int64
+}
+
+// IssuePatch is a partial issue update. Nil Title/Body leave the stored value
+// unchanged; SetLabels controls whether LabelIDs replaces the label set.
+type IssuePatch struct {
+	Title           *string
+	Body            *string
+	LabelIDs        []int64
+	SetLabels       bool
+	ExpectedVersion int64
+}
+
 // CreateIssue creates an open issue, replaces its valid label links, and
 // records list/workspace-count invalidation hints atomically.
-func CreateIssue(ctx context.Context, wsID int64, input store.IssueInput, authorID int64) (*models.Issue, error) {
+func CreateIssue(ctx context.Context, wsID int64, input IssueInput, authorID int64) (*models.Issue, error) {
 	return db.TransactionValueWithAttempts(ctx, 3, func(ctx context.Context) (*models.Issue, error) {
 		issue := &models.Issue{
 			WorkspaceID: wsID,
 			Title:       input.Title,
 			Body:        input.Body,
-			Status:      store.StatusOpen,
+			Status:      models.IssueStatusOpen,
 			AuthorID:    nullableID(authorID),
 		}
 		if err := model.Create(ctx, issue); err != nil {
@@ -42,7 +60,7 @@ func CreateIssue(ctx context.Context, wsID int64, input store.IssueInput, author
 
 // UpdateIssue replaces title/body/labels with legacy optimistic-concurrency
 // semantics and records detail/list invalidation hints atomically.
-func UpdateIssue(ctx context.Context, id int64, input store.IssueInput) error {
+func UpdateIssue(ctx context.Context, id int64, input IssueInput) error {
 	return db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
 		query := db.Table("issues").Where("id", "=", id)
 		if input.ExpectedVersion > 0 {
@@ -87,7 +105,7 @@ func UpdateIssue(ctx context.Context, id int64, input store.IssueInput) error {
 
 // PatchIssue applies a partial workspace-scoped update with the legacy API's
 // optimistic-concurrency and quiet label-filtering semantics.
-func PatchIssue(ctx context.Context, wsID, id int64, patch store.IssuePatch) error {
+func PatchIssue(ctx context.Context, wsID, id int64, patch IssuePatch) error {
 	return db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
 		var title, body any
 		if patch.Title != nil {
