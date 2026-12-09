@@ -1141,3 +1141,6 @@ root `tests` に`go list -deps`ベースのarchitecture testを追加し、produ
 ## 実装ログ: CLI local database preparation の master seed 化（2026-12-10）
 
 `zatu` local modeのdatabase preparationをLaravel migrationsだけでなくproduction master seederまで進めた。fresh DBでもmaster labelsとdiscussion categoriesが両方使える。discussion CLI tests側の個別category seed helperは不要になったため削除し、default local backend testにcategory assertionを追加した。`go test ./internal/cli -count=1` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。
+## 実装ログ: pull custom harness master seed の production seeder 化（2026-12-10）
+
+repo-dependent pull custom harnessのmaster data準備をlegacy `Store.SeedMasterData`からproduction `seeders.EnsureMasterData`へ切り替えた。pull fixture本体とrepo-dependent harness構造はこのsliceでは変えず、master data ownershipだけをproduction側へ寄せた。`go test ./tests/feature -run 'TestPullListFilterAndPagination|TestPullDetailShowsLiveGitStateAndPinWarning' -count=1` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/podhmo/go-classic-mpa-sample/bootstrap"
+	"github.com/podhmo/go-classic-mpa-sample/database/seeders"
 	"github.com/podhmo/go-classic-mpa-sample/gitrepo"
 	"github.com/podhmo/go-classic-mpa-sample/internal/api"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
@@ -88,8 +89,8 @@ func newPullExperimentServerWithHub(t *testing.T) (*httptest.Server, *store.Stor
 	if err != nil {
 		t.Fatalf("store.FromMigratedDB: %v", err)
 	}
-	if err := st.SeedMasterData(t.Context()); err != nil {
-		t.Fatalf("SeedMasterData: %v", err)
+	if err := seeders.EnsureMasterData(database.DB.Context(t.Context())); err != nil {
+		t.Fatalf("EnsureMasterData: %v", err)
 	}
 	server, err := bootstrap.NewServer(bootstrap.ServerDependencies{
 		Database: database,
@@ -122,8 +123,8 @@ func newPullExperimentServerForRepo(t *testing.T, repo *gitrepo.Repo, pullRepo g
 	if err != nil {
 		t.Fatalf("store.FromMigratedDB: %v", err)
 	}
-	if err := st.SeedMasterData(t.Context()); err != nil {
-		t.Fatalf("SeedMasterData: %v", err)
+	if err := seeders.EnsureMasterData(database.DB.Context(t.Context())); err != nil {
+		t.Fatalf("EnsureMasterData: %v", err)
 	}
 
 	legacy := fallback.NotFoundHandler(pullRepo != nil)
