@@ -1162,3 +1162,6 @@ issue/discussion/workspace list SSEとissue/discussion detail SSEのcustom harne
 ## 実装ログ: production API adapter fixture の migration/action 化（2026-12-10）
 
 `internal/api` production adapter testsから `store.FromDB` schema preparationを外し、Laravel migrations/master seederを使う形へ移した。test-only `apiFixture`がproduction actions/models/seedersへ委譲し、workspace/model-read testのraw category insertもmaster category lookupへ置き換えた。classic pull API testsの `NewClassic` + store constructionはcomparison backend対象として残る。`go test ./internal/api -count=1` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。
+## 実装ログ: storybook fixture DB write の query-builder 化（2026-12-10）
+
+`internal/laravelstory` のfixture投入をmanual transaction + raw SQL insertからquery-builder transaction + `db.Values` insertへ移した。fixed ID、nullable pull comment fields、hidden moderation fieldsはfixture contractとして残し、production actionへ無理に乗せない。`go test ./internal/laravelstory -count=1` と `cd cmd/storybook && go test ./...` を通した。storybook laneを触ったため `make test-storybook` も最終確認で実行する。

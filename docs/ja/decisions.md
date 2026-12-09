@@ -1547,3 +1547,8 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 
 - `internal/api` のproduction `NewLaravel` testsがschema/seed/fixture writeにclassic storeを使うと、legacy sessionsやlegacy write semanticsをproduction adapter testへ持ち込む。production adapter testsはLaravel migrations/master seederでDBを準備し、label/issue/comment/discussion/user/token fixtureはproduction actions/models/seedersで投入する。
 - `NewClassic` testsだけはclassic comparison backendそのものを対象にしているため、引き続きfrozen storeをconstructする。API wire DTO/error vocabularyはfrozen compatibility contractなので、このfixture変更で書き換えない。
+
+## storybook fixture DB writeもquery-builderで所有する（2026-12-10）
+
+- Laravel storybook fixtureはfixed IDとnullable columnを正確に制御する必要があるため、production actionsの高level writeには乗せない。ただしfixture投入そのものをraw SQLで持つ必要はなく、transaction内でquery-builder `db.Values`を使い、fixture ownershipだけをframework側へ寄せる。
+- これはproduction write pathの変更ではなく、storybook/dev toolingのfixture boundary整理である。fixed URLに対応するexplicit ID、nullable path/line/anchor/hidden columnsは引き続きtest fixture contractとして保持する。

@@ -15,6 +15,8 @@ import (
 	"strings"
 	"time"
 
+	laraveldb "go.laravel.com/db"
+
 	"github.com/podhmo/go-classic-mpa-sample/bootstrap"
 	"github.com/podhmo/go-classic-mpa-sample/gitrepo"
 	"github.com/podhmo/go-classic-mpa-sample/models"
@@ -137,152 +139,150 @@ func storybookDatabase(fixtureName string) (*bootstrap.Database, error) {
 	return database, nil
 }
 
-func seedStorybookWorkspaceModels(database *bootstrap.Database, fixtureName string) error {
-	ctx := context.Background()
-	tx, err := database.DB.Pool().BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, "DELETE FROM workspaces"); err != nil {
-		return err
-	}
-	if fixtureName == "empty" {
-		return tx.Commit()
-	}
+func insertStorybookRow(ctx context.Context, table string, values laraveldb.Values) error {
+	return laraveldb.Table(table).Insert(ctx, values)
+}
 
-	for _, category := range fixtureDiscussionCategories {
-		if _, err := tx.ExecContext(ctx,
-			"INSERT INTO discussion_categories(id, name, slug, description, format) VALUES(?, ?, ?, '', ?)",
-			category.ID, category.Name, category.Slug, category.Format); err != nil {
+func storybookBoolInt(value bool) int {
+	if value {
+		return 1
+	}
+	return 0
+}
+
+func storybookNullableString(value *string) any {
+	if value == nil {
+		return nil
+	}
+	return *value
+}
+
+func seedStorybookWorkspaceModels(database *bootstrap.Database, fixtureName string) error {
+	ctx := database.DB.Context(context.Background())
+	return laraveldb.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
+		if _, err := laraveldb.Table("workspaces").Delete(ctx); err != nil {
 			return err
 		}
-	}
-	storyTime := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC).Format("2006-01-02 15:04:05")
-	for _, ws := range workspaces {
-		if _, err := tx.ExecContext(ctx,
-			"INSERT INTO workspaces(id, slug, name, description, created_at) VALUES(?, ?, ?, ?, ?)",
-			ws.ID, ws.Slug, ws.Name, ws.Description, storyTime); err != nil {
-			return err
+		if fixtureName == "empty" {
+			return nil
 		}
-	}
-	for _, label := range fixtureLabels {
-		var workspaceID any
-		if label.WorkspaceID != nil {
-			workspaceID = *label.WorkspaceID
-		}
-		archived := 0
-		if label.Archived {
-			archived = 1
-		}
-		if _, err := tx.ExecContext(ctx,
-			"INSERT INTO labels(id, workspace_id, kind, name, color, version, archived) VALUES(?, ?, ?, ?, ?, ?, ?)",
-			label.ID, workspaceID, label.Kind, label.Name, label.Color, label.Version, archived); err != nil {
-			return err
-		}
-	}
-	for _, issue := range fixtureIssues {
-		if _, err := tx.ExecContext(ctx,
-			"INSERT INTO issues(id, workspace_id, title, body, status, version, created_at, updated_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?)",
-			issue.ID, issue.WorkspaceID, issue.Title, issue.Body, issue.Status, issue.Version, storyTime, storyTime); err != nil {
-			return err
-		}
-	}
-	if _, err := tx.ExecContext(ctx, "INSERT INTO issue_labels(issue_id, label_id) VALUES(101, 11)"); err != nil {
-		return err
-	}
-	for id := int64(1000); id < 1000+12; id++ {
-		if _, err := tx.ExecContext(ctx,
-			"INSERT INTO issues(id, workspace_id, title, body, status, version, created_at, updated_at) VALUES(?, 2, ?, '', 'open', 1, ?, ?)",
-			id, fmt.Sprintf("Labs fixture issue %d", id), storyTime, storyTime); err != nil {
-			return err
-		}
-	}
-	for _, discussion := range fixtureDiscussions {
-		if _, err := tx.ExecContext(ctx,
-			"INSERT INTO discussions(id, workspace_id, category_id, title, body, version, created_at, updated_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?)",
-			discussion.ID, discussion.WorkspaceID, discussion.CategoryID, discussion.Title, discussion.Body, discussion.Version, storyTime, storyTime); err != nil {
-			return err
-		}
-	}
-	for id := int64(2000); id < 2000+4; id++ {
-		if _, err := tx.ExecContext(ctx,
-			"INSERT INTO discussions(id, workspace_id, category_id, title, body, version, created_at, updated_at) VALUES(?, 2, 21, ?, '', 1, ?, ?)",
-			id, fmt.Sprintf("Labs fixture discussion %d", id), storyTime, storyTime); err != nil {
-			return err
-		}
-	}
-	if _, err := tx.ExecContext(ctx, "INSERT INTO discussion_labels(discussion_id, label_id) VALUES(202, 13)"); err != nil {
-		return err
-	}
-	for _, thread := range fixtureDiscussionThreads {
-		isAnswer := 0
-		if thread.IsAnswer {
-			isAnswer = 1
-		}
-		createdAt := thread.CreatedAt.UTC().Format("2006-01-02 15:04:05")
-		if _, err := tx.ExecContext(ctx,
-			"INSERT INTO discussion_threads(id, discussion_id, is_answer, body, version, created_at) VALUES(?, ?, ?, ?, ?, ?)",
-			thread.ID, thread.DiscussionID, isAnswer, thread.Body, thread.Version, createdAt); err != nil {
-			return err
-		}
-		for _, reply := range thread.Comments {
-			replyCreatedAt := reply.CreatedAt.UTC().Format("2006-01-02 15:04:05")
-			var hiddenAt, hiddenReason any
-			if reply.Hidden() {
-				hiddenAt = replyCreatedAt
-				if reply.HiddenReason != nil {
-					hiddenReason = *reply.HiddenReason
-				}
-			}
-			if _, err := tx.ExecContext(ctx,
-				"INSERT INTO discussion_comments(id, thread_id, body, version, created_at, hidden_at, hidden_reason) VALUES(?, ?, ?, ?, ?, ?, ?)",
-				reply.ID, reply.ThreadID, reply.Body, reply.Version, replyCreatedAt, hiddenAt, hiddenReason); err != nil {
+
+		for _, category := range fixtureDiscussionCategories {
+			if err := insertStorybookRow(ctx, "discussion_categories", laraveldb.Values{
+				"id": category.ID, "name": category.Name, "slug": category.Slug, "description": "", "format": category.Format,
+			}); err != nil {
 				return err
 			}
 		}
-	}
-
-	for _, pull := range fixturePulls {
-		createdAt := pull.CreatedAt.UTC().Format("2006-01-02 15:04:05")
-		updatedAt := pull.UpdatedAt.UTC().Format("2006-01-02 15:04:05")
-		if _, err := tx.ExecContext(ctx,
-			"INSERT INTO pull_requests(id, base_ref, head_ref, title, body, status, version, created_at, updated_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)",
-			pull.ID, pull.BaseRef, pull.HeadRef, pull.Title, pull.Body, pull.Status, pull.Version, createdAt, updatedAt); err != nil {
-			return err
-		}
-	}
-	for _, comment := range fixturePRComments {
-		createdAt := comment.CreatedAt.UTC().Format("2006-01-02 15:04:05")
-		var path, anchorSHA, diffSnippet, hiddenAt, hiddenReason any
-		var line any
-		if comment.PathValue() != "" {
-			path = comment.PathValue()
-			line = int64(comment.LineValue())
-		}
-		if comment.AnchorSHAValue() != "" {
-			anchorSHA = comment.AnchorSHAValue()
-		}
-		if comment.DiffSnippetValue() != "" {
-			diffSnippet = comment.DiffSnippetValue()
-		}
-		if comment.Hidden() {
-			hiddenAt = createdAt
-			if comment.HiddenReason != nil {
-				hiddenReason = *comment.HiddenReason
+		storyTime := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC).Format("2006-01-02 15:04:05")
+		for _, ws := range workspaces {
+			if err := insertStorybookRow(ctx, "workspaces", laraveldb.Values{
+				"id": ws.ID, "slug": ws.Slug, "name": ws.Name, "description": ws.Description, "created_at": storyTime,
+			}); err != nil {
+				return err
 			}
 		}
-		side := comment.Side
-		if side == "" {
-			side = "right"
+		for _, label := range fixtureLabels {
+			if err := insertStorybookRow(ctx, "labels", laraveldb.Values{
+				"id": label.ID, "workspace_id": label.WorkspaceID, "kind": label.Kind, "name": label.Name, "color": label.Color, "version": label.Version, "archived": storybookBoolInt(label.Archived),
+			}); err != nil {
+				return err
+			}
 		}
-		if _, err := tx.ExecContext(ctx,
-			"INSERT INTO pr_comments(id, pr_id, path, line, side, anchor_sha, diff_snippet, body, version, created_at, hidden_at, hidden_reason) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-			comment.ID, comment.PRID, path, line, side, anchorSHA, diffSnippet, comment.Body, comment.Version, createdAt, hiddenAt, hiddenReason); err != nil {
+		for _, issue := range fixtureIssues {
+			if err := insertStorybookRow(ctx, "issues", laraveldb.Values{
+				"id": issue.ID, "workspace_id": issue.WorkspaceID, "title": issue.Title, "body": issue.Body, "status": issue.Status, "version": issue.Version, "created_at": storyTime, "updated_at": storyTime,
+			}); err != nil {
+				return err
+			}
+		}
+		if err := insertStorybookRow(ctx, "issue_labels", laraveldb.Values{"issue_id": 101, "label_id": 11}); err != nil {
 			return err
 		}
-	}
-	return tx.Commit()
+		for id := int64(1000); id < 1000+12; id++ {
+			if err := insertStorybookRow(ctx, "issues", laraveldb.Values{
+				"id": id, "workspace_id": 2, "title": fmt.Sprintf("Labs fixture issue %d", id), "body": "", "status": "open", "version": 1, "created_at": storyTime, "updated_at": storyTime,
+			}); err != nil {
+				return err
+			}
+		}
+		for _, discussion := range fixtureDiscussions {
+			if err := insertStorybookRow(ctx, "discussions", laraveldb.Values{
+				"id": discussion.ID, "workspace_id": discussion.WorkspaceID, "category_id": discussion.CategoryID, "title": discussion.Title, "body": discussion.Body, "version": discussion.Version, "created_at": storyTime, "updated_at": storyTime,
+			}); err != nil {
+				return err
+			}
+		}
+		for id := int64(2000); id < 2000+4; id++ {
+			if err := insertStorybookRow(ctx, "discussions", laraveldb.Values{
+				"id": id, "workspace_id": 2, "category_id": 21, "title": fmt.Sprintf("Labs fixture discussion %d", id), "body": "", "version": 1, "created_at": storyTime, "updated_at": storyTime,
+			}); err != nil {
+				return err
+			}
+		}
+		if err := insertStorybookRow(ctx, "discussion_labels", laraveldb.Values{"discussion_id": 202, "label_id": 13}); err != nil {
+			return err
+		}
+		for _, thread := range fixtureDiscussionThreads {
+			createdAt := thread.CreatedAt.UTC().Format("2006-01-02 15:04:05")
+			if err := insertStorybookRow(ctx, "discussion_threads", laraveldb.Values{
+				"id": thread.ID, "discussion_id": thread.DiscussionID, "is_answer": storybookBoolInt(thread.IsAnswer), "body": thread.Body, "version": thread.Version, "created_at": createdAt,
+			}); err != nil {
+				return err
+			}
+			for _, reply := range thread.Comments {
+				replyCreatedAt := reply.CreatedAt.UTC().Format("2006-01-02 15:04:05")
+				var hiddenAt, hiddenReason any
+				if reply.Hidden() {
+					hiddenAt = replyCreatedAt
+					hiddenReason = storybookNullableString(reply.HiddenReason)
+				}
+				if err := insertStorybookRow(ctx, "discussion_comments", laraveldb.Values{
+					"id": reply.ID, "thread_id": reply.ThreadID, "body": reply.Body, "version": reply.Version, "created_at": replyCreatedAt, "hidden_at": hiddenAt, "hidden_reason": hiddenReason,
+				}); err != nil {
+					return err
+				}
+			}
+		}
+
+		for _, pull := range fixturePulls {
+			createdAt := pull.CreatedAt.UTC().Format("2006-01-02 15:04:05")
+			updatedAt := pull.UpdatedAt.UTC().Format("2006-01-02 15:04:05")
+			if err := insertStorybookRow(ctx, "pull_requests", laraveldb.Values{
+				"id": pull.ID, "base_ref": pull.BaseRef, "head_ref": pull.HeadRef, "title": pull.Title, "body": pull.Body, "status": pull.Status, "version": pull.Version, "created_at": createdAt, "updated_at": updatedAt,
+			}); err != nil {
+				return err
+			}
+		}
+		for _, comment := range fixturePRComments {
+			createdAt := comment.CreatedAt.UTC().Format("2006-01-02 15:04:05")
+			var path, line, anchorSHA, diffSnippet, hiddenAt, hiddenReason any
+			if comment.PathValue() != "" {
+				path = comment.PathValue()
+				line = int64(comment.LineValue())
+			}
+			if comment.AnchorSHAValue() != "" {
+				anchorSHA = comment.AnchorSHAValue()
+			}
+			if comment.DiffSnippetValue() != "" {
+				diffSnippet = comment.DiffSnippetValue()
+			}
+			if comment.Hidden() {
+				hiddenAt = createdAt
+				hiddenReason = storybookNullableString(comment.HiddenReason)
+			}
+			side := comment.Side
+			if side == "" {
+				side = "right"
+			}
+			if err := insertStorybookRow(ctx, "pr_comments", laraveldb.Values{
+				"id": comment.ID, "pr_id": comment.PRID, "path": path, "line": line, "side": side, "anchor_sha": anchorSHA, "diff_snippet": diffSnippet, "body": comment.Body, "version": comment.Version, "created_at": createdAt, "hidden_at": hiddenAt, "hidden_reason": hiddenReason,
+			}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 func appFor(fixtureName string) (*laravelappShim, error) {
