@@ -13,6 +13,7 @@ import (
 
 	"github.com/podhmo/go-classic-mpa-sample/bootstrap"
 	"github.com/podhmo/go-classic-mpa-sample/database/seeders"
+	"github.com/podhmo/go-classic-mpa-sample/handlers/compatibility"
 	"github.com/podhmo/go-classic-mpa-sample/internal/api"
 	"github.com/podhmo/go-classic-mpa-sample/internal/events"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
@@ -41,12 +42,15 @@ func newExperimentServerWithDatabase(t *testing.T, dbPath string) (*httptest.Ser
 			t.Errorf("database.Close: %v", err)
 		}
 	})
-	st := database.Store
+	st, err := store.FromMigratedDB(database.DB.Pool())
+	if err != nil {
+		t.Fatalf("store.FromMigratedDB: %v", err)
+	}
 	if err := seeders.EnsureMasterData(database.DB.Context(t.Context())); err != nil {
 		t.Fatalf("EnsureMasterData: %v", err)
 	}
 
-	legacy := legacyweb.NewFallback(st)
+	legacy := legacyweb.NewFallback(nil, legacyweb.WithUserResolver(compatibility.CurrentUser))
 	infrastructure := bootstrap.MountStatic(bootstrap.MountAPI(legacy, api.NewLaravel("test-token", nil, database.DB), true))
 	app, err := bootstrap.NewWithDatabase(infrastructure, nil, events.NewHub(), database)
 	if err != nil {

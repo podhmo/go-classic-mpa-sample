@@ -36,6 +36,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/actions"
 	"github.com/podhmo/go-classic-mpa-sample/bootstrap"
 	"github.com/podhmo/go-classic-mpa-sample/database/seeders"
+	"github.com/podhmo/go-classic-mpa-sample/handlers/compatibility"
 	"github.com/podhmo/go-classic-mpa-sample/internal/api"
 	"github.com/podhmo/go-classic-mpa-sample/internal/events"
 	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
@@ -86,7 +87,6 @@ func main() {
 			log.Printf("close database: %v", err)
 		}
 	}()
-	st := database.Store
 
 	// Master data (default workspace, discussion categories, shared labels)
 	// is ensured on every start so the app functions on a fresh database.
@@ -141,7 +141,7 @@ func main() {
 	}
 	go actions.WatchChanges(database.DB.Context(ctx), watermark, hub.Publish)
 
-	legacyHandler := web.NewFallback(st)
+	legacyHandler := web.NewFallback(nil, web.WithUserResolver(compatibility.CurrentUser))
 	infrastructure := bootstrap.MountStatic(bootstrap.MountAPI(legacyHandler, api.NewLaravel(*apiToken, repo, database.DB), *apiToken != "" || hasAPITokens))
 	var pullRepo services.PullRepo
 	if repo != nil {
@@ -220,7 +220,6 @@ func initDB(path string, seed bool) {
 	if err != nil {
 		log.Fatalf("open database %q: %v", path, err)
 	}
-	st := database.Store
 
 	// Master data has no other source: without the workspace and the
 	// categories a schema-only database can never accept an issue or a
@@ -242,11 +241,11 @@ func initDB(path string, seed bool) {
 		database.Close()
 		log.Fatalf("migrate Laravel tables in %q: %v", path, err)
 	}
-	if err := st.Analyze(ctx); err != nil {
+	if err := actions.AnalyzeDatabase(database.DB.Context(ctx)); err != nil {
 		database.Close()
 		log.Fatalf("analyze database %q: %v", path, err)
 	}
-	tables, indexes, err := st.SchemaObjects(ctx)
+	tables, indexes, err := actions.SchemaObjects(database.DB.Context(ctx))
 	if err != nil {
 		database.Close()
 		log.Fatalf("inspect schema of %q: %v", path, err)

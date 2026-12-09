@@ -9,8 +9,18 @@ import (
 
 	"github.com/podhmo/go-classic-mpa-sample/bootstrap"
 	"github.com/podhmo/go-classic-mpa-sample/internal/events"
+	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
 )
+
+func classicStore(t *testing.T, database *bootstrap.Database) *store.Store {
+	t.Helper()
+	st, err := store.FromMigratedDB(database.DB.Pool())
+	if err != nil {
+		t.Fatalf("store.FromMigratedDB: %v", err)
+	}
+	return st
+}
 
 func TestMigratedNotFoundUsesStyledLocalizedErrorPage(t *testing.T) {
 	srv, _ := newExperimentServer(t)
@@ -59,7 +69,7 @@ func TestMigratedServerErrorUsesStyledGenericPage(t *testing.T) {
 		t.Fatalf("OpenDatabase: %v", err)
 	}
 
-	legacy := legacyweb.New(database.Store, legacyweb.WithAPIToken("test-token"))
+	legacy := legacyweb.New(classicStore(t, database), legacyweb.WithAPIToken("test-token"))
 	app, err := bootstrap.NewWithDatabase(legacy, nil, events.NewHub(), database)
 	if err != nil {
 		t.Fatalf("NewWithDatabase: %v", err)

@@ -1459,7 +1459,10 @@ func TestIssueMarkdownAndDetailEventsUseLaravelRoutes(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer database.Close()
-	st := database.Store
+	st, err := store.FromMigratedDB(database.DB.Pool())
+	if err != nil {
+		t.Fatalf("store.FromMigratedDB: %v", err)
+	}
 	if err := st.SeedMasterData(t.Context()); err != nil {
 		t.Fatal(err)
 	}

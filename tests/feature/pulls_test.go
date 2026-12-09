@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/podhmo/go-classic-mpa-sample/bootstrap"
+	"github.com/podhmo/go-classic-mpa-sample/handlers/compatibility"
 	"github.com/podhmo/go-classic-mpa-sample/internal/api"
 	"github.com/podhmo/go-classic-mpa-sample/internal/events"
 	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
@@ -84,12 +85,15 @@ func newPullExperimentServerForRepo(t *testing.T, repo *gitrepo.Repo, pullRepo s
 		t.Fatalf("OpenDatabase: %v", err)
 	}
 	t.Cleanup(func() { database.Close() })
-	st := database.Store
+	st, err := store.FromMigratedDB(database.DB.Pool())
+	if err != nil {
+		t.Fatalf("store.FromMigratedDB: %v", err)
+	}
 	if err := st.SeedMasterData(t.Context()); err != nil {
 		t.Fatalf("SeedMasterData: %v", err)
 	}
 
-	legacy := legacyweb.NewFallback(st)
+	legacy := legacyweb.NewFallback(nil, legacyweb.WithUserResolver(compatibility.CurrentUser))
 	infrastructure := bootstrap.MountStatic(bootstrap.MountAPI(legacy, api.NewLaravel("test-token", repo, database.DB), true))
 	hub := events.NewHub()
 	app, err := bootstrap.NewWithDatabase(infrastructure, pullRepo, hub, database)

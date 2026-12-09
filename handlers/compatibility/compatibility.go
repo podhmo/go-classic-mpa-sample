@@ -1,6 +1,7 @@
 package compatibility
 
 import (
+	"context"
 	"net/http"
 	"strconv"
 	"strings"
@@ -11,6 +12,16 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/models"
 	"github.com/podhmo/go-classic-mpa-sample/support/workspace"
 )
+
+// CurrentUser adapts the Laravel-authenticated user to the legacy user shape
+// used by the styled fallback renderer. It returns nil for guests.
+func CurrentUser(ctx context.Context) *store.User {
+	current := models.CurrentUser(ctx)
+	if current == nil {
+		return nil
+	}
+	return &store.User{ID: current.ID, Name: current.Name, CreatedAt: current.CreatedAt}
+}
 
 func New(legacy http.Handler) *Handlers {
 	return &Handlers{legacy: legacy}

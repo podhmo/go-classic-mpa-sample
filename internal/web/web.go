@@ -130,11 +130,19 @@ const (
 type Option func(*config)
 
 type config struct {
-	apiToken   string
-	apiEnabled bool
-	hub        *events.Hub
-	repo       *gitrepo.Repo
-	clock      func() time.Time
+	apiToken     string
+	apiEnabled   bool
+	hub          *events.Hub
+	repo         *gitrepo.Repo
+	clock        func() time.Time
+	userResolver func(context.Context) *store.User
+}
+
+// WithUserResolver supplies an outer authentication adapter for fallback
+// rendering. The classic application leaves it nil and resolves its own
+// legacy session cookie through Store.
+func WithUserResolver(resolve func(context.Context) *store.User) Option {
+	return func(c *config) { c.userResolver = resolve }
 }
 
 // WithAPIToken mounts the JSON API (docs/sketch/ja/cli-and-web-api.md)
@@ -253,7 +261,7 @@ func newRoot(st Store, fallbackOnly bool, opts ...Option) http.Handler {
 	if cfg.clock == nil {
 		cfg.clock = time.Now
 	}
-	h := &handler{store: st, r: NewRendererWithPulls(cfg.repo != nil), hub: cfg.hub, repo: cfg.repo, clock: cfg.clock}
+	h := &handler{store: st, r: NewRendererWithPulls(cfg.repo != nil), hub: cfg.hub, repo: cfg.repo, clock: cfg.clock, userResolver: cfg.userResolver}
 
 	mux := http.NewServeMux()
 	if !fallbackOnly {
@@ -473,11 +481,12 @@ func securityHeaders(next http.Handler) http.Handler {
 
 // handler bundles the dependencies shared by all route handlers.
 type handler struct {
-	store Store
-	r     *Renderer
-	hub   *events.Hub
-	repo  *gitrepo.Repo
-	clock func() time.Time
+	store        Store
+	r            *Renderer
+	hub          *events.Hub
+	repo         *gitrepo.Repo
+	clock        func() time.Time
+	userResolver func(context.Context) *store.User
 }
 
 var funcMap = template.FuncMap{

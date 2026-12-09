@@ -24,7 +24,6 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/database/migrations"
 	"github.com/podhmo/go-classic-mpa-sample/handlers/compatibility"
 	"github.com/podhmo/go-classic-mpa-sample/internal/events"
-	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	"github.com/podhmo/go-classic-mpa-sample/models"
 	"github.com/podhmo/go-classic-mpa-sample/resources"
 	"github.com/podhmo/go-classic-mpa-sample/routes"
@@ -47,17 +46,15 @@ type Dependencies struct {
 	Configure   func(*config.Config, *config.Env)
 }
 
-// Database is the shared SQLite handle used by both the strangler-era store
-// and Laravel's model/session layer. Keeping one pool matters before write
-// paths move onto db.Transaction: separate pools could not share a transaction.
+// Database is the application's SQLite handle. OpenDatabase applies the frozen
+// domain baseline before the Laravel app runs config-dependent migrations.
 type Database struct {
-	URL   string
-	DB    *db.DB
-	Store *store.Store
+	URL string
+	DB  *db.DB
 }
 
-// OpenDatabase opens the application database through Laravel's sqlite driver,
-// then layers the legacy store schema on the same pool. The caller owns Close.
+// OpenDatabase opens the application database through Laravel's sqlite driver.
+// The caller owns Close.
 func OpenDatabase(databaseURL string) (*Database, error) {
 	ldb, err := db.Open(db.Config{URL: databaseURL}, sqlite.Driver)
 	if err != nil {
@@ -67,12 +64,7 @@ func OpenDatabase(databaseURL string) (*Database, error) {
 		_ = ldb.Close()
 		return nil, err
 	}
-	st, err := store.FromMigratedDB(ldb.Pool())
-	if err != nil {
-		_ = ldb.Close()
-		return nil, err
-	}
-	return &Database{URL: databaseURL, DB: ldb, Store: st}, nil
+	return &Database{URL: databaseURL, DB: ldb}, nil
 }
 
 // Close closes the shared database pool.
@@ -88,9 +80,8 @@ func NewWithLogger(legacy http.Handler, repo services.PullRepo, hub *events.Hub,
 	return newWithConfigure(legacy, repo, hub, logger, "", nil, "", nil)
 }
 
-// NewWithDatabase is New with Laravel's database connection set to the same
-// pool already used by the legacy store. The session store uses it during the
-// persistence migration; models move onto it resource by resource.
+// NewWithDatabase is New with Laravel's database connection set to the shared
+// application pool opened by OpenDatabase.
 func NewWithDatabase(legacy http.Handler, repo services.PullRepo, hub *events.Hub, database *Database) (*laravel.App, error) {
 	key, err := persistentAppKey(database.URL)
 	if err != nil {

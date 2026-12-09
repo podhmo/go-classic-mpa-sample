@@ -341,20 +341,26 @@ func authorIDFromContext(ctx context.Context) int64 {
 	return 0
 }
 
-// withUser is the authentication middleware: it resolves the session
-// cookie to a *store.User on the request context. Anonymous access is
-// fully supported — a nil user simply means "not logged in", and only an
+// withUser is the authentication middleware: production fallback rendering
+// uses the injected outer resolver, while the classic application resolves
+// its own session cookie to a *store.User. Anonymous access is fully
+// supported — a nil user simply means "not logged in", and only an
 // unknown/expired session resolves that way. A lookup that fails for any
 // other reason (e.g. a transient DB error) is a 500 instead: proceeding
-// anonymously there would silently record an authored post with no
-// author.
+// anonymously there would silently record an authored post with no author.
 func withUser(h *handler, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		u, err := ResolveSessionUser(r.Context(), h.store, r)
-		if err != nil {
-			h.renderError(w, r, http.StatusInternalServerError,
-				msgFor(r).ErrInternalH, msgFor(r).ErrSessionVerify)
-			return
+		var u *store.User
+		if h.userResolver != nil {
+			u = h.userResolver(r.Context())
+		} else if h.store != nil {
+			var err error
+			u, err = ResolveSessionUser(r.Context(), h.store, r)
+			if err != nil {
+				h.renderError(w, r, http.StatusInternalServerError,
+					msgFor(r).ErrInternalH, msgFor(r).ErrSessionVerify)
+				return
+			}
 		}
 		if u != nil {
 			r = r.WithContext(context.WithValue(r.Context(), userContextKey{}, u))

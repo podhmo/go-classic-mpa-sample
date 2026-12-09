@@ -570,6 +570,20 @@ func TestLegacySessionCookieDoesNotAuthenticate(t *testing.T) {
 	if strings.Contains(body, "@alice") || strings.Contains(body, `action="/logout"`) {
 		t.Fatal("legacy session cookie authenticated the browser request")
 	}
+
+	req, err = http.NewRequest(http.MethodGet, srv.URL+"/missing-fallback-route", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.AddCookie(&http.Cookie{Name: "session", Value: legacyToken})
+	res, err = client.Do(req)
+	if err != nil {
+		t.Fatalf("GET fallback route with legacy session cookie: %v", err)
+	}
+	_ = readBody(t, res)
+	if res.StatusCode != http.StatusNotFound {
+		t.Fatalf("fallback route status = %d, want 404", res.StatusCode)
+	}
 }
 
 func TestLaravelSessionSurvivesServerRestart(t *testing.T) {
@@ -643,6 +657,33 @@ func TestLaravelErrorPageResolvesCurrentUser(t *testing.T) {
 	}
 	if !strings.Contains(body, "@alice") {
 		t.Error("Laravel-rendered error page did not resolve the authenticated user")
+	}
+}
+
+func TestLegacyFallbackNotFoundUsesLaravelCurrentUser(t *testing.T) {
+	srv, st := newExperimentServer(t)
+	defer srv.Close()
+	client := experimentClient(t)
+
+	hash, err := auth.HashBcryptPassword("password")
+	if err != nil {
+		t.Fatalf("HashBcryptPassword: %v", err)
+	}
+	if _, err := st.CreateUser(t.Context(), "alice", hash); err != nil {
+		t.Fatalf("CreateUser: %v", err)
+	}
+	loginLaravel(t, client, srv.URL, "alice", "password")
+
+	res, err := client.Get(srv.URL + "/missing-fallback-route")
+	if err != nil {
+		t.Fatalf("GET missing fallback route: %v", err)
+	}
+	body := readBody(t, res)
+	if res.StatusCode != http.StatusNotFound {
+		t.Fatalf("fallback route status = %d, want 404", res.StatusCode)
+	}
+	if !strings.Contains(body, "@alice") {
+		t.Error("styled fallback 404 did not resolve the Laravel-authenticated user")
 	}
 }
 

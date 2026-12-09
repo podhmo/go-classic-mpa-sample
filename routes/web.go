@@ -162,6 +162,10 @@ func Web(compat *compatibility.Handlers, legacy http.Handler, pullsOn bool) func
 			}
 		}
 
-		route.Handle("/{fallback...}", legacy).Without(stateless(lmiddleware.EncryptCookies{}, lmiddleware.StartSession{}, lmiddleware.ValidateCSRFToken{})...)
+		// The fallback is a standard handler so Laravel never parses or consumes the
+		// body, but it still runs session auth so styled error pages can render
+		// the same signed-in header as migrated routes. CSRF validation stays
+		// excluded because the fallback performs no state-changing action.
+		route.Handle("/{fallback...}", legacy).Without(lmiddleware.ValidateCSRFToken{})
 	}
 }

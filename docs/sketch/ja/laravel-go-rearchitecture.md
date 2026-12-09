@@ -548,3 +548,11 @@ fixed demo corpusはfactory化しない。demo dataは読み合わせたいneste
 `internal/api` のconstructorを `NewLaravel` / `NewClassic` に分けた。production serverとfeature helperは `NewLaravel` を使い、legacy storeをAPIへ渡さない。`NewLaravel` はdatabase必須でstoreをnilにするため、model/action分岐をすり抜けてlegacy storeを呼ぶ事故はtestでpanicとして検出できる。database bound testにあった巨大なlegacy-store spyはcompile-time/constructor境界へ置き換わったため削除した。
 
 classic standalone側は `NewClassic` を使う。full classic comparison corpus (`internal/web.New`) もこのconstructorへ寄せ、transitionalな `web.WithDatabase` を撤去した。これにより `/api/v1` のwire compatibilityは変えず、production compositionからlegacy store依存を1つ外せた。`internal/api` 自体はmachine-facing compatibility layerとして残る。
+
+## 実装ログ: production bootstrap/legacy fallback の store 非依存化（2026-12-09）
+
+`bootstrap.OpenDatabase` からlegacy `Store` constructionを取り除いた。production runtimeではbrowser/API/CLI/session/seedingが既にLaravel database/actionsへ移っていたため、bootstrapがstoreを組み立てる必要はなくなった。test fixtureやclassic comparison corpusが必要な場合だけ `store.FromMigratedDB`/`FromDB` で明示的にadapterを作る。
+
+styled fallback 404についてもlegacy session lookupを止めた。fallback routeはstandard handlerのままbody parseを避けるが、session/auth middlewareは通し、`web.WithUserResolver` へ `handlers/compatibility.CurrentUser` を注入する。これによりLaravel login済みuserのheaderがunknown routeのstyled 404でも表示され、古いlegacy `session` cookieを持つrequestがdropped `sessions` tableを見て500になることもない。full classic appは従来通りlegacy sessionを解決する。
+
+`zatudan init` の `ANALYZE`/schema listingもstore methodではなく `actions.AnalyzeDatabase`/`SchemaObjects` へ移した。production code pathからbootstrap経由のlegacy store依存がほぼ消え、残りの `internal/store` 利用はhandlers/actions/support内のdomain型・sentinel error・projectionとclassic comparison corpusに限られる。
