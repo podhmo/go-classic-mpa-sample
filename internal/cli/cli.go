@@ -40,6 +40,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/actions"
 	"github.com/podhmo/go-classic-mpa-sample/internal/client"
 	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
+	"github.com/podhmo/go-classic-mpa-sample/internal/legacycontract"
 	"github.com/podhmo/go-classic-mpa-sample/internal/legacyconv"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	"github.com/podhmo/go-classic-mpa-sample/models"
@@ -107,8 +108,8 @@ type Backend interface {
 
 	// Workspace management is unscoped — the same backend serves them
 	// regardless of which workspace it was opened for.
-	ListWorkspaces(ctx context.Context) ([]*store.Workspace, error)
-	CreateWorkspace(ctx context.Context, in store.WorkspaceInput) (int64, error)
+	ListWorkspaces(ctx context.Context) ([]*legacycontract.Workspace, error)
+	CreateWorkspace(ctx context.Context, in legacycontract.WorkspaceInput) (int64, error)
 	DeleteWorkspace(ctx context.Context, slug string) error
 }
 
@@ -462,20 +463,20 @@ func (b localBackend) SetPRCommentHidden(ctx context.Context, prID, commentID in
 	return actions.SetPRCommentHidden(b.conn.Context(ctx), prID, commentID, reason)
 }
 
-func (b localBackend) ListWorkspaces(ctx context.Context) ([]*store.Workspace, error) {
+func (b localBackend) ListWorkspaces(ctx context.Context) ([]*legacycontract.Workspace, error) {
 	workspaces, err := workspaceLookup.List(b.conn.Context(ctx))
 	if err != nil {
 		return nil, err
 	}
-	out := make([]*store.Workspace, 0, len(workspaces))
+	out := make([]*legacycontract.Workspace, 0, len(workspaces))
 	for _, ws := range workspaces {
 		out = append(out, cliLegacyWorkspace(ws))
 	}
 	return out, nil
 }
 
-func cliLegacyWorkspace(ws *models.Workspace) *store.Workspace {
-	return &store.Workspace{
+func cliLegacyWorkspace(ws *models.Workspace) *legacycontract.Workspace {
+	return &legacycontract.Workspace{
 		ID:              ws.ID,
 		Slug:            ws.Slug,
 		Name:            ws.Name,
@@ -486,7 +487,7 @@ func cliLegacyWorkspace(ws *models.Workspace) *store.Workspace {
 	}
 }
 
-func (b localBackend) CreateWorkspace(ctx context.Context, in store.WorkspaceInput) (int64, error) {
+func (b localBackend) CreateWorkspace(ctx context.Context, in legacycontract.WorkspaceInput) (int64, error) {
 	workspace, err := actions.CreateWorkspace(b.conn.Context(ctx), actions.WorkspaceInput{Slug: in.Slug, Name: in.Name, Description: in.Description})
 	if err != nil {
 		return 0, err
@@ -782,7 +783,7 @@ func (o Options) addBackendFlags(fs *flag.FlagSet) *backendFlags {
 // every fresh database starts with.
 func (b *backendFlags) wsSlug() string {
 	if b.ws == "" {
-		return store.DefaultWorkspaceSlug
+		return legacycontract.DefaultWorkspaceSlug
 	}
 	return b.ws
 }

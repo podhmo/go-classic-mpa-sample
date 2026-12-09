@@ -27,6 +27,7 @@ import (
 
 	"github.com/podhmo/go-classic-mpa-sample/actions"
 	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
+	"github.com/podhmo/go-classic-mpa-sample/internal/legacycontract"
 	"github.com/podhmo/go-classic-mpa-sample/internal/legacyconv"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	"github.com/podhmo/go-classic-mpa-sample/models"
@@ -80,10 +81,10 @@ type Store interface {
 	DeleteDiscussionComment(ctx context.Context, discussionID, threadID, commentID int64) error
 	SetDiscussionCommentHidden(ctx context.Context, discussionID, threadID, commentID int64, reason string) error
 	ListDiscussionCategories(ctx context.Context) ([]*store.DiscussionCategory, error)
-	ListWorkspaces(ctx context.Context) ([]*store.Workspace, error)
-	WorkspaceRefBySlug(ctx context.Context, slug string) (*store.Workspace, error)
-	WorkspaceBySlug(ctx context.Context, slug string) (*store.Workspace, error)
-	CreateWorkspace(ctx context.Context, in store.WorkspaceInput) (int64, error)
+	ListWorkspaces(ctx context.Context) ([]*legacycontract.Workspace, error)
+	WorkspaceRefBySlug(ctx context.Context, slug string) (*legacycontract.Workspace, error)
+	WorkspaceBySlug(ctx context.Context, slug string) (*legacycontract.Workspace, error)
+	CreateWorkspace(ctx context.Context, in legacycontract.WorkspaceInput) (int64, error)
 	DeleteWorkspace(ctx context.Context, slug string) error
 	APITokenUser(ctx context.Context, token string) (*store.User, error)
 
@@ -325,11 +326,11 @@ type handler struct {
 	database *db.DB
 }
 
-func legacyWorkspace(ws *models.Workspace) *store.Workspace {
+func legacyWorkspace(ws *models.Workspace) *legacycontract.Workspace {
 	if ws == nil {
 		return nil
 	}
-	return &store.Workspace{
+	return &legacycontract.Workspace{
 		ID:              ws.ID,
 		Slug:            ws.Slug,
 		Name:            ws.Name,
@@ -340,50 +341,50 @@ func legacyWorkspace(ws *models.Workspace) *store.Workspace {
 	}
 }
 
-func legacyWorkspaces(workspaces []*models.Workspace) []*store.Workspace {
-	out := make([]*store.Workspace, 0, len(workspaces))
+func legacyWorkspaces(workspaces []*models.Workspace) []*legacycontract.Workspace {
+	out := make([]*legacycontract.Workspace, 0, len(workspaces))
 	for _, ws := range workspaces {
 		out = append(out, legacyWorkspace(ws))
 	}
 	return out
 }
 
-func legacyWorkspaceValue(ws *models.Workspace, err error) (*store.Workspace, error) {
+func legacyWorkspaceValue(ws *models.Workspace, err error) (*legacycontract.Workspace, error) {
 	if err != nil {
 		return nil, err
 	}
 	return legacyWorkspace(ws), nil
 }
 
-func legacyWorkspacesValue(workspaces []*models.Workspace, err error) ([]*store.Workspace, error) {
+func legacyWorkspacesValue(workspaces []*models.Workspace, err error) ([]*legacycontract.Workspace, error) {
 	if err != nil {
 		return nil, err
 	}
 	return legacyWorkspaces(workspaces), nil
 }
 
-func (h *handler) listWorkspacesRead(r *http.Request) ([]*store.Workspace, error) {
+func (h *handler) listWorkspacesRead(r *http.Request) ([]*legacycontract.Workspace, error) {
 	if h.database == nil {
 		return h.store.ListWorkspaces(r.Context())
 	}
 	return legacyWorkspacesValue(workspaceLookup.List(h.database.Context(r.Context())))
 }
 
-func (h *handler) workspaceBySlugRead(r *http.Request, slug string) (*store.Workspace, error) {
+func (h *handler) workspaceBySlugRead(r *http.Request, slug string) (*legacycontract.Workspace, error) {
 	if h.database == nil {
 		return h.store.WorkspaceBySlug(r.Context(), slug)
 	}
 	return legacyWorkspaceValue(workspaceLookup.BySlug(h.database.Context(r.Context()), slug))
 }
 
-func (h *handler) workspaceRefBySlugRead(r *http.Request, slug string) (*store.Workspace, error) {
+func (h *handler) workspaceRefBySlugRead(r *http.Request, slug string) (*legacycontract.Workspace, error) {
 	if h.database == nil {
 		return h.store.WorkspaceRefBySlug(r.Context(), slug)
 	}
 	return legacyWorkspaceValue(workspaceLookup.RefBySlug(h.database.Context(r.Context()), slug))
 }
 
-func (h *handler) createWorkspaceWrite(r *http.Request, input store.WorkspaceInput) (int64, error) {
+func (h *handler) createWorkspaceWrite(r *http.Request, input legacycontract.WorkspaceInput) (int64, error) {
 	if h.database == nil {
 		return h.store.CreateWorkspace(r.Context(), input)
 	}
@@ -1003,7 +1004,7 @@ func queryPage(r *http.Request) int {
 
 // scoped resolves the {ws} path segment into its workspace (a JSON 404 on
 // a miss) and calls fn with it.
-func (h *handler) scoped(fn func(http.ResponseWriter, *http.Request, *store.Workspace)) http.HandlerFunc {
+func (h *handler) scoped(fn func(http.ResponseWriter, *http.Request, *legacycontract.Workspace)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		ws, err := h.workspaceRefBySlugRead(r, r.PathValue("ws"))
 		if err != nil {
@@ -1016,7 +1017,7 @@ func (h *handler) scoped(fn func(http.ResponseWriter, *http.Request, *store.Work
 
 // requireScope replies 404 when the resource belongs to another
 // workspace — the API's slug-mismatch contract (no redirect like HTML).
-func (h *handler) requireScope(w http.ResponseWriter, ws *store.Workspace, realWSID int64) bool {
+func (h *handler) requireScope(w http.ResponseWriter, ws *legacycontract.Workspace, realWSID int64) bool {
 	if realWSID != ws.ID {
 		writeError(w, http.StatusNotFound, "Not found.", nil)
 		return false
@@ -1031,9 +1032,9 @@ func (h *handler) storeError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusNotFound, "Not found.", nil)
 	case isEither(err, actions.ErrVersionConflict, store.ErrVersionConflict):
 		writeError(w, http.StatusPreconditionFailed, "Version conflict.", nil)
-	case isEither(err, actions.ErrDuplicateSlug, store.ErrDuplicateSlug):
+	case isEither(err, actions.ErrDuplicateSlug, legacycontract.ErrDuplicateSlug):
 		writeError(w, http.StatusUnprocessableEntity, "Validation failed.", map[string]string{"slug": "This slug is already taken."})
-	case isEither(err, actions.ErrLastWorkspace, store.ErrLastWorkspace):
+	case isEither(err, actions.ErrLastWorkspace, legacycontract.ErrLastWorkspace):
 		writeError(w, http.StatusUnprocessableEntity, "The last remaining workspace cannot be deleted.", nil)
 	case isEither(err, actions.ErrInvalidCategory, store.ErrInvalidCategory):
 		writeError(w, http.StatusUnprocessableEntity, "Unknown discussion category.", map[string]string{"category": "Unknown category."})

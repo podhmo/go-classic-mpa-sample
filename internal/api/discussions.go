@@ -7,13 +7,14 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/podhmo/go-classic-mpa-sample/internal/legacycontract"
 	"github.com/podhmo/go-classic-mpa-sample/internal/legacyconv"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 )
 
 // GET /api/v1/discussions?category=&answered=&q=&sort=&page=&per_page=
 // Response: {"discussions": [...], "total": N, "page": P, "per_page": PP}
-func (h *handler) listDiscussions(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
+func (h *handler) listDiscussions(w http.ResponseWriter, r *http.Request, ws *legacycontract.Workspace) {
 	q := r.URL.Query()
 	f := store.DiscussionListFilter{
 		CategorySlug: q.Get("category"),
@@ -40,7 +41,7 @@ func (h *handler) listDiscussions(w http.ResponseWriter, r *http.Request, ws *st
 // GET /api/v1/discussions/{id} → {"discussion": {...}, "threads": [...]}
 // Each thread — itself the opening post — nests its replies under
 // "comments".
-func (h *handler) getDiscussion(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
+func (h *handler) getDiscussion(w http.ResponseWriter, r *http.Request, ws *legacycontract.Workspace) {
 	id, ok := h.pathID(w, r, "id")
 	if !ok {
 		return
@@ -59,7 +60,7 @@ func (h *handler) getDiscussion(w http.ResponseWriter, r *http.Request, ws *stor
 
 // GET /api/v1/w/{ws}/discussions/{id}/markdown → text/markdown — the
 // discussion with threads and replies rendered by internal/export.
-func (h *handler) discussionMarkdown(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
+func (h *handler) discussionMarkdown(w http.ResponseWriter, r *http.Request, ws *legacycontract.Workspace) {
 	id, ok := h.pathID(w, r, "id")
 	if !ok {
 		return
@@ -82,7 +83,7 @@ type discussionBody struct {
 }
 
 // POST /api/v1/discussions {"title","body","category_id"|"category"} → 201
-func (h *handler) createDiscussion(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
+func (h *handler) createDiscussion(w http.ResponseWriter, r *http.Request, ws *legacycontract.Workspace) {
 	var in discussionBody
 	if !decodeBody(w, r, &in) {
 		return
@@ -129,7 +130,7 @@ func (h *handler) createDiscussion(w http.ResponseWriter, r *http.Request, ws *s
 
 // PATCH /api/v1/discussions/{id} — partial update, same semantics as the
 // issue PATCH.
-func (h *handler) updateDiscussion(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
+func (h *handler) updateDiscussion(w http.ResponseWriter, r *http.Request, ws *legacycontract.Workspace) {
 	id, ok := h.pathID(w, r, "id")
 	if !ok {
 		return
@@ -198,7 +199,7 @@ func (h *handler) updateDiscussion(w http.ResponseWriter, r *http.Request, ws *s
 }
 
 // DELETE /api/v1/discussions/{id} → 204
-func (h *handler) deleteDiscussion(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
+func (h *handler) deleteDiscussion(w http.ResponseWriter, r *http.Request, ws *legacycontract.Workspace) {
 	id, ok := h.pathID(w, r, "id")
 	if !ok {
 		return
@@ -216,7 +217,7 @@ func (h *handler) deleteDiscussion(w http.ResponseWriter, r *http.Request, ws *s
 
 // POST /api/v1/discussions/{id}/threads {"body"} → 201 — opens a thread
 // on the discussion (the post a "comment" form submits).
-func (h *handler) createDiscussionThread(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
+func (h *handler) createDiscussionThread(w http.ResponseWriter, r *http.Request, ws *legacycontract.Workspace) {
 	id, ok := h.pathID(w, r, "id")
 	if !ok {
 		return
@@ -251,7 +252,7 @@ func (h *handler) createDiscussionThread(w http.ResponseWriter, r *http.Request,
 
 // POST /api/v1/discussions/{id}/threads/{tid}/comments {"body"} → 201 —
 // appends a reply to the thread.
-func (h *handler) createDiscussionComment(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
+func (h *handler) createDiscussionComment(w http.ResponseWriter, r *http.Request, ws *legacycontract.Workspace) {
 	id, ok := h.pathID(w, r, "id")
 	if !ok {
 		return
@@ -311,7 +312,7 @@ func findDiscussionComment(t *store.DiscussionThread, id int64) *store.Discussio
 // POST /api/v1/discussions/{id}/threads/{tid}/answer {"answer": bool} → 204.
 // answer is required: an omitted field would decode as false and silently
 // clear the mark.
-func (h *handler) setThreadAnswer(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
+func (h *handler) setThreadAnswer(w http.ResponseWriter, r *http.Request, ws *legacycontract.Workspace) {
 	id, ok := h.pathID(w, r, "id")
 	if !ok {
 		return

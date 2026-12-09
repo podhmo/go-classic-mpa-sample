@@ -14,6 +14,13 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
 
 - [-] **API/CLI compatibility package boundary narrowing**: `/api/v1` machine compatibilityをproduction implementation、frozen wire contract、classic store adapter、future `routes/api.go` ownershipへ分ける。現状の依存分類は `docs/ja/decisions.md` の「API/CLI compatibility package boundary」参照。
   - [x] **JSON wire DTO ownership の分離**: API server implementationからwire response DTOを `internal/apiwire` 相当へ分け、`internal/client`/`zatu` outputがserver package経由でclassic storeへ依存しないようにする。
+  - [-] **legacy contract type owner の抽出**: legacy entity/input/filter/error/validation vocabularyを `internal/legacycontract` へfrozen compatibility contractとして移し、`internal/store` 側はclassic implementation向けalias/delegateへ縮める。resourceごとにAPI/client/CLI boundaryの参照をowner packageへ切り替える。
+    - [x] **workspace contract vocabulary の抽出**: Workspace/WorkspaceInput、workspace validation、FieldError共通基盤、duplicate/last-workspace errorを `internal/legacycontract` へ移し、API/client/CLIのworkspace boundaryをowner package参照へ切り替える。
+    - [ ] **issue/comment contract vocabulary の抽出**: Issue/Comment/ input/patch/list filter/status/search constantsとissue/comment validation、関連sentinel errorをowner packageへ移す。
+    - [ ] **label contract vocabulary の抽出**: Label/LabelInput/kind constants/label validation/duplicate errorをowner packageへ移す。
+    - [ ] **discussion contract vocabulary の抽出**: Discussion/Category/Thread/Comment/input/filter/format constants/validation/discussion sentinel errorsをowner packageへ移す。
+    - [ ] **pull contract vocabulary の抽出**: PullRequest/PRComment/input/filter/merge metadata/status constants/validation/pull sentinel errorsをowner packageへ移す。
+    - [ ] **shared account/moderation/error vocabulary の抽出**: User/APIToken/Moderation、ErrNotFound/ErrVersionConflictなどcross-resource sentinel errorをowner packageへ移す。
   - [ ] **production API implementation と classic store adapter の分離**: `internal/api` に混在する `NewLaravel` production read/write adapterと `NewClassic` legacy store backendをpackage boundaryへ分け、bootstrapがmachine compatibility以外のclassic persistenceへpackage-levelで到達しない形を検討する。
   - [ ] **`routes/api.go` ownership の再判断**: Laravel kernel上のAPI route化がCSRF/bearer auth/405/JSON error/body non-parse contractと両立するかをversion-matched docsで確認し、移すものとstdlib compatibility adapterに残すものを分ける。
 

@@ -1398,3 +1398,10 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 - `/api/v1` response shapeは `internal/apiwire` がownするfrozen compatibility contractにする。`internal/api` はserver implementation内の簡潔さのためaliasだけを持ち、DTO definitionは持たない。
 - `internal/client` と `zatu` outputは `apiwire` を直接使う。clientはlegacy `store.Store` interfaceを実装するためstore型への依存自体は残るが、server construction/routing/classic backendを経由する依存は切れた。
 - request input/filter/entity DTOとvalidation/error vocabularyはまだ `internal/store` に残る。これらをwire contractへ移すかはclassic adapter分離sliceで扱い、このsliceではresponse DTOだけに限定する。
+
+## legacy contract type owner は resource slice で抽出する（2026-12-09）
+
+- upstream `laravel/go` skeleton `b112e2d` の `writing-laravel-go-apps` skillと `go.laravel.com v0.3.0` の `routing.md` / `handlers.md` / `errors.md` を再確認した。upstreamではshared value object/errorは `support/` 系へ置き、API routeはstatelessでJSON error、standard `http.Handler` mountではframeworkがbodyを読まない。zatudanの `/api/v1` はupstream greenfield APIではなくfrozen machine compatibilityなので、production model/inputとは別にlegacy vocabulary ownerを立てるのが自然である。
+- legacy entity/input/filter/error/validation vocabularyはDB accessを持たないpure shapeであり、frozen compatibility contractとして分離できる。新しいownerは `internal/legacycontract` とし、`internal/store` はclassic implementationと既存callerのためalias/delegateを残す。error文字列が `store:` で始まるのはwire/log互換のfrozen文字列なので、package移動時に変えない。
+- adapter分離を一括で行うと `internal/api` の全resource handler、CLI backend interface、client DTO conversion、classic store implementationを同時に書き換える必要があり大きすぎる。したがってworkspace、issue/comment、label、discussion、pull、shared account/moderation/errorの順にtype ownerを抽出し、各sliceでAPI/client/CLI boundaryだけをowner package参照へ切り替える。全resourceの抽出後に `NewLaravel` production adapterと `NewClassic` classic backendのpackage boundaryを分ける。
+- `routes/api.go` 化はこのtype owner抽出とは分けて判断する。version-matched docsでは `routes/api.go` がstatelessでJSON error、unknown API pathがJSON 404、`route.Handle` がbodyを読まないstandard handler mountであることを確認済みだが、bearer authのowner、wrong-method 405と `Allow`、custom error envelope、body limitを既存contractどおり保てるかはadapter分離後に個別検証する。

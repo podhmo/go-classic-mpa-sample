@@ -6,24 +6,24 @@ import (
 	"context"
 
 	api "github.com/podhmo/go-classic-mpa-sample/internal/apiwire"
-	"github.com/podhmo/go-classic-mpa-sample/internal/store"
+	"github.com/podhmo/go-classic-mpa-sample/internal/legacycontract"
 )
 
-func (c *Client) ListWorkspaces(ctx context.Context) ([]*store.Workspace, error) {
+func (c *Client) ListWorkspaces(ctx context.Context) ([]*legacycontract.Workspace, error) {
 	var res struct {
 		Workspaces []api.Workspace `json:"workspaces"`
 	}
 	if err := c.do(ctx, "GET", "/workspaces", nil, &res); err != nil {
 		return nil, err
 	}
-	out := []*store.Workspace{}
+	out := []*legacycontract.Workspace{}
 	for _, w := range res.Workspaces {
 		out = append(out, workspaceFromDTO(w))
 	}
 	return out, nil
 }
 
-func (c *Client) WorkspaceBySlug(ctx context.Context, slug string) (*store.Workspace, error) {
+func (c *Client) WorkspaceBySlug(ctx context.Context, slug string) (*legacycontract.Workspace, error) {
 	var res struct {
 		Workspace api.Workspace `json:"workspace"`
 	}
@@ -33,7 +33,7 @@ func (c *Client) WorkspaceBySlug(ctx context.Context, slug string) (*store.Works
 	return workspaceFromDTO(res.Workspace), nil
 }
 
-func (c *Client) CreateWorkspace(ctx context.Context, in store.WorkspaceInput) (int64, error) {
+func (c *Client) CreateWorkspace(ctx context.Context, in legacycontract.WorkspaceInput) (int64, error) {
 	var res struct {
 		Workspace api.Workspace `json:"workspace"`
 	}
@@ -52,8 +52,8 @@ func (c *Client) DeleteWorkspace(ctx context.Context, slug string) error {
 	return c.doRecordEndpoint(ctx, "DELETE", "/workspaces/"+slug, nil, nil)
 }
 
-func workspaceFromDTO(w api.Workspace) *store.Workspace {
-	return &store.Workspace{
+func workspaceFromDTO(w api.Workspace) *legacycontract.Workspace {
+	return &legacycontract.Workspace{
 		ID:              w.ID,
 		Slug:            w.Slug,
 		Name:            w.Name,

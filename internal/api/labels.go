@@ -9,12 +9,13 @@ import (
 	"strings"
 
 	"github.com/podhmo/go-classic-mpa-sample/actions"
+	"github.com/podhmo/go-classic-mpa-sample/internal/legacycontract"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 )
 
 // GET /api/v1/w/{ws}/labels?kind=issue|discussion → {"labels": [...]}
 // kind filters; absent returns both kinds.
-func (h *handler) listLabels(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
+func (h *handler) listLabels(w http.ResponseWriter, r *http.Request, ws *legacycontract.Workspace) {
 	kind := r.URL.Query().Get("kind")
 	out := []Label{}
 	kinds := []string{kind}
@@ -46,7 +47,7 @@ type labelBody struct {
 }
 
 // POST /api/v1/w/{ws}/labels {"name","color","kind","shared"} → 201
-func (h *handler) createLabel(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
+func (h *handler) createLabel(w http.ResponseWriter, r *http.Request, ws *legacycontract.Workspace) {
 	var in labelBody
 	if !decodeBody(w, r, &in) {
 		return
@@ -86,7 +87,7 @@ func (h *handler) createLabel(w http.ResponseWriter, r *http.Request, ws *store.
 
 // PATCH /api/v1/w/{ws}/labels/{id} {"name","color"} → 200. Kind and
 // workspace scope are immutable.
-func (h *handler) updateLabel(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
+func (h *handler) updateLabel(w http.ResponseWriter, r *http.Request, ws *legacycontract.Workspace) {
 	l, ok := h.labelInScope(w, r, ws)
 	if !ok {
 		return
@@ -124,7 +125,7 @@ func (h *handler) updateLabel(w http.ResponseWriter, r *http.Request, ws *store.
 
 // DELETE /api/v1/w/{ws}/labels/{id} → 204. Archives the label: it leaves
 // pickers and filters but stays attached to existing issues/discussions.
-func (h *handler) deleteLabel(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
+func (h *handler) deleteLabel(w http.ResponseWriter, r *http.Request, ws *legacycontract.Workspace) {
 	l, ok := h.labelInScope(w, r, ws)
 	if !ok {
 		return
@@ -139,7 +140,7 @@ func (h *handler) deleteLabel(w http.ResponseWriter, r *http.Request, ws *store.
 // labelInScope loads the {id} label and applies the same scope rule the
 // HTML handlers use: master labels anywhere, workspace labels only in
 // their own workspace.
-func (h *handler) labelInScope(w http.ResponseWriter, r *http.Request, ws *store.Workspace) (*store.Label, bool) {
+func (h *handler) labelInScope(w http.ResponseWriter, r *http.Request, ws *legacycontract.Workspace) (*store.Label, bool) {
 	id, ok := h.pathID(w, r, "id")
 	if !ok {
 		return nil, false

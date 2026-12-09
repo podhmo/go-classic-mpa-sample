@@ -6,10 +6,10 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/podhmo/go-classic-mpa-sample/internal/store"
+	"github.com/podhmo/go-classic-mpa-sample/internal/legacycontract"
 )
 
-func workspaceDTO(ws *store.Workspace) Workspace {
+func workspaceDTO(ws *legacycontract.Workspace) Workspace {
 	return Workspace{
 		ID: ws.ID, Slug: ws.Slug, Name: ws.Name, Description: ws.Description,
 		IssueCount: ws.IssueCount, DiscussionCount: ws.DiscussionCount,
@@ -43,12 +43,12 @@ func (h *handler) createWorkspace(w http.ResponseWriter, r *http.Request) {
 	if !decodeBody(w, r, &in) {
 		return
 	}
-	input := store.WorkspaceInput{
+	input := legacycontract.WorkspaceInput{
 		Slug:        strings.TrimSpace(deref(in.Slug)),
 		Name:        strings.TrimSpace(deref(in.Name)),
 		Description: strings.TrimSpace(deref(in.Description)),
 	}
-	if fe := store.ValidateWorkspaceInput(input); fe.Any() {
+	if fe := legacycontract.ValidateWorkspaceInput(input); fe.Any() {
 		writeError(w, http.StatusUnprocessableEntity, "Validation failed.", fields(fe))
 		return
 	}

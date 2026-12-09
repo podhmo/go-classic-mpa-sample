@@ -754,3 +754,11 @@ production legacy type dependency narrowingが完了しTODOが空になったた
 `Workspace`/`User`/`Moderation`/`Issue`/`Comment`/`Label`/`Discussion*`/`PullRequest`/`PRComment`/`PRCommit` のJSON response DTOを `internal/apiwire` へ移した。server側は `internal/api/wire.go` のaliasで既存conversion codeの名前を保ち、`internal/client` と `zatu` outputはwire packageを直接importする。wire JSON shapeとserver behaviorは変えていない。
 
 `go list -deps ./internal/client` では `internal/api` server implementationへ到達しないことを確認した。`internal/client` 自体はlegacy `store.Store` interface implementationなのでstore依存は残り、それはこのsliceの対象外である。`go test ./...`、`go vet ./...`、gofmt、`make test-storybook` を通した。
+
+## 実装ログ: workspace legacy contract vocabulary の抽出（2026-12-09）
+
+production API implementationとclassic store adapterの分離へ入る前に、依存を再確認すると `internal/api` がlegacy entity/input/filter/error/validation vocabularyを `internal/store` から直接参照し、client/CLI backend interfaceも同じstore shapeを使っていた。upstream `writing-laravel-go-apps` skillとversion-matched `routing.md` / `handlers.md` / `errors.md` を確認し、machine compatibilityのfrozen vocabularyはproduction model/inputとは別ownerにできる一方、全resource一括抽出はadapter分離そのものより先に大きな書き換えになると判断した。方針を `docs/ja/decisions.md` の「legacy contract type owner は resource slice で抽出する」へ記録した。
+
+最初のsliceとして `internal/legacycontract` を追加し、Workspace/WorkspaceInput、workspace validation、FieldError/FieldErrorsとerror code基盤、ErrDuplicateSlug/ErrLastWorkspace/DefaultWorkspaceSlugを移した。`internal/store` は同じ名前のalias/delegateを残すためclassic implementationと既存callerのbehaviorは変わらない。`internal/api` のworkspace scope/DTO/conversion、`internal/client` workspace conversion、`zatu workspace` input validation、CLI backend interfaceのworkspace methodはowner packageを直接参照する。
+
+この時点では `internal/api` / `internal/client` / `internal/cli` は他resource vocabularyのため引き続き `internal/store` をimportする。workspace sliceは依存切断完了ではなく、adapter分離を小さく進めるためのtype owner確立である。`go test ./...`、`go vet ./...`、gofmt を通した。UI surfaceは触っていないため `make test-storybook` はこのsliceでは省略した。

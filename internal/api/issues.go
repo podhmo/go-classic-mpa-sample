@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/podhmo/go-classic-mpa-sample/internal/legacycontract"
 	"github.com/podhmo/go-classic-mpa-sample/internal/legacyconv"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 )
@@ -15,7 +16,7 @@ import (
 // and is ambiguous when shared and workspace labels share a name. q supports
 // the shared issue syntax: is:open|is:closed, label:NAME, author:NAME,
 // and space-separated text terms, all ANDed.
-func (h *handler) listIssues(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
+func (h *handler) listIssues(w http.ResponseWriter, r *http.Request, ws *legacycontract.Workspace) {
 	q := r.URL.Query()
 	f := store.ListFilter{
 		Status:  q.Get("status"),
@@ -54,7 +55,7 @@ func (h *handler) listIssues(w http.ResponseWriter, r *http.Request, ws *store.W
 
 // GET /api/v1/issues/{id} — one call returns the issue with labels plus
 // its comments, matching the HTML detail page's shape.
-func (h *handler) getIssue(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
+func (h *handler) getIssue(w http.ResponseWriter, r *http.Request, ws *legacycontract.Workspace) {
 	id, ok := h.pathID(w, r, "id")
 	if !ok {
 		return
@@ -80,7 +81,7 @@ func (h *handler) getIssue(w http.ResponseWriter, r *http.Request, ws *store.Wor
 // with all comments rendered by internal/export. The HTML app's "Copy as
 // markdown" cannot use this endpoint (Bearer only), so /w/{ws}/issues/
 // {id}/markdown serves the same document on the cookie session.
-func (h *handler) issueMarkdown(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
+func (h *handler) issueMarkdown(w http.ResponseWriter, r *http.Request, ws *legacycontract.Workspace) {
 	id, ok := h.pathID(w, r, "id")
 	if !ok {
 		return
@@ -106,7 +107,7 @@ type issueBody struct {
 }
 
 // POST /api/v1/issues {"title", "body", "label_ids"|"labels"} → 201
-func (h *handler) createIssue(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
+func (h *handler) createIssue(w http.ResponseWriter, r *http.Request, ws *legacycontract.Workspace) {
 	var in issueBody
 	if !decodeBody(w, r, &in) {
 		return
@@ -143,7 +144,7 @@ func (h *handler) createIssue(w http.ResponseWriter, r *http.Request, ws *store.
 // PATCH /api/v1/issues/{id} — only fields present in the body are updated;
 // absent fields keep their current values. Validation happens before the
 // scoped update, so an invalid body can be a 422 even when the id is missing.
-func (h *handler) updateIssue(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
+func (h *handler) updateIssue(w http.ResponseWriter, r *http.Request, ws *legacycontract.Workspace) {
 	id, ok := h.pathID(w, r, "id")
 	if !ok {
 		return
@@ -200,7 +201,7 @@ func (h *handler) updateIssue(w http.ResponseWriter, r *http.Request, ws *store.
 // POST /api/v1/issues/{id}/status {"status": "open"|"closed"} → 200.
 // Status change stays a POST (not PATCH) so the wire mirrors the HTML app's
 // explicit action endpoint.
-func (h *handler) setIssueStatus(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
+func (h *handler) setIssueStatus(w http.ResponseWriter, r *http.Request, ws *legacycontract.Workspace) {
 	id, ok := h.pathID(w, r, "id")
 	if !ok {
 		return
@@ -232,7 +233,7 @@ func (h *handler) setIssueStatus(w http.ResponseWriter, r *http.Request, ws *sto
 }
 
 // DELETE /api/v1/issues/{id} → 204
-func (h *handler) deleteIssue(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
+func (h *handler) deleteIssue(w http.ResponseWriter, r *http.Request, ws *legacycontract.Workspace) {
 	id, ok := h.pathID(w, r, "id")
 	if !ok {
 		return
@@ -249,7 +250,7 @@ func (h *handler) deleteIssue(w http.ResponseWriter, r *http.Request, ws *store.
 }
 
 // POST /api/v1/issues/{id}/comments {"body"} → 201
-func (h *handler) createComment(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
+func (h *handler) createComment(w http.ResponseWriter, r *http.Request, ws *legacycontract.Workspace) {
 	id, ok := h.pathID(w, r, "id")
 	if !ok {
 		return
@@ -323,7 +324,7 @@ func commentDTO(c *store.Comment) Comment {
 // explicit "label_ids". Unknown names are a 422 field error; a store
 // failure is an error — silently dropping names would lose labels the
 // client asked for.
-func (h *handler) resolveLabelIDs(r *http.Request, ws *store.Workspace, kind string, ids []int64, names []string) ([]int64, map[string]string, error) {
+func (h *handler) resolveLabelIDs(r *http.Request, ws *legacycontract.Workspace, kind string, ids []int64, names []string) ([]int64, map[string]string, error) {
 	if len(names) == 0 {
 		return ids, nil, nil
 	}
