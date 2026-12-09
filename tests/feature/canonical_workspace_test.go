@@ -6,49 +6,31 @@ import (
 	"net/url"
 	"testing"
 
-	"github.com/podhmo/go-classic-mpa-sample/internal/store"
+	"github.com/podhmo/go-classic-mpa-sample/database/factories"
+	"github.com/podhmo/go-classic-mpa-sample/models"
+	"github.com/podhmo/go-classic-mpa-sample/tests"
 )
 
 func TestIssueDetailRedirectsGETToCanonicalWorkspace(t *testing.T) {
-	srv, st := newExperimentServer(t)
-	defer srv.Close()
-	client := experimentClient(t)
-
-	workspaceID, err := st.CreateWorkspace(t.Context(), store.WorkspaceInput{Slug: "team", Name: "Team"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	issueID, err := st.CreateIssue(t.Context(), workspaceID, store.IssueInput{Title: "canonical issue", Body: "body"}, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
+	client := tests.New(t)
+	team := client.Create(factories.Workspace, func(workspace *models.Workspace) {
+		workspace.Slug = "team"
+		workspace.Name = "Team"
+	})
+	issue := client.Create(factories.Issue.For("workspace", team), func(issue *models.Issue) {
+		issue.Title = "canonical issue"
+		issue.Body = "body"
+	})
 
 	for _, suffix := range []string{"", "/markdown", "/fragments/article?x=1"} {
-		res, err := client.Get(srv.URL + fmt.Sprintf("/w/default/issues/%d%s", issueID, suffix))
-		if err != nil {
-			t.Fatalf("GET wrong-workspace issue %q: %v", suffix, err)
-		}
-		_ = readBody(t, res)
-		want := fmt.Sprintf("/w/team/issues/%d%s", issueID, suffix)
-		if res.StatusCode != http.StatusFound || res.Header.Get("Location") != want {
-			t.Errorf("wrong-workspace GET %q status/location = %d/%q, want 302/%q", suffix, res.StatusCode, res.Header.Get("Location"), want)
-		}
+		want := fmt.Sprintf("/w/team/issues/%d%s", issue.ID, suffix)
+		client.WithoutRedirects().Get(fmt.Sprintf("/w/default/issues/%d%s", issue.ID, suffix)).
+			AssertStatus(http.StatusFound).
+			AssertRedirect(want)
 	}
 
-	res, err := client.Get(srv.URL + fmt.Sprintf("/w/team/issues/%d", issueID))
-	if err != nil {
-		t.Fatalf("GET canonical detail: %v", err)
-	}
-	token := csrfToken(t, readBody(t, res))
-	res, err = client.PostForm(srv.URL+fmt.Sprintf("/w/default/issues/%d/comments", issueID), url.Values{
-		"_token": {token},
-		"body":   {"wrong workspace"},
-	})
-	if err != nil {
-		t.Fatalf("POST wrong-workspace issue comment: %v", err)
-	}
-	_ = readBody(t, res)
-	if res.StatusCode != http.StatusNotFound {
-		t.Fatalf("wrong-workspace POST status = %d, want 404", res.StatusCode)
-	}
+	client.Get(fmt.Sprintf("/w/team/issues/%d", issue.ID)).AssertOK()
+	client.Post(fmt.Sprintf("/w/default/issues/%d/comments", issue.ID), url.Values{
+		"body": {"wrong workspace"},
+	}).AssertNotFound()
 }

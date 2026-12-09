@@ -5,72 +5,45 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
-	"strings"
 	"testing"
 
-	"github.com/podhmo/go-classic-mpa-sample/internal/store"
+	"go.laravel.com/model"
+
+	"github.com/podhmo/go-classic-mpa-sample/actions"
+	"github.com/podhmo/go-classic-mpa-sample/database/factories"
+	"github.com/podhmo/go-classic-mpa-sample/models"
+	"github.com/podhmo/go-classic-mpa-sample/tests"
 )
 
 func TestStaleIssueEditValidationPreservesSubmittedVersion(t *testing.T) {
-	srv, st := newExperimentServer(t)
-	defer srv.Close()
-	client := experimentClient(t)
+	client := tests.New(t)
+	ws := workspaceBySlug(t, client.Context(), "default")
+	issue := client.Create(factories.Issue.For("workspace", ws), func(issue *models.Issue) {
+		issue.Title = "stale validation target"
+		issue.Body = "before"
+	})
+	editURL := fmt.Sprintf("/w/default/issues/%d/edit", issue.ID)
+	client.Get(editURL).AssertOK()
 
-	issueID, err := st.CreateIssue(t.Context(), 1, store.IssueInput{Title: "stale validation target", Body: "before"}, 0)
-	if err != nil {
+	if err := actions.UpdateIssue(client.Context(), issue.ID, actions.IssueInput{Title: "concurrent title", Body: "concurrent body"}); err != nil {
 		t.Fatal(err)
 	}
-	path := fmt.Sprintf("/w/default/issues/%d/edit", issueID)
-	res, err := client.Get(srv.URL + path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	token := csrfToken(t, readBody(t, res))
-
-	if err := st.UpdateIssue(t.Context(), issueID, store.IssueInput{Title: "concurrent title", Body: "concurrent body"}); err != nil {
-		t.Fatal(err)
-	}
-	res, err = client.PostForm(srv.URL+path, url.Values{
-		"_token":  {token},
+	client.WithoutRedirects().From(editURL).Post(editURL, url.Values{
 		"title":   {""},
 		"body":    {"stale draft body"},
 		"version": {"1"},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	_ = readBody(t, res)
-	if res.StatusCode != http.StatusFound {
-		t.Fatalf("invalid stale edit status = %d, want redirect-back 302", res.StatusCode)
-	}
-	res, err = client.Get(getRedirectBack(t, srv.URL, res))
-	if err != nil {
-		t.Fatal(err)
-	}
-	body := readBody(t, res)
-	for _, want := range []string{`name="version" value="1"`, `>stale draft body</textarea>`} {
-		if !strings.Contains(body, want) {
-			t.Errorf("stale validation re-render missing %q", want)
-		}
-	}
-	if strings.Contains(body, `name="version" value="2"`) {
-		t.Error("stale validation re-render replaced the submitted version with the current row version")
-	}
+	}).AssertRedirectBackWithErrors("title")
+	client.Get(editURL).AssertOK().
+		AssertSee(`name="version" value="1"`).
+		AssertSee(`>stale draft body</textarea>`).
+		AssertDontSee(`name="version" value="2"`)
 
-	res, err = client.PostForm(srv.URL+path, url.Values{
-		"_token":  {token},
+	client.Post(editURL, url.Values{
 		"title":   {"corrected title"},
 		"body":    {"stale draft body"},
 		"version": {"1"},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	_ = readBody(t, res)
-	if res.StatusCode != http.StatusConflict {
-		t.Fatalf("corrected stale edit status = %d, want 409", res.StatusCode)
-	}
-	updated, err := st.GetIssue(t.Context(), issueID)
+	}).AssertStatus(http.StatusConflict)
+	updated, err := model.Find[models.Issue](client.Context(), issue.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,69 +51,42 @@ func TestStaleIssueEditValidationPreservesSubmittedVersion(t *testing.T) {
 		t.Errorf("stale corrected edit overwrote concurrent update: %+v", updated)
 	}
 
-	res, err = client.PostForm(srv.URL+path, url.Values{
-		"_token": {token},
-		"title":  {"missing version overwrite"},
-		"body":   {"missing version body"},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	_ = readBody(t, res)
-	if res.StatusCode != http.StatusConflict {
-		t.Fatalf("missing-version edit status = %d, want 409", res.StatusCode)
-	}
+	client.Post(editURL, url.Values{
+		"title": {"missing version overwrite"},
+		"body":  {"missing version body"},
+	}).AssertStatus(http.StatusConflict)
 }
 
 func TestStaleIssueEditPartialValidationPreservesSubmittedVersion(t *testing.T) {
-	srv, st := newExperimentServer(t)
-	defer srv.Close()
-	client := experimentClient(t)
+	client := tests.New(t)
+	ws := workspaceBySlug(t, client.Context(), "default")
+	issue := client.Create(factories.Issue.For("workspace", ws), func(issue *models.Issue) {
+		issue.Title = "partial stale validation target"
+		issue.Body = "before"
+	})
+	editURL := fmt.Sprintf("/w/default/issues/%d/edit", issue.ID)
+	client.Get(editURL).AssertOK()
+	partialClient := client.WithHeader("X-Partial", "1")
 
-	issueID, err := st.CreateIssue(t.Context(), 1, store.IssueInput{Title: "partial stale validation target", Body: "before"}, 0)
-	if err != nil {
+	if err := actions.UpdateIssue(client.Context(), issue.ID, actions.IssueInput{Title: "concurrent title", Body: "concurrent body"}); err != nil {
 		t.Fatal(err)
 	}
-	path := fmt.Sprintf("/w/default/issues/%d/edit", issueID)
-	res, err := client.Get(srv.URL + path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	token := csrfToken(t, readBody(t, res))
-
-	if err := st.UpdateIssue(t.Context(), issueID, store.IssueInput{Title: "concurrent title", Body: "concurrent body"}); err != nil {
-		t.Fatal(err)
-	}
-	res = postPartialForm(t, client, srv.URL+path, url.Values{
-		"_token":  {token},
+	res := partialClient.Post(editURL, url.Values{
 		"title":   {""},
 		"body":    {"stale partial draft"},
 		"version": {"1"},
 	})
-	body := readBody(t, res)
-	if res.StatusCode != http.StatusUnprocessableEntity {
-		t.Fatalf("invalid stale partial status = %d, want 422", res.StatusCode)
-	}
-	for _, want := range []string{`name="version" value="1"`, `>stale partial draft</textarea>`} {
-		if !strings.Contains(body, want) {
-			t.Errorf("stale partial form missing %q", want)
-		}
-	}
-	if strings.Contains(body, `name="version" value="2"`) {
-		t.Error("stale partial form replaced the submitted version with the current row version")
-	}
+	res.AssertStatus(http.StatusUnprocessableEntity).
+		AssertSee(`name="version" value="1"`).
+		AssertSee(`>stale partial draft</textarea>`).
+		AssertDontSee(`name="version" value="2"`)
 
-	res = postPartialForm(t, client, srv.URL+path, url.Values{
-		"_token":  {token},
+	partialClient.Post(editURL, url.Values{
 		"title":   {"corrected partial title"},
 		"body":    {"stale partial draft"},
 		"version": {"1"},
-	})
-	_ = readBody(t, res)
-	if res.StatusCode != http.StatusConflict {
-		t.Fatalf("corrected stale partial status = %d, want 409", res.StatusCode)
-	}
-	updated, err := st.GetIssue(t.Context(), issueID)
+	}).AssertStatus(http.StatusConflict)
+	updated, err := model.Find[models.Issue](client.Context(), issue.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -150,68 +96,36 @@ func TestStaleIssueEditPartialValidationPreservesSubmittedVersion(t *testing.T) 
 }
 
 func TestStaleDiscussionEditValidationPreservesSubmittedVersion(t *testing.T) {
-	srv, st := newExperimentServer(t)
-	defer srv.Close()
-	client := experimentClient(t)
+	client := tests.New(t)
+	ws := workspaceBySlug(t, client.Context(), "default")
+	category := discussionCategoryBySlug(t, client.Context(), "general")
+	discussion := client.Create(factories.Discussion.For("workspace", ws).For("category", category), func(discussion *models.Discussion) {
+		discussion.Title = "stale validation target"
+		discussion.Body = "before"
+	})
+	editURL := fmt.Sprintf("/w/default/discussions/%d/edit", discussion.ID)
+	client.Get(editURL).AssertOK()
 
-	categories, err := st.ListDiscussionCategories(t.Context())
-	if err != nil || len(categories) == 0 {
-		t.Fatalf("ListDiscussionCategories: %v len=%d", err, len(categories))
-	}
-	discussionID, err := st.CreateDiscussion(t.Context(), 1, store.DiscussionInput{Title: "stale validation target", Body: "before", CategoryID: categories[0].ID}, 0)
-	if err != nil {
+	if err := actions.UpdateDiscussion(client.Context(), discussion.ID, actions.DiscussionInput{Title: "concurrent title", Body: "concurrent body", CategoryID: category.ID}); err != nil {
 		t.Fatal(err)
 	}
-	path := fmt.Sprintf("/w/default/discussions/%d/edit", discussionID)
-	res, err := client.Get(srv.URL + path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	token := csrfToken(t, readBody(t, res))
-
-	if err := st.UpdateDiscussion(t.Context(), discussionID, store.DiscussionInput{Title: "concurrent title", Body: "concurrent body", CategoryID: categories[0].ID}); err != nil {
-		t.Fatal(err)
-	}
-	res, err = client.PostForm(srv.URL+path, url.Values{
-		"_token":      {token},
+	client.WithoutRedirects().From(editURL).Post(editURL, url.Values{
 		"title":       {""},
 		"body":        {"stale discussion draft"},
-		"category_id": {strconv.FormatInt(categories[0].ID, 10)},
+		"category_id": {strconv.FormatInt(category.ID, 10)},
 		"version":     {"1"},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	_ = readBody(t, res)
-	if res.StatusCode != http.StatusFound {
-		t.Fatalf("invalid stale discussion edit status = %d, want redirect-back 302", res.StatusCode)
-	}
-	res, err = client.Get(getRedirectBack(t, srv.URL, res))
-	if err != nil {
-		t.Fatal(err)
-	}
-	body := readBody(t, res)
-	for _, want := range []string{`name="version" value="1"`, `>stale discussion draft</textarea>`} {
-		if !strings.Contains(body, want) {
-			t.Errorf("stale discussion validation re-render missing %q", want)
-		}
-	}
+	}).AssertRedirectBackWithErrors("title")
+	client.Get(editURL).AssertOK().
+		AssertSee(`name="version" value="1"`).
+		AssertSee(`>stale discussion draft</textarea>`)
 
-	res, err = client.PostForm(srv.URL+path, url.Values{
-		"_token":      {token},
+	client.Post(editURL, url.Values{
 		"title":       {"corrected discussion title"},
 		"body":        {"stale discussion draft"},
-		"category_id": {strconv.FormatInt(categories[0].ID, 10)},
+		"category_id": {strconv.FormatInt(category.ID, 10)},
 		"version":     {"1"},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	_ = readBody(t, res)
-	if res.StatusCode != http.StatusConflict {
-		t.Fatalf("corrected stale discussion edit status = %d, want 409", res.StatusCode)
-	}
-	updated, err := st.GetDiscussion(t.Context(), discussionID)
+	}).AssertStatus(http.StatusConflict)
+	updated, err := model.Find[models.Discussion](client.Context(), discussion.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -221,131 +135,75 @@ func TestStaleDiscussionEditValidationPreservesSubmittedVersion(t *testing.T) {
 }
 
 func TestStaleCommentEditValidationPreservesSubmittedVersion(t *testing.T) {
-	srv, st := newExperimentServer(t)
-	defer srv.Close()
-	client := experimentClient(t)
+	client := tests.New(t)
+	ws := workspaceBySlug(t, client.Context(), "default")
+	issue := client.Create(factories.Issue.For("workspace", ws), func(issue *models.Issue) {
+		issue.Title = "comment stale target"
+		issue.Body = "body"
+	})
+	comment, err := actions.CreateComment(client.Context(), issue.ID, "before", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	editURL := fmt.Sprintf("/w/default/issues/%d/comments/%d/edit", issue.ID, comment.ID)
+	client.Get(editURL).AssertOK()
 
-	issueID, err := st.CreateIssue(t.Context(), 1, store.IssueInput{Title: "comment stale target", Body: "body"}, 0)
-	if err != nil {
+	if err := actions.UpdateComment(client.Context(), issue.ID, comment.ID, "concurrent body", 1); err != nil {
 		t.Fatal(err)
 	}
-	commentID, err := st.CreateComment(t.Context(), issueID, "before", 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	path := fmt.Sprintf("/w/default/issues/%d/comments/%d/edit", issueID, commentID)
-	res, err := client.Get(srv.URL + path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	token := csrfToken(t, readBody(t, res))
-
-	if err := st.UpdateCommentVersion(t.Context(), issueID, commentID, "concurrent body", 1); err != nil {
-		t.Fatal(err)
-	}
-	res, err = client.PostForm(srv.URL+path, url.Values{
-		"_token":  {token},
+	client.WithoutRedirects().From(editURL).Post(editURL, url.Values{
 		"body":    {""},
 		"version": {"1"},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	_ = readBody(t, res)
-	if res.StatusCode != http.StatusFound {
-		t.Fatalf("invalid stale comment edit status = %d, want redirect-back 302", res.StatusCode)
-	}
-	res, err = client.Get(getRedirectBack(t, srv.URL, res))
-	if err != nil {
-		t.Fatal(err)
-	}
-	body := readBody(t, res)
-	if !strings.Contains(body, `name="version" value="1"`) {
-		t.Errorf("stale comment validation re-render does not preserve version 1")
-	}
+	}).AssertRedirectBackWithErrors("body")
+	client.Get(editURL).AssertOK().
+		AssertSee(`name="version" value="1"`)
 
-	res, err = client.PostForm(srv.URL+path, url.Values{
-		"_token":  {token},
+	client.Post(editURL, url.Values{
 		"body":    {"corrected comment body"},
 		"version": {"1"},
-	})
+	}).AssertStatus(http.StatusConflict)
+	updated, err := model.Find[models.Comment](client.Context(), comment.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	_ = readBody(t, res)
-	if res.StatusCode != http.StatusConflict {
-		t.Fatalf("corrected stale comment edit status = %d, want 409", res.StatusCode)
-	}
-	comment, err := st.GetComment(t.Context(), issueID, commentID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if comment.Body != "concurrent body" {
-		t.Errorf("stale corrected comment edit overwrote concurrent update: %+v", comment)
+	if updated.Body != "concurrent body" {
+		t.Errorf("stale corrected comment edit overwrote concurrent update: %+v", updated)
 	}
 }
 
 func TestStaleLabelEditValidationPreservesSubmittedVersion(t *testing.T) {
-	srv, st := newExperimentServer(t)
-	defer srv.Close()
-	client := experimentClient(t)
+	client := tests.New(t)
+	ws := workspaceBySlug(t, client.Context(), "default")
+	label := client.Create(factories.Label.For("workspace", ws), func(label *models.Label) {
+		label.Name = "stale-label"
+		label.Color = "#123456"
+	})
+	editURL := fmt.Sprintf("/w/default/labels/%d/edit", label.ID)
+	client.Get(editURL).AssertOK()
 
-	labelID, err := st.CreateLabel(t.Context(), 1, store.KindLabelIssue, store.LabelInput{Name: "stale-label", Color: "#123456"})
-	if err != nil {
+	if err := actions.UpdateLabel(client.Context(), label.ID, actions.LabelInput{Name: "concurrent-label", Color: "#654321"}); err != nil {
 		t.Fatal(err)
 	}
-	path := fmt.Sprintf("/w/default/labels/%d/edit", labelID)
-	res, err := client.Get(srv.URL + path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	token := csrfToken(t, readBody(t, res))
-
-	if err := st.UpdateLabel(t.Context(), labelID, store.LabelInput{Name: "concurrent-label", Color: "#654321"}); err != nil {
-		t.Fatal(err)
-	}
-	res, err = client.PostForm(srv.URL+path, url.Values{
-		"_token":  {token},
+	client.WithoutRedirects().From(editURL).Post(editURL, url.Values{
 		"name":    {"stale-label"},
 		"color":   {"red"},
-		"kind":    {store.KindLabelIssue},
+		"kind":    {"issue"},
 		"version": {"1"},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	_ = readBody(t, res)
-	if res.StatusCode != http.StatusFound {
-		t.Fatalf("invalid stale label edit status = %d, want redirect-back 302", res.StatusCode)
-	}
-	res, err = client.Get(getRedirectBack(t, srv.URL, res))
-	if err != nil {
-		t.Fatal(err)
-	}
-	body := readBody(t, res)
-	if !strings.Contains(body, `name="version" value="1"`) {
-		t.Errorf("stale label validation re-render does not preserve version 1")
-	}
+	}).AssertRedirectBackWithErrors("color")
+	client.Get(editURL).AssertOK().
+		AssertSee(`name="version" value="1"`)
 
-	res, err = client.PostForm(srv.URL+path, url.Values{
-		"_token":  {token},
+	client.Post(editURL, url.Values{
 		"name":    {"corrected-label"},
 		"color":   {"#abcdef"},
-		"kind":    {store.KindLabelIssue},
+		"kind":    {"issue"},
 		"version": {"1"},
-	})
+	}).AssertStatus(http.StatusConflict)
+	updated, err := model.Find[models.Label](client.Context(), label.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	_ = readBody(t, res)
-	if res.StatusCode != http.StatusConflict {
-		t.Fatalf("corrected stale label edit status = %d, want 409", res.StatusCode)
-	}
-	label, err := st.GetLabel(t.Context(), labelID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if label.Name != "concurrent-label" || label.Color != "#654321" {
-		t.Errorf("stale corrected label edit overwrote concurrent update: %+v", label)
+	if updated.Name != "concurrent-label" || updated.Color != "#654321" {
+		t.Errorf("stale corrected label edit overwrote concurrent update: %+v", updated)
 	}
 }

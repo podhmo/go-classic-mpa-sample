@@ -145,6 +145,7 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
     - [x] **discussion detail/post/answer/moderation route の laraveltest 移行**: detail fragments、thread/reply create/edit/delete、answer mark、hide/unhide、markdown/canonical redirectを移す。
       - [x] **discussion detail/fragments/post create の laraveltest 移行**: detail renderer、threads/replies fragments、thread/reply create validationとpartial appendを移す。
       - [x] **discussion answer/moderation/markdown/canonical route の laraveltest 移行**: answer mark、thread/reply edit/delete/hide/unhide、markdown export、canonical workspace redirectを移す。
+  - [x] **stale validation/canonical workspace test の laraveltest 移行**: issue/discussion/comment/label editのstale validationとissue canonical workspace redirectをfactory graphとwebtest assertionsへ移す。
 
 - [x] **zatu local backend の legacy store embedding 除去**: localBackendが全Backend methodをproduction load/actionでimplement済みかを確認し、embedded fallbackとschema ownership残差を小さく外す。
 - [x] **zatu local CLI testsのproduction backend化**: localOptionsがclassic store seamへ寄っている既存testを default localBackend へ段階移行し、frozen output/error contractの差分を分類する。
