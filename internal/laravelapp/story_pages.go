@@ -187,6 +187,14 @@ func StoryLaravelPullEdit() {
 	fmt.Print(laravelstory.RenderPage("/pulls/601/edit", "default"))
 }
 
+// StoryLaravelPullDetail renders live merge state, pinned-commit warning
+// placement, conversation comments, anchors, and moderation controls.
+//
+//storybook:group renderLaravelPullDetail
+func StoryLaravelPullDetail() {
+	fmt.Print(laravelstory.RenderPage("/pulls/601", "default"))
+}
+
 // StoryLaravelWorkspaceList renders the migrated workspace index with
 // several rows, counts, and the live-update fragment/script wiring.
 //

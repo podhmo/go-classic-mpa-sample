@@ -60,6 +60,12 @@ var fixturePulls = []*store.PullRequest{
 	{ID: 603, BaseRef: "refs/heads/main", HeadRef: "refs/heads/feat/pin-repair", Title: "Repair stale pull pins", Body: "Fixture.", Status: store.PRStatusClosed, Version: 1, CreatedAt: time.Date(2026, 12, 4, 8, 0, 0, 0, time.UTC), UpdatedAt: time.Date(2026, 12, 4, 9, 0, 0, 0, time.UTC)},
 }
 
+var fixturePRComments = []*store.PRComment{
+	{ID: 701, PRID: 601, Body: "Conversation comment fixture with **markdown**.", Version: 1, CreatedAt: time.Date(2026, 12, 6, 9, 0, 0, 0, time.UTC)},
+	{ID: 702, PRID: 601, Path: "internal/live/client.js", Line: 12, Side: "right", AnchorSHA: "abcdef0123456789abcdef0123456789abcdef01", DiffSnippet: "@@ -10,6 +10,7 @@", Body: "Anchored fixture.", Version: 1, CreatedAt: time.Date(2026, 12, 6, 9, 15, 0, 0, time.UTC)},
+	{ID: 703, PRID: 601, Body: "Hidden moderation fixture.", Version: 1, CreatedAt: time.Date(2026, 12, 6, 9, 30, 0, 0, time.UTC), Moderation: store.Moderation{Hidden: true, HiddenReason: store.HideReasonOutdated}},
+}
+
 var fixtureIssues = []*store.Issue{
 	{ID: 101, WorkspaceID: 1, Title: "Migrate the issue list", Body: "Laravel vertical slice fixture.", Status: store.StatusOpen, Version: 1, CreatedAt: time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC), UpdatedAt: time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC)},
 	{ID: 102, WorkspaceID: 1, Title: "Compare pagination contracts", Body: "Fixture.", Status: store.StatusOpen, Version: 1, CreatedAt: time.Date(2026, 12, 4, 9, 0, 0, 0, time.UTC), UpdatedAt: time.Date(2026, 12, 4, 9, 0, 0, 0, time.UTC)},
@@ -212,6 +218,28 @@ func (s fixtureStore) CreatePullRequest(context.Context, store.PRInput, int64, f
 
 func (s fixtureStore) UpdatePullRequest(context.Context, int64, store.PRInput) error {
 	panic("storybook: UpdatePullRequest not implemented")
+}
+
+func (s fixtureStore) ListPRComments(_ context.Context, prID int64) ([]*store.PRComment, error) {
+	out := make([]*store.PRComment, 0, len(fixturePRComments))
+	for _, comment := range fixturePRComments {
+		if comment.PRID == prID {
+			out = append(out, comment)
+		}
+	}
+	return out, nil
+}
+
+func (s fixtureStore) UpdatePRCommentVersion(context.Context, int64, int64, string, int64) error {
+	panic("storybook: UpdatePRCommentVersion not implemented")
+}
+
+func (s fixtureStore) DeletePRComment(context.Context, int64, int64) error {
+	panic("storybook: DeletePRComment not implemented")
+}
+
+func (s fixtureStore) SetPRCommentHidden(context.Context, int64, int64, string) error {
+	panic("storybook: SetPRCommentHidden not implemented")
 }
 
 var fixtureLabels = []*store.Label{
@@ -495,6 +523,24 @@ func (fixturePullRepo) RevParse(context.Context, string) (string, error) {
 	return "0123456789abcdef0123456789abcdef01234567", nil
 }
 
+func (fixturePullRepo) RevParsePair(context.Context, string, string) (string, string, error) {
+	return "0123456789abcdef0123456789abcdef01234567", "abcdef0123456789abcdef0123456789abcdef01", nil
+}
+
+func (fixturePullRepo) Log(context.Context, string, string) ([]gitrepo.Commit, error) {
+	return []gitrepo.Commit{
+		{SHA: "abcdef0123456789abcdef0123456789abcdef01", ShortSHA: "abcdef0", Subject: "Refetch pull fragments", Author: "fixture", Date: time.Date(2026, 12, 6, 8, 30, 0, 0, time.UTC)},
+	}, nil
+}
+
+func (fixturePullRepo) CheckMergeResolved(context.Context, string, string) (*gitrepo.MergeCheck, error) {
+	return &gitrepo.MergeCheck{Status: gitrepo.MergeClean}, nil
+}
+
+func (fixturePullRepo) PinRepairState(_ context.Context, id int64, _ string) (bool, string, error) {
+	return id == 601, "", nil
+}
+
 func (fixturePullRepo) PinHead(context.Context, int64, string) error {
 	return nil
 }
@@ -600,6 +646,20 @@ func isLiveFixturePath(r *http.Request) bool {
 		return true
 	}
 	parts := strings.Split(strings.Trim(path, "/"), "/")
+	if len(parts) >= 3 && parts[0] == "pulls" {
+		id, err := strconv.ParseInt(parts[1], 10, 64)
+		if err != nil {
+			return false
+		}
+		st := fixtureStore{workspaces: fixture(requestFixtureName(r)), labels: fixtureLabels}
+		if _, err := st.GetPullRequest(r.Context(), id); err != nil {
+			return false
+		}
+		if len(parts) == 3 && parts[2] == "events" {
+			return true
+		}
+		return len(parts) == 4 && parts[2] == "fragments" && (parts[3] == "article" || parts[3] == "comments")
+	}
 	if len(parts) < 4 || parts[0] != "w" {
 		return false
 	}

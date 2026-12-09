@@ -1082,3 +1082,9 @@ store 側は create/delete だけでなく、list row に表示される title/c
 - **`pullsOn bool` は捨てる**: list/create/edit は `Refs`・`NormalizeRef`・`RevParse`・`PinHead` を必要とするため、route/nav の有無だけの bool では shell を実装できない。`laravelapp.New` は metadata shell が使う operation だけを持つ `PullRepo` interface を受け、`*gitrepo.Repo` はそれを満たす1実装に留める。
 - **production では nil を明示的に interface へ変換する**: `*gitrepo.Repo` の nil をそのまま interface 引数へ渡すと non-nil interface になり、repo 無効環境でも `/pulls` route/nav が出る。`cmd/zatudan` では `repo != nil` のときだけ `PullRepo` へ代入する。
 - **storybook fixture は git subprocess を持たない**: `fixturePullRepo` が refs/current branch の fixed corpus を返し、fixture store は static PR rows を返す。storybook では render contract だけを見て、create pin や merge semantics は実 git repo を使う feature test に残す。
+
+## Laravel pull detail の moderation view は共有 partial と既存 confirm/edit view で組む（2026-12-09）
+
+- **comment actions は define block を複写しない**: Laravel view closure では別 view の `{{define}}` を借用できないため、issue/pull 共通の edit/hide/unhide/delete controls は `resources/views/shared/comment_actions.html` に置き、`shared.comment_actions` を URL パラメータ付き dict で呼ぶ。moderation form の CSRF/partial replace/announce contract は1ファイルに集約する。
+- **PR comment edit/delete の full page は issue用 view を再利用する**: title/version/body/cancel URL だけの同型 form で、対象 resource 名がテンプレートへ漏れない。PR 側は `/pulls/{id}/comments/{cid}` の Action/CancelURL を持つ page model を渡し、view 複製を避ける。
+- **detail の status/repair/merge はまだ legacy endpoint へ向ける**: この slice は read/comment moderation のみを移す。Laravel-rendered form には既に `csrfField` を埋めておくが、legacy endpoint は未知 field を無視するため移行途中の動作を変えない。git mutation slice で endpoint ごと Laravel へ移す。

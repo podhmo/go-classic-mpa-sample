@@ -128,33 +128,9 @@
   <div class="comment-body markdown-body">{{markdownWS .Workspace .C.Body}}</div>
   {{end}}
   <div class="comment-actions">
-    {{template "comment_actions" (dict "C" .C "Noun" "comment" "Base" (printf "/w/%s/issues/%d/comments/%d" $.Workspace.Slug .C.IssueID .C.ID) "Target" (printf "#comment-%d" .C.ID))}}
+    {{template "shared.comment_actions" (dict "C" .C "Noun" "comment" "Base" (printf "/w/%s/issues/%d/comments/%d" $.Workspace.Slug .C.IssueID .C.ID) "Target" (printf "#comment-%d" .C.ID))}}
   </div>
 </li>
-{{end}}
-
-{{define "comment_actions"}}
-<a class="comment-action" href="{{.Base}}/edit" aria-label="{{AriaEditNoun (noun .Noun) .C.ID}}">{{BtnEdit}}</a>
-{{if .C.Hidden}}
-<form method="post" action="{{.Base}}/unhide" class="inline-form" data-partial data-partial-mode="replace" data-partial-target="{{.Target}}" data-partial-announce="{{AnnounceRestored (nounTitle .Noun)}}">
-  {{csrfField}}
-  <button type="submit" class="comment-action" aria-label="{{AriaUnhideNoun (noun .Noun) .C.ID}}">{{ActUnhide}}</button>
-</form>
-{{else}}
-<details class="comment-hide">
-  <summary class="comment-action" aria-label="{{AriaHideNoun (noun .Noun) .C.ID}}">{{ActHide}}</summary>
-  <form method="post" action="{{.Base}}/hide" class="hide-form" data-partial data-partial-mode="replace" data-partial-target="{{.Target}}" data-partial-announce="{{AnnounceHidden (nounTitle .Noun)}}">
-    {{csrfField}}
-    <label for="hide-reason-{{.Noun}}-{{.C.ID}}">{{HideReasonLabel}}</label>
-    <select id="hide-reason-{{.Noun}}-{{.C.ID}}" name="reason" required>
-      <option value="" disabled selected>{{HideSelect}}</option>
-      {{range hideReasons}}<option value="{{.}}">{{hideReasonLabel .}}</option>{{end}}
-    </select>
-    <button type="submit" class="comment-action">{{HideNounSubmit (noun .Noun)}}</button>
-  </form>
-</details>
-{{end}}
-<a class="comment-action comment-action-danger" href="{{.Base}}/delete" aria-label="{{AriaDeleteNoun (noun .Noun) .C.ID}}">{{BtnDelete}}</a>
 {{end}}
 
 {{define "issue_comment_form"}}

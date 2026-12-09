@@ -420,3 +420,23 @@ server-side feature test では、GET form の CSRF/select options、CSRF mismat
 upgrade 後の追加摩擦として、root `go.mod` を v0.3.0 に上げても `cmd/storybook/go.mod` の indirect `go.laravel.com` は v0.2.0 のまま残り、nested module test が `go mod tidy` を要求した。今回は storybook module も v0.3.0 へ tidy した。framework upgrade 時は root だけでなく nested module まで確認する必要がある。
 
 minigo/x/storybook 側の新しい不足は出なかった。compiled host boundary のまま fake repo を constructor injection できたため、pulls fixture のために minigo 側へ迂回は追加していない。
+
+## 25. pulls detail live/moderation slice（2026-12-09）
+
+`GET /pulls/{id}`、detail SSE、article/comments fragments、comment edit/delete/hide/unhide を Laravel route/view へ移した。`POST /pulls/{id}/comments` は予定どおりまだ legacy endpoint のままで、Laravel detail の comment form は `_token` を出しつつ legacy へ POST する。legacy は未知 field を無視するため no-JS 投稿は壊れない。
+
+実装メモ:
+
+- `PullRepo` interface を detail が必要とする `RevParsePair` / `Log` / `CheckMergeResolved` / `PinRepairState` へ広げた。open PR は live ref resolve 後の SHA で log/merge check を行い、closed/merged PR は recorded SHA と pin ref の archive range を使う。git error は legacy と同じく degraded display（commit/merge status なし）で、detail自体は render する。
+- pin repair warning も legacy contract を移した。open PR は pin 存在だけ、closed/merged PR は `HeadSHA` 一致を見る。repair form はまだ legacy endpoint へ向くが、後続 slice に備えて `_token` は既に埋めてある。
+- comments fragment は `ids` なしで全件 resync、`ids` ありで対象 `<li>` だけ返す。malformed id は 400。先頭に `pr_meta` swap node を載せる形は legacy と同じ。
+- comment edit/delete の full page は issue 用 view を再利用し、action/cancel URL だけ PR 向け model に差し替えた。edit は positive version 必須で、missing/non-positive は 409、stale version は store conflict として 409。delete は確認 GET + POST 303。
+- hide/unhide は store commit event に任せ、handler から二重 publish しない。invalid hide reason は 400、no-JS は detail anchor へ 303、`X-Partial` は updated row を読み直して `pr_comment` fragment を返す。
+- detail SSE は `events.PullRequestTopic(id)` を subscribe し、invalidation hint を `id/event/data` 付きで流す。payload render はせず、fragment endpoint 側が store/live git data を読み直す。
+- moderation controls は初め `issues.show` の `comment_actions` block を直接参照しようとして missing template になった。Laravel view closure は別 view の `{{define}}` を借用しないため、`resources/views/shared/comment_actions.html` を独立 view file として追加し、issue/pull 両方から `shared.comment_actions` を参照する形にした。この挙動は pitfalls.md に記録した。
+
+server-side feature test では、live commit subject/clean merge/pin warning、article fragment が full HTML を含まないこと、comments fragment の CSRF token・ids filter・bad ids 400、edit GET/POST/ edited marker/version conflict、delete confirm/POST、hide invalid reason/partial fragment/unhide no-JS redirect、SSE frame/topic を固定した。fixture/storybook には open PR detail、conversation/anchored/hidden comments、pin warning、fake merge state、fake commit log を追加した。`make storybook-library` で `StoryLaravelPullDetail` を curl し、live fragment proxy `/pulls/601/fragments/comments` も 200 を確認した。
+
+移行途中の既知 edge として、Laravel detail から legacy comment create へ partial POST すると、即時 append される `<li>` は legacy renderer 由来なので moderation form に `_token` がない瞬間がありうる。store commit event が detail SSE へ流れ、Laravel comments fragment へ置き換われば解消するが、SSE 到着前に hide/unhide すると CSRF 403 になりうる。次の files/comment creation slice で create POST 自体を Laravel へ移すまでの transitional mismatch とする。boundary 自体は feature test で固定し、`_token` 付き no-JS POST は 303、`X-Partial` POST は legacy fragment 200 で comment row が作られることを確認した。
+
+storybook 側では unified library fallback が `/pulls` top-level live endpoint を Laravel fixture へ流せず、consumer の narrow proxy に fixture ID whitelist を追加した。minigo/x/storybook の不具合というより per-book absolute path routing hook がない friction なので、詳細は `storybook-with-minigo.md` に記録した。別途、detail meta が legacy から `· · Last updated` と二重中点になる既存表示バグを見つけたため bugs.md #45 に記録した。今回は parity を優先して直していない。

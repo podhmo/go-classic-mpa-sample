@@ -128,7 +128,7 @@ func newWithConfigure(st appStore, legacy http.Handler, repo PullRepo, hub *even
 	issues := &Issues{store: st, hub: hub}
 	discussions := &Discussions{store: st, hub: hub}
 	preview := &Preview{store: st}
-	pulls := &Pulls{store: st, repo: repo}
+	pulls := &Pulls{store: st, repo: repo, hub: hub}
 	auth := &Auth{store: st}
 	compat := &LegacyCompat{store: st, legacy: legacy}
 
@@ -218,8 +218,18 @@ func newWithConfigure(st appStore, legacy http.Handler, repo PullRepo, hub *even
 					localized(route.Get("/pulls", pulls.Index)).Name("pulls.index")
 					localized(route.Get("/pulls/new", pulls.Create)).Name("pulls.create")
 					localized(route.Post("/pulls", pulls.Store)).Name("pulls.store")
+					localized(route.Get("/pulls/{id}", pulls.Show)).Name("pulls.show")
+					localized(route.Get("/pulls/{id}/events", pulls.DetailEvents)).Name("pulls.events.detail")
+					localized(route.Get("/pulls/{id}/fragments/article", pulls.ArticleFragment)).Name("pulls.fragments.article")
+					localized(route.Get("/pulls/{id}/fragments/comments", pulls.CommentsFragment)).Name("pulls.fragments.comments")
 					localized(route.Get("/pulls/{id}/edit", pulls.Edit)).Name("pulls.edit")
 					localized(route.Post("/pulls/{id}/edit", pulls.Update)).Name("pulls.update")
+					localized(route.Get("/pulls/{id}/comments/{cid}/edit", pulls.EditComment)).Name("pulls.comments.edit")
+					localized(route.Post("/pulls/{id}/comments/{cid}/edit", pulls.UpdateComment)).Name("pulls.comments.update")
+					localized(route.Get("/pulls/{id}/comments/{cid}/delete", pulls.DeleteComment)).Name("pulls.comments.delete")
+					localized(route.Post("/pulls/{id}/comments/{cid}/delete", pulls.DestroyComment)).Name("pulls.comments.destroy")
+					localized(route.Post("/pulls/{id}/comments/{cid}/hide", pulls.HideComment)).Name("pulls.comments.hide")
+					localized(route.Post("/pulls/{id}/comments/{cid}/unhide", pulls.UnhideComment)).Name("pulls.comments.unhide")
 				}
 
 				// Workspace-less compatibility redirects keep the legacy method/body

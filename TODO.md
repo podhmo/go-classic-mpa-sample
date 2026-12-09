@@ -40,7 +40,7 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
   - [x] **pulls browser slice の分割判断**: git-backed PR list/detail/create/edit/files/comments/status/repair-pin/merge/events/fragments を vertical slice に分解し、gitrepo ownership と SSE/fragment/comment moderation の境界を決める。
   - [-] **pulls browser slice の移行**: 分割判断に従って pulls routes を Laravel へ移し、git-backed merge/status/comment contract、CSRF、live update、partial response を検証する。
     - [x] **pulls metadata shell slice**: `/pulls` list、`/pulls/new` + create、`/pulls/{id}/edit` + update を移し、repo injection、ref normalization、create pin、CSRF、validation、pagination/filter、version conflict を検証する。
-    - [ ] **pulls detail live/moderation slice**: detail、article/comments fragments、detail SSE、comment edit/delete/hide/unhide を移す。comment create POST は files page 側 form も同じ endpoint を使うため次 slice に残す。
+    - [x] **pulls detail live/moderation slice**: detail、article/comments fragments、detail SSE、comment edit/delete/hide/unhide を移す。comment create POST は files page 側 form も同じ endpoint を使うため次 slice に残す。
     - [ ] **pulls files/comment creation slice**: files changed page と `/pulls/{id}/comments` POST を一緒に移し、diff rendering、rename/left-side anchor、snippet snapshot、partial append、CSRF を検証する。
     - [ ] **pulls git mutation slice**: status close/reopen、repair-pin、merge confirmation/POST を移し、pin、merge reservation、conflict/dirty/concurrent update、timeout、PRG/fragment contract を検証する。
     - [ ] **pulls legacy browser cleanup**: legacy HTML pulls handlers/routes/templates/renderers の dead code を外し、API/CLI ownership を変えずに browser route の最終 parity を確認する。

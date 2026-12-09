@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/podhmo/go-classic-mpa-sample/internal/events"
 	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
@@ -39,6 +40,13 @@ func initPullTestRepo(t *testing.T) *gitrepo.Repo {
 	run("add", "a.txt")
 	run("commit", "-qm", "initial")
 	run("branch", "feat")
+	run("checkout", "-q", "feat")
+	if err := os.WriteFile(filepath.Join(dir, "b.txt"), []byte("two\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	run("add", "b.txt")
+	run("commit", "-qm", "feature change")
+	run("checkout", "-q", "main")
 
 	repo, err := gitrepo.Resolve(context.Background(), gitrepo.Options{RepoPath: dir})
 	if err != nil {
@@ -52,6 +60,12 @@ func initPullTestRepo(t *testing.T) *gitrepo.Repo {
 
 func newPullExperimentServer(t *testing.T) (*httptest.Server, *store.Store, *gitrepo.Repo) {
 	t.Helper()
+	srv, st, repo, _ := newPullExperimentServerWithHub(t)
+	return srv, st, repo
+}
+
+func newPullExperimentServerWithHub(t *testing.T) (*httptest.Server, *store.Store, *gitrepo.Repo, *events.Hub) {
+	t.Helper()
 	repo := initPullTestRepo(t)
 	st, err := store.Open(filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
@@ -63,7 +77,8 @@ func newPullExperimentServer(t *testing.T) (*httptest.Server, *store.Store, *git
 	}
 
 	legacy := legacyweb.New(st, legacyweb.WithAPIToken("test-token"), legacyweb.WithRepo(repo))
-	app, err := New(st, legacy, repo, events.NewHub())
+	hub := events.NewHub()
+	app, err := New(st, legacy, repo, hub)
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -72,16 +87,24 @@ func newPullExperimentServer(t *testing.T) (*httptest.Server, *store.Store, *git
 			t.Errorf("app.Close: %v", err)
 		}
 	})
-	return httptest.NewServer(FrontController(app, legacy)), st, repo
+	return httptest.NewServer(FrontController(app, legacy)), st, repo, hub
 }
 
 func pullPost(t *testing.T, client *http.Client, target string, values url.Values) *http.Response {
+	t.Helper()
+	return pullPostWithHeaders(t, client, target, values, nil)
+}
+
+func pullPostWithHeaders(t *testing.T, client *http.Client, target string, values url.Values, headers map[string]string) *http.Response {
 	t.Helper()
 	req, err := http.NewRequest(http.MethodPost, target, strings.NewReader(values.Encode()))
 	if err != nil {
 		t.Fatal(err)
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	for key, value := range headers {
+		req.Header.Set(key, value)
+	}
 	res, err := client.Do(req)
 	if err != nil {
 		t.Fatalf("POST %s: %v", target, err)
@@ -423,5 +446,325 @@ func TestPullEditValidationAndVersionConflict(t *testing.T) {
 	res.Body.Close()
 	if res.StatusCode != http.StatusConflict {
 		t.Fatalf("stale update status = %d, want 409", res.StatusCode)
+	}
+}
+
+func seedOpenPull(t *testing.T, st *store.Store, repo *gitrepo.Repo) *store.PullRequest {
+	t.Helper()
+	baseSHA, headSHA, err := repo.RevParsePair(t.Context(), "refs/heads/main", "refs/heads/feat")
+	if err != nil {
+		t.Fatalf("RevParsePair: %v", err)
+	}
+	id, err := st.CreatePullRequest(t.Context(), store.PRInput{
+		BaseRef: "refs/heads/main",
+		HeadRef: "refs/heads/feat",
+		BaseSHA: baseSHA,
+		HeadSHA: headSHA,
+		Title:   "detail pull",
+		Body:    "detail body",
+	}, 0, nil)
+	if err != nil {
+		t.Fatalf("CreatePullRequest: %v", err)
+	}
+	pr, err := st.GetPullRequest(t.Context(), id)
+	if err != nil {
+		t.Fatalf("GetPullRequest: %v", err)
+	}
+	return pr
+}
+
+func TestPullDetailShowsLiveGitStateAndPinWarning(t *testing.T) {
+	srv, st, repo := newPullExperimentServer(t)
+	pr := seedOpenPull(t, st, repo)
+	client := experimentClient(t)
+
+	res, err := client.Get(srv.URL + fmt.Sprintf("/pulls/%d", pr.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := readBody(t, res)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("detail status/body = %d/%.200q, want 200", res.StatusCode, body)
+	}
+	for _, want := range []string{
+		"detail pull",
+		"feature change",
+		"This branch can be merged cleanly.",
+		"The protective head pin is missing or stale",
+		`data-live-kind="pr"`,
+		`action="/pulls/1/comments"`,
+		`name="_token"`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("detail body missing %q", want)
+		}
+	}
+}
+
+func TestPullArticleAndCommentsFragments(t *testing.T) {
+	srv, st, repo := newPullExperimentServer(t)
+	pr := seedOpenPull(t, st, repo)
+	commentID, err := st.CreatePRComment(t.Context(), pr.ID, store.PRCommentInput{Body: "fragment comment"}, 0)
+	if err != nil {
+		t.Fatalf("CreatePRComment: %v", err)
+	}
+	client := experimentClient(t)
+
+	res, err := client.Get(srv.URL + fmt.Sprintf("/pulls/%d/fragments/article", pr.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := readBody(t, res)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("article fragment status/body = %d/%.200q", res.StatusCode, body)
+	}
+	for _, want := range []string{"<article", "feature change", "merge-clean", "pin is missing or stale"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("article fragment missing %q", want)
+		}
+	}
+	if strings.Contains(body, "<html") {
+		t.Error("article fragment contains a full HTML document")
+	}
+
+	res, err = client.Get(srv.URL + fmt.Sprintf("/pulls/%d/fragments/comments", pr.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	body = readBody(t, res)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("comments fragment status/body = %d/%.200q", res.StatusCode, body)
+	}
+	for _, want := range []string{"id=\"pr-meta\"", fmt.Sprintf("id=\"comment-%d\"", commentID), "fragment comment", `name="_token"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("comments fragment missing %q", want)
+		}
+	}
+
+	res, err = client.Get(srv.URL + fmt.Sprintf("/pulls/%d/fragments/comments?ids=%d", pr.ID, commentID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	body = readBody(t, res)
+	if !strings.Contains(body, fmt.Sprintf("id=\"comment-%d\"", commentID)) {
+		t.Errorf("ids fragment missing selected comment: %.200q", body)
+	}
+	res, err = client.Get(srv.URL + fmt.Sprintf("/pulls/%d/fragments/comments?ids=999", pr.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	body = readBody(t, res)
+	if strings.Contains(body, fmt.Sprintf("id=\"comment-%d\"", commentID)) {
+		t.Errorf("ids fragment included an unselected comment: %.200q", body)
+	}
+	res, err = client.Get(srv.URL + fmt.Sprintf("/pulls/%d/fragments/comments?ids=bad", pr.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusBadRequest {
+		t.Fatalf("bad ids status = %d, want 400", res.StatusCode)
+	}
+}
+
+func TestPullCommentEditAndDeleteModerationFlow(t *testing.T) {
+	srv, st, repo := newPullExperimentServer(t)
+	pr := seedOpenPull(t, st, repo)
+	commentID, err := st.CreatePRComment(t.Context(), pr.ID, store.PRCommentInput{Body: "before edit"}, 0)
+	if err != nil {
+		t.Fatalf("CreatePRComment: %v", err)
+	}
+	client := experimentClient(t)
+
+	res, err := client.Get(srv.URL + fmt.Sprintf("/pulls/%d", pr.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	token := csrfToken(t, readBody(t, res))
+
+	res, err = client.Get(srv.URL + fmt.Sprintf("/pulls/%d/comments/%d/edit", pr.ID, commentID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := readBody(t, res)
+	if res.StatusCode != http.StatusOK || !strings.Contains(body, "before edit") || !strings.Contains(body, `name="version"`) {
+		t.Fatalf("edit status/body = %d/%.200q", res.StatusCode, body)
+	}
+
+	res = pullPost(t, client, srv.URL+fmt.Sprintf("/pulls/%d/comments/%d/edit", pr.ID, commentID), pullFormValues(token, map[string]string{
+		"body":    "after edit",
+		"version": "1",
+	}))
+	res.Body.Close()
+	if res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("update status = %d, want 303", res.StatusCode)
+	}
+	comments, err := st.ListPRComments(t.Context(), pr.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(comments) != 1 || comments[0].Body != "after edit" || !comments[0].Edited() {
+		t.Fatalf("comments after edit = %+v", comments)
+	}
+
+	res = pullPost(t, client, srv.URL+fmt.Sprintf("/pulls/%d/comments/%d/edit", pr.ID, commentID), pullFormValues(token, map[string]string{
+		"body":    "stale edit",
+		"version": "1",
+	}))
+	res.Body.Close()
+	if res.StatusCode != http.StatusConflict {
+		t.Fatalf("stale update status = %d, want 409", res.StatusCode)
+	}
+
+	res, err = client.Get(srv.URL + fmt.Sprintf("/pulls/%d/comments/%d/delete", pr.ID, commentID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	body = readBody(t, res)
+	if res.StatusCode != http.StatusOK || !strings.Contains(body, "after edit") {
+		t.Fatalf("delete confirm status/body = %d/%.200q", res.StatusCode, body)
+	}
+	res = pullPost(t, client, srv.URL+fmt.Sprintf("/pulls/%d/comments/%d/delete", pr.ID, commentID), pullFormValues(token, nil))
+	res.Body.Close()
+	if res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("delete status = %d, want 303", res.StatusCode)
+	}
+	comments, err = st.ListPRComments(t.Context(), pr.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(comments) != 0 {
+		t.Fatalf("comments after delete = %+v", comments)
+	}
+}
+
+func TestPullCommentHidePartialAndUnhideNoJS(t *testing.T) {
+	srv, st, repo := newPullExperimentServer(t)
+	pr := seedOpenPull(t, st, repo)
+	commentID, err := st.CreatePRComment(t.Context(), pr.ID, store.PRCommentInput{Body: "hide me"}, 0)
+	if err != nil {
+		t.Fatalf("CreatePRComment: %v", err)
+	}
+	client := experimentClient(t)
+	res, err := client.Get(srv.URL + fmt.Sprintf("/pulls/%d", pr.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	token := csrfToken(t, readBody(t, res))
+
+	res = pullPostWithHeaders(t, client, srv.URL+fmt.Sprintf("/pulls/%d/comments/%d/hide", pr.ID, commentID), url.Values{"reason": {"spam"}}, map[string]string{"X-Partial": "1"})
+	assertCSRFMismatch(t, res)
+	res.Body.Close()
+
+	res = pullPostWithHeaders(t, client, srv.URL+fmt.Sprintf("/pulls/%d/comments/%d/hide", pr.ID, commentID), pullFormValues(token, map[string]string{
+		"reason": "not-a-reason",
+	}), map[string]string{"X-Partial": "1"})
+	res.Body.Close()
+	if res.StatusCode != http.StatusBadRequest {
+		t.Fatalf("invalid hide status = %d, want 400", res.StatusCode)
+	}
+
+	res = pullPostWithHeaders(t, client, srv.URL+fmt.Sprintf("/pulls/%d/comments/%d/hide", pr.ID, commentID), pullFormValues(token, map[string]string{
+		"reason": "spam",
+	}), map[string]string{"X-Partial": "1"})
+	body := readBody(t, res)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("partial hide status/body = %d/%.200q", res.StatusCode, body)
+	}
+	trimmed := strings.TrimSpace(body)
+	if !strings.HasPrefix(trimmed, "<li") || !strings.Contains(trimmed, "comment-hidden") || !strings.Contains(trimmed, `name="_token"`) {
+		t.Fatalf("partial hide fragment mismatch: %.300q", trimmed)
+	}
+
+	res = pullPost(t, client, srv.URL+fmt.Sprintf("/pulls/%d/comments/%d/unhide", pr.ID, commentID), pullFormValues(token, nil))
+	res.Body.Close()
+	if res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("unhide status = %d, want 303", res.StatusCode)
+	}
+	if got, want := res.Header.Get("Location"), fmt.Sprintf("/pulls/%d#comment-%d", pr.ID, commentID); got != want {
+		t.Fatalf("unhide Location = %q, want %q", got, want)
+	}
+	comments, err := st.ListPRComments(t.Context(), pr.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(comments) != 1 || comments[0].Hidden {
+		t.Fatalf("comments after unhide = %+v", comments)
+	}
+}
+
+func TestPullDetailEventsUsesLaravelEventStream(t *testing.T) {
+	srv, st, repo, hub := newPullExperimentServerWithHub(t)
+	pr := seedOpenPull(t, st, repo)
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL+fmt.Sprintf("/pulls/%d/events", pr.ID), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := srv.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK || res.Header.Get("Content-Type") != "text/event-stream" {
+		t.Fatalf("events status/content-type = %d/%q", res.StatusCode, res.Header.Get("Content-Type"))
+	}
+
+	frames := make(chan string, 1)
+	go func() {
+		buf := make([]byte, 256)
+		n, err := res.Body.Read(buf)
+		if err != nil {
+			frames <- err.Error()
+			return
+		}
+		frames <- string(buf[:n])
+	}()
+	hub.Publish(events.Change{Topic: events.PullRequestTopic(pr.ID), Kind: events.KindComment, Target: 99})
+	select {
+	case frame := <-frames:
+		for _, want := range []string{"event: comment\n", `data: {"seq":1,"kind":"comment","target":99,"parent":0}`, "id: 1\n"} {
+			if !strings.Contains(frame, want) {
+				t.Fatalf("frame missing %q: %q", want, frame)
+			}
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for pull event")
+	}
+}
+
+func TestLegacyPullCommentCreateAcceptsLaravelDetailForm(t *testing.T) {
+	srv, st, repo := newPullExperimentServer(t)
+	pr := seedOpenPull(t, st, repo)
+	client := experimentClient(t)
+	res, err := client.Get(srv.URL + fmt.Sprintf("/pulls/%d", pr.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	token := csrfToken(t, readBody(t, res))
+
+	res = pullPost(t, client, srv.URL+fmt.Sprintf("/pulls/%d/comments", pr.ID), pullFormValues(token, map[string]string{
+		"body": "created through legacy boundary",
+	}))
+	res.Body.Close()
+	if res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("legacy create status = %d, want 303", res.StatusCode)
+	}
+	comments, err := st.ListPRComments(t.Context(), pr.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(comments) != 1 || comments[0].Body != "created through legacy boundary" {
+		t.Fatalf("comments after legacy create = %+v", comments)
+	}
+
+	res = pullPostWithHeaders(t, client, srv.URL+fmt.Sprintf("/pulls/%d/comments", pr.ID), pullFormValues(token, map[string]string{
+		"body": "partial through legacy boundary",
+	}), map[string]string{"X-Partial": "1"})
+	body := readBody(t, res)
+	if res.StatusCode != http.StatusOK || !strings.Contains(body, "partial through legacy boundary") {
+		t.Fatalf("legacy partial create status/body = %d/%.200q", res.StatusCode, body)
 	}
 }

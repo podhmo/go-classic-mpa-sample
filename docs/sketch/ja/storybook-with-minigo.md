@@ -231,3 +231,9 @@ print 型と使い分け: **見た目（マークアップ）の確認は print 
 - story 描画は warm で ~70-110ms/req（従来 ~100-200ms/req より低下。共有キャッシュの効果）。`/static/` は FileServer なので ~1ms。
 - variants grid: `/grid/renderIssueList` 等、render メソッド単位で全状態を横並び表示。`?w=` の幅固定も効く。
 - `cmd/storybook` 側は `make test-storybook`（内部で `go test -count=1 ./...`）で、`Book.Check` による全 story 描画と group hygiene、`x/testkit` による tag 付き `TestXxx`（storyStore contract）の interpreter 実行、app mount（index/status・CSP・partial/redirect POST・SSE）の smoke test が通る。grid・export・visual 差分は必要に応じて別途確認する。story は実行時解釈なので cache を効かせない。
+
+## Laravel fixture live proxy の対象拡張は手作業（2026-12-09）
+
+pull detail story を足したとき、unified storybook の shared fallback だけでは `/pulls/601/events` や `/pulls/601/fragments/comments` が classic fallback へ流れる。workspace scoped issue/discussion と違って `/pulls` は top-level resource なので、consumer 側の `isLiveFixturePath` に pulls fixture ID 専用の narrow proxy を追加した。
+
+これは minigo/x/storybook の即時バグではないが、Library の fallback が「同じ absolute path を book ごとに解釈する」手段を持たないことの friction は残る。現状は consumer が fixture ID whitelist を書く方式で十分回る一方、fixture が増えると routing mirror を二重保守する。upstream に per-book path predicate/namespace hook があると、この手の live endpoint proxy は宣言的に書けそう。

@@ -14,6 +14,7 @@ import (
 	"go.laravel.com/validation/rule"
 	lweb "go.laravel.com/web"
 
+	"github.com/podhmo/go-classic-mpa-sample/internal/events"
 	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
@@ -25,6 +26,10 @@ type pullStore interface {
 	GetPullRequest(context.Context, int64) (*store.PullRequest, error)
 	CreatePullRequest(context.Context, store.PRInput, int64, func(int64) error) (int64, error)
 	UpdatePullRequest(context.Context, int64, store.PRInput) error
+	ListPRComments(context.Context, int64) ([]*store.PRComment, error)
+	UpdatePRCommentVersion(context.Context, int64, int64, string, int64) error
+	DeletePRComment(context.Context, int64, int64) error
+	SetPRCommentHidden(context.Context, int64, int64, string) error
 }
 
 type PullRepo interface {
@@ -32,12 +37,17 @@ type PullRepo interface {
 	CurrentBranch(context.Context) (string, error)
 	NormalizeRef(context.Context, string) (string, error)
 	RevParse(context.Context, string) (string, error)
+	RevParsePair(context.Context, string, string) (string, string, error)
+	Log(context.Context, string, string) ([]gitrepo.Commit, error)
+	CheckMergeResolved(context.Context, string, string) (*gitrepo.MergeCheck, error)
+	PinRepairState(context.Context, int64, string) (bool, string, error)
 	PinHead(context.Context, int64, string) error
 }
 
 type Pulls struct {
 	store pullStore
 	repo  PullRepo
+	hub   *events.Hub
 }
 
 type pullListPage struct {
