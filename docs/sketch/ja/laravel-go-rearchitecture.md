@@ -935,3 +935,9 @@ login failureはredirect追跡後のbodyからcredential error、old input、rem
 
 remember cookieの脱session再認証とserver restart persistenceはcustom harnessへ残す。前者はsession cookieだけを外してremember cookieを残すbrowser jar操作が必要で、後者はlaraveltestのclientごとのin-memory SQLiteではrestart後も同じfile DBを開くcontractを表せない。legacy cookie/fallback互換も引き続き対象外である。`go test ./tests/feature -run 'TestLaravel(ValidationSessionUsesDatabaseTable|LogoutKeepsTokenlessSameOriginContract)'` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。
 
+## 実装ログ: login/register成功時のsession cookie flow（2026-12-09）
+
+`TestLaravelLoginIssuesLaravelSession` と `TestLaravelRegisterFlowIssuesLaravelSession` を `tests.New` へ移した。`WithoutRedirects()` で最初の303をassertしつつ、response cookieはshared jarへ入るため、後続 `/workspaces` は手動でcookieを付け直さず実session経路のまま `@alice` を確認できる。`Response.Cookie` はdecrypted valueを返すので、cookie attribute（HttpOnly/SameSite/Secure/MaxAge）だけを個別に確認する。
+
+register側はformのpassword-manager contractとlocalized next carry-overを保ち、trimmed user作成はlegacy storeではなく `AssertDatabaseHas("users", {"name":"alice"})` で確認する。login側はfactory userを使う。remember cookieとserver restartは引き続きcustom harness境界である。`go test ./tests/feature -run 'TestLaravel(RegisterFlowIssuesLaravelSession|LoginIssuesLaravelSession)'` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。
+

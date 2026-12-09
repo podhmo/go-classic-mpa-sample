@@ -37,88 +37,31 @@ func TestLaravelValidationSessionUsesDatabaseTable(t *testing.T) {
 }
 
 func TestLaravelRegisterFlowIssuesLaravelSession(t *testing.T) {
-	srv, st := newExperimentServer(t)
-	defer srv.Close()
-	client := experimentClient(t)
+	client := tests.New(t)
 
-	res, err := client.Get(srv.URL + "/register?next=" + url.QueryEscape("/w/default/issues/3"))
-	if err != nil {
-		t.Fatalf("GET register: %v", err)
-	}
-	form := readBody(t, res)
-	if res.StatusCode != http.StatusOK {
-		t.Fatalf("GET register status = %d, want 200", res.StatusCode)
-	}
-	for _, want := range []string{
-		`action="/register?next=%2Fw%2Fdefault%2Fissues%2F3"`,
-		`name="next" value="/w/default/issues/3"`,
-		`autocomplete="new-password"`,
-		`autocomplete="username"`,
-		`minlength="8"`,
-		`maxlength="72"`,
-		`href="/login?next=%2Fw%2Fdefault%2Fissues%2F3"`,
-	} {
-		if !strings.Contains(form, want) {
-			t.Errorf("register form missing %q", want)
-		}
-	}
-	token := csrfToken(t, form)
+	client.Get("/register?next=" + url.QueryEscape("/w/default/issues/3")).AssertOK().
+		AssertSee(`action="/register?next=%2Fw%2Fdefault%2Fissues%2F3"`).
+		AssertSee(`name="next" value="/w/default/issues/3"`).
+		AssertSee(`autocomplete="new-password"`).
+		AssertSee(`autocomplete="username"`).
+		AssertSee(`minlength="8"`).
+		AssertSee(`maxlength="72"`).
+		AssertSee(`href="/login?next=%2Fw%2Fdefault%2Fissues%2F3"`)
 
-	res, err = client.PostForm(srv.URL+"/register", url.Values{
-		"_token":   {token},
+	res := client.WithoutRedirects().Post("/register", url.Values{
 		"name":     {"  alice  "},
 		"password": {strings.Repeat("ぱ", 24)},
 		"next":     {"/w/default/issues/3"},
 	})
-	if err != nil {
-		t.Fatalf("POST register: %v", err)
-	}
-	_ = readBody(t, res)
-	if res.StatusCode != http.StatusSeeOther {
-		t.Fatalf("POST register status = %d, want 303", res.StatusCode)
-	}
-	if got := res.Header.Get("Location"); got != "/w/default/issues/3" {
-		t.Errorf("register redirect = %q, want /w/default/issues/3", got)
-	}
-	user, err := st.UserByName(t.Context(), "alice")
-	if err != nil {
-		t.Fatalf("UserByName alice: %v", err)
-	}
-	if user.Name != "alice" {
-		t.Errorf("created user name = %q, want trimmed alice", user.Name)
-	}
-	cookie := laravelSessionCookie(t, res)
+	res.AssertRedirect("/w/default/issues/3").AssertCookiePresent("zatudan_laravel_session")
+	client.AssertDatabaseHas("users", db.Values{"name": "alice"})
+	cookie := res.Cookie("zatudan_laravel_session")
 	if cookie.Value == "" || !cookie.HttpOnly || cookie.Secure || cookie.SameSite != http.SameSiteLaxMode || cookie.MaxAge != 0 {
 		t.Errorf("session cookie attributes mismatch: %#v", cookie)
 	}
 
-	req, err := http.NewRequest(http.MethodGet, srv.URL+"/workspaces", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	req.AddCookie(cookie)
-	res, err = client.Do(req)
-	if err != nil {
-		t.Fatalf("GET workspaces with register session: %v", err)
-	}
-	body := readBody(t, res)
-	if !strings.Contains(body, "@alice") {
-		t.Errorf("registered user is not logged in immediately")
-	}
-
-	req, err = http.NewRequest(http.MethodGet, srv.URL+"/register?next="+url.QueryEscape("/workspaces"), nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	req.AddCookie(cookie)
-	res, err = client.Do(req)
-	if err != nil {
-		t.Fatalf("GET register while logged in: %v", err)
-	}
-	_ = readBody(t, res)
-	if res.StatusCode != http.StatusSeeOther || res.Header.Get("Location") != "/workspaces" {
-		t.Errorf("logged-in GET register = %d %q, want 303 /workspaces", res.StatusCode, res.Header.Get("Location"))
-	}
+	client.Get("/workspaces").AssertOK().AssertSee("@alice")
+	client.WithoutRedirects().Get("/register?next=" + url.QueryEscape("/workspaces")).AssertRedirect("/workspaces")
 }
 
 func TestLaravelRegisterRejectsUnsafeNext(t *testing.T) {
@@ -213,70 +156,25 @@ func TestLaravelRegisterValidationContract(t *testing.T) {
 }
 
 func TestLaravelLoginIssuesLaravelSession(t *testing.T) {
-	srv, st := newExperimentServer(t)
-	defer srv.Close()
-	client := experimentClient(t)
+	client := tests.New(t)
+	client.Create(factories.User, func(user *models.User) { user.Name = "alice" })
 
-	hash, err := auth.HashBcryptPassword("password")
-	if err != nil {
-		t.Fatalf("HashPassword: %v", err)
-	}
-	if _, err := st.CreateUser(t.Context(), "alice", hash); err != nil {
-		t.Fatalf("CreateUser: %v", err)
-	}
+	client.Get("/login?next=" + url.QueryEscape("/w/default/issues")).AssertOK().
+		AssertSee(`autocomplete="current-password"`).
+		AssertSee(`autocomplete="username"`)
 
-	res, err := client.Get(srv.URL + "/login?next=" + url.QueryEscape("/w/default/issues"))
-	if err != nil {
-		t.Fatalf("GET login: %v", err)
-	}
-	form := readBody(t, res)
-	if res.StatusCode != http.StatusOK {
-		t.Fatalf("GET login status = %d, want 200", res.StatusCode)
-	}
-	if !strings.Contains(form, `autocomplete="current-password"`) || !strings.Contains(form, `autocomplete="username"`) {
-		t.Errorf("login form does not preserve password-manager autocomplete contract")
-	}
-	token := csrfToken(t, form)
-
-	res, err = client.PostForm(srv.URL+"/login", url.Values{
-		"_token":   {token},
+	res := client.WithoutRedirects().Post("/login", url.Values{
 		"name":     {"alice"},
 		"password": {"password"},
 		"next":     {"/w/default/issues"},
 	})
-	if err != nil {
-		t.Fatalf("POST login: %v", err)
-	}
-	_ = readBody(t, res)
-	if res.StatusCode != http.StatusSeeOther {
-		t.Fatalf("POST login status = %d, want 303", res.StatusCode)
-	}
-	if got := res.Header.Get("Location"); got != "/w/default/issues" {
-		t.Errorf("login redirect = %q, want /w/default/issues", got)
-	}
-	var sessionCookie *http.Cookie
-	for _, cookie := range res.Cookies() {
-		if cookie.Name == "zatudan_laravel_session" {
-			sessionCookie = cookie
-		}
-	}
-	if sessionCookie == nil || sessionCookie.Value == "" || !sessionCookie.HttpOnly || sessionCookie.SameSite != http.SameSiteLaxMode {
+	res.AssertRedirect("/w/default/issues").AssertCookiePresent("zatudan_laravel_session")
+	sessionCookie := res.Cookie("zatudan_laravel_session")
+	if sessionCookie.Value == "" || !sessionCookie.HttpOnly || sessionCookie.SameSite != http.SameSiteLaxMode {
 		t.Fatalf("session cookie = %#v, want Laravel session cookie", sessionCookie)
 	}
 
-	req, err := http.NewRequest(http.MethodGet, srv.URL+"/workspaces", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	req.AddCookie(sessionCookie)
-	res, err = client.Do(req)
-	if err != nil {
-		t.Fatalf("GET workspaces with session: %v", err)
-	}
-	body := readBody(t, res)
-	if !strings.Contains(body, "@alice") {
-		t.Errorf("Laravel layout does not resolve the newly issued Laravel session")
-	}
+	client.Get("/workspaces").AssertOK().AssertSee("@alice")
 }
 
 func TestLaravelLoginRememberMeReauthenticatesAfterSessionEnds(t *testing.T) {
