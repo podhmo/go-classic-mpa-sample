@@ -1129,3 +1129,6 @@ pull delete/close/reserve/unowned-mergeのexpiry predicateを`WhereRaw`から`Wh
 ## 実装ログ: master seeder existence check の model query 化（2026-12-10）
 
 `EnsureMasterData`のworkspace/category empty checkをtable countからmodel query countへ寄せた。idempotent insertionとdefault workspace resurrect禁止のcontractは変えない。`go test ./database/seeders -count=1` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。
+## 実装ログ: production/internal dependency boundary の architecture test 化（2026-12-10）
+
+root `tests` に`go list -deps`ベースのarchitecture testを追加し、production root packagesが`internal/` compatibility packagesへ到達しないこと、bootstrapが`internal/store`/`internal/web`へ到達しないことを固定した。`internal/api`系はfrozen machine compatibility adapterとしてbootstrapのみ到達しうるintentional boundaryである。`go test ./tests -run 'TestProductionPackagesDoNotDependOnInternalCompatibility|TestBootstrapDoesNotDependOnClassicStoreOrWeb' -count=1 -v` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。

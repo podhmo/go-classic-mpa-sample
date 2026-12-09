@@ -1506,3 +1506,8 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 
 - `database/demoseed` のfixed corpusはshared fixture dataだが、production `EnsureDemoData` はplain SQLへ落とさず `demoseed.SeedModels` 経由でmodel createとquery-builder pivot insertを使う。historical `created_at`/`updated_at` はdemo fixtureの意味なのでnon-zero timestampをmodelへ明示し、zero timestampの自動採番には依存しない。
 - frozen classic storeの `SeedDemoData` wrapperは引き続きplain SQL `demoseed.Seed` を使う。同じcorpusを2箇所へ複写せず、implementationだけproduction/classicで分ける。
+
+## production/internal dependency boundary は architecture test で固定する（2026-12-10）
+
+- production root packages（actions/handlers/models/routes/services/support/export/gitrepo/liveupdates/database seeders）はfrozen classic implementationやmachine compatibility internalsへ依存しない。`bootstrap` だけが `/api/v1` adapter constructionのために `internal/api` 系へ到達しうるが、`internal/store` / `internal/web` へは到達しない。
+- この境界はreview時の手作業inventoryではなく `tests/architecture_test.go` の `go list -deps` assertionで固定する。machine compatibility adapter自体はintentional dependencyなので、core production packagesの禁止対象には含めない。
