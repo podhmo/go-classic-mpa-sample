@@ -1425,3 +1425,10 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 - discussion detail/thread/reply lookupは単一のclassic store methodと1対1で対応しない。workspace scope付きdetail、thread scan、reply scanをHTTP handlerへ残すとproduction/classic分岐が戻るため、backend interfaceには `GetDiscussionInWorkspace` / `GetDiscussionDetailInWorkspace` / `GetDiscussionThread` / `GetDiscussionReply` のsemantic methodを置く。
 - classic backendは `classicDiscussionBackend` がfrozen store methodを合成する。workspace/issue/labelと違ってstoreを直接interfaceへ渡さないのは、1対1で満たせないread compositionがあるためであって、classic persistenceへ新しい意味論を足すためではない。
 - production backendは `internal/laravelapi.Discussions` が `discussionload` / `actions` / `legacyconv` を呼ぶ。API handlerはproduction class名を参照せず、validation、wire DTO conversion、HTTP status mappingだけを持つ。
+
+## pull production API adapter は laravelapi が持ち close/merge orchestration は actions owner に寄せる（2026-12-09）
+
+- pull backend interfaceにはlist/detail/comment/updateに加えて `ClosePull` / `MergePull` のsemantic methodを置く。production adapterはbrowser workflowと同じ `actions.ClosePull` / `actions.MergePull` を呼び、pin、merge reservation、git merge、merge recordingのownerをHTTP adapterからactionsへ戻す。
+- classic backendはstore interfaceを直接満たせない。legacy storeはpersistenceだけを持ち、close時のpin/head/merge-base解決とmerge時のreservation/git/pin orchestrationがないため、`classicPullBackend` が従来どおりの互換手順を合成する。これは新しいdomain ownerではなくclassic compatibility adapterである。
+- `/api/v1/pulls` のhandlerにはref validation、diff/comment anchor用のread-only git operation、wire conversion、HTTP mappingだけを残す。merge/closeのwrite orchestrationはbackend semantic methodへ移し、productionとclassicで分岐しない。
+

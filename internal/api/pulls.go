@@ -5,14 +5,12 @@
 package api
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"io"
 	"log"
 	"net/http"
 	"strings"
-	"time"
 
 	"github.com/podhmo/go-classic-mpa-sample/actions"
 	"github.com/podhmo/go-classic-mpa-sample/internal/export"
@@ -676,7 +674,6 @@ func (h *handler) mergePull(w http.ResponseWriter, r *http.Request) {
 	if !decodeBody(w, r, &in) {
 		return
 	}
-	ctx := r.Context()
 	if !pr.Open() {
 		writeError(w, http.StatusConflict, "Only an open pull request can be merged.", nil)
 		return
@@ -694,43 +691,13 @@ func (h *handler) mergePull(w http.ResponseWriter, r *http.Request) {
 	if msg == "" && method == gitrepo.MethodSquash {
 		msg = fmt.Sprintf("%s (#%d)", pr.Title, pr.ID)
 	}
-	token, err := h.reservePullMergeWrite(ctx, pr.ID)
-	if err != nil {
-		h.prStoreError(w, err)
-		return
-	}
-	defer func() {
-		releaseCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		if err := h.releasePullMergeWrite(releaseCtx, pr.ID, token); err != nil {
-			log.Printf("api: pulls: release merge reservation #%d: %v", pr.ID, err)
-		}
-	}()
-	mergeCtx, stopMerge := context.WithTimeout(ctx, legacycontract.MergeGitTimeout)
-	res, err := h.repo.Merge(mergeCtx, pr.BaseRef, pr.HeadRef, method, msg)
-	stopMerge()
-	if err != nil {
+	if err := h.mergePullWrite(r, pr, method, msg); err != nil {
 		if !h.gitError(w, err) {
-			writeError(w, http.StatusInternalServerError, "Internal server error.", nil)
+			h.prStoreError(w, err)
 		}
 		return
 	}
-	// Pin the resolved head so the recorded merge survives head-branch
-	// deletion. The merge is already applied, so a pin failure degrades to
-	// a stray unprotected commit: keep the merge successful but log it.
-	if err := h.repo.UpdatePin(ctx, pr.ID, res.HeadSHA); err != nil {
-		log.Printf("api: pulls: pin #%d on merge: %v", pr.ID, err)
-	}
-	if err := h.markPullMergedWrite(ctx, pr.ID, legacycontract.PRMergeInfo{
-		MergeSHA:     res.MergeSHA,
-		MergeMethod:  string(res.Method),
-		HeadSHA:      res.HeadSHA,
-		MergeBaseSHA: res.MergeBaseSHA,
-	}, token); err != nil {
-		h.prStoreError(w, err)
-		return
-	}
-	pr, err = h.pullRead(r, pr.ID)
+	pr, err := h.pullRead(r, pr.ID)
 	if err != nil {
 		h.prStoreError(w, err)
 		return

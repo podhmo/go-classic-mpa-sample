@@ -816,3 +816,10 @@ label list/show/by-name/create/update/archiveのLaravel implementationを `inter
 discussion/thread/replyのlist/detail/create/update/delete/post/reply/answer/moderationを `internal/laravelapi.Discussions` へ移した。detailやnested lookupはclassic store methodと1対1ではないため、backend interfaceはsemantic methodを持ち、classic側だけ `classicDiscussionBackend` がfrozen store callを合成する。production側は `discussionload` のscoped detail/thread/reply readを使い、従来のeager load形状を保つ。
 
 これで `internal/api` のdiscussion handlerはproduction/classic分岐を持たず、workspace scope、validation、wire conversion、HTTP mappingだけを担当する。`go test ./...`、`go vet ./...`、gofmt を通した。UI surfaceは触っていないため `make test-storybook` はこのsliceでは省略した。
+
+## 実装ログ: pull production API adapter の抽出（2026-12-09）
+
+pull/commentのread/write、close/reopen、merge記録を `internal/laravelapi.Pulls` へ移した。production close/mergeはbrowser handlerと同じ `actions.ClosePull` / `actions.MergePull` を呼び、merge reservation、git merge、pin update、merged recordingをAPI handlerで再実装しないようにした。classic側はfrozen storeがpersistenceだけを持つため、`classicPullBackend` が従来のpin/merge orchestrationを合成する小さなadapterになった。
+
+API handlerからpullの `database == nil` 分岐とmerge writeの直接orchestrationは消えた。diff、changed-file anchor validation、commit log、pin repairなどread-onlyまたはrepair用のgit accessはHTTP compatibility handlerの責務として残る。`go test ./...`、`go vet ./...`、gofmt を通した。UI surfaceは触っていないため `make test-storybook` はこのsliceでは省略した。
+
