@@ -19,8 +19,8 @@ import (
 )
 
 type fragmentData struct {
-	C         *store.PRComment
-	PR        *store.PullRequest
+	C         *models.PullComment
+	PR        *models.PullRequest
 	Workspace *models.Workspace
 }
 

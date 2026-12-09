@@ -6,7 +6,6 @@ import (
 	"context"
 	"database/sql"
 	"strconv"
-	"time"
 
 	"go.laravel.com/db"
 	"go.laravel.com/model"
@@ -22,84 +21,13 @@ func pullQuery() *model.Builder[models.PullRequest] {
 	return model.Query[models.PullRequest]().With("author")
 }
 
-func legacyUser(user *models.User) *store.User {
-	if user == nil {
-		return nil
-	}
-	return &store.User{ID: user.ID, Name: user.Name, CreatedAt: user.CreatedAt}
-}
-
-func legacyModeration(editedAt, hiddenAt *time.Time, hiddenReason *string) store.Moderation {
-	var out store.Moderation
-	if editedAt != nil {
-		out.EditedAt = *editedAt
-	}
-	out.Hidden = hiddenAt != nil
-	if hiddenReason != nil {
-		out.HiddenReason = *hiddenReason
-	}
-	return out
-}
-
-func text(value *string) string {
-	if value == nil {
-		return ""
-	}
-	return *value
-}
-
-// LegacyPull converts the eager-loaded route model to the legacy view DTO
-// while templates and git-facing helpers remain unchanged.
-func LegacyPull(pull *models.PullRequest) *store.PullRequest {
-	return &store.PullRequest{
-		ID:           pull.ID,
-		BaseRef:      pull.BaseRef,
-		HeadRef:      pull.HeadRef,
-		Title:        pull.Title,
-		Body:         pull.Body,
-		Status:       pull.Status,
-		Author:       legacyUser(pull.Author),
-		BaseSHA:      text(pull.BaseSHA),
-		HeadSHA:      text(pull.HeadSHA),
-		MergeBaseSHA: text(pull.MergeBaseSHA),
-		MergeSHA:     text(pull.MergeSHA),
-		MergeMethod:  text(pull.MergeMethod),
-		CreatedAt:    pull.CreatedAt,
-		Version:      pull.Version,
-		UpdatedAt:    pull.UpdatedAt,
-		ClosedAt:     pull.ClosedAt,
-	}
-}
-
-// LegacyComment converts an eager-loaded pull comment to the legacy DTO.
-func LegacyComment(comment *models.PullComment) *store.PRComment {
-	line := 0
-	if comment.Line != nil {
-		line = int(*comment.Line)
-	}
-	return &store.PRComment{
-		ID:          comment.ID,
-		PRID:        comment.PRID,
-		Path:        text(comment.Path),
-		Line:        line,
-		Side:        comment.Side,
-		AnchorSHA:   text(comment.AnchorSHA),
-		DiffSnippet: text(comment.DiffSnippet),
-		Body:        comment.Body,
-		Version:     comment.Version,
-		CreatedAt:   comment.CreatedAt,
-		Author:      legacyUser(comment.Author),
-		Moderation:  legacyModeration(comment.EditedAt, comment.HiddenAt, comment.HiddenReason),
-	}
-}
-
 func filteredPulls(f store.PRListFilter) *model.Builder[models.PullRequest] {
 	query := pullQuery()
 	switch f.Status {
-	case "", store.PRStatusOpen:
-		query = query.WhereEq("status", store.PRStatusOpen)
+	case "", models.PullStatusOpen:
+		query = query.WhereEq("status", models.PullStatusOpen)
 	case "all":
-	case store.PRStatusClosed, store.PRStatusMerged:
+	case models.PullStatusClosed, models.PullStatusMerged:
 		query = query.WhereEq("status", f.Status)
 	}
 	if f.Query != "" {
@@ -108,8 +36,9 @@ func filteredPulls(f store.PRListFilter) *model.Builder[models.PullRequest] {
 	return query
 }
 
-// ListPullRequests reads one browser list page plus the total before pagination.
-func ListPullRequests(ctx context.Context, f store.PRListFilter) ([]*store.PullRequest, int, error) {
+// ListPullRequests reads one browser list page plus the total before
+// pagination, with authors eager-loaded through the production model.
+func ListPullRequests(ctx context.Context, f store.PRListFilter) ([]*models.PullRequest, int, error) {
 	filtered := filteredPulls(f)
 	total, err := filtered.Count(ctx)
 	if err != nil {
@@ -135,15 +64,15 @@ func ListPullRequests(ctx context.Context, f store.PRListFilter) ([]*store.PullR
 	if err != nil {
 		return nil, 0, err
 	}
-	out := make([]*store.PullRequest, 0, len(pulls))
+	out := make([]*models.PullRequest, 0, len(pulls))
 	for i := range pulls {
-		out = append(out, LegacyPull(&pulls[i]))
+		out = append(out, &pulls[i])
 	}
 	return out, total, nil
 }
 
-// PullByID resolves a pull route model or the store's canonical not-found.
-func PullByID(ctx context.Context, id int64) (*store.PullRequest, error) {
+// PullByID resolves a pull route model or the production canonical not-found.
+func PullByID(ctx context.Context, id int64) (*models.PullRequest, error) {
 	pull, err := pullQuery().WhereEq("id", id).First(ctx)
 	if db.IsNotFound(err) {
 		return nil, sql.ErrNoRows
@@ -151,7 +80,7 @@ func PullByID(ctx context.Context, id int64) (*store.PullRequest, error) {
 	if err != nil {
 		return nil, err
 	}
-	return LegacyPull(&pull), nil
+	return &pull, nil
 }
 
 func commentQuery() *model.Builder[models.PullComment] {
@@ -159,7 +88,7 @@ func commentQuery() *model.Builder[models.PullComment] {
 }
 
 // ListComments reads a pull's conversation in display order.
-func ListComments(ctx context.Context, prID int64) ([]*store.PRComment, error) {
+func ListComments(ctx context.Context, prID int64) ([]*models.PullComment, error) {
 	comments, err := commentQuery().
 		WhereEq("pr_id", prID).
 		OrderBy("created_at").OrderBy("id").
@@ -167,15 +96,15 @@ func ListComments(ctx context.Context, prID int64) ([]*store.PRComment, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := make([]*store.PRComment, 0, len(comments))
+	out := make([]*models.PullComment, 0, len(comments))
 	for i := range comments {
-		out = append(out, LegacyComment(&comments[i]))
+		out = append(out, &comments[i])
 	}
 	return out, nil
 }
 
 // CommentInPull resolves one comment scoped to its pull.
-func CommentInPull(ctx context.Context, prID, commentID int64) (*store.PRComment, error) {
+func CommentInPull(ctx context.Context, prID, commentID int64) (*models.PullComment, error) {
 	comment, err := commentQuery().
 		WhereEq("pr_id", prID).
 		WhereEq("id", commentID).
@@ -186,12 +115,12 @@ func CommentInPull(ctx context.Context, prID, commentID int64) (*store.PRComment
 	if err != nil {
 		return nil, err
 	}
-	return LegacyComment(&comment), nil
+	return &comment, nil
 }
 
 type Detail struct {
 	layout.Base
-	PR *store.PullRequest
+	PR *models.PullRequest
 }
 
 func Base(r *lweb.Request) (layout.Base, error) {
@@ -223,8 +152,8 @@ func Load(r *lweb.Request) (Detail, error) {
 
 type CommentDetail struct {
 	layout.Base
-	PR      *store.PullRequest
-	Comment *store.PRComment
+	PR      *models.PullRequest
+	Comment *models.PullComment
 }
 
 func LoadComment(r *lweb.Request) (CommentDetail, error) {

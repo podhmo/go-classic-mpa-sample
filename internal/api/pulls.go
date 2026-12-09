@@ -829,5 +829,5 @@ func (h *handler) pullMarkdown(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeMarkdown(w, fmt.Sprintf("pull-%d.md", pr.ID),
-		export.PullRequestMarkdown(export.PRMarkdownData{PR: pr, Commits: commits, Comments: comments}))
+		export.LegacyPullRequestMarkdown(pr, commits, comments))
 }

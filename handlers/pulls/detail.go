@@ -13,7 +13,7 @@ import (
 
 	"github.com/podhmo/go-classic-mpa-sample/internal/events"
 	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
-	"github.com/podhmo/go-classic-mpa-sample/internal/store"
+	"github.com/podhmo/go-classic-mpa-sample/models"
 	"github.com/podhmo/go-classic-mpa-sample/support/apperror"
 	"github.com/podhmo/go-classic-mpa-sample/support/layout"
 	"github.com/podhmo/go-classic-mpa-sample/support/pullerror"
@@ -23,18 +23,18 @@ import (
 
 type pullDetailPage struct {
 	layout.Base
-	PR             *store.PullRequest
+	PR             *models.PullRequest
 	Commits        []gitrepo.Commit
 	Merge          *gitrepo.MergeCheck
 	PinNeedsRepair bool
 	PinRepairable  bool
-	Comments       []*store.PRComment
-	Comment        *store.PRComment
+	Comments       []*models.PullComment
+	Comment        *models.PullComment
 	CommentDraft   string
 	CommentError   string
 }
 
-func (h *dependencies) requirePull(r *lweb.Request) (*store.PullRequest, error) {
+func (h *dependencies) requirePull(r *lweb.Request) (*models.PullRequest, error) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil || id <= 0 {
 		return nil, sql.ErrNoRows
@@ -42,7 +42,7 @@ func (h *dependencies) requirePull(r *lweb.Request) (*store.PullRequest, error) 
 	return pullload.PullByID(r, id)
 }
 
-func (h *dependencies) loadPullView(r *lweb.Request, pr *store.PullRequest) (commits []gitrepo.Commit, check *gitrepo.MergeCheck) {
+func (h *dependencies) loadPullView(r *lweb.Request, pr *models.PullRequest) (commits []gitrepo.Commit, check *gitrepo.MergeCheck) {
 	from, to := pullgit.DiffRange(pr)
 	open := pr.Open()
 	if open {
@@ -68,10 +68,10 @@ func (h *dependencies) loadPullView(r *lweb.Request, pr *store.PullRequest) (com
 	return commits, check
 }
 
-func (h *dependencies) pinRepairState(r *lweb.Request, pr *store.PullRequest) (needs, repairable bool) {
+func (h *dependencies) pinRepairState(r *lweb.Request, pr *models.PullRequest) (needs, repairable bool) {
 	expected := ""
 	if !pr.Open() {
-		expected = pr.HeadSHA
+		expected = pr.HeadSHAValue()
 	}
 	needs, _, err := h.repo.PinRepairState(r.Context(), pr.ID, expected)
 	if err != nil || !needs {
@@ -145,7 +145,7 @@ func parsePullCommentIDs(r *lweb.Request) (map[int64]bool, error) {
 	return ids, nil
 }
 
-func filterPRComments(comments []*store.PRComment, ids map[int64]bool) []*store.PRComment {
+func filterPRComments(comments []*models.PullComment, ids map[int64]bool) []*models.PullComment {
 	if ids == nil {
 		return comments
 	}

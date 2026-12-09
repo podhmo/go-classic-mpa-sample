@@ -40,7 +40,7 @@ func CreatePull(ctx context.Context, in store.PRInput, authorID int64, pin func(
 			HeadRef:  in.HeadRef,
 			Title:    in.Title,
 			Body:     in.Body,
-			Status:   store.PRStatusOpen,
+			Status:   models.PullStatusOpen,
 			AuthorID: nullableID(authorID),
 			BaseSHA:  nullableText(in.BaseSHA),
 			HeadSHA:  nullableText(in.HeadSHA),
@@ -138,7 +138,7 @@ func DeletePull(ctx context.Context, id int64) error {
 
 var ErrPinUnrepairable = errors.New("pull pin is not repairable")
 
-func ClosePull(ctx context.Context, repo services.PullRepo, pr *store.PullRequest) error {
+func ClosePull(ctx context.Context, repo services.PullRepo, pr *models.PullRequest) error {
 	headSHA, err := repo.RevParse(ctx, pr.HeadRef)
 	if err != nil {
 		headSHA = ""
@@ -176,7 +176,7 @@ func ClosePullRecord(ctx context.Context, id int64, headSHA, mergeBaseSHA string
 			if err != nil {
 				return err
 			}
-			if pull.Status == store.PRStatusOpen && pull.MergeExpiresAt != nil && pull.MergeExpiresAt.After(time.Now().UTC()) {
+			if pull.Status == models.PullStatusOpen && pull.MergeExpiresAt != nil && pull.MergeExpiresAt.After(time.Now().UTC()) {
 				return ErrMergeInProgress
 			}
 			return ErrInvalidPRTransition
@@ -221,10 +221,10 @@ func ReopenPull(ctx context.Context, id int64) error {
 	})
 }
 
-func RepairPullPin(ctx context.Context, repo services.PullRepo, pr *store.PullRequest) (bool, error) {
+func RepairPullPin(ctx context.Context, repo services.PullRepo, pr *models.PullRequest) (bool, error) {
 	expected := ""
 	if !pr.Open() {
-		expected = pr.HeadSHA
+		expected = pr.HeadSHAValue()
 	}
 	needs, current, err := repo.PinRepairState(ctx, pr.ID, expected)
 	if err != nil {
@@ -234,7 +234,7 @@ func RepairPullPin(ctx context.Context, repo services.PullRepo, pr *store.PullRe
 		return false, nil
 	}
 
-	target := pr.HeadSHA
+	target := pr.HeadSHAValue()
 	if pr.Open() {
 		target, err = repo.RevParse(ctx, pr.HeadRef)
 		if err != nil {
@@ -282,7 +282,7 @@ func reserveMerge(ctx context.Context, id int64) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
-	if pull.Status != store.PRStatusOpen {
+	if pull.Status != models.PullStatusOpen {
 		return 0, ErrInvalidPRTransition
 	}
 	return 0, ErrMergeInProgress
@@ -298,14 +298,14 @@ func releaseMerge(ctx context.Context, id int64, token int64) error {
 func markMergedWithReservation(ctx context.Context, id int64, info store.PRMergeInfo, token int64) error {
 	return db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
 		now := time.Now().UTC()
-		query := db.Table("pull_requests").Where("id", "=", id).Where("status", "=", store.PRStatusOpen)
+		query := db.Table("pull_requests").Where("id", "=", id).Where("status", "=", models.PullStatusOpen)
 		if token > 0 {
 			query = query.Where("merge_token", "=", token)
 		} else {
 			query = query.WhereRaw("(merge_expires_at IS NULL OR merge_expires_at <= ?)", now)
 		}
 		affected, err := query.Update(ctx, db.Values{
-			"status":           store.PRStatusMerged,
+			"status":           models.PullStatusMerged,
 			"merge_sha":        nullableText(info.MergeSHA),
 			"merge_method":     nullableText(info.MergeMethod),
 			"head_sha":         nullableText(info.HeadSHA),
@@ -326,7 +326,7 @@ func markMergedWithReservation(ctx context.Context, id int64, info store.PRMerge
 			if err != nil {
 				return err
 			}
-			if pull.Status != store.PRStatusOpen {
+			if pull.Status != models.PullStatusOpen {
 				return ErrInvalidPRTransition
 			}
 			if (token > 0 && (pull.MergeToken == nil || *pull.MergeToken != token)) ||
@@ -365,7 +365,7 @@ func MarkMerged(ctx context.Context, id int64, info store.PRMergeInfo) error {
 	return markMergedWithReservation(ctx, id, info, 0)
 }
 
-func MergePull(ctx context.Context, repo services.PullRepo, pr *store.PullRequest, method gitrepo.MergeMethod, message string) (*gitrepo.MergeResult, error) {
+func MergePull(ctx context.Context, repo services.PullRepo, pr *models.PullRequest, method gitrepo.MergeMethod, message string) (*gitrepo.MergeResult, error) {
 	token, err := reserveMerge(ctx, pr.ID)
 	if err != nil {
 		return nil, err

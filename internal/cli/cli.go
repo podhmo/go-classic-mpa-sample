@@ -359,18 +359,21 @@ func (b localBackend) SetDiscussionCommentHidden(ctx context.Context, discussion
 }
 
 func (b localBackend) ListPullRequests(ctx context.Context, f store.PRListFilter) ([]*store.PullRequest, int, error) {
-	return pullload.ListPullRequests(b.conn.Context(ctx), f)
+	pulls, total, err := pullload.ListPullRequests(b.conn.Context(ctx), f)
+	return legacyconv.Pulls(pulls), total, err
 }
 
 func (b localBackend) GetPullRequest(ctx context.Context, id int64) (*store.PullRequest, error) {
-	return pullload.PullByID(b.conn.Context(ctx), id)
+	pull, err := pullload.PullByID(b.conn.Context(ctx), id)
+	return legacyconv.Pull(pull), err
 }
 
 func (b localBackend) ListPRComments(ctx context.Context, prID int64) ([]*store.PRComment, error) {
 	if _, err := b.GetPullRequest(ctx, prID); err != nil {
 		return nil, err
 	}
-	return pullload.ListComments(b.conn.Context(ctx), prID)
+	comments, err := pullload.ListComments(b.conn.Context(ctx), prID)
+	return legacyconv.PullComments(comments), err
 }
 
 func (b localBackend) CreatePullRequest(ctx context.Context, in store.PRInput, authorID int64, pin func(int64) error) (int64, error) {

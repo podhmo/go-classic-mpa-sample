@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
+	"github.com/podhmo/go-classic-mpa-sample/models"
 )
 
 // PRCommit is one head-side commit summary, collected by the caller —
@@ -18,12 +19,12 @@ type PRCommit struct {
 	Date    time.Time
 }
 
-// PRMarkdownData is everything PullRequestMarkdown renders: the store row
-// plus the commit list and comments the caller gathered.
+// PRMarkdownData is everything PullRequestMarkdown renders: the production
+// model projection plus the commit list and comments the caller gathered.
 type PRMarkdownData struct {
-	PR       *store.PullRequest
+	PR       *models.PullRequest
 	Commits  []PRCommit
-	Comments []*store.PRComment
+	Comments []*models.PullComment
 }
 
 // PullRequestMarkdown renders a pull request as one markdown document —
@@ -40,11 +41,11 @@ func PullRequestMarkdown(d PRMarkdownData) string {
 	fmt.Fprintf(&b, "- **Status**: %s\n", pr.Status)
 	fmt.Fprintf(&b, "- **Base**: %s\n", pr.BaseRef)
 	fmt.Fprintf(&b, "- **Head**: %s\n", pr.HeadRef)
-	fmt.Fprintf(&b, "- **Author**: %s\n", author(userModel(pr.Author)))
+	fmt.Fprintf(&b, "- **Author**: %s\n", author(pr.Author))
 	fmt.Fprintf(&b, "- **Created**: %s\n", rfc3339(pr.CreatedAt))
 	fmt.Fprintf(&b, "- **Updated**: %s\n", rfc3339(pr.UpdatedAt))
-	if pr.Status == store.PRStatusMerged {
-		fmt.Fprintf(&b, "- **Merged**: %s (%s)\n", pr.MergeSHA, pr.MergeMethod)
+	if pr.Status == models.PullStatusMerged {
+		fmt.Fprintf(&b, "- **Merged**: %s (%s)\n", pr.MergeSHAValue(), pr.MergeMethodValue())
 	}
 	if pr.ClosedAt != nil {
 		fmt.Fprintf(&b, "- **Closed**: %s\n", rfc3339(*pr.ClosedAt))
@@ -67,7 +68,7 @@ func PullRequestMarkdown(d PRMarkdownData) string {
 			if c.Anchored() {
 				writeReviewComment(&b, c)
 			} else {
-				fmt.Fprintf(&b, "\n### Comment by %s · %s%s\n", author(userModel(c.Author)), rfc3339(c.CreatedAt), storeModerationSuffix(c.Moderation))
+				fmt.Fprintf(&b, "\n### Comment by %s · %s%s\n", author(c.Author), rfc3339(c.CreatedAt), moderationSuffix(c.EditedAt, c.HiddenAt, c.HiddenReason))
 				body(&b, c.Body)
 			}
 		}
@@ -75,27 +76,102 @@ func PullRequestMarkdown(d PRMarkdownData) string {
 	return b.String()
 }
 
-func storeModerationSuffix(m store.Moderation) string {
-	return moderationSuffix(moderationModel(m))
+// LegacyPullRequestMarkdown is the classic/API/CLI compatibility wrapper for
+// the frozen store-shaped export contract.
+func LegacyPullRequestMarkdown(pr *store.PullRequest, commits []PRCommit, comments []*store.PRComment) string {
+	return PullRequestMarkdown(PRMarkdownData{PR: pullModel(pr), Commits: commits, Comments: pullCommentModels(comments)})
 }
 
 // writeReviewComment renders one anchored comment in the machine-readable
 // shape the sketch fixes: a `path:L<anchor>` (side) heading, a
 // `path` L<start>-<end> locator, the plain snippet (no line-number
 // prefixes — agents miscount them), then the body.
-func writeReviewComment(b *strings.Builder, c *store.PRComment) {
+func writeReviewComment(b *strings.Builder, c *models.PullComment) {
+	pathValue := c.PathValue()
+	line := c.LineValue()
 	fmt.Fprintf(b, "\n### Review comment on `%s:L%d` (%s) · %s · %s%s\n",
-		c.Path, c.Line, c.Side, author(userModel(c.Author)), rfc3339(c.CreatedAt), storeModerationSuffix(c.Moderation))
-	if c.DiffSnippet != "" {
-		lines := strings.Split(strings.TrimSuffix(c.DiffSnippet, "\n"), "\n")
-		start := c.Line - 2 // the capture context, clamped at the blob's top
+		pathValue, line, c.Side, author(c.Author), rfc3339(c.CreatedAt), moderationSuffix(c.EditedAt, c.HiddenAt, c.HiddenReason))
+	if snippet := c.DiffSnippetValue(); snippet != "" {
+		lines := strings.Split(strings.TrimSuffix(snippet, "\n"), "\n")
+		start := line - 2 // the capture context, clamped at the blob's top
 		if start < 1 {
 			start = 1
 		}
-		fmt.Fprintf(b, "\n`%s` L%d-L%d:\n\n", c.Path, start, start+len(lines)-1)
-		fmt.Fprintf(b, "```%s\n%s\n```\n", fenceLang(c.Path), strings.Join(lines, "\n"))
+		fmt.Fprintf(b, "\n`%s` L%d-L%d:\n\n", pathValue, start, start+len(lines)-1)
+		fmt.Fprintf(b, "```%s\n%s\n```\n", fenceLang(pathValue), strings.Join(lines, "\n"))
 	}
 	body(b, c.Body)
+}
+
+func pullModel(pr *store.PullRequest) *models.PullRequest {
+	if pr == nil {
+		return nil
+	}
+	nullable := func(value string) *string {
+		if value == "" {
+			return nil
+		}
+		return &value
+	}
+	return &models.PullRequest{
+		ID:           pr.ID,
+		BaseRef:      pr.BaseRef,
+		HeadRef:      pr.HeadRef,
+		Title:        pr.Title,
+		Body:         pr.Body,
+		Status:       pr.Status,
+		Author:       userModel(pr.Author),
+		BaseSHA:      nullable(pr.BaseSHA),
+		HeadSHA:      nullable(pr.HeadSHA),
+		MergeBaseSHA: nullable(pr.MergeBaseSHA),
+		MergeSHA:     nullable(pr.MergeSHA),
+		MergeMethod:  nullable(pr.MergeMethod),
+		CreatedAt:    pr.CreatedAt,
+		Version:      pr.Version,
+		UpdatedAt:    pr.UpdatedAt,
+		ClosedAt:     pr.ClosedAt,
+	}
+}
+
+func pullCommentModel(comment *store.PRComment) *models.PullComment {
+	if comment == nil {
+		return nil
+	}
+	nullable := func(value string) *string {
+		if value == "" {
+			return nil
+		}
+		return &value
+	}
+	editedAt, hiddenAt, hiddenReason := moderationModel(comment.Moderation)
+	out := &models.PullComment{
+		ID:           comment.ID,
+		PRID:         comment.PRID,
+		Side:         comment.Side,
+		Body:         comment.Body,
+		Version:      comment.Version,
+		CreatedAt:    comment.CreatedAt,
+		EditedAt:     editedAt,
+		HiddenAt:     hiddenAt,
+		HiddenReason: hiddenReason,
+		Author:       userModel(comment.Author),
+	}
+	if comment.Path != "" {
+		out.Path = nullable(comment.Path)
+		line := int64(comment.Line)
+		out.Line = &line
+		out.AnchorSHA = nullable(comment.AnchorSHA)
+		out.DiffSnippet = nullable(comment.DiffSnippet)
+	}
+	return out
+}
+
+func pullCommentModels(comments []*store.PRComment) []*models.PullComment {
+	out := make([]*models.PullComment, 0, len(comments))
+	for _, comment := range comments {
+		out = append(out, pullCommentModel(comment))
+	}
+	return out
 }
 
 // fenceLang picks a fenced-code language hint from the file extension;

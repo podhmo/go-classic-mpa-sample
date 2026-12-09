@@ -1242,3 +1242,9 @@ store 側は create/delete だけでなく、list row に表示される title/c
 
 - issue/discussion markdown export本体は `models.Issue`/`models.Comment`/`models.Discussion` graphを受け取る。browser markdown endpointはlegacy DTO conversionを挟まず、production readのmodel projectionをそのままrenderする。
 - classic comparison app、`/api/v1`、`zatu` はfrozen `store` shapeを保持するため、`LegacyIssueMarkdown`/`LegacyDiscussionMarkdown` wrapper内でlegacy DTOからmodel表現へ寄せる。pull request exportはまだlegacy shapeなので、shared helperだけstore moderation/userを逆変換して利用する。
+
+## pull list/detail/comment read は production で models.PullRequest/PullComment を直接使う（2026-12-09）
+
+- pull browser projectionはlegacy `store.PullRequest`/`store.PRComment` DTOへ変換せず、author eager-load済みの `models.PullRequest` / `models.PullComment` を使う。git diff helper、merge/repair-pin/closeのaction入口も同じmodel projectionを受け取る。
+- nullable SHA/anchor/path/line/snippetはDB表現のpointerをそのままtemplateやgit helperへ漏らさず、modelの `Open()`/`Anchored()`/`Hidden()`/`Edited()` と `*Value()` accessorで読む。legacy zero anchorとの互換はboundary conversionでだけ行う。
+- `/api/v1`・`zatu` local backendはfrozen `store` shapeを外部contractに持つため、`internal/legacyconv` のpull conversionで境界変換する。pull markdown export本体はmodel projectionを受け取り、classic/API/CLI向けの `LegacyPullRequestMarkdown` wrapperだけlegacy DTOを受ける。

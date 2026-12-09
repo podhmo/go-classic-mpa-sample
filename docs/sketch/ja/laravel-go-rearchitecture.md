@@ -604,3 +604,11 @@ Discussion縦切りで `support/discussionload` のlegacy conversionを外し、
 Issue/Discussion entity projectionの直利用に続き、markdown export本体もmodel projectionを受ける形へ変えた。browser endpointでは `internal/legacyconv` への逆変換がなくなり、production readからmarkdown生成までmodel graphのまま流れる。classic/API/CLI向けには `LegacyIssueMarkdown`/`LegacyDiscussionMarkdown` を用意し、frozen store shapeからの変換をexport package内のcompatibility wrapperへ閉じ込めた。
 
 pull request exportはまだlegacy shapeを使うため、shared author/moderation helperだけstore側を逆変換している。次の大きな対象はpull projection、またはissue/discussion input/filter/patch/status constantsのproduction ownership化である。
+
+## 実装ログ: Pull entity projection の production model 化（2026-12-09）
+
+pull list/detail/conversation/files comment readを `support/pullload` のlegacy conversionから外し、eager-load済みの `models.PullRequest` / `models.PullComment` のまま返すようにした。`handlers/pulls`・`pullfiles`・`pullcomments`・`pullcommenthides`・`pullmerges`・`pullstatus`・`pullpinrepairs` はproduction modelを受け取り、`support/pullgit` もnullable SHAをmodel method経由で読む。merge/repair-pin/closeのgit-facing actionもlegacy DTOではなくproduction modelを受ける。
+
+nullable columnはtemplateで誤解されないよう、model側に `Open()`、`Anchored()`、`Hidden()`、`Edited()`、`*Value()` accessorを足した。特に `DiffSnippet` はpointerのまま `{{if}}` に使うとempty stringでもtruthyなので、templateは `DiffSnippetValue` を参照する。`Path`/`Line`/`HiddenReason` も同じ方針でtemplate互換を保った。
+
+`/api/v1`・`zatu` local backendは外部contractがfrozen `store` shapeのため、`internal/legacyconv` のpull conversionで明示的にlegacy DTOへ戻す。pull markdown export本体はmodel projectionをrenderし、classic/API/CLIからは `LegacyPullRequestMarkdown` wrapperを使う。これでentity readの大きなlegacy projectionはほぼ解消し、残る中心はissue/discussion input/filter/patch/status constantsのownershipである。

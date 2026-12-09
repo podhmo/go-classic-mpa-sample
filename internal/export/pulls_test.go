@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
+	"github.com/podhmo/go-classic-mpa-sample/models"
 )
 
 // PullRequestMarkdown: metadata block, commit list, plain comments and
@@ -13,22 +14,26 @@ import (
 // unnumbered snippet fence.
 func TestPullRequestMarkdown(t *testing.T) {
 	now := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
-	pr := &store.PullRequest{
+	path := "b.txt"
+	line := int64(3)
+	anchorSHA := "abc"
+	snippet := "two\nthree\nfour"
+	pr := &models.PullRequest{
 		ID: 7, Title: "add b", Body: "body text",
-		Status: store.PRStatusOpen, BaseRef: "refs/heads/main", HeadRef: "refs/heads/feat/x",
+		Status: models.PullStatusOpen, BaseRef: "refs/heads/main", HeadRef: "refs/heads/feat/x",
 		CreatedAt: now, UpdatedAt: now,
-		Author: &store.User{Name: "alice"},
+		Author: &models.User{Name: "alice"},
 	}
 	md := PullRequestMarkdown(PRMarkdownData{
 		PR: pr,
 		Commits: []PRCommit{
 			{SHA: "abc1234567890def", Subject: "add b", Author: "alice", Date: now},
 		},
-		Comments: []*store.PRComment{
-			{ID: 1, Body: "lgtm", CreatedAt: now, Author: &store.User{Name: "bob"}},
-			{ID: 2, Body: "fix this", Path: "b.txt", Line: 3, Side: "right",
-				AnchorSHA: "abc", DiffSnippet: "two\nthree\nfour", CreatedAt: now,
-				Author: &store.User{Name: "carol"}},
+		Comments: []*models.PullComment{
+			{ID: 1, Body: "lgtm", CreatedAt: now, Author: &models.User{Name: "bob"}},
+			{ID: 2, Body: "fix this", Path: &path, Line: &line, Side: "right",
+				AnchorSHA: &anchorSHA, DiffSnippet: &snippet, CreatedAt: now,
+				Author: &models.User{Name: "carol"}},
 		},
 	})
 	for _, want := range []string{
@@ -44,5 +49,19 @@ func TestPullRequestMarkdown(t *testing.T) {
 	// No line-number prefixes inside the snippet fence — agents miscount.
 	if strings.Contains(md, "3: two") || strings.Contains(md, "3 two") {
 		t.Fatalf("snippet must not carry line numbers:\n%s", md)
+	}
+}
+
+func TestLegacyPullRequestMarkdownBoundary(t *testing.T) {
+	now := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	md := LegacyPullRequestMarkdown(&store.PullRequest{
+		ID: 8, Title: "legacy", Status: store.PRStatusOpen,
+		BaseRef: "refs/heads/main", HeadRef: "refs/heads/feat",
+		CreatedAt: now, UpdatedAt: now,
+	}, nil, []*store.PRComment{{ID: 1, Body: "plain", CreatedAt: now}})
+	for _, want := range []string{"# legacy", "**Pull request**: #8", "### Comment by anonymous"} {
+		if !strings.Contains(md, want) {
+			t.Fatalf("legacy markdown missing %q:\n%s", want, md)
+		}
 	}
 }

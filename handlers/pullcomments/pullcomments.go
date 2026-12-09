@@ -14,6 +14,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/actions"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
+	"github.com/podhmo/go-classic-mpa-sample/models"
 	"github.com/podhmo/go-classic-mpa-sample/services"
 	"github.com/podhmo/go-classic-mpa-sample/support/apperror"
 	"github.com/podhmo/go-classic-mpa-sample/support/comments"
@@ -116,8 +117,8 @@ func (f *createInput) Rules() validation.Rules {
 
 type detailPage struct {
 	pullload.Detail
-	Comments     []*store.PRComment
-	Comment      *store.PRComment
+	Comments     []*models.PullComment
+	Comment      *models.PullComment
 	CommentDraft string
 }
 

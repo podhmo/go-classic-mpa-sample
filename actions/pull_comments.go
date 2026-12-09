@@ -21,7 +21,7 @@ import (
 
 var ErrAnchorPath = errors.New("pull comment anchor path is outside the diff")
 
-func BuildPRComment(ctx context.Context, repo services.PullRepo, pr *store.PullRequest, body, path, line, side string) (store.PRCommentInput, error) {
+func BuildPRComment(ctx context.Context, repo services.PullRepo, pr *models.PullRequest, body, path, line, side string) (store.PRCommentInput, error) {
 	in := store.PRCommentInput{Body: strings.TrimSpace(body)}
 	if path == "" {
 		return in, nil
@@ -51,7 +51,7 @@ func BuildPRComment(ctx context.Context, repo services.PullRepo, pr *store.PullR
 	}
 
 	in.Path, in.Line, in.Side = path, lineNo, side
-	anchorSHA := pr.HeadSHA
+	anchorSHA := pr.HeadSHAValue()
 	if pr.Open() {
 		if sha, err := repo.RevParse(ctx, pr.HeadRef); err == nil {
 			anchorSHA = sha
@@ -60,7 +60,7 @@ func BuildPRComment(ctx context.Context, repo services.PullRepo, pr *store.PullR
 	in.AnchorSHA = anchorSHA
 	snippetSHA := anchorSHA
 	if side == "left" {
-		snippetSHA = pr.MergeBaseSHA
+		snippetSHA = pr.MergeBaseSHAValue()
 		if pr.Open() {
 			if mb, err := repo.MergeBase(ctx, pr.BaseRef, pr.HeadRef); err == nil {
 				snippetSHA = mb

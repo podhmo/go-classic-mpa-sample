@@ -2,6 +2,12 @@ package models
 
 import "time"
 
+const (
+	PullStatusOpen   = "open"
+	PullStatusClosed = "closed"
+	PullStatusMerged = "merged"
+)
+
 // PullRequest is the database identity of a pull request; commit/diff data
 // remains derived from git at render time.
 type PullRequest struct {
@@ -29,3 +35,19 @@ type PullRequest struct {
 }
 
 func (PullRequest) TableName() string { return "pull_requests" }
+
+// Open reports whether the pull accepts comments and a merge.
+func (p PullRequest) Open() bool { return p.Status == PullStatusOpen }
+
+func nullableString(value *string) string {
+	if value == nil {
+		return ""
+	}
+	return *value
+}
+
+func (p PullRequest) BaseSHAValue() string      { return nullableString(p.BaseSHA) }
+func (p PullRequest) HeadSHAValue() string      { return nullableString(p.HeadSHA) }
+func (p PullRequest) MergeBaseSHAValue() string { return nullableString(p.MergeBaseSHA) }
+func (p PullRequest) MergeSHAValue() string     { return nullableString(p.MergeSHA) }
+func (p PullRequest) MergeMethodValue() string  { return nullableString(p.MergeMethod) }

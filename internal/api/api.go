@@ -661,28 +661,32 @@ func (h *handler) listPullsRead(r *http.Request, f store.PRListFilter) ([]*store
 	if h.database == nil {
 		return h.store.ListPullRequests(r.Context(), f)
 	}
-	return pullload.ListPullRequests(h.database.Context(r.Context()), f)
+	pulls, total, err := pullload.ListPullRequests(h.database.Context(r.Context()), f)
+	return legacyconv.Pulls(pulls), total, err
 }
 
 func (h *handler) pullRead(r *http.Request, id int64) (*store.PullRequest, error) {
 	if h.database == nil {
 		return h.store.GetPullRequest(r.Context(), id)
 	}
-	return pullload.PullByID(h.database.Context(r.Context()), id)
+	pull, err := pullload.PullByID(h.database.Context(r.Context()), id)
+	return legacyconv.Pull(pull), err
 }
 
 func (h *handler) pullCommentsRead(r *http.Request, prID int64) ([]*store.PRComment, error) {
 	if h.database == nil {
 		return h.store.ListPRComments(r.Context(), prID)
 	}
-	return pullload.ListComments(h.database.Context(r.Context()), prID)
+	comments, err := pullload.ListComments(h.database.Context(r.Context()), prID)
+	return legacyconv.PullComments(comments), err
 }
 
 func (h *handler) pullCommentRead(r *http.Request, prID, commentID int64) (*store.PRComment, error) {
 	if h.database == nil {
 		return h.store.GetPRComment(r.Context(), prID, commentID)
 	}
-	return pullload.CommentInPull(h.database.Context(r.Context()), prID, commentID)
+	comment, err := pullload.CommentInPull(h.database.Context(r.Context()), prID, commentID)
+	return legacyconv.PullComment(comment), err
 }
 
 func (h *handler) createPullWrite(r *http.Request, input store.PRInput, authorID int64, pin func(int64) error) (int64, error) {
@@ -721,7 +725,12 @@ func (h *handler) closePullWrite(r *http.Request, pr *store.PullRequest) error {
 		mergeBase, _ := h.repo.MergeBase(ctx, pr.BaseRef, pr.HeadRef)
 		return h.store.ClosePullRequest(ctx, pr.ID, headSHA, mergeBase)
 	}
-	return actions.ClosePull(h.database.Context(r.Context()), h.repo, pr)
+	ctx := h.database.Context(r.Context())
+	productionPull, err := pullload.PullByID(ctx, pr.ID)
+	if err != nil {
+		return err
+	}
+	return actions.ClosePull(ctx, h.repo, productionPull)
 }
 
 func (h *handler) reopenPullWrite(r *http.Request, id int64) error {

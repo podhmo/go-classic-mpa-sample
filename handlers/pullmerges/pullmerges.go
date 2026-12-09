@@ -13,8 +13,8 @@ import (
 
 	"github.com/podhmo/go-classic-mpa-sample/actions"
 	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
-	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
+	"github.com/podhmo/go-classic-mpa-sample/models"
 	"github.com/podhmo/go-classic-mpa-sample/services"
 	"github.com/podhmo/go-classic-mpa-sample/support/apperror"
 	"github.com/podhmo/go-classic-mpa-sample/support/i18n"
@@ -25,7 +25,7 @@ import (
 
 type mergePage struct {
 	layout.Base
-	PR    *store.PullRequest
+	PR    *models.PullRequest
 	Check *gitrepo.MergeCheck
 	Error string
 }
@@ -38,7 +38,7 @@ func page(r *lweb.Request) (mergePage, error) {
 	return mergePage{Base: detail.Base, PR: detail.PR}, nil
 }
 
-func mergeCheck(r *lweb.Request, pr *store.PullRequest) *gitrepo.MergeCheck {
+func mergeCheck(r *lweb.Request, pr *models.PullRequest) *gitrepo.MergeCheck {
 	check, err := services.From(r).Pulls.CheckMerge(r.Context(), pr.BaseRef, pr.HeadRef)
 	if err != nil {
 		log.Printf("pullmerges: check merge #%d: %v", pr.ID, err)

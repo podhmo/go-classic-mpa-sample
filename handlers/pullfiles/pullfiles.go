@@ -11,8 +11,8 @@ import (
 	lweb "go.laravel.com/web"
 
 	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
-	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
+	"github.com/podhmo/go-classic-mpa-sample/models"
 	"github.com/podhmo/go-classic-mpa-sample/services"
 	"github.com/podhmo/go-classic-mpa-sample/support/i18n"
 	"github.com/podhmo/go-classic-mpa-sample/support/layout"
@@ -23,7 +23,7 @@ import (
 
 type pullFilesPage struct {
 	layout.Base
-	PR    *store.PullRequest
+	PR    *models.PullRequest
 	Files []pullFileView
 	Open  *openLineComment
 	Error string
@@ -43,7 +43,7 @@ type pullFileView struct {
 	Binary       bool
 	Truncated    bool
 	Lines        []diffLine
-	Comments     []*store.PRComment
+	Comments     []*models.PullComment
 }
 
 type diffLine struct {
@@ -71,10 +71,11 @@ func Index(r *lweb.Request) *lweb.Response {
 	if err != nil {
 		return pullerror.Error(err)
 	}
-	byPath := map[string][]*store.PRComment{}
+	byPath := map[string][]*models.PullComment{}
 	for _, comment := range comments {
 		if comment.Anchored() {
-			byPath[comment.Path] = append(byPath[comment.Path], comment)
+			path := comment.PathValue()
+			byPath[path] = append(byPath[path], comment)
 		}
 	}
 	page := pullFilesPage{Base: base, PR: pr}
@@ -124,7 +125,7 @@ func Index(r *lweb.Request) *lweb.Response {
 		}
 		if ch.OldPath != "" && ch.OldPath != path {
 			fv.Comments = append(fv.Comments, byPath[ch.OldPath]...)
-			slices.SortFunc(fv.Comments, func(a, b *store.PRComment) int {
+			slices.SortFunc(fv.Comments, func(a, b *models.PullComment) int {
 				return a.CreatedAt.Compare(b.CreatedAt)
 			})
 		}

@@ -286,8 +286,7 @@ func prView(ctx context.Context, o Options, args []string) error {
 		return err
 	}
 	if *markdown {
-		fmt.Fprint(o.Stdout, export.PullRequestMarkdown(export.PRMarkdownData{
-			PR: v.PR, Commits: v.Commits, Comments: v.Comments}))
+		fmt.Fprint(o.Stdout, export.LegacyPullRequestMarkdown(v.PR, v.Commits, v.Comments))
 		return nil
 	}
 	out := func(x any) error {

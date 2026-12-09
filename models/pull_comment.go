@@ -24,3 +24,28 @@ type PullComment struct {
 }
 
 func (PullComment) TableName() string { return "pr_comments" }
+
+// Anchored reports whether the comment belongs to a diff line rather than
+// only to the pull conversation.
+func (c PullComment) Anchored() bool { return c.PathValue() != "" }
+
+func (c PullComment) PathValue() string { return nullableString(c.Path) }
+
+func (c PullComment) LineValue() int {
+	if c.Line == nil {
+		return 0
+	}
+	return int(*c.Line)
+}
+
+func (c PullComment) AnchorSHAValue() string   { return nullableString(c.AnchorSHA) }
+func (c PullComment) DiffSnippetValue() string { return nullableString(c.DiffSnippet) }
+func (c PullComment) HiddenReasonValue() string {
+	return nullableString(c.HiddenReason)
+}
+
+// Hidden reports whether moderation minimized the comment.
+func (c PullComment) Hidden() bool { return c.HiddenAt != nil }
+
+// Edited reports whether the body changed after creation.
+func (c PullComment) Edited() bool { return c.EditedAt != nil }

@@ -162,7 +162,9 @@
 
 ## templateの promoted Moderation と Laravel model nullable column（2026-12-09）
 
-legacy templateは `.Hidden` / `.Edited` / `.HiddenReason` をembedded `store.Moderation` のpromoted fieldとして読んでいた。Laravel modelではDB columnが `hidden_at` / `edited_at` / `hidden_reason` のnullable pointerなので、そのまま `.Hidden` は存在せず、`.HiddenReason` もstringではない。production model直利用ではmodel側に `Hidden()`/`Edited()` methodを足し、template helper側で `*string`/`string` の両方を受ける。field名とmethod名は衝突するため `HiddenReason()` methodは生やせず、helperで吸収するほうが安全である。
+legacy templateは `.Hidden` / `.Edited` / `.HiddenReason` をembedded `store.Moderation` のpromoted fieldとして読んでいた。Laravel modelではDB columnが `hidden_at` / `edited_at` / `hidden_reason` のnullable pointerなので、そのまま `.Hidden` は存在せず、`.HiddenReason` もstringではない。production model直利用ではmodel側に `Hidden()`/`Edited()` methodを足し、template helper側で `*string`/`string` の両方を受ける。field名とmethod名は衝突するため `HiddenReason()` methodは生やせず、衝突しない `HiddenReasonValue()` のようなaccessorかhelperで吸収するほうが安全である。
+
+同じ罠はpull commentの `DiffSnippet` / `Path` / `Line` にもある。Go templateで `*string` はnilでなければempty stringでもtruthyなので、`{{if .DiffSnippet}}` は空snippetでもtrueになる。nullable DB columnをtemplate conditionや `printf` へ直接渡さず、`DiffSnippetValue()` / `PathValue()` / `LineValue()` のようなprimitive accessor経由で読む。
 
 ## WithExistsの*boolはtemplateでは真偽値に見えない（2026-12-09）
 

@@ -82,7 +82,7 @@ func Update(r *lweb.Request) *lweb.Response {
 type pullListPage struct {
 	layout.Base
 	Filter          store.PRListFilter
-	Pulls           []*store.PullRequest
+	Pulls           []*models.PullRequest
 	Total           int
 	Page            int
 	TotalPages      int
@@ -98,7 +98,7 @@ type pullFormPage struct {
 	Action      string
 	SubmitLabel string
 	CancelURL   string
-	PR          *store.PullRequest
+	PR          *models.PullRequest
 	Refs        []gitrepo.RefName
 	Current     string
 	Input       store.PRInput
@@ -149,8 +149,8 @@ func parsePullListFilter(r *lweb.Request) (store.PRListFilter, bool) {
 	}
 	switch f.Status {
 	case "":
-		f.Status = store.PRStatusOpen
-	case store.PRStatusOpen, store.PRStatusClosed, store.PRStatusMerged, "all":
+		f.Status = models.PullStatusOpen
+	case models.PullStatusOpen, models.PullStatusClosed, models.PullStatusMerged, "all":
 	default:
 		return f, false
 	}
@@ -228,7 +228,7 @@ func (h *dependencies) listPage(r *lweb.Request) (pullListPage, error) {
 		Page:            f.Page,
 		TotalPages:      totalPages,
 		Pager:           pager.New(f.Page, totalPages, func(page int) string { return pullListURL(f, page) }),
-		HasActiveFilter: f.Query != "" || f.Status != store.PRStatusOpen || f.Sort != "newest",
+		HasActiveFilter: f.Query != "" || f.Status != models.PullStatusOpen || f.Sort != "newest",
 	}
 	if total > 0 {
 		page.RangeStart = (f.Page-1)*perPage + 1
@@ -245,7 +245,7 @@ func (h *dependencies) Index(r *lweb.Request) *lweb.Response {
 	return lweb.View("pulls.index", page)
 }
 
-func (h *dependencies) formPage(r *lweb.Request, input store.PRInput, heading, action, submitLabel, cancelURL string, pr *store.PullRequest) (pullFormPage, error) {
+func (h *dependencies) formPage(r *lweb.Request, input store.PRInput, heading, action, submitLabel, cancelURL string, pr *models.PullRequest) (pullFormPage, error) {
 	base, err := h.page(r)
 	if err != nil {
 		return pullFormPage{}, err
@@ -393,7 +393,7 @@ func (h *dependencies) Store(r *lweb.Request) *lweb.Response {
 	return draft.WithCookie(res, form.DraftKey)
 }
 
-func (h *dependencies) editPage(r *lweb.Request) (pullFormPage, *store.PullRequest, error) {
+func (h *dependencies) editPage(r *lweb.Request) (pullFormPage, *models.PullRequest, error) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil || id <= 0 {
 		return pullFormPage{}, nil, sql.ErrNoRows
