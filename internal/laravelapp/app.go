@@ -130,6 +130,7 @@ func newWithConfigure(st appStore, legacy http.Handler, repo PullRepo, hub *even
 	preview := &Preview{store: st}
 	pulls := &Pulls{store: st, repo: repo, hub: hub}
 	auth := &Auth{store: st}
+	shell := &Shell{store: st}
 	compat := &LegacyCompat{store: st, legacy: legacy}
 
 	return laravel.New(laravel.Options{
@@ -138,6 +139,8 @@ func newWithConfigure(st appStore, legacy http.Handler, repo PullRepo, hub *even
 		Logger:    logger,
 		Routes: laravel.Routes{
 			Web: func(route *routing.Router, cfg *config.Config) {
+				localized(route.Get("/", shell.Home)).Without(lmiddleware.StartSession{}, lmiddleware.ValidateCSRFToken{}).Name("home")
+				localized(route.Get("/locale", shell.Locale)).Without(lmiddleware.StartSession{}, lmiddleware.ValidateCSRFToken{}).Name("locale")
 				localized(route.Get("/login", auth.LoginForm)).Name("login")
 				localized(route.Post("/login", auth.Login)).Name("login.store")
 				localized(route.Get("/register", auth.RegisterForm)).Name("register")

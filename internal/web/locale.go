@@ -416,10 +416,7 @@ func setLangCookie(w http.ResponseWriter, lang string) {
 // The Referer is sanitized to a same-origin absolute path — anything else
 // falls back to the root.
 func setLocale(w http.ResponseWriter, r *http.Request) {
-	lang := r.URL.Query().Get("lang")
-	if !validLang(lang) {
-		lang = supportedLangs[0]
-	}
+	lang := NormalizeLang(r.URL.Query().Get("lang"))
 	setLangCookie(w, lang)
 	target := "/"
 	if ref, err := url.Parse(r.Referer()); err == nil && (ref.Host == "" || ref.Host == r.Host) {
@@ -428,6 +425,16 @@ func setLocale(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	http.Redirect(w, r, target, http.StatusSeeOther)
+}
+
+// NormalizeLang returns lang when it is supported, otherwise the default
+// locale. It is exported for the migrated /locale endpoint while the legacy
+// handler remains mounted for direct-use tests and the storybook.
+func NormalizeLang(lang string) string {
+	if validLang(lang) {
+		return lang
+	}
+	return supportedLangs[0]
 }
 
 func validLang(lang string) bool {

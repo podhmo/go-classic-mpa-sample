@@ -1,5 +1,11 @@
 # 決定事項（Decisions）
 
+## Laravel shell home/locale slice（2026-12-09、Laravel Go 移植実験）
+
+- **`/` と `/locale` の production ownership は Laravel front controller に移す**: root は default workspace → first workspace → `/workspaces` の redirect、`/locale` は normalized lang cookie + same-origin Referer への 303 を legacy と同じにする。legacy 側 implementation は direct mount/storybook 互換のためまだ残す。
+- **stateless redirect endpoint では Laravel session/CSRF middleware を外す**: web middleware group に入れただけの GET redirect でも `zatudan_laravel_session` と `XSRF-TOKEN` が新規発行され、legacy にない Set-Cookie になった。`/`` と `/locale` は `StartSession` / `ValidateCSRFToken` を外し、`lang` cookie だけを返す。
+- **locale normalize rule は legacy catalog 側の helper を共有する**: Laravel 側へ `en`/`ja` list を写さず、`legacyweb.NormalizeLang` を使う。plaintext cookie contract は `EncryptCookies` の `lang` exception が既に担う。
+
 ## Laravel shell/static/API boundary（2026-12-09、Laravel Go 移植実験）
 
 - **home と `/locale` は Laravel へ移す**: どちらも browser shell の small endpoint で、workspace lookup、Referer sanitization、plaintext lang cookie の parity を feature test で固定できる。legacy 側実装は strangler 期間の direct mount/storybook 互換のため一旦残す。

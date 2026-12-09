@@ -10,6 +10,29 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 )
 
+type defaultWorkspaceStore interface {
+	WorkspaceRefBySlug(context.Context, string) (*store.Workspace, error)
+	ListWorkspaces(context.Context) ([]*store.Workspace, error)
+}
+
+func lookupDefaultWorkspace(ctx context.Context, st defaultWorkspaceStore) (*store.Workspace, error) {
+	ws, err := st.WorkspaceRefBySlug(ctx, store.DefaultWorkspaceSlug)
+	if err == nil {
+		return ws, nil
+	}
+	if !errors.Is(err, store.ErrNotFound) {
+		return nil, err
+	}
+	list, err := st.ListWorkspaces(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if len(list) == 0 {
+		return nil, nil
+	}
+	return list[0], nil
+}
+
 type compatStore interface {
 	WorkspaceRefBySlug(context.Context, string) (*store.Workspace, error)
 	ListWorkspaces(context.Context) ([]*store.Workspace, error)
@@ -70,21 +93,7 @@ func (h *LegacyCompat) Sub(kind string) http.Handler {
 }
 
 func (h *LegacyCompat) defaultWorkspace(r *http.Request) (*store.Workspace, error) {
-	ws, err := h.store.WorkspaceRefBySlug(r.Context(), store.DefaultWorkspaceSlug)
-	if err == nil {
-		return ws, nil
-	}
-	if !errors.Is(err, store.ErrNotFound) {
-		return nil, err
-	}
-	list, err := h.store.ListWorkspaces(r.Context())
-	if err != nil {
-		return nil, err
-	}
-	if len(list) == 0 {
-		return nil, nil
-	}
-	return list[0], nil
+	return lookupDefaultWorkspace(r.Context(), h.store)
 }
 
 func (h *LegacyCompat) resourceWorkspace(r *http.Request, kind string, id int64) (*store.Workspace, error) {

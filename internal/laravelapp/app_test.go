@@ -194,6 +194,125 @@ func TestWorkspaceStoreRejectsMissingCSRFToken(t *testing.T) {
 	assertCSRFMismatch(t, res)
 }
 
+func TestShellHomeRedirectsToDefaultThenFirstWorkspace(t *testing.T) {
+	srv, st := newExperimentServer(t)
+	defer srv.Close()
+	client := experimentClient(t)
+
+	res, err := client.Get(srv.URL + "/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusFound {
+		t.Fatalf("root status = %d, want 302", res.StatusCode)
+	}
+	if got := res.Header.Get("Location"); got != "/w/default/issues" {
+		t.Fatalf("root Location = %q, want /w/default/issues", got)
+	}
+	if len(res.Cookies()) != 0 {
+		t.Fatalf("root cookies = %+v, want none for a stateless redirect", res.Cookies())
+	}
+
+	res, err = client.Get(srv.URL + "/?lang=ja")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusSeeOther || res.Header.Get("Location") != "/" {
+		t.Fatalf("root lang status/location = %d/%q, want 303 /", res.StatusCode, res.Header.Get("Location"))
+	}
+	if len(res.Cookies()) != 1 || res.Cookies()[0].Name != "lang" || res.Cookies()[0].Value != "ja" {
+		t.Fatalf("root lang cookies = %+v, want only lang=ja", res.Cookies())
+	}
+
+	if _, err := st.CreateWorkspace(t.Context(), store.WorkspaceInput{Slug: "aaa", Name: "aaa"}); err != nil {
+		t.Fatalf("CreateWorkspace: %v", err)
+	}
+	if err := st.DeleteWorkspace(t.Context(), "default"); err != nil {
+		t.Fatalf("DeleteWorkspace: %v", err)
+	}
+	res, err = client.Get(srv.URL + "/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if got := res.Header.Get("Location"); got != "/w/aaa/issues" {
+		t.Fatalf("fallback root Location = %q, want /w/aaa/issues", got)
+	}
+}
+
+func TestShellLocaleCookieAndRefererParity(t *testing.T) {
+	srv, _ := newExperimentServer(t)
+	defer srv.Close()
+	client := experimentClient(t)
+
+	req, err := http.NewRequest(http.MethodGet, srv.URL+"/locale?lang=ja", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Referer", srv.URL+"/w/default/issues?status=open&q=x")
+	res, err := client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("locale status = %d, want 303", res.StatusCode)
+	}
+	if got := res.Header.Get("Location"); got != "/w/default/issues?status=open&q=x" {
+		t.Fatalf("locale Location = %q, want referer path+query", got)
+	}
+	var langCookie *http.Cookie
+	for _, c := range res.Cookies() {
+		if c.Name == "lang" {
+			langCookie = c
+		}
+	}
+	if langCookie == nil || langCookie.Value != "ja" || langCookie.Path != "/" {
+		t.Fatalf("lang cookie = %+v, want plaintext ja path /", langCookie)
+	}
+	for _, c := range res.Cookies() {
+		if c.Name != "lang" {
+			t.Fatalf("locale set extra cookie %+v; endpoint should stay stateless", c)
+		}
+	}
+
+	req, err = http.NewRequest(http.MethodGet, srv.URL+"/locale?lang=ja", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Referer", "https://evil.example/x")
+	res, err = client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if got := res.Header.Get("Location"); got != "/" {
+		t.Fatalf("cross-origin locale Location = %q, want /", got)
+	}
+
+	req, err = http.NewRequest(http.MethodGet, srv.URL+"/locale?lang=bogus", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Accept-Language", "ja")
+	res, err = client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	langCookie = nil
+	for _, c := range res.Cookies() {
+		if c.Name == "lang" {
+			langCookie = c
+		}
+	}
+	if langCookie == nil || langCookie.Value != "en" {
+		t.Fatalf("invalid lang cookie = %+v, want default en", langCookie)
+	}
+}
+
 func TestWorkspaceLayoutShowsLegacySessionUser(t *testing.T) {
 	srv, st := newExperimentServer(t)
 	defer srv.Close()

@@ -504,3 +504,16 @@ pulls cleanup 後に残る legacy ownership を inventory した。browser resou
 - 404 fallback は static/API を legacy に残す間は legacy shell ownershipに残す。`route.Handle("/{fallback...}", legacy)` は一時的な scaffold というより、stdlib mux の method/trailing slash/static/API/styled 404 semantics を保つ adapter。なお、migrated Laravel route 自身が `Abort` した場合の error page は framework generic のままで legacy styled page と異なる。これは fallback ownership とは別問題なので、error page parity slice として TODO へ分けた。
 
 この判断自体は docs-only で、minigo/x/storybook 側の新しい不足や迂回は出ていない。framework docs 側でも、public file serving・API prefix/JSON errors・fallback が GET/HEAD only・custom error renderingという今回必要な仕様は確認できた。次は home/locale slice を実装する。
+
+## 30. shell home/locale slice（2026-12-09）
+
+shell boundary判断に従い、`GET /` と `GET /locale` を Laravel route へ移した。legacy implementation は direct mount/storybook 用に残し、production の front controller では Laravel route が先にマッチする。
+
+実装メモ:
+
+- root redirect の workspace lookup は legacy compatibility redirect と同じ default workspace → first workspace fallback が必要だったため、`lookupDefaultWorkspace` へ共通化した。workspace が1つも無い場合だけ `/workspaces` へ行く既存分岐も保つ。
+- `/locale` は `legacyweb.NormalizeLang` を使い、invalid lang は Accept-Language や既存 cookie に関係なく default `en` へ落とす legacy contract を保つ。Referer は same-origin absolute path だけを採用し、cross-origin/scheme-relative では `/` へ戻す。
+- 初回の実サーバー検証で、Laravel web group に入れた redirect endpoint から `zatudan_laravel_session` と `XSRF-TOKEN` が出ていた。legacy endpoint は stateless なので、home/locale では `StartSession` / `ValidateCSRFToken` を外し、Set-Cookie が `/` では0個、`/locale` では plaintext `lang` だけになることを実サーバーでも確認した。この挙動は pitfalls.md に記録した。
+- `lang` は `EncryptCookies` exception に既に入っていたため、追加の cookie 例外は不要だった。`SameSite=Lax` と `Max-Age` も legacy `LangCookie` をそのまま返す。
+
+server-side feature test では root の default workspace redirect、default 削除後の first workspace fallback、stateless redirect に cookie が出ないこと、`/locale` の 303/Referer query 保持/plaintext lang cookie/cross-origin Referer fallback/invalid lang の default 化を固定した。full `go test ./...`、実サーバー curl、`make test-storybook` を通した。minigo/x/storybook 側の新しい不足や迂回は出ていない。
