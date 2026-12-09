@@ -13,8 +13,10 @@ import (
 	"testing"
 	"time"
 
+	"go.laravel.com/db"
 	"go.laravel.com/model"
 
+	"github.com/podhmo/go-classic-mpa-sample/actions"
 	"github.com/podhmo/go-classic-mpa-sample/bootstrap"
 	"github.com/podhmo/go-classic-mpa-sample/database/factories"
 	"github.com/podhmo/go-classic-mpa-sample/internal/auth"
@@ -398,95 +400,57 @@ func TestIssueCreateValidationRedirectsBackWithOldInput(t *testing.T) {
 }
 
 func TestIssueCreatePartialPostUses422FormAndRedirectFragment(t *testing.T) {
-	srv, st := newExperimentServer(t)
-	defer srv.Close()
-	client := experimentClient(t)
-
-	labelID, err := st.CreateLabel(t.Context(), 1, store.KindLabelIssue, store.LabelInput{Name: "partial-create-issue", Color: "#123456"})
+	client := tests.New(t)
+	ws, err := model.Query[models.Workspace]().Where("slug", "=", "default").First(client.Context())
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("default workspace: %v", err)
 	}
-	res, err := client.Get(srv.URL + "/w/default/issues/new")
-	if err != nil {
-		t.Fatalf("GET new issue: %v", err)
-	}
-	formHTML := readBody(t, res)
-	if !strings.Contains(formHTML, `data-partial`) || !strings.Contains(formHTML, `partial-submit.js`) {
-		t.Fatalf("issue form is not wired for partial submit")
-	}
-	token := csrfToken(t, formHTML)
+	label := client.Create(factories.Label.For("workspace", ws), func(label *models.Label) {
+		label.Name = "partial-create-issue"
+		label.Color = "#123456"
+	})
+	formURL := "/w/default/issues/new"
+	client.Get(formURL).AssertOK().
+		AssertSee(`data-partial`).
+		AssertSee(`partial-submit.js`)
+	partialClient := client.WithHeader("X-Partial", "1")
 
-	res = postPartialForm(t, client, srv.URL+"/w/default/issues", url.Values{
-		"_token":     {token},
+	res := partialClient.Post("/w/default/issues", url.Values{
 		"title":      {""},
 		"body":       {"keep the partial issue draft"},
-		"label_id[]": {strconv.FormatInt(labelID, 10)},
+		"label_id[]": {strconv.FormatInt(label.ID, 10)},
 	})
-	body := readBody(t, res)
-	if res.StatusCode != http.StatusUnprocessableEntity {
-		t.Fatalf("invalid partial status = %d, want 422", res.StatusCode)
-	}
-	if !strings.HasPrefix(strings.TrimSpace(body), "<form") {
-		t.Fatalf("422 partial response must start with the re-rendered form: %.160q", body)
-	}
-	if strings.Contains(body, "<!DOCTYPE") || strings.Contains(body, "site-header") {
-		t.Errorf("422 partial response includes the page layout")
-	}
-	for _, want := range []string{
-		"Title is required.",
-		`>keep the partial issue draft</textarea>`,
-		fmt.Sprintf(`value="%d" checked`, labelID),
-		`aria-invalid="true"`,
-	} {
-		if !strings.Contains(body, want) {
-			t.Errorf("422 partial form missing %q: %s", want, body)
-		}
+	res.AssertStatus(http.StatusUnprocessableEntity).
+		AssertSee("Title is required.").
+		AssertSee(`>keep the partial issue draft</textarea>`).
+		AssertSee(fmt.Sprintf(`value="%d" checked`, label.ID)).
+		AssertSee(`aria-invalid="true"`).
+		AssertDontSee("<!DOCTYPE").
+		AssertDontSee("site-header")
+	if !strings.HasPrefix(strings.TrimSpace(res.Body), "<form") {
+		t.Fatalf("422 partial response must start with the re-rendered form: %.160q", res.Body)
 	}
 
-	res, err = client.Get(srv.URL + "/w/default/issues/new")
-	if err != nil {
-		t.Fatalf("GET create after partial validation: %v", err)
-	}
-	body = readBody(t, res)
-	if strings.Contains(body, "keep the partial issue draft") {
-		t.Errorf("partial validation input leaked into the next full-page GET")
-	}
-	token = csrfToken(t, body)
+	client.Get(formURL).AssertOK().
+		AssertDontSee("keep the partial issue draft")
 
 	draftKey := "draft:anonymous:/w/default/issues:f-body"
-	res = postPartialForm(t, client, srv.URL+"/w/default/issues", url.Values{
-		"_token":    {token},
+	res = partialClient.Post("/w/default/issues", url.Values{
 		"title":     {"partial created issue"},
 		"body":      {"created through a fragment"},
 		"draft_key": {draftKey},
 	})
-	body = readBody(t, res)
-	if res.StatusCode != http.StatusOK {
-		t.Fatalf("successful partial status = %d, want 200", res.StatusCode)
+	res.AssertOK().
+		AssertDontSee("<!DOCTYPE").
+		AssertDontSee("site-header").
+		AssertCookie("zatudan_draft_posted", draftKey)
+	if !strings.HasPrefix(strings.TrimSpace(res.Body), `<div id="issue-form-content" data-partial-redirect="/w/default/issues/`) {
+		t.Fatalf("success partial response must be a redirect fragment: %.200q", res.Body)
 	}
-	if !strings.HasPrefix(strings.TrimSpace(body), `<div id="issue-form-content" data-partial-redirect="/w/default/issues/`) {
-		t.Fatalf("success partial response must be a redirect fragment: %.200q", body)
-	}
-	if strings.Contains(body, "<!DOCTYPE") || strings.Contains(body, "site-header") {
-		t.Errorf("success partial response includes the page layout")
-	}
-	var cookie *http.Cookie
-	for _, c := range res.Cookies() {
-		if c.Name == "zatudan_draft_posted" {
-			cookie = c
-		}
-	}
-	if cookie == nil || cookie.Value != url.QueryEscape(draftKey) {
-		t.Fatalf("draft cookie = %#v, want escaped %q", cookie, draftKey)
-	}
-
-	created, err := st.GetIssue(t.Context(), 1)
-	if err != nil {
-		t.Fatalf("GetIssue: %v", err)
-	}
-	if created.Title != "partial created issue" || created.Body != "created through a fragment" {
-		t.Errorf("created issue mismatch: %+v", created)
-	}
+	client.AssertDatabaseHas("issues", db.Values{
+		"title": "partial created issue",
+		"body":  "created through a fragment",
+	})
 }
 
 func TestIssueEditUsesLaravelRoutes(t *testing.T) {
@@ -590,120 +554,87 @@ func TestIssueEditValidationRedirectsBackWithOldInput(t *testing.T) {
 }
 
 func TestIssueEditRejectsStaleVersion(t *testing.T) {
-	srv, st := newExperimentServer(t)
-	defer srv.Close()
-	client := experimentClient(t)
-
-	issueID, err := st.CreateIssue(t.Context(), 1, store.IssueInput{Title: "validation target", Body: "before"}, 0)
+	client := tests.New(t)
+	ws, err := model.Query[models.Workspace]().Where("slug", "=", "default").First(client.Context())
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("default workspace: %v", err)
 	}
-	path := fmt.Sprintf("/w/default/issues/%d/edit", issueID)
-	res, err := client.Get(srv.URL + path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	token := csrfToken(t, readBody(t, res))
+	issue := client.Create(factories.Issue.For("workspace", ws), func(issue *models.Issue) {
+		issue.Title = "validation target"
+		issue.Body = "before"
+	})
 
-	if err := st.UpdateIssue(t.Context(), issueID, store.IssueInput{Title: "someone else", Body: "concurrent"}); err != nil {
-		t.Fatal(err)
+	editURL := fmt.Sprintf("/w/default/issues/%d/edit", issue.ID)
+	client.Get(editURL).AssertOK()
+	if err := actions.UpdateIssue(client.Context(), issue.ID, actions.IssueInput{Title: "someone else", Body: "concurrent"}); err != nil {
+		t.Fatalf("concurrent UpdateIssue: %v", err)
 	}
-	res, err = client.PostForm(srv.URL+path, url.Values{
-		"_token":  {token},
+
+	client.From(editURL).Post(editURL, url.Values{
 		"title":   {"stale write"},
 		"body":    {"stale"},
 		"version": {"1"},
-	})
+	}).AssertStatus(http.StatusConflict)
+	current, err := model.Find[models.Issue](client.Context(), issue.ID)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("find issue after stale update: %v", err)
 	}
-	_ = readBody(t, res)
-	if res.StatusCode != http.StatusConflict {
-		t.Fatalf("stale edit status = %d, want 409", res.StatusCode)
+	if current.Title != "someone else" || current.Body != "concurrent" || current.Version != 2 {
+		t.Errorf("issue after stale update = %+v, want concurrent write preserved", current)
 	}
 }
 
 func TestIssueEditPartialPostUses422FormAndRedirectFragment(t *testing.T) {
-	srv, st := newExperimentServer(t)
-	defer srv.Close()
-	client := experimentClient(t)
+	client := tests.New(t)
+	ws, err := model.Query[models.Workspace]().Where("slug", "=", "default").First(client.Context())
+	if err != nil {
+		t.Fatalf("default workspace: %v", err)
+	}
+	label := client.Create(factories.Label.For("workspace", ws), func(label *models.Label) {
+		label.Name = "partial-issue"
+		label.Color = "#123456"
+	})
+	issue := client.Create(factories.Issue.For("workspace", ws), func(issue *models.Issue) {
+		issue.Title = "partial target"
+		issue.Body = "before"
+	})
+	editURL := fmt.Sprintf("/w/default/issues/%d/edit", issue.ID)
+	client.Get(editURL).AssertOK()
+	partialClient := client.WithHeader("X-Partial", "1")
 
-	labelID, err := st.CreateLabel(t.Context(), 1, store.KindLabelIssue, store.LabelInput{Name: "partial-issue", Color: "#123456"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	issueID, err := st.CreateIssue(t.Context(), 1, store.IssueInput{Title: "partial target", Body: "before"}, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	path := fmt.Sprintf("/w/default/issues/%d/edit", issueID)
-	res, err := client.Get(srv.URL + path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	token := csrfToken(t, readBody(t, res))
-
-	res = postPartialForm(t, client, srv.URL+path, url.Values{
-		"_token":     {token},
+	res := partialClient.Post(editURL, url.Values{
 		"title":      {""},
 		"body":       {"keep the issue draft"},
-		"label_id[]": {strconv.FormatInt(labelID, 10)},
+		"label_id[]": {strconv.FormatInt(label.ID, 10)},
 		"version":    {"1"},
 	})
-	body := readBody(t, res)
-	if res.StatusCode != http.StatusUnprocessableEntity {
-		t.Fatalf("invalid partial status = %d, want 422", res.StatusCode)
-	}
-	if !strings.HasPrefix(strings.TrimSpace(body), "<form") {
-		t.Fatalf("422 partial response must start with the re-rendered form: %.160q", body)
-	}
-	for _, want := range []string{
-		"Title is required.",
-		`>keep the issue draft</textarea>`,
-		fmt.Sprintf(`value="%d" checked`, labelID),
-		`aria-invalid="true"`,
-	} {
-		if !strings.Contains(body, want) {
-			t.Errorf("422 partial form missing %q", want)
-		}
+	res.AssertStatus(http.StatusUnprocessableEntity).
+		AssertSee("Title is required.").
+		AssertSee(`>keep the issue draft</textarea>`).
+		AssertSee(fmt.Sprintf(`value="%d" checked`, label.ID)).
+		AssertSee(`aria-invalid="true"`)
+	if !strings.HasPrefix(strings.TrimSpace(res.Body), "<form") {
+		t.Fatalf("422 partial response must start with the re-rendered form: %.160q", res.Body)
 	}
 
-	res, err = client.Get(srv.URL + path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	body = readBody(t, res)
-	if strings.Contains(body, "keep the issue draft") {
-		t.Errorf("partial old input leaked into the next full-page GET")
-	}
+	client.Get(editURL).AssertOK().
+		AssertDontSee("keep the issue draft")
 
-	draftKey := "draft:anonymous:/w/default/issues/" + strconv.FormatInt(issueID, 10) + "/edit:f-body:version=1"
-	res = postPartialForm(t, client, srv.URL+path, url.Values{
-		"_token":    {token},
+	draftKey := "draft:anonymous:/w/default/issues/" + strconv.FormatInt(issue.ID, 10) + "/edit:f-body:version=1"
+	res = partialClient.Post(editURL, url.Values{
 		"title":     {"partial issue edit"},
 		"body":      {"edited through a fragment"},
 		"version":   {"1"},
 		"draft_key": {draftKey},
 	})
-	body = readBody(t, res)
-	if res.StatusCode != http.StatusOK {
-		t.Fatalf("successful partial status = %d, want 200", res.StatusCode)
+	res.AssertOK().
+		AssertCookie("zatudan_draft_posted", draftKey)
+	if !strings.HasPrefix(strings.TrimSpace(res.Body), `<div id="issue-form-content" data-partial-redirect="/w/default/issues/`) {
+		t.Fatalf("success partial response must be a redirect fragment: %.200q", res.Body)
 	}
-	if !strings.HasPrefix(strings.TrimSpace(body), `<div id="issue-form-content" data-partial-redirect="/w/default/issues/`) {
-		t.Fatalf("success partial response must be a redirect fragment: %.200q", body)
-	}
-	var cookie *http.Cookie
-	for _, c := range res.Cookies() {
-		if c.Name == "zatudan_draft_posted" {
-			cookie = c
-		}
-	}
-	if cookie == nil || cookie.Value != url.QueryEscape(draftKey) {
-		t.Fatalf("draft cookie = %#v, want escaped %q", cookie, draftKey)
-	}
-	updated, err := st.GetIssue(t.Context(), issueID)
+	updated, err := model.Find[models.Issue](client.Context(), issue.ID)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("find updated issue: %v", err)
 	}
 	if updated.Title != "partial issue edit" || updated.Body != "edited through a fragment" {
 		t.Errorf("updated issue mismatch: %+v", updated)

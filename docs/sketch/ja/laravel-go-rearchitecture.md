@@ -995,3 +995,9 @@ legacy contract owner抽出後、classic storybookはminigo interpret時に `[]s
 
 `TestIssueEditValidationAndConflict` はvalidationとstale conflictを分けた。validation側は `factories.Issue.For("workspace", ws)` のproduction graphで `TestIssueEditValidationRedirectsBackWithOldInput` として移行し、stale conflict側は `TestIssueEditRejectsStaleVersion` としてcustom harnessに残した。partial create/editも引き続き別境界である。`go test ./tests/feature -run 'TestIssue(CreateValidationRedirectsBackWithOldInput|EditValidationRedirectsBackWithOldInput|EditRejectsStaleVersion)'` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。
 
+## 実装ログ: issue stale/partial write の laraveltest 移行（2026-12-09）
+
+`TestIssueEditRejectsStaleVersion` をfactory issue、production `actions.UpdateIssue` concurrent write、`AssertStatus(409)`、model reloadによるcurrent write preservationへ移した。`TestIssueCreatePartialPostUses422FormAndRedirectFragment` / `TestIssueEditPartialPostUses422FormAndRedirectFragment` は `WithHeader("X-Partial", "1")`、factory label/issue、422 fragment assertion、old input非残留、redirect fragment、draft cleanup cookie、`AssertDatabaseHas` / model reloadで検証するようにした。cookie assertionではwire上のescaped valueではなく、`webtest` がbrowserと同じくunescapeしたplaintext draft keyを期待値にする。
+
+`go test ./tests/feature -run 'TestIssue(Create|Edit)PartialPostUses422FormAndRedirectFragment|TestIssueEditRejectsStaleVersion'` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。
+
