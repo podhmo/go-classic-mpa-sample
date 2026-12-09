@@ -1264,3 +1264,6 @@ workspace countとlabel optimistic updateをtable queryからtype-aware model bu
 ## 実装ログ: issue/discussion write の model builder 化（2026-12-10）
 
 issue/discussion update/patch/statusとanswer clearをtable queryからtype-aware model builderへ移した。conditional timestampとoptimistic concurrencyは変えない。backend-only変更のため `make test-storybook` は省略した。
+## 実装ログ: pull state write の model builder 化（2026-12-10）
+
+pull update/delete/close/reopen/merge completionをtype-aware model builderへ移した。merge reservation acquire/releaseはupdated_atを触らないcontractのためraw queryに残る。backend-only変更のため `make test-storybook` は省略した。

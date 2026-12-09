@@ -1699,3 +1699,8 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 
 - issue/discussion update/patch/statusとqa移行時のanswer clearはtable名文字列ではなくtype-aware model builderを使う。optimistic version predicate、workspace scoping、updated_atのexplicit/conditional writeはvaluesへ残し、builderのautomatic timestampに挙動を委ねない。
 - raw expressionが必要なのはversion incrementやno-op status更新時のupdated_at保持だけで、table/column ownershipはmodelへ寄せる。
+
+## pull state write queryはtype-aware model builderに置く（2026-12-10）
+
+- pull update/delete/close/reopen/merge completionはtype-aware model builderを使い、merge leaseのexpiry predicateもmodel builderのWhereGroupへ寄せる。optimistic version、status transition、merge token/expiry semanticsは変えない。
+- merge reservationのacquire/release自体はactivity timestampを更新しないraw queryに残す。model builderのautomatic timestampでmerge leaseがpull activityを更新する挙動へ変えないためである。
