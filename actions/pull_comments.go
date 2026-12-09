@@ -126,7 +126,7 @@ func CreatePRComment(ctx context.Context, prID int64, in PullCommentInput, autho
 		if err := model.Create(ctx, comment); err != nil {
 			return nil, err
 		}
-		if _, err := db.Table("pull_requests").Where("id", "=", prID).Update(ctx, db.Values{"updated_at": comment.CreatedAt}); err != nil {
+		if _, err := model.Query[models.PullRequest]().Where("id", "=", prID).Update(ctx, db.Values{"updated_at": comment.CreatedAt}); err != nil {
 			return nil, err
 		}
 		if err := RecordChange(ctx, liveupdates.Change{Topic: liveupdates.PullRequestTopic(prID), Kind: liveupdates.KindComment, Target: comment.ID}); err != nil {
@@ -140,7 +140,7 @@ func CreatePRComment(ctx context.Context, prID int64, in PullCommentInput, autho
 // semantics, stamping edited_at only when the text changed.
 func UpdatePRComment(ctx context.Context, prID, commentID int64, body string, expectedVersion int64) error {
 	return db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
-		query := db.Table("pr_comments").Where("id", "=", commentID).Where("pr_id", "=", prID)
+		query := model.Query[models.PullComment]().Where("id", "=", commentID).Where("pr_id", "=", prID)
 		if expectedVersion > 0 {
 			query = query.Where("version", "=", expectedVersion)
 		}
@@ -153,7 +153,7 @@ func UpdatePRComment(ctx context.Context, prID, commentID int64, body string, ex
 			return err
 		}
 		if affected == 0 {
-			exists, err := db.Table("pr_comments").Where("id", "=", commentID).Where("pr_id", "=", prID).Count(ctx)
+			exists, err := model.Query[models.PullComment]().Where("id", "=", commentID).Where("pr_id", "=", prID).Count(ctx)
 			if err != nil {
 				return err
 			}
@@ -172,7 +172,7 @@ func UpdatePRComment(ctx context.Context, prID, commentID int64, body string, ex
 // DeletePRComment permanently removes a comment scoped to its pull.
 func DeletePRComment(ctx context.Context, prID, commentID int64) error {
 	return db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
-		affected, err := db.Table("pr_comments").Where("id", "=", commentID).Where("pr_id", "=", prID).Delete(ctx)
+		affected, err := model.Query[models.PullComment]().Where("id", "=", commentID).Where("pr_id", "=", prID).Delete(ctx)
 		if err != nil {
 			return err
 		}
@@ -195,7 +195,7 @@ func SetPRCommentHidden(ctx context.Context, prID, commentID int64, reason strin
 			values["hidden_at"] = time.Now().UTC()
 			values["hidden_reason"] = reason
 		}
-		affected, err := db.Table("pr_comments").Where("id", "=", commentID).Where("pr_id", "=", prID).Update(ctx, values)
+		affected, err := model.Query[models.PullComment]().Where("id", "=", commentID).Where("pr_id", "=", prID).Update(ctx, values)
 		if err != nil {
 			return err
 		}

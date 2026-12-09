@@ -1681,3 +1681,7 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 
 - issue comment update/delete/hideとparent issue touchはtable名文字列ではなく `model.Query[models.Comment]` / `model.Query[models.Issue]` を使う。optimistic version predicate、edited_atのchanged-only CASE、parent scoping、affected-row not-found semanticsは変えない。
 - raw query-builderが必要なのはversion incrementやconditional timestamp expressionだけで、table/column ownershipはmodelへ寄せる。
+
+## pull comment write queryはtype-aware model builderに置く（2026-12-10）
+
+- pull comment update/delete/hideとparent pull touchはtable名文字列ではなく `model.Query[models.PullComment]` / `model.Query[models.PullRequest]` を使う。optimistic version predicate、edited_atのchanged-only CASE、pull scoping、affected-row not-found semanticsは変えない。

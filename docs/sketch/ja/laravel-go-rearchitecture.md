@@ -1252,3 +1252,6 @@ classic store/web専用のbcrypt helperを `internal/legacybcrypt` へ移し、`
 ## 実装ログ: issue comment write の model builder 化（2026-12-10）
 
 comment update/delete/hideとparent issue touchをtable queryからtype-aware model builderへ移した。optimistic concurrencyとmoderation semanticsは変えない。backend-only変更のため `make test-storybook` は省略した。
+## 実装ログ: pull comment write の model builder 化（2026-12-10）
+
+pull comment update/delete/hideとparent pull touchをtable queryからtype-aware model builderへ移した。optimistic concurrencyとmoderation semanticsは変えない。backend-only変更のため `make test-storybook` は省略した。
