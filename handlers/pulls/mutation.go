@@ -1,4 +1,4 @@
-package laravelapp
+package pulls
 
 import (
 	"context"
@@ -16,16 +16,17 @@ import (
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
 	"github.com/podhmo/go-classic-mpa-sample/support/apperror"
 	"github.com/podhmo/go-classic-mpa-sample/support/i18n"
+	"github.com/podhmo/go-classic-mpa-sample/support/layout"
 )
 
 type pullMergePage struct {
-	workspacePage
+	layout.Base
 	PR    *store.PullRequest
 	Check *gitrepo.MergeCheck
 	Error string
 }
 
-func (h *Pulls) pinRepairTarget(r *lweb.Request, pr *store.PullRequest) (string, error) {
+func (h *Handlers) pinRepairTarget(r *lweb.Request, pr *store.PullRequest) (string, error) {
 	if pr.Open() {
 		return h.repo.RevParse(r.Context(), pr.HeadRef)
 	}
@@ -35,7 +36,7 @@ func (h *Pulls) pinRepairTarget(r *lweb.Request, pr *store.PullRequest) (string,
 // UpdateStatus applies close/reopen. Close archives the currently visible
 // head and merge-base after moving the protective pin, so closed PR diffs
 // survive branch deletion or later force-pushes.
-func (h *Pulls) UpdateStatus(r *lweb.Request) *lweb.Response {
+func (h *Handlers) UpdateStatus(r *lweb.Request) *lweb.Response {
 	pr, err := h.requirePull(r)
 	if err != nil {
 		return pullError(err)
@@ -71,7 +72,7 @@ func (h *Pulls) UpdateStatus(r *lweb.Request) *lweb.Response {
 // RepairPin is intentionally idempotent: a healthy pin redirects without a
 // git write, while a missing/stale pin is repaired by compare-and-swap against
 // the value observed during the health check.
-func (h *Pulls) RepairPin(r *lweb.Request) *lweb.Response {
+func (h *Handlers) RepairPin(r *lweb.Request) *lweb.Response {
 	pr, err := h.requirePull(r)
 	if err != nil {
 		return pullError(err)
@@ -100,7 +101,7 @@ func (h *Pulls) RepairPin(r *lweb.Request) *lweb.Response {
 	return lweb.Redirect(fmt.Sprintf("/pulls/%d", pr.ID)).WithStatus(http.StatusSeeOther)
 }
 
-func (h *Pulls) mergePage(r *lweb.Request) (pullMergePage, error) {
+func (h *Handlers) mergePage(r *lweb.Request) (pullMergePage, error) {
 	base, err := h.page(r)
 	if err != nil {
 		return pullMergePage{}, err
@@ -109,10 +110,10 @@ func (h *Pulls) mergePage(r *lweb.Request) (pullMergePage, error) {
 	if err != nil {
 		return pullMergePage{}, err
 	}
-	return pullMergePage{workspacePage: base, PR: pr}, nil
+	return pullMergePage{Base: base, PR: pr}, nil
 }
 
-func (h *Pulls) mergeCheck(r *lweb.Request, pr *store.PullRequest) *gitrepo.MergeCheck {
+func (h *Handlers) mergeCheck(r *lweb.Request, pr *store.PullRequest) *gitrepo.MergeCheck {
 	check, err := h.repo.CheckMerge(r.Context(), pr.BaseRef, pr.HeadRef)
 	if err != nil {
 		log.Printf("laravelapp: pulls: check merge #%d: %v", pr.ID, err)
@@ -122,7 +123,7 @@ func (h *Pulls) mergeCheck(r *lweb.Request, pr *store.PullRequest) *gitrepo.Merg
 }
 
 // MergeForm serves the confirmation page with the live conflict preview.
-func (h *Pulls) MergeForm(r *lweb.Request) *lweb.Response {
+func (h *Handlers) MergeForm(r *lweb.Request) *lweb.Response {
 	page, err := h.mergePage(r)
 	if err != nil {
 		return pullError(err)
@@ -137,7 +138,7 @@ func (h *Pulls) MergeForm(r *lweb.Request) *lweb.Response {
 // Merge performs the git merge while holding the DB reservation, then records
 // the produced SHAs. Conflict, dirty-worktree, and concurrent-update failures
 // re-render the confirmation page so the user can retry after the refs change.
-func (h *Pulls) Merge(r *lweb.Request) *lweb.Response {
+func (h *Handlers) Merge(r *lweb.Request) *lweb.Response {
 	page, err := h.mergePage(r)
 	if err != nil {
 		return pullError(err)

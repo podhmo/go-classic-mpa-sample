@@ -5,9 +5,12 @@ import (
 	"html/template"
 	"time"
 
+	"github.com/podhmo/go-classic-mpa-sample/handlers/issues"
+	"github.com/podhmo/go-classic-mpa-sample/handlers/pulls"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
 	"github.com/podhmo/go-classic-mpa-sample/support/i18n"
+	"github.com/podhmo/go-classic-mpa-sample/support/viewdata"
 )
 
 func ViewFuncs(ctx context.Context, pullsOn bool) template.FuncMap {
@@ -24,10 +27,10 @@ func ViewFuncs(ctx context.Context, pullsOn bool) template.FuncMap {
 		"authURL":        legacyweb.AuthURL,
 		"fmtTime":        func(t time.Time) string { return legacyweb.FmtTimeFor(lang(), t) },
 		"maxTitleLen":    func() int { return store.MaxTitleRunes },
-		"issueStatusURL": issueStatusURL,
-		"issueLabelURL":  issueLabelURL,
-		"pullStatusURL":  pullStatusURL,
-		"shortRef":       shortPullRef,
+		"issueStatusURL": issues.StatusURL,
+		"issueLabelURL":  issues.LabelURL,
+		"pullStatusURL":  pulls.StatusURL,
+		"shortRef":       pulls.ShortRef,
 		"markdownWS":     legacyweb.RenderMarkdownForWorkspace,
 		"authorName":     func(u *store.User) string { return legacyweb.AuthorNameFor(lang(), u) },
 		"hideReasons":    func() []string { return store.HideReasons },
@@ -37,18 +40,9 @@ func ViewFuncs(ctx context.Context, pullsOn bool) template.FuncMap {
 		"repliesClause": func(n int) string { return legacyweb.RepliesClauseText(lang(), n) },
 		"noun":          func(key string) string { return legacyweb.NounFor(lang(), key) },
 		"nounTitle":     func(key string) string { return legacyweb.NounTitleFor(lang(), key) },
-		"dict":          templateDict,
+		"dict":          viewdata.Dict,
 	}
 	legacyweb.DynamicMessageFuncs(funcs, lang)
 
 	return funcs
-}
-
-func templateDict(pairs ...any) map[string]any {
-	m := make(map[string]any, len(pairs)/2)
-	for i := 0; i+1 < len(pairs); i += 2 {
-		key, _ := pairs[i].(string)
-		m[key] = pairs[i+1]
-	}
-	return m
 }

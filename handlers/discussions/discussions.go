@@ -1,4 +1,4 @@
-package laravelapp
+package discussions
 
 import (
 	"context"
@@ -18,14 +18,17 @@ import (
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
 	"github.com/podhmo/go-classic-mpa-sample/support/i18n"
 	"github.com/podhmo/go-classic-mpa-sample/support/layout"
+	"github.com/podhmo/go-classic-mpa-sample/support/pager"
 	"github.com/podhmo/go-classic-mpa-sample/support/partial"
 	"github.com/podhmo/go-classic-mpa-sample/support/workspace"
 )
 
-// discussionStore is the read/write surface for the migrated discussion
+// Store is the read/write surface for the migrated discussion
 // list, detail, threaded posts, moderation, markdown export, and SSE slice.
-type discussionStore interface {
-	workspaceStore
+type Store interface {
+	layout.UserStore
+	WorkspaceBySlug(context.Context, string) (*store.Workspace, error)
+	WorkspaceByID(context.Context, int64) (*store.Workspace, error)
 	ListDiscussions(context.Context, int64, store.DiscussionListFilter) ([]*store.Discussion, int, error)
 	ListDiscussionCategories(context.Context) ([]*store.DiscussionCategory, error)
 	GetDiscussion(context.Context, int64) (*store.Discussion, error)
@@ -45,20 +48,24 @@ type discussionStore interface {
 	SetDiscussionCommentHidden(context.Context, int64, int64, int64, string) error
 }
 
-type Discussions struct {
-	store discussionStore
+type Handlers struct {
+	store Store
 	hub   *events.Hub
 }
 
+func New(store Store, hub *events.Hub) *Handlers {
+	return &Handlers{store: store, hub: hub}
+}
+
 type discussionListPage struct {
-	workspacePage
+	layout.Base
 	Discussions     []*store.Discussion
 	Categories      []*store.DiscussionCategory
 	Filter          store.DiscussionListFilter
 	Total           int
 	Page            int
 	TotalPages      int
-	Pager           laravelPager
+	Pager           pager.Pager
 	RangeStart      int
 	RangeEnd        int
 	HasActiveFilter bool
@@ -66,12 +73,12 @@ type discussionListPage struct {
 }
 
 type discussionDeletePage struct {
-	workspacePage
+	layout.Base
 	Discussion *store.Discussion
 }
 
 type discussionFormPage struct {
-	workspacePage
+	layout.Base
 	Heading     string
 	Action      string
 	SubmitLabel string
@@ -152,7 +159,7 @@ func parseDiscussionListFilter(r *lweb.Request) store.DiscussionListFilter {
 	if f.Sort != "oldest" {
 		f.Sort = ""
 	}
-	f.Page = parseIssuePageQuery(q.Get("page"))
+	f.Page = pager.ParsePage(q.Get("page"))
 	return f
 }
 
@@ -184,21 +191,21 @@ func discussionPageURL(ws *store.Workspace, f store.DiscussionListFilter, page i
 	return discussionListURL(ws, f)
 }
 
-func (h *Discussions) workspacePage(r *lweb.Request) (workspacePage, error) {
+func (h *Handlers) workspacePage(r *lweb.Request) (layout.Base, error) {
 	base, err := layout.Resolve(r, h.store)
 	if err != nil {
-		return workspacePage{}, err
+		return layout.Base{}, err
 	}
 	ws, err := h.store.WorkspaceBySlug(r, r.PathValue("workspace"))
 	if err != nil {
-		return workspacePage{}, err
+		return layout.Base{}, err
 	}
 	base.Section = "discussions"
 	base.Workspace = ws
 	return base, nil
 }
 
-func (h *Discussions) listPage(r *lweb.Request) (discussionListPage, error) {
+func (h *Handlers) listPage(r *lweb.Request) (discussionListPage, error) {
 	base, err := h.workspacePage(r)
 	if err != nil {
 		return discussionListPage{}, err
@@ -224,14 +231,14 @@ func (h *Discussions) listPage(r *lweb.Request) (discussionListPage, error) {
 	}
 
 	page := discussionListPage{
-		workspacePage: base,
-		Discussions:   discussions,
-		Categories:    categories,
-		Filter:        f,
-		Total:         total,
-		Page:          f.Page,
-		TotalPages:    totalPages,
-		Pager:         newLaravelPager(f.Page, totalPages, func(page int) string { return discussionPageURL(ws, f, page) }),
+		Base:        base,
+		Discussions: discussions,
+		Categories:  categories,
+		Filter:      f,
+		Total:       total,
+		Page:        f.Page,
+		TotalPages:  totalPages,
+		Pager:       pager.New(f.Page, totalPages, func(page int) string { return discussionPageURL(ws, f, page) }),
 		HasActiveFilter: f.Query != "" || f.CategorySlug != "" ||
 			f.Answered != "" || f.Sort != "",
 	}
@@ -247,7 +254,7 @@ func (h *Discussions) listPage(r *lweb.Request) (discussionListPage, error) {
 	return page, nil
 }
 
-func (h *Discussions) Index(r *lweb.Request) *lweb.Response {
+func (h *Handlers) Index(r *lweb.Request) *lweb.Response {
 	page, err := h.listPage(r)
 	if err != nil {
 		return workspace.Error(err)
@@ -256,7 +263,7 @@ func (h *Discussions) Index(r *lweb.Request) *lweb.Response {
 		WithHeader("Speculation-Rules", strconv.Quote(legacyweb.StaticURL("speculation-rules.json")))
 }
 
-func (h *Discussions) ListFragment(r *lweb.Request) *lweb.Response {
+func (h *Handlers) ListFragment(r *lweb.Request) *lweb.Response {
 	page, err := h.listPage(r)
 	if err != nil {
 		return workspace.Error(err)
@@ -264,7 +271,7 @@ func (h *Discussions) ListFragment(r *lweb.Request) *lweb.Response {
 	return lweb.View("discussions.index", page).Fragment("discussion-list")
 }
 
-func (h *Discussions) Events(r *lweb.Request) *lweb.Response {
+func (h *Handlers) Events(r *lweb.Request) *lweb.Response {
 	if h.hub == nil {
 		return lweb.Abort(http.StatusNotFound)
 	}
@@ -284,7 +291,7 @@ func (h *Discussions) Events(r *lweb.Request) *lweb.Response {
 	})
 }
 
-func (h *Discussions) formPage(r *lweb.Request, input store.DiscussionInput, heading, action, submitLabel, detailURL string) (discussionFormPage, error) {
+func (h *Handlers) formPage(r *lweb.Request, input store.DiscussionInput, heading, action, submitLabel, detailURL string) (discussionFormPage, error) {
 	base, err := h.workspacePage(r)
 	if err != nil {
 		return discussionFormPage{}, err
@@ -298,18 +305,18 @@ func (h *Discussions) formPage(r *lweb.Request, input store.DiscussionInput, hea
 		return discussionFormPage{}, err
 	}
 	return discussionFormPage{
-		workspacePage: base,
-		Heading:       heading,
-		Action:        action,
-		SubmitLabel:   submitLabel,
-		Input:         input,
-		Categories:    categories,
-		Labels:        labels,
-		DetailURL:     detailURL,
+		Base:        base,
+		Heading:     heading,
+		Action:      action,
+		SubmitLabel: submitLabel,
+		Input:       input,
+		Categories:  categories,
+		Labels:      labels,
+		DetailURL:   detailURL,
 	}, nil
 }
 
-func (h *Discussions) Create(r *lweb.Request) *lweb.Response {
+func (h *Handlers) Create(r *lweb.Request) *lweb.Response {
 	lang := i18n.StateFrom(r.Context()).Lang
 	page, err := h.formPage(r, store.DiscussionInput{}, legacyweb.MessageText(lang, "NewDiscussion"), "/w/"+r.PathValue("workspace")+"/discussions", legacyweb.MessageText(lang, "CreateDiscussion"), "")
 	if err != nil {
@@ -318,7 +325,7 @@ func (h *Discussions) Create(r *lweb.Request) *lweb.Response {
 	return lweb.View("discussions.form", page)
 }
 
-func (h *Discussions) createFormFragment(r *lweb.Request, input store.DiscussionInput) *lweb.Response {
+func (h *Handlers) createFormFragment(r *lweb.Request, input store.DiscussionInput) *lweb.Response {
 	lang := i18n.StateFrom(r.Context()).Lang
 	page, err := h.formPage(r, input, legacyweb.MessageText(lang, "NewDiscussion"), "/w/"+r.PathValue("workspace")+"/discussions", legacyweb.MessageText(lang, "CreateDiscussion"), "")
 	if err != nil {
@@ -327,13 +334,13 @@ func (h *Discussions) createFormFragment(r *lweb.Request, input store.Discussion
 	return lweb.View("discussions.form", page).Fragment("discussion-form")
 }
 
-func (h *Discussions) createFormInvalid(r *lweb.Request, invalid *lweb.InputError, form discussionInput) *lweb.Response {
+func (h *Handlers) createFormInvalid(r *lweb.Request, invalid *lweb.InputError, form discussionInput) *lweb.Response {
 	return partial.InvalidForm(r, invalid, discussionOldInput(form), func() *lweb.Response {
 		return h.createFormFragment(r, form.storeInput())
 	})
 }
 
-func (h *Discussions) Store(r *lweb.Request) *lweb.Response {
+func (h *Handlers) Store(r *lweb.Request) *lweb.Response {
 	base, err := h.workspacePage(r)
 	if err != nil {
 		return workspace.Error(err)
@@ -367,9 +374,9 @@ func (h *Discussions) Store(r *lweb.Request) *lweb.Response {
 	var res *lweb.Response
 	if partial.Wants(r) {
 		res = lweb.View("discussions.form", discussionFormPage{
-			workspacePage: base,
-			Input:         input,
-			DetailURL:     detailURL,
+			Base:      base,
+			Input:     input,
+			DetailURL: detailURL,
 		}).Fragment("discussion-created")
 	} else {
 		res = lweb.Redirect(detailURL).WithStatus(http.StatusSeeOther)
@@ -386,7 +393,7 @@ func (h *Discussions) Store(r *lweb.Request) *lweb.Response {
 	return res
 }
 
-func (h *Discussions) editPage(r *lweb.Request) (discussionFormPage, *store.Discussion, error) {
+func (h *Handlers) editPage(r *lweb.Request) (discussionFormPage, *store.Discussion, error) {
 	base, err := h.workspacePage(r)
 	if err != nil {
 		return discussionFormPage{}, nil, err
@@ -425,7 +432,7 @@ func (h *Discussions) editPage(r *lweb.Request) (discussionFormPage, *store.Disc
 	return page, discussion, nil
 }
 
-func (h *Discussions) Edit(r *lweb.Request) *lweb.Response {
+func (h *Handlers) Edit(r *lweb.Request) *lweb.Response {
 	page, _, err := h.editPage(r)
 	if err != nil {
 		return workspace.Error(err)
@@ -433,7 +440,7 @@ func (h *Discussions) Edit(r *lweb.Request) *lweb.Response {
 	return lweb.View("discussions.form", page)
 }
 
-func (h *Discussions) editFormInvalid(r *lweb.Request, invalid *lweb.InputError, form discussionInput) *lweb.Response {
+func (h *Handlers) editFormInvalid(r *lweb.Request, invalid *lweb.InputError, form discussionInput) *lweb.Response {
 	return partial.InvalidForm(r, invalid, discussionOldInput(form), func() *lweb.Response {
 		page, _, err := h.editPage(r)
 		if err != nil {
@@ -443,7 +450,7 @@ func (h *Discussions) editFormInvalid(r *lweb.Request, invalid *lweb.InputError,
 	})
 }
 
-func (h *Discussions) Update(r *lweb.Request) *lweb.Response {
+func (h *Handlers) Update(r *lweb.Request) *lweb.Response {
 	page, discussion, err := h.editPage(r)
 	if err != nil {
 		return workspace.Error(err)
@@ -497,7 +504,7 @@ func (h *Discussions) Update(r *lweb.Request) *lweb.Response {
 	return res
 }
 
-func (h *Discussions) deletePage(r *lweb.Request) (discussionDeletePage, error) {
+func (h *Handlers) deletePage(r *lweb.Request) (discussionDeletePage, error) {
 	base, err := h.workspacePage(r)
 	if err != nil {
 		return discussionDeletePage{}, err
@@ -513,10 +520,10 @@ func (h *Discussions) deletePage(r *lweb.Request) (discussionDeletePage, error) 
 	if discussion.WorkspaceID != base.Workspace.ID {
 		return discussionDeletePage{}, store.ErrNotFound
 	}
-	return discussionDeletePage{workspacePage: base, Discussion: discussion}, nil
+	return discussionDeletePage{Base: base, Discussion: discussion}, nil
 }
 
-func (h *Discussions) Delete(r *lweb.Request) *lweb.Response {
+func (h *Handlers) Delete(r *lweb.Request) *lweb.Response {
 	page, err := h.deletePage(r)
 	if err != nil {
 		return workspace.Error(err)
@@ -524,7 +531,7 @@ func (h *Discussions) Delete(r *lweb.Request) *lweb.Response {
 	return lweb.View("discussions.delete", page)
 }
 
-func (h *Discussions) Destroy(r *lweb.Request) *lweb.Response {
+func (h *Handlers) Destroy(r *lweb.Request) *lweb.Response {
 	page, err := h.deletePage(r)
 	if err != nil {
 		return workspace.Error(err)

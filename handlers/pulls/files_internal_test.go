@@ -1,4 +1,4 @@
-package laravelapp
+package pulls
 
 import (
 	"strings"

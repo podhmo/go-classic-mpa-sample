@@ -1,4 +1,4 @@
-package laravelapp
+package pulls
 
 import (
 	"errors"
@@ -16,12 +16,15 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
 	"github.com/podhmo/go-classic-mpa-sample/support/apperror"
+	"github.com/podhmo/go-classic-mpa-sample/support/comments"
+	"github.com/podhmo/go-classic-mpa-sample/support/draft"
 	"github.com/podhmo/go-classic-mpa-sample/support/i18n"
+	"github.com/podhmo/go-classic-mpa-sample/support/layout"
 	"github.com/podhmo/go-classic-mpa-sample/support/partial"
 )
 
 type pullDetailPage struct {
-	workspacePage
+	layout.Base
 	PR             *store.PullRequest
 	Commits        []gitrepo.Commit
 	Merge          *gitrepo.MergeCheck
@@ -34,7 +37,7 @@ type pullDetailPage struct {
 }
 
 type pullCommentPage struct {
-	workspacePage
+	layout.Base
 	PR      *store.PullRequest
 	Comment *store.PRComment
 }
@@ -45,7 +48,7 @@ type pullCommentFragmentData struct {
 	Workspace *store.Workspace
 }
 
-func (h *Pulls) requirePull(r *lweb.Request) (*store.PullRequest, error) {
+func (h *Handlers) requirePull(r *lweb.Request) (*store.PullRequest, error) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil || id <= 0 {
 		return nil, store.ErrNotFound
@@ -67,7 +70,7 @@ func pullDiffRange(pr *store.PullRequest) (from, to string) {
 	return from, to
 }
 
-func (h *Pulls) loadPullView(r *lweb.Request, pr *store.PullRequest) (commits []gitrepo.Commit, check *gitrepo.MergeCheck) {
+func (h *Handlers) loadPullView(r *lweb.Request, pr *store.PullRequest) (commits []gitrepo.Commit, check *gitrepo.MergeCheck) {
 	from, to := pullDiffRange(pr)
 	open := pr.Open()
 	if open {
@@ -93,7 +96,7 @@ func (h *Pulls) loadPullView(r *lweb.Request, pr *store.PullRequest) (commits []
 	return commits, check
 }
 
-func (h *Pulls) pinRepairState(r *lweb.Request, pr *store.PullRequest) (needs, repairable bool) {
+func (h *Handlers) pinRepairState(r *lweb.Request, pr *store.PullRequest) (needs, repairable bool) {
 	expected := ""
 	if !pr.Open() {
 		expected = pr.HeadSHA
@@ -109,7 +112,7 @@ func (h *Pulls) pinRepairState(r *lweb.Request, pr *store.PullRequest) (needs, r
 	return true, expected != ""
 }
 
-func (h *Pulls) detailPage(r *lweb.Request) (pullDetailPage, error) {
+func (h *Handlers) detailPage(r *lweb.Request) (pullDetailPage, error) {
 	base, err := h.page(r)
 	if err != nil {
 		return pullDetailPage{}, err
@@ -125,7 +128,7 @@ func (h *Pulls) detailPage(r *lweb.Request) (pullDetailPage, error) {
 	commits, check := h.loadPullView(r, pr)
 	pinNeeds, pinRepairable := h.pinRepairState(r, pr)
 	return pullDetailPage{
-		workspacePage:  base,
+		Base:           base,
 		PR:             pr,
 		Commits:        commits,
 		Merge:          check,
@@ -135,7 +138,7 @@ func (h *Pulls) detailPage(r *lweb.Request) (pullDetailPage, error) {
 	}, nil
 }
 
-func (h *Pulls) Show(r *lweb.Request) *lweb.Response {
+func (h *Handlers) Show(r *lweb.Request) *lweb.Response {
 	page, err := h.detailPage(r)
 	if err != nil {
 		return pullError(err)
@@ -143,7 +146,7 @@ func (h *Pulls) Show(r *lweb.Request) *lweb.Response {
 	return lweb.View("pulls.show", page)
 }
 
-func (h *Pulls) ArticleFragment(r *lweb.Request) *lweb.Response {
+func (h *Handlers) ArticleFragment(r *lweb.Request) *lweb.Response {
 	page, err := h.detailPage(r)
 	if err != nil {
 		return pullError(err)
@@ -183,7 +186,7 @@ func filterPRComments(comments []*store.PRComment, ids map[int64]bool) []*store.
 	return out
 }
 
-func (h *Pulls) CommentsFragment(r *lweb.Request) *lweb.Response {
+func (h *Handlers) CommentsFragment(r *lweb.Request) *lweb.Response {
 	pr, err := h.requirePull(r)
 	if err != nil {
 		return pullError(err)
@@ -201,13 +204,13 @@ func (h *Pulls) CommentsFragment(r *lweb.Request) *lweb.Response {
 		return pullError(err)
 	}
 	return lweb.View("pulls.show", pullDetailPage{
-		workspacePage: base,
-		PR:            pr,
-		Comments:      filterPRComments(comments, ids),
+		Base:     base,
+		PR:       pr,
+		Comments: filterPRComments(comments, ids),
 	}).Fragment("pr_comments_update")
 }
 
-func (h *Pulls) DetailEvents(r *lweb.Request) *lweb.Response {
+func (h *Handlers) DetailEvents(r *lweb.Request) *lweb.Response {
 	if h.hub == nil {
 		return lweb.Abort(http.StatusNotFound)
 	}
@@ -234,7 +237,7 @@ func (h *Pulls) DetailEvents(r *lweb.Request) *lweb.Response {
 	}.Response()
 }
 
-func (h *Pulls) commentPage(r *lweb.Request) (pullCommentPage, error) {
+func (h *Handlers) commentPage(r *lweb.Request) (pullCommentPage, error) {
 	base, err := h.page(r)
 	if err != nil {
 		return pullCommentPage{}, err
@@ -253,26 +256,26 @@ func (h *Pulls) commentPage(r *lweb.Request) (pullCommentPage, error) {
 	}
 	for _, comment := range comments {
 		if comment.ID == commentID {
-			return pullCommentPage{workspacePage: base, PR: pr, Comment: comment}, nil
+			return pullCommentPage{Base: base, PR: pr, Comment: comment}, nil
 		}
 	}
 	return pullCommentPage{}, store.ErrNotFound
 }
 
-func pullCommentEditModel(page pullCommentPage, lang string) issueCommentEditPage {
+func pullCommentEditModel(page pullCommentPage, lang string) comments.EditPage {
 	detailURL := fmt.Sprintf("/pulls/%d", page.PR.ID)
 	heading := fmt.Sprintf(legacyweb.MessageText(lang, "EditComment"), page.Comment.ID)
-	return issueCommentEditPage{
-		workspacePage: page.workspacePage,
-		Heading:       heading,
-		Action:        fmt.Sprintf("%s/comments/%d/edit", detailURL, page.Comment.ID),
-		CancelURL:     fmt.Sprintf("%s#comment-%d", detailURL, page.Comment.ID),
-		Body:          page.Comment.Body,
-		Version:       page.Comment.Version,
+	return comments.EditPage{
+		Base:      page.Base,
+		Heading:   heading,
+		Action:    fmt.Sprintf("%s/comments/%d/edit", detailURL, page.Comment.ID),
+		CancelURL: fmt.Sprintf("%s#comment-%d", detailURL, page.Comment.ID),
+		Body:      page.Comment.Body,
+		Version:   page.Comment.Version,
 	}
 }
 
-func (h *Pulls) EditComment(r *lweb.Request) *lweb.Response {
+func (h *Handlers) EditComment(r *lweb.Request) *lweb.Response {
 	page, err := h.commentPage(r)
 	if err != nil {
 		return pullError(err)
@@ -281,13 +284,13 @@ func (h *Pulls) EditComment(r *lweb.Request) *lweb.Response {
 	return lweb.View("issues.comment_edit", pullCommentEditModel(page, lang))
 }
 
-func (h *Pulls) UpdateComment(r *lweb.Request) *lweb.Response {
+func (h *Handlers) UpdateComment(r *lweb.Request) *lweb.Response {
 	page, err := h.commentPage(r)
 	if err != nil {
 		return pullError(err)
 	}
 	lang := i18n.StateFrom(r.Context()).Lang
-	form := issueCommentEditInput{lang: lang}
+	form := comments.NewEditInput(lang)
 	if err := r.ValidateInto(&form); err != nil {
 		if res := partial.MissingVersionConflict(form.Version); res != nil {
 			return res
@@ -300,26 +303,26 @@ func (h *Pulls) UpdateComment(r *lweb.Request) *lweb.Response {
 	if err := h.store.UpdatePRCommentVersion(r, page.PR.ID, page.Comment.ID, form.Body, form.Version); err != nil {
 		return pullError(err)
 	}
-	return redirectWithDraftCleanup(pullCommentEditModel(page, lang).CancelURL, form.DraftKey)
+	return draft.RedirectWithCleanup(pullCommentEditModel(page, lang).CancelURL, form.DraftKey)
 }
 
-func (h *Pulls) DeleteComment(r *lweb.Request) *lweb.Response {
+func (h *Handlers) DeleteComment(r *lweb.Request) *lweb.Response {
 	page, err := h.commentPage(r)
 	if err != nil {
 		return pullError(err)
 	}
 	lang := i18n.StateFrom(r.Context()).Lang
 	detailURL := fmt.Sprintf("/pulls/%d", page.PR.ID)
-	return lweb.View("issues.comment_delete", issueCommentDeletePage{
-		workspacePage: page.workspacePage,
-		Heading:       fmt.Sprintf(legacyweb.MessageText(lang, "DeleteComment"), page.Comment.ID),
-		Preview:       commentExcerpt(page.Comment.Body),
-		Action:        fmt.Sprintf("%s/comments/%d/delete", detailURL, page.Comment.ID),
-		CancelURL:     fmt.Sprintf("%s#comment-%d", detailURL, page.Comment.ID),
+	return lweb.View("issues.comment_delete", comments.DeletePage{
+		Base:      page.Base,
+		Heading:   fmt.Sprintf(legacyweb.MessageText(lang, "DeleteComment"), page.Comment.ID),
+		Preview:   comments.Excerpt(page.Comment.Body),
+		Action:    fmt.Sprintf("%s/comments/%d/delete", detailURL, page.Comment.ID),
+		CancelURL: fmt.Sprintf("%s#comment-%d", detailURL, page.Comment.ID),
 	})
 }
 
-func (h *Pulls) DestroyComment(r *lweb.Request) *lweb.Response {
+func (h *Handlers) DestroyComment(r *lweb.Request) *lweb.Response {
 	page, err := h.commentPage(r)
 	if err != nil {
 		return pullError(err)
@@ -330,15 +333,15 @@ func (h *Pulls) DestroyComment(r *lweb.Request) *lweb.Response {
 	return lweb.Redirect(fmt.Sprintf("/pulls/%d", page.PR.ID)).WithStatus(http.StatusSeeOther)
 }
 
-func (h *Pulls) HideComment(r *lweb.Request) *lweb.Response {
+func (h *Handlers) HideComment(r *lweb.Request) *lweb.Response {
 	return h.setCommentHidden(r, true)
 }
 
-func (h *Pulls) UnhideComment(r *lweb.Request) *lweb.Response {
+func (h *Handlers) UnhideComment(r *lweb.Request) *lweb.Response {
 	return h.setCommentHidden(r, false)
 }
 
-func (h *Pulls) setCommentHidden(r *lweb.Request, hide bool) *lweb.Response {
+func (h *Handlers) setCommentHidden(r *lweb.Request, hide bool) *lweb.Response {
 	page, err := h.commentPage(r)
 	if err != nil {
 		return pullError(err)

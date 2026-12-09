@@ -1,4 +1,4 @@
-package laravelapp
+package pulls
 
 import (
 	"errors"
@@ -19,11 +19,12 @@ import (
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
 	"github.com/podhmo/go-classic-mpa-sample/support/apperror"
 	"github.com/podhmo/go-classic-mpa-sample/support/i18n"
+	"github.com/podhmo/go-classic-mpa-sample/support/layout"
 	"github.com/podhmo/go-classic-mpa-sample/support/partial"
 )
 
 type pullFilesPage struct {
-	workspacePage
+	layout.Base
 	PR    *store.PullRequest
 	Files []pullFileView
 	Open  *openLineComment
@@ -80,7 +81,7 @@ func (f *pullCommentInput) Rules() validation.Rules {
 	)
 }
 
-func (h *Pulls) filesRange(r *lweb.Request, pr *store.PullRequest) (from, to string) {
+func (h *Handlers) filesRange(r *lweb.Request, pr *store.PullRequest) (from, to string) {
 	from, to = pullDiffRange(pr)
 	if pr.Open() {
 		if mb, err := h.repo.MergeBase(r.Context(), pr.BaseRef, pr.HeadRef); err == nil && mb != "" {
@@ -90,7 +91,7 @@ func (h *Pulls) filesRange(r *lweb.Request, pr *store.PullRequest) (from, to str
 	return from, to
 }
 
-func (h *Pulls) Files(r *lweb.Request) *lweb.Response {
+func (h *Handlers) Files(r *lweb.Request) *lweb.Response {
 	base, err := h.page(r)
 	if err != nil {
 		return pullError(err)
@@ -109,7 +110,7 @@ func (h *Pulls) Files(r *lweb.Request) *lweb.Response {
 			byPath[comment.Path] = append(byPath[comment.Path], comment)
 		}
 	}
-	page := pullFilesPage{workspacePage: base, PR: pr}
+	page := pullFilesPage{Base: base, PR: pr}
 	from, to := h.filesRange(r, pr)
 	changed, err := h.repo.ChangedFiles(r.Context(), from, to)
 	lang := i18n.StateFrom(r.Context()).Lang
@@ -172,7 +173,7 @@ func (h *Pulls) Files(r *lweb.Request) *lweb.Response {
 	return lweb.View("pulls.files", page)
 }
 
-func (h *Pulls) StoreComment(r *lweb.Request) *lweb.Response {
+func (h *Handlers) StoreComment(r *lweb.Request) *lweb.Response {
 	page, err := h.detailPage(r)
 	if err != nil {
 		return pullError(err)

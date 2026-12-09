@@ -1,4 +1,4 @@
-package laravelapp
+package discussions
 
 import (
 	"errors"
@@ -18,13 +18,17 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
 	"github.com/podhmo/go-classic-mpa-sample/support/apperror"
+	"github.com/podhmo/go-classic-mpa-sample/support/comments"
+	"github.com/podhmo/go-classic-mpa-sample/support/draft"
 	"github.com/podhmo/go-classic-mpa-sample/support/i18n"
+	"github.com/podhmo/go-classic-mpa-sample/support/layout"
 	"github.com/podhmo/go-classic-mpa-sample/support/partial"
+	"github.com/podhmo/go-classic-mpa-sample/support/viewdata"
 	"github.com/podhmo/go-classic-mpa-sample/support/workspace"
 )
 
 type discussionDetailPage struct {
-	workspacePage
+	layout.Base
 	Discussion *store.Discussion
 	Threads    []*store.DiscussionThread
 	Thread     *store.DiscussionThread
@@ -66,7 +70,7 @@ func (f *discussionPostEditInput) Rules() validation.Rules {
 }
 
 type discussionPostDeletePage struct {
-	workspacePage
+	layout.Base
 	Heading   string
 	Noun      string
 	Preview   string
@@ -79,7 +83,7 @@ func discussionDetailURL(ws *store.Workspace, discussion *store.Discussion) stri
 	return fmt.Sprintf("/w/%s/discussions/%d", ws.Slug, discussion.ID)
 }
 
-func (h *Discussions) detailPage(r *lweb.Request) (discussionDetailPage, error) {
+func (h *Handlers) detailPage(r *lweb.Request) (discussionDetailPage, error) {
 	base, err := h.workspacePage(r)
 	if err != nil {
 		return discussionDetailPage{}, err
@@ -106,7 +110,7 @@ func (h *Discussions) detailPage(r *lweb.Request) (discussionDetailPage, error) 
 	if err != nil {
 		return discussionDetailPage{}, err
 	}
-	return discussionDetailPage{workspacePage: base, Discussion: discussion, Threads: threads}, nil
+	return discussionDetailPage{Base: base, Discussion: discussion, Threads: threads}, nil
 }
 
 func findDiscussionThread(threads []*store.DiscussionThread, id int64) *store.DiscussionThread {
@@ -130,7 +134,7 @@ func findDiscussionReply(thread *store.DiscussionThread, id int64) *store.Discus
 	return nil
 }
 
-func (h *Discussions) threadPage(r *lweb.Request) (discussionDetailPage, error) {
+func (h *Handlers) threadPage(r *lweb.Request) (discussionDetailPage, error) {
 	page, err := h.detailPage(r)
 	if err != nil {
 		return page, err
@@ -146,7 +150,7 @@ func (h *Discussions) threadPage(r *lweb.Request) (discussionDetailPage, error) 
 	return page, nil
 }
 
-func (h *Discussions) replyPage(r *lweb.Request) (discussionDetailPage, error) {
+func (h *Handlers) replyPage(r *lweb.Request) (discussionDetailPage, error) {
 	page, err := h.threadPage(r)
 	if err != nil {
 		return page, err
@@ -162,7 +166,7 @@ func (h *Discussions) replyPage(r *lweb.Request) (discussionDetailPage, error) {
 	return page, nil
 }
 
-func (h *Discussions) Show(r *lweb.Request) *lweb.Response {
+func (h *Handlers) Show(r *lweb.Request) *lweb.Response {
 	page, err := h.detailPage(r)
 	if err != nil {
 		return workspace.Error(err)
@@ -170,7 +174,7 @@ func (h *Discussions) Show(r *lweb.Request) *lweb.Response {
 	return lweb.View("discussions.show", page)
 }
 
-func (h *Discussions) Markdown(r *lweb.Request) *lweb.Response {
+func (h *Handlers) Markdown(r *lweb.Request) *lweb.Response {
 	page, err := h.detailPage(r)
 	if err != nil {
 		return workspace.Error(err)
@@ -180,7 +184,7 @@ func (h *Discussions) Markdown(r *lweb.Request) *lweb.Response {
 		WithHeader("Content-Disposition", fmt.Sprintf("inline; filename=%q", fmt.Sprintf("discussion-%d.md", page.Discussion.ID)))
 }
 
-func (h *Discussions) DetailEvents(r *lweb.Request) *lweb.Response {
+func (h *Handlers) DetailEvents(r *lweb.Request) *lweb.Response {
 	if h.hub == nil {
 		return lweb.Abort(http.StatusNotFound)
 	}
@@ -252,7 +256,7 @@ func filterDiscussionReplies(comments []*store.DiscussionComment, ids map[int64]
 	return out
 }
 
-func (h *Discussions) ArticleFragment(r *lweb.Request) *lweb.Response {
+func (h *Handlers) ArticleFragment(r *lweb.Request) *lweb.Response {
 	page, err := h.detailPage(r)
 	if err != nil {
 		return workspace.Error(err)
@@ -260,7 +264,7 @@ func (h *Discussions) ArticleFragment(r *lweb.Request) *lweb.Response {
 	return lweb.View("discussions.show", page).Fragment("discussion_article")
 }
 
-func (h *Discussions) ThreadsFragment(r *lweb.Request) *lweb.Response {
+func (h *Handlers) ThreadsFragment(r *lweb.Request) *lweb.Response {
 	ids, err := parseLaravelIDSet(r)
 	if err != nil {
 		return apperror.Failure(http.StatusBadRequest, "ErrBadRequestH", "ErrInvalidIDs", nil)
@@ -273,7 +277,7 @@ func (h *Discussions) ThreadsFragment(r *lweb.Request) *lweb.Response {
 	return lweb.View("discussions.show", page).Fragment("discussion_threads_update")
 }
 
-func (h *Discussions) RepliesFragment(r *lweb.Request) *lweb.Response {
+func (h *Handlers) RepliesFragment(r *lweb.Request) *lweb.Response {
 	threadID, err := strconv.ParseInt(r.URL.Query().Get("thread"), 10, 64)
 	if err != nil || threadID < 1 {
 		return apperror.Failure(http.StatusBadRequest, "ErrBadRequestH", "ErrInvalidThreadID", nil)
@@ -305,7 +309,7 @@ func parseReplyThreadID(raw string) (int64, bool) {
 	return threadID, true
 }
 
-func (h *Discussions) invalidPost(r *lweb.Request, invalid *lweb.InputError, form discussionPostInput, threadID int64) *lweb.Response {
+func (h *Handlers) invalidPost(r *lweb.Request, invalid *lweb.InputError, form discussionPostInput, threadID int64) *lweb.Response {
 	return partial.InvalidForm(r, invalid, map[string]any{"body": form.Body, "thread_id": form.ThreadID}, func() *lweb.Response {
 		page, err := h.detailPage(r)
 		if err != nil {
@@ -316,7 +320,7 @@ func (h *Discussions) invalidPost(r *lweb.Request, invalid *lweb.InputError, for
 			if thread == nil {
 				return lweb.Abort(http.StatusNotFound)
 			}
-			return lweb.View("discussions.show", templateDict(
+			return lweb.View("discussions.show", viewdata.Dict(
 				"Discussion", page.Discussion,
 				"Workspace", page.Workspace,
 				"C", thread,
@@ -326,7 +330,7 @@ func (h *Discussions) invalidPost(r *lweb.Request, invalid *lweb.InputError, for
 	})
 }
 
-func (h *Discussions) StorePost(r *lweb.Request) *lweb.Response {
+func (h *Handlers) StorePost(r *lweb.Request) *lweb.Response {
 	page, err := h.detailPage(r)
 	if err != nil {
 		return workspace.Error(err)
@@ -431,7 +435,7 @@ func (h *Discussions) StorePost(r *lweb.Request) *lweb.Response {
 	return lweb.View("discussions.show", page).Fragment("discussion_reply_append")
 }
 
-func (h *Discussions) UpdateAnswer(r *lweb.Request) *lweb.Response {
+func (h *Handlers) UpdateAnswer(r *lweb.Request) *lweb.Response {
 	page, err := h.detailPage(r)
 	if err != nil {
 		return workspace.Error(err)
@@ -494,31 +498,31 @@ func (h *Discussions) UpdateAnswer(r *lweb.Request) *lweb.Response {
 	return lweb.View("discussions.show", page).Fragment("discussion_comment_swap")
 }
 
-func discussionThreadEditModel(page discussionDetailPage, lang string) issueCommentEditPage {
+func discussionThreadEditModel(page discussionDetailPage, lang string) comments.EditPage {
 	detailURL := discussionDetailURL(page.Workspace, page.Discussion)
-	return issueCommentEditPage{
-		workspacePage: page.workspacePage,
-		Heading:       fmt.Sprintf(legacyweb.MessageText(lang, "EditThread"), page.Thread.ID),
-		Action:        fmt.Sprintf("%s/threads/%d/edit", detailURL, page.Thread.ID),
-		CancelURL:     fmt.Sprintf("%s#thread-%d", detailURL, page.Thread.ID),
-		Body:          page.Thread.Body,
-		Version:       page.Thread.Version,
+	return comments.EditPage{
+		Base:      page.Base,
+		Heading:   fmt.Sprintf(legacyweb.MessageText(lang, "EditThread"), page.Thread.ID),
+		Action:    fmt.Sprintf("%s/threads/%d/edit", detailURL, page.Thread.ID),
+		CancelURL: fmt.Sprintf("%s#thread-%d", detailURL, page.Thread.ID),
+		Body:      page.Thread.Body,
+		Version:   page.Thread.Version,
 	}
 }
 
-func discussionReplyEditModel(page discussionDetailPage, lang string) issueCommentEditPage {
+func discussionReplyEditModel(page discussionDetailPage, lang string) comments.EditPage {
 	detailURL := discussionDetailURL(page.Workspace, page.Discussion)
-	return issueCommentEditPage{
-		workspacePage: page.workspacePage,
-		Heading:       fmt.Sprintf(legacyweb.MessageText(lang, "EditComment"), page.Comment.ID),
-		Action:        fmt.Sprintf("%s/threads/%d/comments/%d/edit", detailURL, page.Thread.ID, page.Comment.ID),
-		CancelURL:     fmt.Sprintf("%s#comment-%d", detailURL, page.Comment.ID),
-		Body:          page.Comment.Body,
-		Version:       page.Comment.Version,
+	return comments.EditPage{
+		Base:      page.Base,
+		Heading:   fmt.Sprintf(legacyweb.MessageText(lang, "EditComment"), page.Comment.ID),
+		Action:    fmt.Sprintf("%s/threads/%d/comments/%d/edit", detailURL, page.Thread.ID, page.Comment.ID),
+		CancelURL: fmt.Sprintf("%s#comment-%d", detailURL, page.Comment.ID),
+		Body:      page.Comment.Body,
+		Version:   page.Comment.Version,
 	}
 }
 
-func (h *Discussions) EditThread(r *lweb.Request) *lweb.Response {
+func (h *Handlers) EditThread(r *lweb.Request) *lweb.Response {
 	page, err := h.threadPage(r)
 	if err != nil {
 		return workspace.Error(err)
@@ -526,7 +530,7 @@ func (h *Discussions) EditThread(r *lweb.Request) *lweb.Response {
 	return lweb.View("issues.comment_edit", discussionThreadEditModel(page, i18n.StateFrom(r.Context()).Lang))
 }
 
-func (h *Discussions) UpdateThread(r *lweb.Request) *lweb.Response {
+func (h *Handlers) UpdateThread(r *lweb.Request) *lweb.Response {
 	page, err := h.threadPage(r)
 	if err != nil {
 		return workspace.Error(err)
@@ -548,10 +552,10 @@ func (h *Discussions) UpdateThread(r *lweb.Request) *lweb.Response {
 		}
 		return workspace.Error(err)
 	}
-	return redirectWithDraftCleanup(discussionThreadEditModel(page, lang).CancelURL, form.DraftKey)
+	return draft.RedirectWithCleanup(discussionThreadEditModel(page, lang).CancelURL, form.DraftKey)
 }
 
-func (h *Discussions) EditReply(r *lweb.Request) *lweb.Response {
+func (h *Handlers) EditReply(r *lweb.Request) *lweb.Response {
 	page, err := h.replyPage(r)
 	if err != nil {
 		return workspace.Error(err)
@@ -559,7 +563,7 @@ func (h *Discussions) EditReply(r *lweb.Request) *lweb.Response {
 	return lweb.View("issues.comment_edit", discussionReplyEditModel(page, i18n.StateFrom(r.Context()).Lang))
 }
 
-func (h *Discussions) UpdateReply(r *lweb.Request) *lweb.Response {
+func (h *Handlers) UpdateReply(r *lweb.Request) *lweb.Response {
 	page, err := h.replyPage(r)
 	if err != nil {
 		return workspace.Error(err)
@@ -581,10 +585,10 @@ func (h *Discussions) UpdateReply(r *lweb.Request) *lweb.Response {
 		}
 		return workspace.Error(err)
 	}
-	return redirectWithDraftCleanup(discussionReplyEditModel(page, lang).CancelURL, form.DraftKey)
+	return draft.RedirectWithCleanup(discussionReplyEditModel(page, lang).CancelURL, form.DraftKey)
 }
 
-func (h *Discussions) DeleteThread(r *lweb.Request) *lweb.Response {
+func (h *Handlers) DeleteThread(r *lweb.Request) *lweb.Response {
 	page, err := h.threadPage(r)
 	if err != nil {
 		return workspace.Error(err)
@@ -592,17 +596,17 @@ func (h *Discussions) DeleteThread(r *lweb.Request) *lweb.Response {
 	lang := i18n.StateFrom(r.Context()).Lang
 	detailURL := discussionDetailURL(page.Workspace, page.Discussion)
 	return lweb.View("discussions.post_delete", discussionPostDeletePage{
-		workspacePage: page.workspacePage,
-		Heading:       fmt.Sprintf(legacyweb.MessageText(lang, "DeleteThread"), page.Thread.ID),
-		Noun:          "thread",
-		Preview:       commentExcerpt(page.Thread.Body),
-		Replies:       len(page.Thread.Comments),
-		Action:        fmt.Sprintf("%s/threads/%d/delete", detailURL, page.Thread.ID),
-		CancelURL:     fmt.Sprintf("%s#thread-%d", detailURL, page.Thread.ID),
+		Base:      page.Base,
+		Heading:   fmt.Sprintf(legacyweb.MessageText(lang, "DeleteThread"), page.Thread.ID),
+		Noun:      "thread",
+		Preview:   comments.Excerpt(page.Thread.Body),
+		Replies:   len(page.Thread.Comments),
+		Action:    fmt.Sprintf("%s/threads/%d/delete", detailURL, page.Thread.ID),
+		CancelURL: fmt.Sprintf("%s#thread-%d", detailURL, page.Thread.ID),
 	})
 }
 
-func (h *Discussions) DestroyThread(r *lweb.Request) *lweb.Response {
+func (h *Handlers) DestroyThread(r *lweb.Request) *lweb.Response {
 	page, err := h.threadPage(r)
 	if err != nil {
 		return workspace.Error(err)
@@ -613,7 +617,7 @@ func (h *Discussions) DestroyThread(r *lweb.Request) *lweb.Response {
 	return lweb.Redirect(discussionDetailURL(page.Workspace, page.Discussion)).WithStatus(http.StatusSeeOther)
 }
 
-func (h *Discussions) DeleteReply(r *lweb.Request) *lweb.Response {
+func (h *Handlers) DeleteReply(r *lweb.Request) *lweb.Response {
 	page, err := h.replyPage(r)
 	if err != nil {
 		return workspace.Error(err)
@@ -621,16 +625,16 @@ func (h *Discussions) DeleteReply(r *lweb.Request) *lweb.Response {
 	lang := i18n.StateFrom(r.Context()).Lang
 	detailURL := discussionDetailURL(page.Workspace, page.Discussion)
 	return lweb.View("discussions.post_delete", discussionPostDeletePage{
-		workspacePage: page.workspacePage,
-		Heading:       fmt.Sprintf(legacyweb.MessageText(lang, "DeleteComment"), page.Comment.ID),
-		Noun:          "comment",
-		Preview:       commentExcerpt(page.Comment.Body),
-		Action:        fmt.Sprintf("%s/threads/%d/comments/%d/delete", detailURL, page.Thread.ID, page.Comment.ID),
-		CancelURL:     fmt.Sprintf("%s#comment-%d", detailURL, page.Comment.ID),
+		Base:      page.Base,
+		Heading:   fmt.Sprintf(legacyweb.MessageText(lang, "DeleteComment"), page.Comment.ID),
+		Noun:      "comment",
+		Preview:   comments.Excerpt(page.Comment.Body),
+		Action:    fmt.Sprintf("%s/threads/%d/comments/%d/delete", detailURL, page.Thread.ID, page.Comment.ID),
+		CancelURL: fmt.Sprintf("%s#comment-%d", detailURL, page.Comment.ID),
 	})
 }
 
-func (h *Discussions) DestroyReply(r *lweb.Request) *lweb.Response {
+func (h *Handlers) DestroyReply(r *lweb.Request) *lweb.Response {
 	page, err := h.replyPage(r)
 	if err != nil {
 		return workspace.Error(err)
@@ -657,15 +661,15 @@ func bindHideReason(r *lweb.Request, hide bool) (string, *lweb.Response) {
 	return form.Reason, nil
 }
 
-func (h *Discussions) HideThread(r *lweb.Request) *lweb.Response {
+func (h *Handlers) HideThread(r *lweb.Request) *lweb.Response {
 	return h.setThreadHidden(r, true)
 }
 
-func (h *Discussions) UnhideThread(r *lweb.Request) *lweb.Response {
+func (h *Handlers) UnhideThread(r *lweb.Request) *lweb.Response {
 	return h.setThreadHidden(r, false)
 }
 
-func (h *Discussions) setThreadHidden(r *lweb.Request, hide bool) *lweb.Response {
+func (h *Handlers) setThreadHidden(r *lweb.Request, hide bool) *lweb.Response {
 	page, err := h.threadPage(r)
 	if err != nil {
 		return workspace.Error(err)
@@ -688,22 +692,22 @@ func (h *Discussions) setThreadHidden(r *lweb.Request, hide bool) *lweb.Response
 	if err != nil {
 		return workspace.Error(err)
 	}
-	return lweb.View("discussions.show", templateDict(
+	return lweb.View("discussions.show", viewdata.Dict(
 		"Discussion", page.Discussion,
 		"Workspace", page.Workspace,
 		"C", page.Thread,
 	)).Fragment("discussion_comment")
 }
 
-func (h *Discussions) HideReply(r *lweb.Request) *lweb.Response {
+func (h *Handlers) HideReply(r *lweb.Request) *lweb.Response {
 	return h.setReplyHidden(r, true)
 }
 
-func (h *Discussions) UnhideReply(r *lweb.Request) *lweb.Response {
+func (h *Handlers) UnhideReply(r *lweb.Request) *lweb.Response {
 	return h.setReplyHidden(r, false)
 }
 
-func (h *Discussions) setReplyHidden(r *lweb.Request, hide bool) *lweb.Response {
+func (h *Handlers) setReplyHidden(r *lweb.Request, hide bool) *lweb.Response {
 	page, err := h.replyPage(r)
 	if err != nil {
 		return workspace.Error(err)
@@ -726,7 +730,7 @@ func (h *Discussions) setReplyHidden(r *lweb.Request, hide bool) *lweb.Response 
 	if err != nil {
 		return workspace.Error(err)
 	}
-	return lweb.View("discussions.show", templateDict(
+	return lweb.View("discussions.show", viewdata.Dict(
 		"Discussion", page.Discussion,
 		"Workspace", page.Workspace,
 		"C", page.Comment,

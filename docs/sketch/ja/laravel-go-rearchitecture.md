@@ -154,3 +154,11 @@ internal/
 分離で見えた共有責務は catch-all helper ではなく support package へ分けた。`support/layout` は layout model と session user resolution、`support/i18n` は legacy locale middleware/state、`support/apperror` は localized error page rendering、`support/partial` は `X-Partial` validation form contract、`support/workspace` は canonical workspace redirect/error mapping、`support/crossorigin` は session CSRF を外した endpoint の cross-origin check を持つ。`internal/laravelapp` に残る大きい resource は当面これらを直接使い、monolith 側に同じ実装を残さない。
 
 落とし穴として、resource 移動前は `workspacePage` や session user resolution が「workspaces resource の helper」に見えても、実際には auth/issues/discussions/pulls/errors 全体の layout primitive だった。ファイル単位で移す前に、埋め込み model とエラー描画の owner を先に分けないと compile error の波及が大きい。
+
+## 実装ログ: 大きい resource package 分離（2026-12-09）
+
+`issues`、`discussions`、`pulls` も root `handlers/<resource>/` へ移し、`internal/laravelapp` の production code は composition、legacy compatibility redirect、template funcs、storybook registration だけになった。pull file diff の package-internal test も `handlers/pulls` へ移した。
+
+この分離でさらに見えた共有 primitive は `support/pager`（ページネーション）、`support/draft`（markdown editor の draft cleanup cookie）、`support/comments`（comment edit/delete view model と input validation）、`support/viewdata`（fragment へ渡す ad-hoc template data）へ移した。`issues.comment_edit` / `issues.comment_delete` の view を issue flat comment・discussion thread/reply・pull comment が共有しているため、view model だけは resource package に閉じ込めず support に置く。textarea validation も同じ contract だったので共有し、discussion 固有の thread target などは resource 側に残す。
+
+まだ upstream 推奨の形には残差がある。custom operation は `UpdateStatus`、`StoreComment`、`HideThread` のような resource handler の custom method で、sub-resource package の CRUD action には分かれていない。また constructor injection を `services.From` 経由へ変えていないため、handler も package-level function ではなく `Handlers` struct method のままである。次の Phase で services/actions を導入しながら、この命名と境界を upstream 寄りに削る。

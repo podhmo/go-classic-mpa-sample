@@ -1,4 +1,4 @@
-package laravelapp
+package issues
 
 import (
 	"context"
@@ -20,16 +20,22 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
 	"github.com/podhmo/go-classic-mpa-sample/support/apperror"
+	"github.com/podhmo/go-classic-mpa-sample/support/comments"
+	"github.com/podhmo/go-classic-mpa-sample/support/draft"
 	"github.com/podhmo/go-classic-mpa-sample/support/i18n"
 	"github.com/podhmo/go-classic-mpa-sample/support/layout"
+	"github.com/podhmo/go-classic-mpa-sample/support/pager"
 	"github.com/podhmo/go-classic-mpa-sample/support/partial"
+	"github.com/podhmo/go-classic-mpa-sample/support/viewdata"
 	"github.com/podhmo/go-classic-mpa-sample/support/workspace"
 )
 
-// issueStore is the persistence surface for the migrated issue list, detail,
+// Store is the persistence surface for the migrated issue list, detail,
 // status toggle, flat-comment timeline, moderation, markdown export, and SSE slice.
-type issueStore interface {
-	workspaceStore
+type Store interface {
+	layout.UserStore
+	WorkspaceBySlug(context.Context, string) (*store.Workspace, error)
+	WorkspaceByID(context.Context, int64) (*store.Workspace, error)
 	ListIssues(context.Context, int64, store.ListFilter) ([]*store.Issue, int, error)
 	ListLabels(context.Context, int64, string) ([]*store.Label, error)
 	GetIssue(context.Context, int64) (*store.Issue, error)
@@ -46,20 +52,24 @@ type issueStore interface {
 	SetCommentHidden(context.Context, int64, int64, string) error
 }
 
-type Issues struct {
-	store issueStore
+type Handlers struct {
+	store Store
 	hub   *events.Hub
 }
 
+func New(store Store, hub *events.Hub) *Handlers {
+	return &Handlers{store: store, hub: hub}
+}
+
 type issueListPage struct {
-	workspacePage
+	layout.Base
 	Issues          []*store.Issue
 	Labels          []*store.Label
 	Filter          store.ListFilter
 	Total           int
 	Page            int
 	TotalPages      int
-	Pager           laravelPager
+	Pager           pager.Pager
 	RangeStart      int
 	RangeEnd        int
 	HasActiveFilter bool
@@ -68,12 +78,12 @@ type issueListPage struct {
 }
 
 type issueDeletePage struct {
-	workspacePage
+	layout.Base
 	Issue *store.Issue
 }
 
 type issueFormPage struct {
-	workspacePage
+	layout.Base
 	Heading     string
 	Action      string
 	SubmitLabel string
@@ -83,66 +93,17 @@ type issueFormPage struct {
 }
 
 type issueDetailPage struct {
-	workspacePage
+	layout.Base
 	Issue        *store.Issue
 	Comments     []*store.Comment
 	Comment      *store.Comment
 	CommentDraft string
 }
 
-type issueCommentInput struct {
-	Body string `json:"body"`
-
-	lang string
-}
-
-type issueCommentEditInput struct {
-	Body     string `json:"body"`
-	Version  int64  `json:"version"`
-	DraftKey string `json:"draft_key"`
-
-	lang string
-}
-
-func (f *issueCommentEditInput) Rules() validation.Rules {
-	return validation.For(f,
-		rule.Field(&f.Body,
-			rule.Required.Message(legacyweb.MessageText(f.lang, "BodyRequired")),
-			rule.Max(store.MaxBodyRunes).Message(fmt.Sprintf(legacyweb.MessageText(f.lang, "ErrTooLong"), legacyweb.FieldLabel(f.lang, "body"), store.MaxBodyRunes)),
-		),
-	)
-}
-
 type issueCommentPage struct {
-	workspacePage
+	layout.Base
 	Issue   *store.Issue
 	Comment *store.Comment
-}
-
-type issueCommentEditPage struct {
-	workspacePage
-	Heading   string
-	Action    string
-	CancelURL string
-	Body      string
-	Version   int64
-}
-
-type issueCommentDeletePage struct {
-	workspacePage
-	Heading   string
-	Preview   string
-	Action    string
-	CancelURL string
-}
-
-func (f *issueCommentInput) Rules() validation.Rules {
-	return validation.For(f,
-		rule.Field(&f.Body,
-			rule.Required.Message(legacyweb.MessageText(f.lang, "BodyRequired")),
-			rule.Max(store.MaxBodyRunes).Message(fmt.Sprintf(legacyweb.MessageText(f.lang, "ErrTooLong"), legacyweb.FieldLabel(f.lang, "body"), store.MaxBodyRunes)),
-		),
-	)
 }
 
 type issueInput struct {
@@ -186,31 +147,6 @@ func issueOldInput(form issueInput) map[string]any {
 	}
 }
 
-type laravelPager struct {
-	Page       int
-	TotalPages int
-	PrevURL    string
-	NextURL    string
-}
-
-func newLaravelPager(page, totalPages int, pageURL func(int) string) laravelPager {
-	p := laravelPager{Page: page, TotalPages: totalPages}
-	if page > 1 {
-		p.PrevURL = pageURL(page - 1)
-	}
-	if page < totalPages {
-		p.NextURL = pageURL(page + 1)
-	}
-	return p
-}
-
-func parseIssuePageQuery(raw string) int {
-	if n, err := strconv.Atoi(raw); err == nil && n > 0 && n <= store.MaxListPage {
-		return n
-	}
-	return 1
-}
-
 func parseIssueListFilter(r *lweb.Request) store.ListFilter {
 	q := r.URL.Query()
 	f := store.ListFilter{
@@ -232,7 +168,7 @@ func parseIssueListFilter(r *lweb.Request) store.ListFilter {
 	if f.Sort != "oldest" {
 		f.Sort = ""
 	}
-	f.Page = parseIssuePageQuery(q.Get("page"))
+	f.Page = pager.ParsePage(q.Get("page"))
 	if v := q.Get("label"); v != "" {
 		if id, err := strconv.ParseInt(v, 10, 64); err == nil && id > 0 {
 			f.LabelID = id
@@ -269,33 +205,33 @@ func issuePageURL(ws *store.Workspace, f store.ListFilter, page int) string {
 	return issueListURL(ws, f, false)
 }
 
-func issueStatusURL(ws *store.Workspace, f store.ListFilter, status string) string {
+func StatusURL(ws *store.Workspace, f store.ListFilter, status string) string {
 	f.Status = status
 	f.Page = 1
 	return issueListURL(ws, f, f.Query != "")
 }
 
-func issueLabelURL(ws *store.Workspace, f store.ListFilter, labelID int64) string {
+func LabelURL(ws *store.Workspace, f store.ListFilter, labelID int64) string {
 	f.LabelID = labelID
 	f.Page = 1
 	return issueListURL(ws, f, false)
 }
 
-func (h *Issues) workspacePage(r *lweb.Request) (workspacePage, error) {
+func (h *Handlers) workspacePage(r *lweb.Request) (layout.Base, error) {
 	base, err := layout.Resolve(r, h.store)
 	if err != nil {
-		return workspacePage{}, err
+		return layout.Base{}, err
 	}
 	ws, err := h.store.WorkspaceBySlug(r, r.PathValue("workspace"))
 	if err != nil {
-		return workspacePage{}, err
+		return layout.Base{}, err
 	}
 	base.Section = "issues"
 	base.Workspace = ws
 	return base, nil
 }
 
-func (h *Issues) listPage(r *lweb.Request) (issueListPage, error) {
+func (h *Handlers) listPage(r *lweb.Request) (issueListPage, error) {
 	base, err := h.workspacePage(r)
 	if err != nil {
 		return issueListPage{}, err
@@ -321,14 +257,14 @@ func (h *Issues) listPage(r *lweb.Request) (issueListPage, error) {
 	}
 
 	page := issueListPage{
-		workspacePage: base,
-		Issues:        issues,
-		Labels:        labels,
-		Filter:        f,
-		Total:         total,
-		Page:          f.Page,
-		TotalPages:    totalPages,
-		Pager:         newLaravelPager(f.Page, totalPages, func(page int) string { return issuePageURL(ws, f, page) }),
+		Base:       base,
+		Issues:     issues,
+		Labels:     labels,
+		Filter:     f,
+		Total:      total,
+		Page:       f.Page,
+		TotalPages: totalPages,
+		Pager:      pager.New(f.Page, totalPages, func(page int) string { return issuePageURL(ws, f, page) }),
 		HasActiveFilter: f.Query != "" || f.LabelID != 0 ||
 			f.Status != store.StatusOpen || f.Sort != "",
 		StatusExplicit: r.URL.Query().Get("status") != "",
@@ -345,7 +281,7 @@ func (h *Issues) listPage(r *lweb.Request) (issueListPage, error) {
 	return page, nil
 }
 
-func (h *Issues) Index(r *lweb.Request) *lweb.Response {
+func (h *Handlers) Index(r *lweb.Request) *lweb.Response {
 	page, err := h.listPage(r)
 	if err != nil {
 		return workspace.Error(err)
@@ -354,7 +290,7 @@ func (h *Issues) Index(r *lweb.Request) *lweb.Response {
 		WithHeader("Speculation-Rules", strconv.Quote(legacyweb.StaticURL("speculation-rules.json")))
 }
 
-func (h *Issues) ListFragment(r *lweb.Request) *lweb.Response {
+func (h *Handlers) ListFragment(r *lweb.Request) *lweb.Response {
 	page, err := h.listPage(r)
 	if err != nil {
 		return workspace.Error(err)
@@ -362,7 +298,7 @@ func (h *Issues) ListFragment(r *lweb.Request) *lweb.Response {
 	return lweb.View("issues.index", page).Fragment("issue-list")
 }
 
-func (h *Issues) Events(r *lweb.Request) *lweb.Response {
+func (h *Handlers) Events(r *lweb.Request) *lweb.Response {
 	if h.hub == nil {
 		return lweb.Abort(http.StatusNotFound)
 	}
@@ -382,7 +318,7 @@ func (h *Issues) Events(r *lweb.Request) *lweb.Response {
 	})
 }
 
-func (h *Issues) detailPage(r *lweb.Request) (issueDetailPage, error) {
+func (h *Handlers) detailPage(r *lweb.Request) (issueDetailPage, error) {
 	base, err := h.workspacePage(r)
 	if err != nil {
 		return issueDetailPage{}, err
@@ -409,10 +345,10 @@ func (h *Issues) detailPage(r *lweb.Request) (issueDetailPage, error) {
 	if err != nil {
 		return issueDetailPage{}, err
 	}
-	return issueDetailPage{workspacePage: base, Issue: issue, Comments: comments}, nil
+	return issueDetailPage{Base: base, Issue: issue, Comments: comments}, nil
 }
 
-func (h *Issues) Show(r *lweb.Request) *lweb.Response {
+func (h *Handlers) Show(r *lweb.Request) *lweb.Response {
 	page, err := h.detailPage(r)
 	if err != nil {
 		return workspace.Error(err)
@@ -420,7 +356,7 @@ func (h *Issues) Show(r *lweb.Request) *lweb.Response {
 	return lweb.View("issues.show", page)
 }
 
-func (h *Issues) Markdown(r *lweb.Request) *lweb.Response {
+func (h *Handlers) Markdown(r *lweb.Request) *lweb.Response {
 	page, err := h.detailPage(r)
 	if err != nil {
 		return workspace.Error(err)
@@ -430,7 +366,7 @@ func (h *Issues) Markdown(r *lweb.Request) *lweb.Response {
 		WithHeader("Content-Disposition", fmt.Sprintf("inline; filename=%q", fmt.Sprintf("issue-%d.md", page.Issue.ID)))
 }
 
-func (h *Issues) DetailEvents(r *lweb.Request) *lweb.Response {
+func (h *Handlers) DetailEvents(r *lweb.Request) *lweb.Response {
 	if h.hub == nil {
 		return lweb.Abort(http.StatusNotFound)
 	}
@@ -465,7 +401,7 @@ func (h *Issues) DetailEvents(r *lweb.Request) *lweb.Response {
 	}.Response()
 }
 
-func (h *Issues) UpdateStatus(r *lweb.Request) *lweb.Response {
+func (h *Handlers) UpdateStatus(r *lweb.Request) *lweb.Response {
 	page, err := h.detailPage(r)
 	if err != nil {
 		return workspace.Error(err)
@@ -494,7 +430,7 @@ func (h *Issues) UpdateStatus(r *lweb.Request) *lweb.Response {
 	return lweb.View("issues.show", page).Fragment("issue_article")
 }
 
-func (h *Issues) ArticleFragment(r *lweb.Request) *lweb.Response {
+func (h *Handlers) ArticleFragment(r *lweb.Request) *lweb.Response {
 	page, err := h.detailPage(r)
 	if err != nil {
 		return workspace.Error(err)
@@ -502,7 +438,7 @@ func (h *Issues) ArticleFragment(r *lweb.Request) *lweb.Response {
 	return lweb.View("issues.show", page).Fragment("issue_article")
 }
 
-func (h *Issues) CommentsFragment(r *lweb.Request) *lweb.Response {
+func (h *Handlers) CommentsFragment(r *lweb.Request) *lweb.Response {
 	page, err := h.detailPage(r)
 	if err != nil {
 		return workspace.Error(err)
@@ -530,12 +466,12 @@ func (h *Issues) CommentsFragment(r *lweb.Request) *lweb.Response {
 	return lweb.View("issues.show", page).Fragment("issue_comments_update")
 }
 
-func (h *Issues) StoreComment(r *lweb.Request) *lweb.Response {
+func (h *Handlers) StoreComment(r *lweb.Request) *lweb.Response {
 	page, err := h.detailPage(r)
 	if err != nil {
 		return workspace.Error(err)
 	}
-	form := issueCommentInput{lang: i18n.StateFrom(r.Context()).Lang}
+	form := comments.NewInput(i18n.StateFrom(r.Context()).Lang)
 	detailURL := fmt.Sprintf("/w/%s/issues/%d", page.Workspace.Slug, page.Issue.ID)
 	if err := r.ValidateInto(&form); err != nil {
 		if res := partial.InvalidForm(r, partial.ValidationInputError(err), map[string]any{"body": form.Body}, func() *lweb.Response {
@@ -578,7 +514,7 @@ func (h *Issues) StoreComment(r *lweb.Request) *lweb.Response {
 	return lweb.View("issues.show", page).Fragment("issue_comment_append")
 }
 
-func (h *Issues) commentPage(r *lweb.Request) (issueCommentPage, error) {
+func (h *Handlers) commentPage(r *lweb.Request) (issueCommentPage, error) {
 	base, err := h.workspacePage(r)
 	if err != nil {
 		return issueCommentPage{}, err
@@ -599,23 +535,23 @@ func (h *Issues) commentPage(r *lweb.Request) (issueCommentPage, error) {
 	if err != nil {
 		return issueCommentPage{}, err
 	}
-	return issueCommentPage{workspacePage: base, Issue: issue, Comment: comment}, nil
+	return issueCommentPage{Base: base, Issue: issue, Comment: comment}, nil
 }
 
-func issueCommentEditModel(page issueCommentPage, lang string) issueCommentEditPage {
+func issueCommentEditModel(page issueCommentPage, lang string) comments.EditPage {
 	detailURL := fmt.Sprintf("/w/%s/issues/%d", page.Workspace.Slug, page.Issue.ID)
 	heading := fmt.Sprintf(legacyweb.MessageText(lang, "EditComment"), page.Comment.ID)
-	return issueCommentEditPage{
-		workspacePage: page.workspacePage,
-		Heading:       heading,
-		Action:        fmt.Sprintf("%s/comments/%d/edit", detailURL, page.Comment.ID),
-		CancelURL:     fmt.Sprintf("%s#comment-%d", detailURL, page.Comment.ID),
-		Body:          page.Comment.Body,
-		Version:       page.Comment.Version,
+	return comments.EditPage{
+		Base:      page.Base,
+		Heading:   heading,
+		Action:    fmt.Sprintf("%s/comments/%d/edit", detailURL, page.Comment.ID),
+		CancelURL: fmt.Sprintf("%s#comment-%d", detailURL, page.Comment.ID),
+		Body:      page.Comment.Body,
+		Version:   page.Comment.Version,
 	}
 }
 
-func (h *Issues) EditComment(r *lweb.Request) *lweb.Response {
+func (h *Handlers) EditComment(r *lweb.Request) *lweb.Response {
 	page, err := h.commentPage(r)
 	if err != nil {
 		return workspace.Error(err)
@@ -624,27 +560,13 @@ func (h *Issues) EditComment(r *lweb.Request) *lweb.Response {
 	return lweb.View("issues.comment_edit", issueCommentEditModel(page, lang))
 }
 
-func redirectWithDraftCleanup(location, draftKey string) *lweb.Response {
-	res := lweb.Redirect(location).WithStatus(http.StatusSeeOther)
-	if draftKey != "" {
-		res = res.WithCookie(&http.Cookie{
-			Name:     "zatudan_draft_posted",
-			Value:    draftKey,
-			Path:     "/",
-			MaxAge:   30,
-			SameSite: http.SameSiteLaxMode,
-		})
-	}
-	return res
-}
-
-func (h *Issues) UpdateComment(r *lweb.Request) *lweb.Response {
+func (h *Handlers) UpdateComment(r *lweb.Request) *lweb.Response {
 	page, err := h.commentPage(r)
 	if err != nil {
 		return workspace.Error(err)
 	}
 	lang := i18n.StateFrom(r.Context()).Lang
-	form := issueCommentEditInput{lang: lang}
+	form := comments.NewEditInput(lang)
 	if err := r.ValidateInto(&form); err != nil {
 		if res := partial.MissingVersionConflict(form.Version); res != nil {
 			return res
@@ -660,35 +582,26 @@ func (h *Issues) UpdateComment(r *lweb.Request) *lweb.Response {
 		}
 		return workspace.Error(err)
 	}
-	return redirectWithDraftCleanup(issueCommentEditModel(page, lang).CancelURL, form.DraftKey)
+	return draft.RedirectWithCleanup(issueCommentEditModel(page, lang).CancelURL, form.DraftKey)
 }
 
-func commentExcerpt(s string) string {
-	const max = 160
-	runes := []rune(strings.Join(strings.Fields(s), " "))
-	if len(runes) <= max {
-		return string(runes)
-	}
-	return string(runes[:max]) + "…"
-}
-
-func (h *Issues) DeleteComment(r *lweb.Request) *lweb.Response {
+func (h *Handlers) DeleteComment(r *lweb.Request) *lweb.Response {
 	page, err := h.commentPage(r)
 	if err != nil {
 		return workspace.Error(err)
 	}
 	lang := i18n.StateFrom(r.Context()).Lang
 	detailURL := fmt.Sprintf("/w/%s/issues/%d", page.Workspace.Slug, page.Issue.ID)
-	return lweb.View("issues.comment_delete", issueCommentDeletePage{
-		workspacePage: page.workspacePage,
-		Heading:       fmt.Sprintf(legacyweb.MessageText(lang, "DeleteComment"), page.Comment.ID),
-		Preview:       commentExcerpt(page.Comment.Body),
-		Action:        fmt.Sprintf("%s/comments/%d/delete", detailURL, page.Comment.ID),
-		CancelURL:     fmt.Sprintf("%s#comment-%d", detailURL, page.Comment.ID),
+	return lweb.View("issues.comment_delete", comments.DeletePage{
+		Base:      page.Base,
+		Heading:   fmt.Sprintf(legacyweb.MessageText(lang, "DeleteComment"), page.Comment.ID),
+		Preview:   comments.Excerpt(page.Comment.Body),
+		Action:    fmt.Sprintf("%s/comments/%d/delete", detailURL, page.Comment.ID),
+		CancelURL: fmt.Sprintf("%s#comment-%d", detailURL, page.Comment.ID),
 	})
 }
 
-func (h *Issues) DestroyComment(r *lweb.Request) *lweb.Response {
+func (h *Handlers) DestroyComment(r *lweb.Request) *lweb.Response {
 	page, err := h.commentPage(r)
 	if err != nil {
 		return workspace.Error(err)
@@ -699,15 +612,15 @@ func (h *Issues) DestroyComment(r *lweb.Request) *lweb.Response {
 	return lweb.Redirect(fmt.Sprintf("/w/%s/issues/%d", page.Workspace.Slug, page.Issue.ID)).WithStatus(http.StatusSeeOther)
 }
 
-func (h *Issues) HideComment(r *lweb.Request) *lweb.Response {
+func (h *Handlers) HideComment(r *lweb.Request) *lweb.Response {
 	return h.setCommentHidden(r, true)
 }
 
-func (h *Issues) UnhideComment(r *lweb.Request) *lweb.Response {
+func (h *Handlers) UnhideComment(r *lweb.Request) *lweb.Response {
 	return h.setCommentHidden(r, false)
 }
 
-func (h *Issues) setCommentHidden(r *lweb.Request, hide bool) *lweb.Response {
+func (h *Handlers) setCommentHidden(r *lweb.Request, hide bool) *lweb.Response {
 	page, err := h.commentPage(r)
 	if err != nil {
 		return workspace.Error(err)
@@ -739,10 +652,10 @@ func (h *Issues) setCommentHidden(r *lweb.Request, hide bool) *lweb.Response {
 	if err != nil {
 		return workspace.Error(err)
 	}
-	return lweb.View("issues.show", templateDict("C", comment, "Workspace", page.Workspace)).Fragment("issue_comment")
+	return lweb.View("issues.show", viewdata.Dict("C", comment, "Workspace", page.Workspace)).Fragment("issue_comment")
 }
 
-func (h *Issues) formPage(r *lweb.Request, input store.IssueInput, heading, action, submitLabel, detailURL string) (issueFormPage, error) {
+func (h *Handlers) formPage(r *lweb.Request, input store.IssueInput, heading, action, submitLabel, detailURL string) (issueFormPage, error) {
 	base, err := h.workspacePage(r)
 	if err != nil {
 		return issueFormPage{}, err
@@ -752,17 +665,17 @@ func (h *Issues) formPage(r *lweb.Request, input store.IssueInput, heading, acti
 		return issueFormPage{}, err
 	}
 	return issueFormPage{
-		workspacePage: base,
-		Heading:       heading,
-		Action:        action,
-		SubmitLabel:   submitLabel,
-		Input:         input,
-		Labels:        labels,
-		DetailURL:     detailURL,
+		Base:        base,
+		Heading:     heading,
+		Action:      action,
+		SubmitLabel: submitLabel,
+		Input:       input,
+		Labels:      labels,
+		DetailURL:   detailURL,
 	}, nil
 }
 
-func (h *Issues) Create(r *lweb.Request) *lweb.Response {
+func (h *Handlers) Create(r *lweb.Request) *lweb.Response {
 	lang := i18n.StateFrom(r.Context()).Lang
 	page, err := h.formPage(r, store.IssueInput{}, legacyweb.MessageText(lang, "NewIssue"), "/w/"+r.PathValue("workspace")+"/issues", legacyweb.MessageText(lang, "CreateIssue"), "")
 	if err != nil {
@@ -771,7 +684,7 @@ func (h *Issues) Create(r *lweb.Request) *lweb.Response {
 	return lweb.View("issues.form", page)
 }
 
-func (h *Issues) createFormFragment(r *lweb.Request, input store.IssueInput) *lweb.Response {
+func (h *Handlers) createFormFragment(r *lweb.Request, input store.IssueInput) *lweb.Response {
 	lang := i18n.StateFrom(r.Context()).Lang
 	page, err := h.formPage(r, input, legacyweb.MessageText(lang, "NewIssue"), "/w/"+r.PathValue("workspace")+"/issues", legacyweb.MessageText(lang, "CreateIssue"), "")
 	if err != nil {
@@ -780,13 +693,13 @@ func (h *Issues) createFormFragment(r *lweb.Request, input store.IssueInput) *lw
 	return lweb.View("issues.form", page).Fragment("issue-form")
 }
 
-func (h *Issues) createFormInvalid(r *lweb.Request, invalid *lweb.InputError, form issueInput) *lweb.Response {
+func (h *Handlers) createFormInvalid(r *lweb.Request, invalid *lweb.InputError, form issueInput) *lweb.Response {
 	return partial.InvalidForm(r, invalid, issueOldInput(form), func() *lweb.Response {
 		return h.createFormFragment(r, form.storeInput())
 	})
 }
 
-func (h *Issues) Store(r *lweb.Request) *lweb.Response {
+func (h *Handlers) Store(r *lweb.Request) *lweb.Response {
 	base, err := h.workspacePage(r)
 	if err != nil {
 		return workspace.Error(err)
@@ -813,9 +726,9 @@ func (h *Issues) Store(r *lweb.Request) *lweb.Response {
 	var res *lweb.Response
 	if partial.Wants(r) {
 		res = lweb.View("issues.form", issueFormPage{
-			workspacePage: base,
-			Input:         input,
-			DetailURL:     detailURL,
+			Base:      base,
+			Input:     input,
+			DetailURL: detailURL,
 		}).Fragment("issue-created")
 	} else {
 		res = lweb.Redirect(detailURL).WithStatus(http.StatusSeeOther)
@@ -832,7 +745,7 @@ func (h *Issues) Store(r *lweb.Request) *lweb.Response {
 	return res
 }
 
-func (h *Issues) editPage(r *lweb.Request) (issueFormPage, *store.Issue, error) {
+func (h *Handlers) editPage(r *lweb.Request) (issueFormPage, *store.Issue, error) {
 	base, err := h.workspacePage(r)
 	if err != nil {
 		return issueFormPage{}, nil, err
@@ -867,7 +780,7 @@ func (h *Issues) editPage(r *lweb.Request) (issueFormPage, *store.Issue, error) 
 	return page, issue, nil
 }
 
-func (h *Issues) Edit(r *lweb.Request) *lweb.Response {
+func (h *Handlers) Edit(r *lweb.Request) *lweb.Response {
 	page, _, err := h.editPage(r)
 	if err != nil {
 		return workspace.Error(err)
@@ -875,7 +788,7 @@ func (h *Issues) Edit(r *lweb.Request) *lweb.Response {
 	return lweb.View("issues.form", page)
 }
 
-func (h *Issues) editFormInvalid(r *lweb.Request, invalid *lweb.InputError, form issueInput) *lweb.Response {
+func (h *Handlers) editFormInvalid(r *lweb.Request, invalid *lweb.InputError, form issueInput) *lweb.Response {
 	return partial.InvalidForm(r, invalid, issueOldInput(form), func() *lweb.Response {
 		page, _, err := h.editPage(r)
 		if err != nil {
@@ -885,7 +798,7 @@ func (h *Issues) editFormInvalid(r *lweb.Request, invalid *lweb.InputError, form
 	})
 }
 
-func (h *Issues) Update(r *lweb.Request) *lweb.Response {
+func (h *Handlers) Update(r *lweb.Request) *lweb.Response {
 	page, issue, err := h.editPage(r)
 	if err != nil {
 		return workspace.Error(err)
@@ -932,7 +845,7 @@ func (h *Issues) Update(r *lweb.Request) *lweb.Response {
 	return res
 }
 
-func (h *Issues) deletePage(r *lweb.Request) (issueDeletePage, error) {
+func (h *Handlers) deletePage(r *lweb.Request) (issueDeletePage, error) {
 	base, err := h.workspacePage(r)
 	if err != nil {
 		return issueDeletePage{}, err
@@ -945,10 +858,10 @@ func (h *Issues) deletePage(r *lweb.Request) (issueDeletePage, error) {
 	if err != nil {
 		return issueDeletePage{}, err
 	}
-	return issueDeletePage{workspacePage: base, Issue: issue}, nil
+	return issueDeletePage{Base: base, Issue: issue}, nil
 }
 
-func (h *Issues) Delete(r *lweb.Request) *lweb.Response {
+func (h *Handlers) Delete(r *lweb.Request) *lweb.Response {
 	page, err := h.deletePage(r)
 	if err != nil {
 		return workspace.Error(err)
@@ -956,7 +869,7 @@ func (h *Issues) Delete(r *lweb.Request) *lweb.Response {
 	return lweb.View("issues.delete", page)
 }
 
-func (h *Issues) Destroy(r *lweb.Request) *lweb.Response {
+func (h *Handlers) Destroy(r *lweb.Request) *lweb.Response {
 	page, err := h.deletePage(r)
 	if err != nil {
 		return workspace.Error(err)
