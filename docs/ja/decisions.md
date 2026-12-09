@@ -1594,3 +1594,7 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 
 - `support/viewfuncs` が `handlers/issues` / `handlers/pulls` をimportすると、view supportからHTTP handlerへ逆向きの依存が生じる。filter-preserving URL builderはfilter型を持つ `support/issueload` / `support/pullload`、git ref短縮は `support/pullgit` に置き、handlerも同じsupport関数を使う。URL文字列とfilter semanticsは変えない。
 - この境界はarchitecture testで固定し、support packageがhandler packageへ依存する再発を防ぐ。
+
+## resource route namesもnested routerのName prefixで構成する（2026-12-10）
+
+- issues/discussions/labels/pullsではpath prefixと同じresource単位でroute nameにも共通prefixがある。nested routerへ `.Name("<resource>.")` を付け、個別routeは `index` / `comments.update` などlocal nameだけを書く。最終的なroute name文字列は変えず、representative namesとURI対応を `routes` testで固定する。

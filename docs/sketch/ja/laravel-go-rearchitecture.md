@@ -1195,3 +1195,6 @@ workspace scoped groupの内側に `issueRoutes` / `discussionRoutes` / `labelRo
 ## 実装ログ: view helper URL/ref function ownership の support 化（2026-12-10）
 
 issue/pull list URL builderとstatus/label URL helperをfilter ownerである `support/issueload` / `support/pullload` へ移し、`ShortRef` を `support/pullgit` へ移した。`support/viewfuncs` のhandler依存をなくし、support→handler依存をarchitecture testで禁止した。対象package testとissue/pull list feature testを通した。テンプレート出力とURL semanticsを変えない内部移動のため `make test-storybook` は省略した。
+## 実装ログ: resource route name prefix group 化（2026-12-10）
+
+issues/discussions/labels/pullsのnested prefix routerへ `.Name("<resource>.")` を付け、個別登録からresource名のrepetitionを外した。最終nameは従来通り `issues.index` / `discussions.threads.hide` / `pulls.comments.update` 等になることを `routes` testで固定した。一度prefix宣言まで機械置換で空にしてしまいroute duplicate errorになったが、宣言を戻してfeature subsetを通した。route table構成を変えたため `make test-storybook` も最終確認で実行する。
