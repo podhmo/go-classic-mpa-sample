@@ -1,14 +1,15 @@
 package discussions
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
-	"net/url"
 	"strconv"
 	"strings"
 
 	"github.com/podhmo/go-classic-mpa-sample/models"
+	"go.laravel.com/urls"
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
 	lweb "go.laravel.com/web"
@@ -135,32 +136,29 @@ func parseDiscussionListFilter(r *lweb.Request) discussionload.ListFilter {
 	return f
 }
 
-func discussionListURL(ws *models.Workspace, f discussionload.ListFilter) string {
-	v := url.Values{}
+func discussionListURL(ctx context.Context, ws *models.Workspace, f discussionload.ListFilter) string {
+	params := urls.Params{"workspace": ws.Slug}
 	if f.CategorySlug != "" {
-		v.Set("category", f.CategorySlug)
+		params["category"] = f.CategorySlug
 	}
 	if f.Answered != "" {
-		v.Set("answered", f.Answered)
+		params["answered"] = f.Answered
 	}
 	if f.Query != "" {
-		v.Set("q", f.Query)
+		params["q"] = f.Query
 	}
 	if f.Sort != "" {
-		v.Set("sort", f.Sort)
+		params["sort"] = f.Sort
 	}
 	if f.Page > 1 {
-		v.Set("page", strconv.Itoa(f.Page))
+		params["page"] = f.Page
 	}
-	if enc := v.Encode(); enc != "" {
-		return "/w/" + ws.Slug + "/discussions?" + enc
-	}
-	return "/w/" + ws.Slug + "/discussions"
+	return routepath.MustPath(ctx, "discussions.index", params)
 }
 
-func discussionPageURL(ws *models.Workspace, f discussionload.ListFilter, page int) string {
+func discussionPageURL(ctx context.Context, ws *models.Workspace, f discussionload.ListFilter, page int) string {
 	f.Page = page
-	return discussionListURL(ws, f)
+	return discussionListURL(ctx, ws, f)
 }
 
 func workspacePage(r *lweb.Request) (layout.Base, error) {
@@ -207,7 +205,7 @@ func listPage(r *lweb.Request) (discussionListPage, error) {
 		Total:       total,
 		Page:        f.Page,
 		TotalPages:  totalPages,
-		Pager:       pager.New(f.Page, totalPages, func(page int) string { return discussionPageURL(ws, f, page) }),
+		Pager:       pager.New(f.Page, totalPages, func(page int) string { return discussionPageURL(r, ws, f, page) }),
 		HasActiveFilter: f.Query != "" || f.CategorySlug != "" ||
 			f.Answered != "" || f.Sort != "",
 	}
@@ -216,10 +214,10 @@ func listPage(r *lweb.Request) (discussionListPage, error) {
 		page.RangeEnd = min(f.Page*perPage, total)
 	}
 	fragmentQuery := ""
-	if idx := strings.Index(discussionListURL(ws, f), "?"); idx >= 0 {
-		fragmentQuery = discussionListURL(ws, f)[idx:]
+	if idx := strings.Index(discussionListURL(r, ws, f), "?"); idx >= 0 {
+		fragmentQuery = discussionListURL(r, ws, f)[idx:]
 	}
-	page.FragmentURL = "/w/" + ws.Slug + "/discussions/fragments/list" + fragmentQuery
+	page.FragmentURL = routepath.MustPath(r, "discussions.fragments.list", "workspace", ws.Slug) + fragmentQuery
 	return page, nil
 }
 

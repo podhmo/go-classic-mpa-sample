@@ -1363,3 +1363,6 @@ issue status/label/page/fragment query URL生成を `routepath` へ移した。b
 ## 実装ログ: pull list query URL の named route 化（2026-12-10）
 
 pull status/page query URL生成を `routepath` へ移した。backend/internal変更で出力path/queryは不変のため `make test-storybook` は省略した。
+## 実装ログ: discussion list query URL の named route 化（2026-12-10）
+
+discussion filter/page/fragment query URL生成を `routepath` へ移した。backend/internal変更で出力path/queryは不変のため `make test-storybook` は省略した。
