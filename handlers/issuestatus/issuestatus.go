@@ -2,7 +2,6 @@
 package issuestatus
 
 import (
-	"fmt"
 	"net/http"
 
 	lweb "go.laravel.com/web"
@@ -12,6 +11,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/support/apperror"
 	"github.com/podhmo/go-classic-mpa-sample/support/issueload"
 	"github.com/podhmo/go-classic-mpa-sample/support/partial"
+	"github.com/podhmo/go-classic-mpa-sample/support/routepath"
 	"github.com/podhmo/go-classic-mpa-sample/support/viewdata"
 	"github.com/podhmo/go-classic-mpa-sample/support/workspace"
 )
@@ -33,7 +33,10 @@ func Store(r *lweb.Request) *lweb.Response {
 	if err := actions.SetIssueStatus(r, page.Issue.ID, form.Status); err != nil {
 		return workspace.Error(err)
 	}
-	detailURL := fmt.Sprintf("/w/%s/issues/%d", page.Workspace.Slug, page.Issue.ID)
+	detailURL, err := routepath.Path(r, "issues.show", "workspace", page.Workspace.Slug, "id", page.Issue.ID)
+	if err != nil {
+		return lweb.Fail(err)
+	}
 	if !partial.Wants(r) {
 		return lweb.Redirect(detailURL).WithStatus(http.StatusSeeOther)
 	}

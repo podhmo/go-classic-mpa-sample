@@ -1754,3 +1754,8 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 ## issue detail viewもnamed routeから生成する（2026-12-10）
 
 - issue detailのedit/status/markdown/delete/comment store/detail events pathは `routePath` へ寄せる。comment permalinkはnamed routeのpathにtemplate側のfragmentを連結し、label filter queryやshared comment actionのnested baseはquery順/共有shapeのcontractがあるため現時点では手書きpathに残す。
+
+## relative named route helperはsupport/routepathが持つ（2026-12-10）
+
+- `routePath` はtemplate専用ではなくhandler redirectにも使う横断機能なので、URL正規化を `support/routepath` へ置く。`support/viewfuncs` はtemplateへ公開するadapter、fallbackはin-app/outer境界に応じて同じhelperまたはfrozen copyを使う。
+- absolute redirectへ変えないため `web.RedirectRoute` は使わず、生成後のpath/query/fragmentだけをclassic SSR wireへ使う。

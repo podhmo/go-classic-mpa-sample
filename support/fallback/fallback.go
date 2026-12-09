@@ -10,7 +10,7 @@ import (
 	"net/http"
 	"net/url"
 
-	"github.com/podhmo/go-classic-mpa-sample/support/viewfuncs"
+	"github.com/podhmo/go-classic-mpa-sample/support/routepath"
 
 	"github.com/podhmo/go-classic-mpa-sample/models"
 	"github.com/podhmo/go-classic-mpa-sample/resources"
@@ -35,7 +35,7 @@ func NotFound() http.Handler {
 		return services.From(r.Context()).Pulls != nil
 	}, func(r *http.Request) func(string, ...any) (string, error) {
 		return func(name string, params ...any) (string, error) {
-			return viewfuncs.RoutePath(r.Context(), name, params...)
+			return routepath.Path(r.Context(), name, params...)
 		}
 	})
 }

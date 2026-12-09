@@ -3,10 +3,7 @@ package viewfuncs
 import (
 	"context"
 	"html/template"
-	neturl "net/url"
 	"time"
-
-	"go.laravel.com/urls"
 
 	"github.com/podhmo/go-classic-mpa-sample/models"
 	"github.com/podhmo/go-classic-mpa-sample/resources"
@@ -19,37 +16,16 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/support/moderation"
 	"github.com/podhmo/go-classic-mpa-sample/support/pullgit"
 	"github.com/podhmo/go-classic-mpa-sample/support/pullload"
+	"github.com/podhmo/go-classic-mpa-sample/support/routepath"
 	"github.com/podhmo/go-classic-mpa-sample/support/uimessages"
 	"github.com/podhmo/go-classic-mpa-sample/support/viewdata"
 )
-
-// RoutePath generates a named route through the application router and keeps
-// only the browser-relative path/query/fragment used by zatudan's classic SSR
-// wire. It deliberately does not expose Laravel's absolute host in HTML.
-func RoutePath(ctx context.Context, name string, params ...any) (string, error) {
-	generated, err := urls.Route(ctx, name, params...)
-	if err != nil {
-		return "", err
-	}
-	parsed, err := neturl.Parse(generated)
-	if err != nil {
-		return "", err
-	}
-	path := parsed.EscapedPath()
-	if parsed.RawQuery != "" {
-		path += "?" + parsed.RawQuery
-	}
-	if parsed.Fragment != "" {
-		path += "#" + parsed.EscapedFragment()
-	}
-	return path, nil
-}
 
 func New(ctx context.Context) template.FuncMap {
 	lang := func() string { return i18n.StateFrom(ctx).Lang }
 	funcs := template.FuncMap{
 		"routePath": func(name string, params ...any) (string, error) {
-			return RoutePath(ctx, name, params...)
+			return routepath.Path(ctx, name, params...)
 		},
 		"lang":           lang,
 		"currentPath":    func() string { return i18n.StateFrom(ctx).CurrentPath },
