@@ -1811,3 +1811,7 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 ## pull comment form actionもissue commentと同じ規則にする（2026-12-10）
 
 - pull comment edit/delete form actionもcomments.update/comments.destroy routeから生成する。fragment付きcancelだけdetail routeへ `#comment-N` を付ける規則はresource間で共通にする。
+
+## discussion post form actionも3層のnamed routeから生成する（2026-12-10）
+
+- discussion thread/reply edit/delete form actionはthreads.update/threads.destroy/replies.update/replies.destroy routeから生成する。detail routeと手工連結せず、workspace/discussion/thread/commentのroute parameter名をroute tableへ委ねる。

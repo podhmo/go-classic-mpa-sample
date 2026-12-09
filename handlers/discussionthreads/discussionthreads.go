@@ -50,16 +50,23 @@ type deletePage struct {
 	CancelURL string
 }
 
-func editModel(page discussionload.Detail, lang string) comments.EditPage {
-	detailURL := discussionload.URL(page.Workspace, page.Discussion)
+func editModel(r *lweb.Request, page discussionload.Detail, lang string) (comments.EditPage, error) {
+	detailURL, err := routepath.Path(r, "discussions.show", "workspace", page.Workspace.Slug, "id", page.Discussion.ID)
+	if err != nil {
+		return comments.EditPage{}, err
+	}
+	action, err := routepath.Path(r, "discussions.threads.update", "workspace", page.Workspace.Slug, "id", page.Discussion.ID, "tid", page.Thread.ID)
+	if err != nil {
+		return comments.EditPage{}, err
+	}
 	return comments.EditPage{
 		Base:      page.Base,
 		Heading:   fmt.Sprintf(uimessages.MessageText(lang, "EditThread"), page.Thread.ID),
-		Action:    fmt.Sprintf("%s/threads/%d/edit", detailURL, page.Thread.ID),
+		Action:    action,
 		CancelURL: fmt.Sprintf("%s#thread-%d", detailURL, page.Thread.ID),
 		Body:      page.Thread.Body,
 		Version:   page.Thread.Version,
-	}
+	}, nil
 }
 
 func Edit(r *lweb.Request) *lweb.Response {
@@ -67,7 +74,11 @@ func Edit(r *lweb.Request) *lweb.Response {
 	if err != nil {
 		return workspace.Error(err)
 	}
-	return lweb.View("issues.comment_edit", editModel(page, i18n.StateFrom(r.Context()).Lang))
+	model, err := editModel(r, page, i18n.StateFrom(r.Context()).Lang)
+	if err != nil {
+		return lweb.Fail(err)
+	}
+	return lweb.View("issues.comment_edit", model)
 }
 
 func Update(r *lweb.Request) *lweb.Response {
@@ -92,7 +103,11 @@ func Update(r *lweb.Request) *lweb.Response {
 		}
 		return workspace.Error(err)
 	}
-	return draft.RedirectWithCleanup(editModel(page, lang).CancelURL, form.DraftKey)
+	model, err := editModel(r, page, lang)
+	if err != nil {
+		return lweb.Fail(err)
+	}
+	return draft.RedirectWithCleanup(model.CancelURL, form.DraftKey)
 }
 
 func Delete(r *lweb.Request) *lweb.Response {
@@ -101,14 +116,21 @@ func Delete(r *lweb.Request) *lweb.Response {
 		return workspace.Error(err)
 	}
 	lang := i18n.StateFrom(r.Context()).Lang
-	detailURL := discussionload.URL(page.Workspace, page.Discussion)
+	detailURL, err := routepath.Path(r, "discussions.show", "workspace", page.Workspace.Slug, "id", page.Discussion.ID)
+	if err != nil {
+		return lweb.Fail(err)
+	}
+	action, err := routepath.Path(r, "discussions.threads.destroy", "workspace", page.Workspace.Slug, "id", page.Discussion.ID, "tid", page.Thread.ID)
+	if err != nil {
+		return lweb.Fail(err)
+	}
 	return lweb.View("discussions.post_delete", deletePage{
 		Base:      page.Base,
 		Heading:   fmt.Sprintf(uimessages.MessageText(lang, "DeleteThread"), page.Thread.ID),
 		Noun:      "thread",
 		Preview:   comments.Excerpt(page.Thread.Body),
 		Replies:   len(page.Thread.Comments),
-		Action:    fmt.Sprintf("%s/threads/%d/delete", detailURL, page.Thread.ID),
+		Action:    action,
 		CancelURL: fmt.Sprintf("%s#thread-%d", detailURL, page.Thread.ID),
 	})
 }
