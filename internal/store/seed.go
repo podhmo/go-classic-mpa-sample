@@ -165,7 +165,7 @@ func (s *Store) SeedDemoData(ctx context.Context) error {
 		`INSERT INTO users(name, password_hash, created_at)
 			SELECT 'demo', ?, ?
 			WHERE NOT EXISTS (SELECT 1 FROM users WHERE name = 'demo')`,
-		demoHash, time.Now().UTC().Unix()); err != nil {
+		demoHash, sqliteNow()); err != nil {
 		return err
 	}
 
@@ -210,7 +210,7 @@ func seedIssuesAndLabels(ctx context.Context, tx *sql.Tx) error {
 		}
 		res, err := tx.ExecContext(ctx,
 			"INSERT INTO issues(workspace_id, title, body, status, created_at, updated_at) VALUES(?, ?, ?, ?, ?, ?)",
-			wsID, si.title, si.body, si.status, created, updated)
+			wsID, si.title, si.body, si.status, formatSQLiteTime(time.Unix(created, 0)), formatSQLiteTime(time.Unix(updated, 0)))
 		if err != nil {
 			return err
 		}
@@ -233,7 +233,7 @@ func seedIssuesAndLabels(ctx context.Context, tx *sql.Tx) error {
 		for _, c := range si.comments {
 			if _, err := tx.ExecContext(ctx,
 				"INSERT INTO comments(issue_id, body, created_at) VALUES(?, ?, ?)",
-				id, c.body, now.Add(-c.age).Unix()); err != nil {
+				id, c.body, formatSQLiteTime(now.Add(-c.age))); err != nil {
 				return err
 			}
 		}
@@ -405,7 +405,7 @@ func seedDiscussions(ctx context.Context, tx *sql.Tx) error {
 		created := now.Add(-sd.age).Unix()
 		res, err := tx.ExecContext(ctx,
 			"INSERT INTO discussions(workspace_id, category_id, title, body, created_at, updated_at) VALUES(?, ?, ?, ?, ?, ?)",
-			wsID, catIDs[sd.category], sd.title, sd.body, created, created)
+			wsID, catIDs[sd.category], sd.title, sd.body, formatSQLiteTime(time.Unix(created, 0)), formatSQLiteTime(time.Unix(created, 0)))
 		if err != nil {
 			return err
 		}
@@ -417,7 +417,7 @@ func seedDiscussions(ctx context.Context, tx *sql.Tx) error {
 		insertThread := func(t seedDThread) (int64, error) {
 			res, err := tx.ExecContext(ctx,
 				"INSERT INTO discussion_threads(discussion_id, is_answer, body, created_at) VALUES(?, ?, ?, ?)",
-				did, t.isAnswer, t.body, now.Add(-t.age).Unix())
+				did, t.isAnswer, t.body, formatSQLiteTime(now.Add(-t.age)))
 			if err != nil {
 				return 0, err
 			}
@@ -429,7 +429,7 @@ func seedDiscussions(ctx context.Context, tx *sql.Tx) error {
 		insertComment := func(c seedDComment, threadID int64) error {
 			if _, err := tx.ExecContext(ctx,
 				"INSERT INTO discussion_comments(thread_id, body, created_at) VALUES(?, ?, ?)",
-				threadID, c.body, now.Add(-c.age).Unix()); err != nil {
+				threadID, c.body, formatSQLiteTime(now.Add(-c.age))); err != nil {
 				return err
 			}
 			if ts := now.Add(-c.age).Unix(); ts > updated {
@@ -449,7 +449,7 @@ func seedDiscussions(ctx context.Context, tx *sql.Tx) error {
 			}
 		}
 		if _, err := tx.ExecContext(ctx,
-			"UPDATE discussions SET updated_at = ? WHERE id = ?", updated, did); err != nil {
+			"UPDATE discussions SET updated_at = ? WHERE id = ?", formatSQLiteTime(time.Unix(updated, 0)), did); err != nil {
 			return err
 		}
 	}

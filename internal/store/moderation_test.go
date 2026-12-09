@@ -158,7 +158,7 @@ func TestCommentHideUnhide(t *testing.T) {
 	if c.Body != "spam me" {
 		t.Fatalf("body = %q", c.Body)
 	}
-	var hid sql.NullInt64
+	var hid nullSQLiteTime
 	if err := s.db.QueryRowContext(ctx, "SELECT hidden_at FROM comments WHERE id = ?", cid).Scan(&hid); err != nil {
 		t.Fatalf("hidden_at: %v", err)
 	}
@@ -182,7 +182,7 @@ func TestCommentHideUnhide(t *testing.T) {
 	if c = findCommentID(cs, cid); c.Hidden || c.HiddenReason != "" {
 		t.Fatalf("unhidden comment = %+v", c)
 	}
-	var hid2 sql.NullInt64
+	var hid2 nullSQLiteTime
 	if err := s.db.QueryRowContext(ctx, "SELECT hidden_at FROM comments WHERE id = ?", cid).Scan(&hid2); err != nil {
 		t.Fatalf("hidden_at: %v", err)
 	}
@@ -484,7 +484,7 @@ func TestMigrateV4AddsColumns(t *testing.T) {
 		}
 	}
 	// Existing rows keep working — NULLs read back as unedited/visible.
-	var hid sql.NullInt64
+	var hid nullSQLiteTime
 	if err := raw.QueryRowContext(ctx, "SELECT hidden_at FROM comments WHERE id = 1").Scan(&hid); err != nil {
 		t.Fatalf("select: %v", err)
 	}

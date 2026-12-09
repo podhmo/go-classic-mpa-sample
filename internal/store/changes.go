@@ -43,7 +43,7 @@ func (s *Store) commitTx(ctx context.Context, tx *sql.Tx, changes ...events.Chan
 	for _, c := range changes {
 		if _, err := tx.ExecContext(ctx,
 			"INSERT INTO changes(topic, kind, target, parent, created_at) VALUES(?, ?, ?, ?, ?)",
-			c.Topic, c.Kind, c.Target, c.Parent, time.Now().UTC().Unix()); err != nil {
+			c.Topic, c.Kind, c.Target, c.Parent, sqliteNow()); err != nil {
 			return err
 		}
 	}
@@ -81,10 +81,10 @@ func (s *Store) ListChanges(ctx context.Context, after int64) ([]events.Change, 
 	return out, rows.Err()
 }
 
-// PurgeChanges deletes change rows recorded before the given unix time.
-func (s *Store) PurgeChanges(ctx context.Context, before int64) error {
+// PurgeChanges deletes change rows recorded before before.
+func (s *Store) PurgeChanges(ctx context.Context, before time.Time) error {
 	_, err := s.db.ExecContext(ctx,
-		"DELETE FROM changes WHERE created_at < ?", before)
+		"DELETE FROM changes WHERE created_at < ?", formatSQLiteTime(before))
 	return err
 }
 
@@ -124,7 +124,7 @@ func (s *Store) watchChanges(ctx context.Context, interval time.Duration, after 
 		}
 		if time.Since(lastPurge) > purgeInterval {
 			lastPurge = time.Now()
-			if err := s.PurgeChanges(ctx, lastPurge.Add(-changeRetention).Unix()); err != nil && ctx.Err() == nil {
+			if err := s.PurgeChanges(ctx, lastPurge.Add(-changeRetention)); err != nil && ctx.Err() == nil {
 				log.Printf("store: purge changes: %v", err)
 			}
 		}

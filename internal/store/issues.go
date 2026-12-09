@@ -210,7 +210,7 @@ func (s *Store) CreateIssue(ctx context.Context, wsID int64, in IssueInput, auth
 	}
 	defer tx.Rollback()
 
-	now := time.Now().UTC().Unix()
+	now := sqliteNow()
 	res, err := tx.ExecContext(ctx,
 		"INSERT INTO issues(workspace_id, title, body, status, created_at, updated_at, author_id) VALUES(?, ?, ?, ?, ?, ?, ?)",
 		wsID, in.Title, in.Body, StatusOpen, now, now, nullID(authorID))
@@ -242,7 +242,7 @@ func (s *Store) UpdateIssue(ctx context.Context, id int64, in IssueInput) error 
 	defer tx.Rollback()
 
 	query := "UPDATE issues SET title = ?, body = ?, version = version + 1, updated_at = ? WHERE id = ?"
-	args := []any{in.Title, in.Body, time.Now().UTC().Unix(), id}
+	args := []any{in.Title, in.Body, sqliteNow(), id}
 	if in.ExpectedVersion > 0 {
 		query += " AND version = ?"
 		args = append(args, in.ExpectedVersion)
@@ -310,7 +310,7 @@ func (s *Store) PatchIssueInWorkspace(ctx context.Context, wsID, id int64, patch
 	query := `UPDATE issues SET title = COALESCE(?, title), body = COALESCE(?, body),
 			version = version + 1, updated_at = ?
 			WHERE id = ? AND workspace_id = ?`
-	args := []any{patchString(patch.Title), patchString(patch.Body), time.Now().UTC().Unix(), id, wsID}
+	args := []any{patchString(patch.Title), patchString(patch.Body), sqliteNow(), id, wsID}
 	if patch.ExpectedVersion > 0 {
 		query += " AND version = ?"
 		args = append(args, patch.ExpectedVersion)
@@ -359,7 +359,7 @@ func (s *Store) SetIssueStatus(ctx context.Context, id int64, status string) err
 	// UPDATE, so RowsAffected still reports 0 only when the issue is missing.
 	res, err := tx.ExecContext(ctx,
 		"UPDATE issues SET updated_at = CASE WHEN status != ? THEN ? ELSE updated_at END, status = ? WHERE id = ?",
-		status, time.Now().UTC().Unix(), status, id)
+		status, sqliteNow(), status, id)
 	if err != nil {
 		return err
 	}
@@ -455,7 +455,7 @@ func (s *Store) CreateComment(ctx context.Context, issueID int64, body string, a
 	if err != nil {
 		return 0, err
 	}
-	now := time.Now().UTC().Unix()
+	now := sqliteNow()
 	res, err := tx.ExecContext(ctx,
 		"INSERT INTO comments(issue_id, body, created_at, author_id) VALUES(?, ?, ?, ?)",
 		issueID, body, now, nullID(authorID))
@@ -541,31 +541,31 @@ func setIssueLabels(ctx context.Context, tx *sql.Tx, issueID, wsID int64, labelI
 
 func scanIssue(s scanner) (*Issue, error) {
 	var i Issue
-	var c, u int64
+	var c, u nullSQLiteTime
 	var aid sql.NullInt64
 	var aname sql.NullString
-	var acreated sql.NullInt64
+	var acreated nullSQLiteTime
 	if err := s.Scan(&i.ID, &i.WorkspaceID, &i.Title, &i.Body, &i.Status, &c, &u, &i.Version, &aid, &aname, &acreated); err != nil {
 		return nil, err
 	}
-	i.CreatedAt = time.Unix(c, 0).UTC()
-	i.UpdatedAt = time.Unix(u, 0).UTC()
+	i.CreatedAt = c.Time
+	i.UpdatedAt = u.Time
 	i.Author = scanUser(aid, aname, acreated)
 	return &i, nil
 }
 
 func scanComment(s scanner) (*Comment, error) {
 	var c Comment
-	var ts int64
-	var ed, hid sql.NullInt64
+	var ts nullSQLiteTime
+	var ed, hid nullSQLiteTime
 	var reason sql.NullString
 	var aid sql.NullInt64
 	var aname sql.NullString
-	var acreated sql.NullInt64
+	var acreated nullSQLiteTime
 	if err := s.Scan(&c.ID, &c.IssueID, &c.Body, &ts, &c.Version, &ed, &hid, &reason, &aid, &aname, &acreated); err != nil {
 		return nil, err
 	}
-	c.CreatedAt = time.Unix(ts, 0).UTC()
+	c.CreatedAt = ts.Time
 	c.Moderation = scanModeration(ed, hid, reason)
 	c.Author = scanUser(aid, aname, acreated)
 	return &c, nil

@@ -277,3 +277,11 @@ pull comment作成の diff anchor validation/snippet snapshot を `actions.Build
 persistence/auth設計の最初の実装 slice として、pull merge reservationを legacy schema v8 で `merge_token` + `merge_expires_at DATETIME` へ分けた。tokenは random int64で、expiryはUTC SQLite datetime textである。既存 `merging_at` は後方互換のため残るが、新しい読み書きは参照しない。active lease判定は start time基準の nanosecond比較ではなく expiry基準になり、ownership equalityはdatetime precisionの影響を受けない。
 
 この過程で、modernc.org/sqliteが `DATETIME` 宣言列を `time.Time` で返し、`sql.NullString` scanでは Laravel/SQLite形式と異なる文字列化になることを確認した。`internal/store/nullSQLiteTime` は time.Time/string/[]byte を正規化する小さい scannerで、今後の timestamp migrationでも使う基盤になる。pitfallは `docs/ja/pitfalls.md` に記録した。
+
+## 実装ログ: business timestamp の datetime text 正規化（2026-12-09）
+
+legacy schema v9 として、sessions 以外の business timestamp (`workspaces/users/api_tokens/issues/comments/discussions/discussion_threads/discussion_comments/changes/pull_requests/pr_comments`) を integer unix seconds から UTC SQLite datetime text へ変換した。fresh schema は `DATETIME` declaration、既存 DB は `datetime(col, 'unixepoch')` による data migrationで、NULLを保つ。legacy `sessions.created_at/expires_at` は Laravel session移行まで integerのまま残す。
+
+reader/writer も同じ encodingへ揃えた。`nullSQLiteTime` は upstream `go.laravel.com/db/values.go` の `sqliteTimeLayouts` と同じ layout setを読み、fresh DBで modernc.org/sqliteが `DATETIME` declaration列を `time.Time` で返す場合と、migration済みの INTEGER declaration列が textを返す場合の両方を吸収する。transition確認用に integer legacy値も読めるが、write pathは `sqliteNow()` / `formatSQLiteTime` のtextのみへ統一した。backdate fixtureもtext化し、integer/text mixed dataを ordering testへ持ち込まないようにした。
+
+ここで upstream source cloneを読んだ確認が効いた。LaravelのSQLite時間scanは driverの返す `time.Time` だけでなく textもdecodeするため、既存 table declarationを rebuildせず data encodingだけ先に正規化する順序で十分である。逆に Laravel driverが `_time_format=sqlite` を使う点や、`DATETIME` declarationで `sql.NullString` scanがRFC3339風文字列化になる点は自前 store側で吸収が必要だった。

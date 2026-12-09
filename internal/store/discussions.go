@@ -252,7 +252,7 @@ func (s *Store) CreateDiscussion(ctx context.Context, wsID int64, in DiscussionI
 	if _, err := requireCategory(ctx, tx, in.CategoryID); err != nil {
 		return 0, err
 	}
-	now := time.Now().UTC().Unix()
+	now := sqliteNow()
 	res, err := tx.ExecContext(ctx,
 		"INSERT INTO discussions(workspace_id, category_id, title, body, created_at, updated_at, author_id) VALUES(?, ?, ?, ?, ?, ?, ?)",
 		wsID, in.CategoryID, in.Title, in.Body, now, now, nullID(authorID))
@@ -291,7 +291,7 @@ func (s *Store) UpdateDiscussion(ctx context.Context, id int64, in DiscussionInp
 		return err
 	}
 	query := "UPDATE discussions SET title = ?, body = ?, category_id = ?, version = version + 1, updated_at = ? WHERE id = ?"
-	args := []any{in.Title, in.Body, in.CategoryID, time.Now().UTC().Unix(), id}
+	args := []any{in.Title, in.Body, in.CategoryID, sqliteNow(), id}
 	if in.ExpectedVersion > 0 {
 		query += " AND version = ?"
 		args = append(args, in.ExpectedVersion)
@@ -512,7 +512,7 @@ func (s *Store) CreateDiscussionThread(ctx context.Context, discussionID int64, 
 	if err != nil {
 		return 0, err
 	}
-	now := time.Now().UTC().Unix()
+	now := sqliteNow()
 	res, err := tx.ExecContext(ctx,
 		"INSERT INTO discussion_threads(discussion_id, body, created_at, author_id) VALUES(?, ?, ?, ?)",
 		discussionID, body, now, nullID(authorID))
@@ -562,7 +562,7 @@ func (s *Store) CreateDiscussionComment(ctx context.Context, discussionID, threa
 	if err != nil {
 		return 0, err
 	}
-	now := time.Now().UTC().Unix()
+	now := sqliteNow()
 	res, err := tx.ExecContext(ctx,
 		"INSERT INTO discussion_comments(thread_id, body, created_at, author_id) VALUES(?, ?, ?, ?)",
 		threadID, body, now, nullID(authorID))
@@ -659,7 +659,7 @@ func (s *Store) SetThreadAnswer(ctx context.Context, discussionID, threadID int6
 	}
 	if _, err := tx.ExecContext(ctx,
 		"UPDATE discussions SET updated_at = ? WHERE id = ?",
-		time.Now().UTC().Unix(), discussionID); err != nil {
+		sqliteNow(), discussionID); err != nil {
 		return err
 	}
 	return s.commitTx(ctx, tx,
@@ -669,18 +669,18 @@ func (s *Store) SetThreadAnswer(ctx context.Context, discussionID, threadID int6
 
 func scanDiscussion(s scanner) (*Discussion, error) {
 	var d Discussion
-	var c, u int64
+	var c, u nullSQLiteTime
 	var aid sql.NullInt64
 	var aname sql.NullString
-	var acreated sql.NullInt64
+	var acreated nullSQLiteTime
 	var answered int64
 	if err := s.Scan(&d.ID, &d.WorkspaceID, &d.Title, &d.Body, &c, &u,
 		&d.Version, &d.Category.ID, &d.Category.Name, &d.Category.Slug, &d.Category.Description, &d.Category.Format,
 		&aid, &aname, &acreated, &answered); err != nil {
 		return nil, err
 	}
-	d.CreatedAt = time.Unix(c, 0).UTC()
-	d.UpdatedAt = time.Unix(u, 0).UTC()
+	d.CreatedAt = c.Time
+	d.UpdatedAt = u.Time
 	d.Author = scanUser(aid, aname, acreated)
 	d.Answered = answered != 0
 	return &d, nil
@@ -688,17 +688,17 @@ func scanDiscussion(s scanner) (*Discussion, error) {
 
 func scanDiscussionThread(s scanner) (*DiscussionThread, error) {
 	var t DiscussionThread
-	var ts int64
-	var ed, hid sql.NullInt64
+	var ts nullSQLiteTime
+	var ed, hid nullSQLiteTime
 	var reason sql.NullString
 	var aid sql.NullInt64
 	var aname sql.NullString
-	var acreated sql.NullInt64
+	var acreated nullSQLiteTime
 	if err := s.Scan(&t.ID, &t.DiscussionID, &t.IsAnswer, &t.Body, &ts, &t.Version,
 		&ed, &hid, &reason, &aid, &aname, &acreated); err != nil {
 		return nil, err
 	}
-	t.CreatedAt = time.Unix(ts, 0).UTC()
+	t.CreatedAt = ts.Time
 	t.Moderation = scanModeration(ed, hid, reason)
 	t.Author = scanUser(aid, aname, acreated)
 	return &t, nil
@@ -706,17 +706,17 @@ func scanDiscussionThread(s scanner) (*DiscussionThread, error) {
 
 func scanDiscussionComment(s scanner) (*DiscussionComment, error) {
 	var c DiscussionComment
-	var ts int64
-	var ed, hid sql.NullInt64
+	var ts nullSQLiteTime
+	var ed, hid nullSQLiteTime
 	var reason sql.NullString
 	var aid sql.NullInt64
 	var aname sql.NullString
-	var acreated sql.NullInt64
+	var acreated nullSQLiteTime
 	if err := s.Scan(&c.ID, &c.ThreadID, &c.Body, &ts, &c.Version,
 		&ed, &hid, &reason, &aid, &aname, &acreated); err != nil {
 		return nil, err
 	}
-	c.CreatedAt = time.Unix(ts, 0).UTC()
+	c.CreatedAt = ts.Time
 	c.Moderation = scanModeration(ed, hid, reason)
 	c.Author = scanUser(aid, aname, acreated)
 	return &c, nil

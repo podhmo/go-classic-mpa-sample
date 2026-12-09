@@ -74,10 +74,10 @@ func (m Moderation) Edited() bool { return !m.EditedAt.IsZero() }
 // scanModeration maps the shared (edited_at, hidden_at, hidden_reason)
 // column triple — appended in that order to every post SELECT — to the
 // embedded Moderation.
-func scanModeration(edited, hidden sql.NullInt64, reason sql.NullString) Moderation {
+func scanModeration(edited, hidden nullSQLiteTime, reason sql.NullString) Moderation {
 	var m Moderation
 	if edited.Valid {
-		m.EditedAt = time.Unix(edited.Int64, 0).UTC()
+		m.EditedAt = edited.Time
 	}
 	m.Hidden = hidden.Valid
 	m.HiddenReason = reason.String
@@ -102,7 +102,7 @@ func (s *Store) UpdateCommentVersion(ctx context.Context, issueID, commentID int
 	query := `UPDATE comments SET body = ?, version = version + 1,
 			edited_at = CASE WHEN body != ? THEN ? ELSE edited_at END
 			WHERE id = ? AND issue_id = ?`
-	args := []any{body, body, time.Now().UTC().Unix(), commentID, issueID}
+	args := []any{body, body, sqliteNow(), commentID, issueID}
 	if expectedVersion > 0 {
 		query += " AND version = ?"
 		args = append(args, expectedVersion)
@@ -181,7 +181,7 @@ func (s *Store) UpdateDiscussionThreadVersion(ctx context.Context, discussionID,
 	query := `UPDATE discussion_threads SET body = ?, version = version + 1,
 			edited_at = CASE WHEN body != ? THEN ? ELSE edited_at END
 			WHERE id = ? AND discussion_id = ?`
-	args := []any{body, body, time.Now().UTC().Unix(), threadID, discussionID}
+	args := []any{body, body, sqliteNow(), threadID, discussionID}
 	if expectedVersion > 0 {
 		query += " AND version = ?"
 		args = append(args, expectedVersion)
@@ -273,7 +273,7 @@ func (s *Store) UpdateDiscussionCommentVersion(ctx context.Context, discussionID
 			WHERE id = ? AND thread_id = ? AND EXISTS (
 				SELECT 1 FROM discussion_threads t
 				WHERE t.id = discussion_comments.thread_id AND t.discussion_id = ?)`
-	args := []any{body, body, time.Now().UTC().Unix(), commentID, threadID, discussionID}
+	args := []any{body, body, sqliteNow(), commentID, threadID, discussionID}
 	if expectedVersion > 0 {
 		query += " AND version = ?"
 		args = append(args, expectedVersion)
@@ -355,7 +355,7 @@ func setHidden(ctx context.Context, tx *sql.Tx, table, parentCol string, parentI
 	}
 	return tx.ExecContext(ctx,
 		"UPDATE "+table+" SET hidden_at = ?, hidden_reason = ? WHERE id = ? AND "+parentCol+" = ?",
-		time.Now().UTC().Unix(), reason, id, parentID)
+		sqliteNow(), reason, id, parentID)
 }
 
 // setHiddenScoped is setHidden for discussion_comments, whose parent
@@ -380,7 +380,7 @@ func setHiddenScoped(ctx context.Context, tx *sql.Tx, commentID, threadID, discu
 				WHERE id = ? AND thread_id = ? AND EXISTS (
 					SELECT 1 FROM discussion_threads t
 					WHERE t.id = discussion_comments.thread_id AND t.discussion_id = ?)`,
-			time.Now().UTC().Unix(), reason, commentID, threadID, discussionID)
+			sqliteNow(), reason, commentID, threadID, discussionID)
 	}
 	return res, err
 }

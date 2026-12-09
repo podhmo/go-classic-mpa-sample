@@ -11,7 +11,6 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
-	"time"
 
 	_ "modernc.org/sqlite"
 )
@@ -28,7 +27,9 @@ type Store struct {
 	db *sql.DB
 }
 
-// Timestamps are stored as UTC unix seconds.
+// Business timestamps are stored as UTC SQLite datetime text. Legacy
+// sessions are the exception and still use Unix seconds until browser
+// auth moves to Laravel sessions.
 // schemaDDL is the complete current schema, built in one shot: the app is
 // pre-release and databases are disposable, so there is no released
 // upgrade path to preserve. Schema work edits this definition directly;
@@ -39,18 +40,18 @@ CREATE TABLE IF NOT EXISTS workspaces (
 	slug TEXT NOT NULL UNIQUE,
 	name TEXT NOT NULL,
 	description TEXT NOT NULL DEFAULT '',
-	created_at INTEGER NOT NULL
+	created_at DATETIME NOT NULL
 );
 -- The init-time default workspace (see EnsureDefaultWorkspace for the
 -- later check that resurrects it when the table is empty).
 INSERT INTO workspaces(slug, name, description, created_at)
-	SELECT 'default', 'default', 'Default workspace.', CAST(strftime('%s','now') AS INTEGER)
+	SELECT 'default', 'default', 'Default workspace.', datetime('now')
 	WHERE NOT EXISTS (SELECT 1 FROM workspaces);
 CREATE TABLE IF NOT EXISTS users (
 	id INTEGER PRIMARY KEY AUTOINCREMENT,
 	name TEXT NOT NULL UNIQUE COLLATE NOCASE,
 	password_hash TEXT NOT NULL,
-	created_at INTEGER NOT NULL
+	created_at DATETIME NOT NULL
 );
 CREATE TABLE IF NOT EXISTS sessions (
 	id TEXT PRIMARY KEY,
@@ -62,7 +63,7 @@ CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
 CREATE TABLE IF NOT EXISTS api_tokens (
 	id TEXT PRIMARY KEY,
 	user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-	created_at INTEGER NOT NULL
+	created_at DATETIME NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_api_tokens_user ON api_tokens(user_id);
 CREATE TABLE IF NOT EXISTS issues (
@@ -72,8 +73,8 @@ CREATE TABLE IF NOT EXISTS issues (
 	body TEXT NOT NULL DEFAULT '',
 	status TEXT NOT NULL DEFAULT 'open' CHECK(status IN ('open', 'closed')),
 	version INTEGER NOT NULL DEFAULT 1,
-	created_at INTEGER NOT NULL,
-	updated_at INTEGER NOT NULL,
+	created_at DATETIME NOT NULL,
+	updated_at DATETIME NOT NULL,
 	author_id INTEGER REFERENCES users(id)
 );
 -- The comment-moderation columns (edited_at/hidden_at/hidden_reason)
@@ -85,9 +86,9 @@ CREATE TABLE IF NOT EXISTS comments (
 	author_id INTEGER REFERENCES users(id),
 	body TEXT NOT NULL,
 	version INTEGER NOT NULL DEFAULT 1,
-	created_at INTEGER NOT NULL,
-	edited_at INTEGER,
-	hidden_at INTEGER,
+	created_at DATETIME NOT NULL,
+	edited_at DATETIME,
+	hidden_at DATETIME,
 	hidden_reason TEXT CHECK(hidden_reason IN ('spam','abuse','off-topic','outdated','duplicate','resolved','low-quality'))
 );
 -- Labels are managed data, not constants: workspace_id NULL marks a
@@ -129,8 +130,8 @@ CREATE TABLE IF NOT EXISTS discussions (
 	title TEXT NOT NULL,
 	body TEXT NOT NULL DEFAULT '',
 	version INTEGER NOT NULL DEFAULT 1,
-	created_at INTEGER NOT NULL,
-	updated_at INTEGER NOT NULL
+	created_at DATETIME NOT NULL,
+	updated_at DATETIME NOT NULL
 );
 CREATE TABLE IF NOT EXISTS discussion_threads (
 	id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -139,9 +140,9 @@ CREATE TABLE IF NOT EXISTS discussion_threads (
 	is_answer INTEGER NOT NULL DEFAULT 0,
 	body TEXT NOT NULL,
 	version INTEGER NOT NULL DEFAULT 1,
-	created_at INTEGER NOT NULL,
-	edited_at INTEGER,
-	hidden_at INTEGER,
+	created_at DATETIME NOT NULL,
+	edited_at DATETIME,
+	hidden_at DATETIME,
 	hidden_reason TEXT CHECK(hidden_reason IN ('spam','abuse','off-topic','outdated','duplicate','resolved','low-quality'))
 );
 CREATE TABLE IF NOT EXISTS discussion_comments (
@@ -150,9 +151,9 @@ CREATE TABLE IF NOT EXISTS discussion_comments (
 	author_id INTEGER REFERENCES users(id),
 	body TEXT NOT NULL,
 	version INTEGER NOT NULL DEFAULT 1,
-	created_at INTEGER NOT NULL,
-	edited_at INTEGER,
-	hidden_at INTEGER,
+	created_at DATETIME NOT NULL,
+	edited_at DATETIME,
+	hidden_at DATETIME,
 	hidden_reason TEXT CHECK(hidden_reason IN ('spam','abuse','off-topic','outdated','duplicate','resolved','low-quality'))
 );
 ` + pullsDDL + changesDDL + `
@@ -180,7 +181,7 @@ CREATE TABLE IF NOT EXISTS changes (
 	kind TEXT NOT NULL,
 	target INTEGER NOT NULL,
 	parent INTEGER NOT NULL DEFAULT 0,
-	created_at INTEGER NOT NULL
+	created_at DATETIME NOT NULL
 );
 `
 
@@ -214,6 +215,7 @@ var migrations = []func(ctx context.Context, tx *sql.Tx) error{
 	migrateV6, // optimistic-concurrency version columns
 	migrateV7, // pull-request merge reservations
 	migrateV8, // merge reservation token/expiry split
+	migrateV9, // business timestamps become UTC datetime text
 }
 
 // schemaVersion is the user_version a fully migrated database reports.
@@ -388,10 +390,10 @@ CREATE TABLE IF NOT EXISTS pull_requests (
 	merge_sha TEXT,                        -- merged only: result commit
 	merge_method TEXT,                     -- merged only: merge|squash|rebase
 	merge_token INTEGER,                   -- merge-reservation ownership token
-	merge_expires_at DATETIME,            -- merge-reservation expiry in UTC
-	created_at INTEGER NOT NULL,
-	updated_at INTEGER NOT NULL,
-	closed_at INTEGER
+	merge_expires_at DATETIME,             -- merge-reservation expiry in UTC
+	created_at DATETIME NOT NULL,
+	updated_at DATETIME NOT NULL,
+	closed_at DATETIME
 );
 CREATE INDEX IF NOT EXISTS idx_pull_requests_status_created ON pull_requests(status, created_at DESC);
 -- At most one open PR per (base, head) pair — closed/merged pairs may
@@ -410,10 +412,10 @@ CREATE TABLE IF NOT EXISTS pr_comments (
 	body TEXT NOT NULL,
 	version INTEGER NOT NULL DEFAULT 1,
 	author_id INTEGER REFERENCES users(id),
-	edited_at INTEGER,
-	hidden_at INTEGER,
+	edited_at DATETIME,
+	hidden_at DATETIME,
 	hidden_reason TEXT CHECK(hidden_reason IN ('spam','abuse','off-topic','outdated','duplicate','resolved','low-quality')),
-	created_at INTEGER NOT NULL,
+	created_at DATETIME NOT NULL,
 	CHECK ((path IS NULL) = (line IS NULL))
 );
 CREATE INDEX IF NOT EXISTS idx_pr_comments_pr ON pr_comments(pr_id, created_at);
@@ -525,6 +527,51 @@ func migrateV8(ctx context.Context, tx *sql.Tx) error {
 			merge_expires_at = datetime((merging_at / 1000000000.0) + 300, 'unixepoch')
 		WHERE merging_at IS NOT NULL`)
 	return err
+}
+
+// migrateV9 converts business timestamps from Unix seconds integer to
+// UTC SQLite datetime text. Sessions are intentionally excluded: legacy
+// browser auth still owns that table. SQLite datetime() produces the same
+// second-precision text layout Laravel writes for time.Time values.
+func migrateV9(ctx context.Context, tx *sql.Tx) error {
+	columns := map[string][]string{
+		"workspaces":          {"created_at"},
+		"users":               {"created_at"},
+		"api_tokens":          {"created_at"},
+		"issues":              {"created_at", "updated_at"},
+		"comments":            {"created_at", "edited_at", "hidden_at"},
+		"discussions":         {"created_at", "updated_at"},
+		"discussion_threads":  {"created_at", "edited_at", "hidden_at"},
+		"discussion_comments": {"created_at", "edited_at", "hidden_at"},
+		"changes":             {"created_at"},
+		"pull_requests":       {"created_at", "updated_at", "closed_at"},
+		"pr_comments":         {"created_at", "edited_at", "hidden_at"},
+	}
+	for table, names := range columns {
+		var exists int
+		if err := tx.QueryRowContext(ctx,
+			"SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?", table).Scan(&exists); err != nil {
+			return err
+		}
+		if exists == 0 {
+			continue
+		}
+		for _, name := range names {
+			var hasColumn int
+			if err := tx.QueryRowContext(ctx,
+				"SELECT COUNT(*) FROM pragma_table_info('"+table+"') WHERE name = ?", name).Scan(&hasColumn); err != nil {
+				return err
+			}
+			if hasColumn == 0 {
+				continue
+			}
+			if _, err := tx.ExecContext(ctx,
+				"UPDATE "+table+" SET "+name+" = datetime("+name+", 'unixepoch') WHERE "+name+" IS NOT NULL AND typeof("+name+") = 'integer'"); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // migrateWithFKOff runs one migration on a dedicated connection with
@@ -694,11 +741,11 @@ type scanner interface{ Scan(...any) error }
 
 // scanUser builds the author from a LEFT JOIN's nullable user columns; a
 // NULL id means an anonymous post.
-func scanUser(id sql.NullInt64, name sql.NullString, created sql.NullInt64) *User {
+func scanUser(id sql.NullInt64, name sql.NullString, created nullSQLiteTime) *User {
 	if !id.Valid {
 		return nil
 	}
-	return &User{ID: id.Int64, Name: name.String, CreatedAt: time.Unix(created.Int64, 0).UTC()}
+	return &User{ID: id.Int64, Name: name.String, CreatedAt: created.Time}
 }
 
 // nullID maps a 0 author ID (anonymous) to SQL NULL.

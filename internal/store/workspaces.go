@@ -127,7 +127,7 @@ func (s *Store) CreateWorkspace(ctx context.Context, in WorkspaceInput) (int64, 
 
 	res, err := tx.ExecContext(ctx,
 		"INSERT INTO workspaces(slug, name, description, created_at) VALUES(?, ?, ?, ?)",
-		in.Slug, name, in.Description, time.Now().UTC().Unix())
+		in.Slug, name, in.Description, sqliteNow())
 	if err != nil {
 		var sqliteErr *sqliteDriver.Error
 		if errors.As(err, &sqliteErr) && sqliteErr.Code() == sqlite3.SQLITE_CONSTRAINT_UNIQUE {
@@ -185,27 +185,27 @@ func (s *Store) EnsureDefaultWorkspace(ctx context.Context) error {
 	_, err := s.db.ExecContext(ctx, `
 INSERT INTO workspaces(slug, name, description, created_at)
 	SELECT 'default', 'default', 'Default workspace.', ?
-	WHERE NOT EXISTS (SELECT 1 FROM workspaces)`, time.Now().UTC().Unix())
+	WHERE NOT EXISTS (SELECT 1 FROM workspaces)`, sqliteNow())
 	return err
 }
 
 func scanWorkspaceRef(s scanner) (*Workspace, error) {
 	var w Workspace
-	var ts int64
+	var ts nullSQLiteTime
 	if err := s.Scan(&w.ID, &w.Slug, &w.Name, &w.Description, &ts); err != nil {
 		return nil, err
 	}
-	w.CreatedAt = time.Unix(ts, 0).UTC()
+	w.CreatedAt = ts.Time
 	return &w, nil
 }
 
 func scanWorkspace(s scanner) (*Workspace, error) {
 	var w Workspace
-	var ts int64
+	var ts nullSQLiteTime
 	if err := s.Scan(&w.ID, &w.Slug, &w.Name, &w.Description, &ts,
 		&w.IssueCount, &w.DiscussionCount); err != nil {
 		return nil, err
 	}
-	w.CreatedAt = time.Unix(ts, 0).UTC()
+	w.CreatedAt = ts.Time
 	return &w, nil
 }

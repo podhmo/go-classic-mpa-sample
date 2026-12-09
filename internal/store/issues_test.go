@@ -25,7 +25,7 @@ func mustLabel(t *testing.T, s *Store, name, color string) int64 {
 // backdate moves created_at/updated_at of an issue age into the past.
 func backdate(t *testing.T, s *Store, id int64, age time.Duration) {
 	t.Helper()
-	ts := time.Now().UTC().Add(-age).Unix()
+	ts := formatSQLiteTime(time.Now().UTC().Add(-age))
 	if _, err := s.db.Exec("UPDATE issues SET created_at = ?, updated_at = ? WHERE id = ?", ts, ts, id); err != nil {
 		t.Fatalf("backdate: %v", err)
 	}
@@ -319,7 +319,7 @@ func TestComments(t *testing.T) {
 		}
 	}
 	// Make timestamps distinct so ordering by created_at is exercised.
-	old := time.Now().UTC().Add(-time.Hour).Unix()
+	old := formatSQLiteTime(time.Now().UTC().Add(-time.Hour))
 	if _, err := s.db.Exec("UPDATE comments SET created_at = ? WHERE body = 'third'", old); err != nil {
 		t.Fatalf("backdate comment: %v", err)
 	}

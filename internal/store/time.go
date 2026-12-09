@@ -22,6 +22,10 @@ func formatSQLiteTime(t time.Time) string {
 	return t.UTC().Format(sqliteTimeLayout)
 }
 
+func sqliteNow() string {
+	return formatSQLiteTime(time.Now().UTC())
+}
+
 func parseSQLiteTime(text string) (time.Time, error) {
 	for _, layout := range sqliteTimeLayouts {
 		if t, err := time.ParseInLocation(layout, text, time.UTC); err == nil {
@@ -45,6 +49,11 @@ func (n *nullSQLiteTime) Scan(src any) error {
 	switch src := src.(type) {
 	case time.Time:
 		n.Time = src.UTC()
+		return nil
+	case int64:
+		// Transitional legacy encoding: every business timestamp was Unix
+		// seconds before the datetime-text migration.
+		n.Time = time.Unix(src, 0).UTC()
 		return nil
 	case string:
 		t, err := parseSQLiteTime(src)

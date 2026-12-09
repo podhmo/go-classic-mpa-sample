@@ -37,7 +37,7 @@ type User struct {
 func (s *Store) CreateUser(ctx context.Context, name, passwordHash string) (int64, error) {
 	res, err := s.db.ExecContext(ctx,
 		"INSERT INTO users(name, password_hash, created_at) VALUES(?, ?, ?)",
-		name, passwordHash, time.Now().UTC().Unix())
+		name, passwordHash, sqliteNow())
 	if err != nil {
 		var sqliteErr *sqliteDriver.Error
 		if errors.As(err, &sqliteErr) && sqliteErr.Code() == sqlite3.SQLITE_CONSTRAINT_UNIQUE {
@@ -52,7 +52,7 @@ func (s *Store) CreateUser(ctx context.Context, name, passwordHash string) (int6
 // is case-insensitive via the users.name COLLATE NOCASE unique index.
 func (s *Store) UserByName(ctx context.Context, name string) (*User, error) {
 	var u User
-	var created int64
+	var created nullSQLiteTime
 	err := s.db.QueryRowContext(ctx,
 		"SELECT id, name, created_at FROM users WHERE name = ?", name).
 		Scan(&u.ID, &u.Name, &created)
@@ -62,14 +62,14 @@ func (s *Store) UserByName(ctx context.Context, name string) (*User, error) {
 	if err != nil {
 		return nil, err
 	}
-	u.CreatedAt = time.Unix(created, 0).UTC()
+	u.CreatedAt = created.Time
 	return &u, nil
 }
 
 // UserByID returns one user, or ErrNotFound.
 func (s *Store) UserByID(ctx context.Context, id int64) (*User, error) {
 	var u User
-	var created int64
+	var created nullSQLiteTime
 	err := s.db.QueryRowContext(ctx,
 		"SELECT id, name, created_at FROM users WHERE id = ?", id).
 		Scan(&u.ID, &u.Name, &created)
@@ -79,7 +79,7 @@ func (s *Store) UserByID(ctx context.Context, id int64) (*User, error) {
 	if err != nil {
 		return nil, err
 	}
-	u.CreatedAt = time.Unix(created, 0).UTC()
+	u.CreatedAt = created.Time
 	return &u, nil
 }
 
@@ -88,7 +88,7 @@ func (s *Store) UserByID(ctx context.Context, id int64) (*User, error) {
 func (s *Store) AuthenticateUser(ctx context.Context, name, password string) (*User, error) {
 	var u User
 	var hash string
-	var created int64
+	var created nullSQLiteTime
 	err := s.db.QueryRowContext(ctx,
 		"SELECT id, name, password_hash, created_at FROM users WHERE name = ?", name).
 		Scan(&u.ID, &u.Name, &hash, &created)
@@ -98,7 +98,7 @@ func (s *Store) AuthenticateUser(ctx context.Context, name, password string) (*U
 	if err != nil {
 		return nil, err
 	}
-	u.CreatedAt = time.Unix(created, 0).UTC()
+	u.CreatedAt = created.Time
 	if !auth.VerifyPassword(password, hash) {
 		return nil, ErrInvalidCredentials
 	}
@@ -131,7 +131,8 @@ func (s *Store) CreateSession(ctx context.Context, userID int64, ttl time.Durati
 func (s *Store) SessionUser(ctx context.Context, token string, ttl time.Duration) (*User, error) {
 	tokenHash := auth.HashToken(token)
 	var u User
-	var userCreated, expiresAt int64
+	var userCreated nullSQLiteTime
+	var expiresAt int64
 	err := s.db.QueryRowContext(ctx,
 		`SELECT u.id, u.name, u.created_at, s.expires_at
 		 FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id = ?`,
@@ -143,7 +144,7 @@ func (s *Store) SessionUser(ctx context.Context, token string, ttl time.Duration
 	if err != nil {
 		return nil, err
 	}
-	u.CreatedAt = time.Unix(userCreated, 0).UTC()
+	u.CreatedAt = userCreated.Time
 
 	now := time.Now().UTC().Unix()
 	if expiresAt <= now {
@@ -189,7 +190,7 @@ func (s *Store) CreateAPIToken(ctx context.Context, userID int64) (string, error
 	}
 	if _, err := s.db.ExecContext(ctx,
 		"INSERT INTO api_tokens(id, user_id, created_at) VALUES(?, ?, ?)",
-		auth.HashToken(token), userID, time.Now().UTC().Unix()); err != nil {
+		auth.HashToken(token), userID, sqliteNow()); err != nil {
 		return "", err
 	}
 	return token, nil
@@ -199,7 +200,7 @@ func (s *Store) CreateAPIToken(ctx context.Context, userID int64) (string, error
 // for an unknown or revoked token.
 func (s *Store) APITokenUser(ctx context.Context, token string) (*User, error) {
 	var u User
-	var created int64
+	var created nullSQLiteTime
 	err := s.db.QueryRowContext(ctx,
 		`SELECT u.id, u.name, u.created_at
 		 FROM api_tokens t JOIN users u ON u.id = t.user_id WHERE t.id = ?`,
@@ -211,7 +212,7 @@ func (s *Store) APITokenUser(ctx context.Context, token string) (*User, error) {
 	if err != nil {
 		return nil, err
 	}
-	u.CreatedAt = time.Unix(created, 0).UTC()
+	u.CreatedAt = created.Time
 	return &u, nil
 }
 
@@ -247,14 +248,14 @@ func (s *Store) ListAPITokens(ctx context.Context) ([]*APIToken, error) {
 	var out []*APIToken
 	for rows.Next() {
 		var t APIToken
-		var created int64
+		var created nullSQLiteTime
 		var u User
-		var ucreated int64
+		var ucreated nullSQLiteTime
 		if err := rows.Scan(&t.ID, &created, &u.ID, &u.Name, &ucreated); err != nil {
 			return nil, err
 		}
-		t.CreatedAt = time.Unix(created, 0).UTC()
-		u.CreatedAt = time.Unix(ucreated, 0).UTC()
+		t.CreatedAt = created.Time
+		u.CreatedAt = ucreated.Time
 		t.User = &u
 		out = append(out, &t)
 	}

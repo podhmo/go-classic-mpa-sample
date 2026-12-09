@@ -62,10 +62,10 @@ integer timestamp と datetime text が混ざると SQLite の type ordering と
 
 順序は次が安全。
 
-1. legacy `internal/store` の時間境界を `time.Time` のまま保ちつつ、SQLite への encoding だけ Laravel compatible datetime text に変える migration を作る。
-2. 同じ migration で integer unix seconds を datetime textへ一括変換する。
-3. legacy store の reader/writer を datetime text だけに揃える。この時点ではまだ hand-written SQL だが、Laravel model/query builder からも同じ行を読める。
-4. `merging_at` だけは datetime 化せず、別 migration で `merge_token`/`merge_expires_at` へ分離する。
+1. ~~legacy `internal/store` の時間境界を `time.Time` のまま保ちつつ、SQLite への encoding だけ Laravel compatible datetime text に変える migration を作る。~~ **done (schema v9)**
+2. ~~同じ migration で integer unix seconds を datetime textへ一括変換する。~~ **done (schema v9)**
+3. ~~legacy store の reader/writer を datetime text だけに揃える。この時点ではまだ hand-written SQL だが、Laravel model/query builder からも同じ行を読める。~~ **done。`nullSQLiteTime` は upstream `db/values.go` と同じ layout set を読む**
+4. ~~`merging_at` だけは datetime 化せず、別 migration で `merge_token`/`merge_expires_at` へ分離する。~~ **done (schema v8)**
 5. resource ごとに model/action へ移す。table を1つ移すたびに legacy store method を消す。
 6. 全 resource 移行後に legacy `sessions` と `password_hash` の撤去可否を判断する。
 
@@ -114,6 +114,10 @@ integer timestamp と datetime text が混ざると SQLite の type ordering と
 5. `models/pull_request.go` / `models/pr_comment.go` — merge reservation redesignと一緒に行う。
 
 一覧の complex filter/search は model relationshipに無理に寄せず、query builder/raw SQLでよい。upstreamも expressiveでない repository abstractionを推奨しない。自然なのは「単純CRUDはmodel、resource固有の複雑なread modelはresource近くのquery function」である。
+
+## 実装済みになった question
+
+- legacy table declarationが INTEGER のままでも、conversion後の値は数値として解釈できない text なので SQLite は text として保持する。Laravel側は column declarationではなく `time.Time`/text を decode する custom scannerを持つため、encoding正規化だけで model読取りの前提は満たせる。table rebuildによる宣言型変更は後回しでよい。
 
 ## 未解決 question
 

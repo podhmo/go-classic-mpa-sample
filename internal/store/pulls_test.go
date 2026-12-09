@@ -421,3 +421,50 @@ func TestMigrateV8SplitsMergeReservationTokenAndExpiry(t *testing.T) {
 		t.Fatalf("expires = %v (valid %v), want %v", expires.Time, expires.Valid, want)
 	}
 }
+
+func TestMigrateV9ConvertsUnixTimestamps(t *testing.T) {
+	ctx := context.Background()
+	db, err := sql.Open("sqlite", ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.ExecContext(ctx, `CREATE TABLE comments (created_at INTEGER, edited_at INTEGER, hidden_at INTEGER);
+		CREATE TABLE changes (created_at INTEGER);
+		INSERT INTO comments VALUES (1700000000, NULL, 1700000100);
+		INSERT INTO changes VALUES (1700000200)`); err != nil {
+		t.Fatal(err)
+	}
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := migrateV9(ctx, tx); err != nil {
+		tx.Rollback()
+		t.Fatal(err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name  string
+		query string
+		want  time.Time
+	}{
+		{"comment created", "SELECT typeof(created_at), created_at FROM comments", time.Unix(1700000000, 0).UTC()},
+		{"comment hidden", "SELECT typeof(hidden_at), hidden_at FROM comments", time.Unix(1700000100, 0).UTC()},
+		{"change created", "SELECT typeof(created_at), created_at FROM changes", time.Unix(1700000200, 0).UTC()},
+	} {
+		var typ string
+		var got nullSQLiteTime
+		if err := db.QueryRowContext(ctx, tc.query).Scan(&typ, &got); err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		if typ != "text" {
+			t.Errorf("%s stored type = %s, want text", tc.name, typ)
+		}
+		if !got.Valid || !got.Time.Equal(tc.want) {
+			t.Errorf("%s = %v (valid %v), want %v", tc.name, got.Time, got.Valid, tc.want)
+		}
+	}
+}

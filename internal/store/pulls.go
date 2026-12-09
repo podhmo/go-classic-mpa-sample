@@ -220,7 +220,7 @@ func (s *Store) CreatePullRequest(ctx context.Context, in PRInput, authorID int6
 	}
 	defer tx.Rollback()
 
-	now := time.Now().UTC().Unix()
+	now := sqliteNow()
 	res, err := tx.ExecContext(ctx,
 		`INSERT INTO pull_requests(base_ref, head_ref, title, body, base_sha, head_sha, author_id, created_at, updated_at)
 			VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -257,7 +257,7 @@ func (s *Store) UpdatePullRequest(ctx context.Context, id int64, in PRInput) err
 	}
 	defer tx.Rollback()
 	query := "UPDATE pull_requests SET title = ?, body = ?, version = version + 1, updated_at = ? WHERE id = ?"
-	args := []any{in.Title, in.Body, time.Now().UTC().Unix(), id}
+	args := []any{in.Title, in.Body, sqliteNow(), id}
 	if in.ExpectedVersion > 0 {
 		query += " AND version = ?"
 		args = append(args, in.ExpectedVersion)
@@ -330,7 +330,7 @@ func (s *Store) ClosePullRequest(ctx context.Context, id int64, headSHA, mergeBa
 		`UPDATE pull_requests SET status = 'closed', head_sha = ?, merge_base_sha = ?,
 			updated_at = ?, closed_at = ? WHERE id = ? AND status = 'open'
 			AND (merge_expires_at IS NULL OR merge_expires_at <= ?)`,
-		headSHA, mergeBaseSHA, time.Now().UTC().Unix(), time.Now().UTC().Unix(), id, nowText)
+		headSHA, mergeBaseSHA, nowText, nowText, id, nowText)
 	if err != nil {
 		return err
 	}
@@ -372,7 +372,7 @@ func (s *Store) ReopenPullRequest(ctx context.Context, id int64) error {
 	res, err := tx.ExecContext(ctx,
 		`UPDATE pull_requests SET status = 'open', updated_at = ?, closed_at = NULL
 			WHERE id = ? AND status = 'closed'`,
-		time.Now().UTC().Unix(), id)
+		sqliteNow(), id)
 	if err != nil {
 		if isUniqueViolation(err) {
 			return ErrDuplicatePR
@@ -486,7 +486,7 @@ func (s *Store) MarkMergedWithReservation(ctx context.Context, id int64, info PR
 		return err
 	}
 	defer tx.Rollback()
-	now := time.Now().UTC().Unix()
+	now := sqliteNow()
 	query := `UPDATE pull_requests SET status = 'merged', merge_sha = ?, merge_method = ?,
 		head_sha = ?, merge_base_sha = ?, merge_token = NULL, merge_expires_at = NULL, updated_at = ?, closed_at = ?
 		WHERE id = ? AND status = 'open'`
@@ -498,7 +498,7 @@ func (s *Store) MarkMergedWithReservation(ctx context.Context, id int64, info PR
 		query += " AND merge_token = ?"
 		args = append(args, token)
 	} else {
-		args = append(args, formatSQLiteTime(time.Now().UTC()))
+		args = append(args, now)
 	}
 	res, err := tx.ExecContext(ctx, query, args...)
 	if err != nil {
@@ -600,7 +600,7 @@ func (s *Store) CreatePRComment(ctx context.Context, prID int64, in PRCommentInp
 	if err != nil {
 		return 0, err
 	}
-	now := time.Now().UTC().Unix()
+	now := sqliteNow()
 	res, err := tx.ExecContext(ctx,
 		`INSERT INTO pr_comments(pr_id, path, line, side, anchor_sha, diff_snippet, body, author_id, created_at)
 			VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -640,7 +640,7 @@ func (s *Store) UpdatePRCommentVersion(ctx context.Context, prID, commentID int6
 	query := `UPDATE pr_comments SET body = ?, version = version + 1,
 			edited_at = CASE WHEN body != ? THEN ? ELSE edited_at END
 			WHERE id = ? AND pr_id = ?`
-	args := []any{body, body, time.Now().UTC().Unix(), commentID, prID}
+	args := []any{body, body, sqliteNow(), commentID, prID}
 	if expectedVersion > 0 {
 		query += " AND version = ?"
 		args = append(args, expectedVersion)
@@ -719,11 +719,11 @@ func nullInt(n int64) any {
 func scanPullRequest(s scanner) (*PullRequest, error) {
 	var p PullRequest
 	var baseSHA, headSHA, mbaseSHA, mergeSHA, method sql.NullString
-	var created, updated int64
-	var closed sql.NullInt64
+	var created, updated nullSQLiteTime
+	var closed nullSQLiteTime
 	var aid sql.NullInt64
 	var aname sql.NullString
-	var acreated sql.NullInt64
+	var acreated nullSQLiteTime
 	if err := s.Scan(&p.ID, &p.BaseRef, &p.HeadRef, &p.Title, &p.Body, &p.Status,
 		&baseSHA, &headSHA, &mbaseSHA, &mergeSHA, &method,
 		&created, &updated, &closed, &p.Version,
@@ -732,9 +732,9 @@ func scanPullRequest(s scanner) (*PullRequest, error) {
 	}
 	p.BaseSHA, p.HeadSHA = baseSHA.String, headSHA.String
 	p.MergeBaseSHA, p.MergeSHA, p.MergeMethod = mbaseSHA.String, mergeSHA.String, method.String
-	p.CreatedAt, p.UpdatedAt = time.Unix(created, 0).UTC(), time.Unix(updated, 0).UTC()
+	p.CreatedAt, p.UpdatedAt = created.Time, updated.Time
 	if closed.Valid {
-		t := time.Unix(closed.Int64, 0).UTC()
+		t := closed.Time
 		p.ClosedAt = &t
 	}
 	p.Author = scanUser(aid, aname, acreated)
@@ -746,12 +746,12 @@ func scanPRComment(s scanner) (*PRComment, error) {
 	var path sql.NullString
 	var line sql.NullInt64
 	var anchorSHA, snippet sql.NullString
-	var ed, hid sql.NullInt64
+	var ed, hid nullSQLiteTime
 	var reason sql.NullString
-	var ts int64
+	var ts nullSQLiteTime
 	var aid sql.NullInt64
 	var aname sql.NullString
-	var acreated sql.NullInt64
+	var acreated nullSQLiteTime
 	if err := s.Scan(&c.ID, &c.PRID, &path, &line, &c.Side, &anchorSHA, &snippet, &c.Body,
 		&ed, &hid, &reason, &ts, &c.Version,
 		&aid, &aname, &acreated); err != nil {
@@ -761,7 +761,7 @@ func scanPRComment(s scanner) (*PRComment, error) {
 	c.Line = int(line.Int64)
 	c.AnchorSHA = anchorSHA.String
 	c.DiffSnippet = snippet.String
-	c.CreatedAt = time.Unix(ts, 0).UTC()
+	c.CreatedAt = ts.Time
 	c.Moderation = scanModeration(ed, hid, reason)
 	c.Author = scanUser(aid, aname, acreated)
 	return &c, nil

@@ -37,7 +37,7 @@ func TestIssueContract(t *testing.T) {
 			},
 			SeedUser: func(tb testing.TB, name string) int64 {
 				tb.Helper()
-				res, err := db.Exec("INSERT INTO users(name, password_hash, created_at) VALUES(?, 'contract-hash', 0)", name)
+				res, err := db.Exec("INSERT INTO users(name, password_hash, created_at) VALUES(?, 'contract-hash', '1970-01-01 00:00:00')", name)
 				if err != nil {
 					tb.Fatalf("seed user: %v", err)
 				}
@@ -49,7 +49,7 @@ func TestIssueContract(t *testing.T) {
 			},
 			BackdateIssue: func(tb testing.TB, id int64, age time.Duration) {
 				tb.Helper()
-				ts := time.Now().UTC().Add(-age).Unix()
+				ts := time.Now().UTC().Add(-age).Format("2006-01-02 15:04:05.999999999")
 				if _, err := db.Exec("UPDATE issues SET created_at = ?, updated_at = ? WHERE id = ?", ts, ts, id); err != nil {
 					tb.Fatalf("backdate: %v", err)
 				}
@@ -112,7 +112,7 @@ func TestDiscussionContract(t *testing.T) {
 			},
 			BackdateDiscussion: func(tb testing.TB, id int64, age time.Duration) {
 				tb.Helper()
-				ts := time.Now().UTC().Add(-age).Unix()
+				ts := time.Now().UTC().Add(-age).Format("2006-01-02 15:04:05.999999999")
 				if _, err := db.Exec("UPDATE discussions SET created_at = ?, updated_at = ? WHERE id = ?", ts, ts, id); err != nil {
 					tb.Fatalf("backdate discussion: %v", err)
 				}
