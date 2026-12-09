@@ -1912,3 +1912,8 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 ## hide reasonはshared formのdeclarative validationで検査する（2026-12-10）
 
 - issue/pull/discussion comment hide endpointは同じfinite vocabularyを持つ。`support/moderation.HideForm` が `Required` + `In` ruleをownし、handlerはvalidation failureをlegacy stable 400 (`ErrHideReason`) へ写像する。action層の防御的checkはHTTP以外のcaller向けに残す。
+
+## finite vocabularyを持つmutation入力はdeclarative validationで検査する（2026-12-10）
+
+- issue/pull status、label archive、discussion answer、merge methodは固定集合への遷移入力なので `rule.Required` + `rule.In` で宣言的に検査し、failureは従来のresource固有400 (`ErrStatusValue` など) へ写像する。`gitrepo.MergeMethod.Valid` のようなdomain helperはgit/service層の契約として残し、HTTP input validationへ直接埋め込まない。
+- label archiveだけはlegacyが `FormValue` 経由でquery stringも受けていたため、binding対象をbody-onlyへ変えず、入力を集めたstructを `validation.Validate` で検査してwire互換を保つ。

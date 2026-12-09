@@ -2,8 +2,10 @@
 package issuestatus
 
 import (
+	"errors"
 	"net/http"
 
+	"go.laravel.com/validation/rule"
 	lweb "go.laravel.com/web"
 
 	"github.com/podhmo/go-classic-mpa-sample/actions"
@@ -24,11 +26,14 @@ func Store(r *lweb.Request) *lweb.Response {
 	var form struct {
 		Status string `json:"status"`
 	}
-	if err := r.BindInto(&form); err != nil {
+	if err := r.ValidateInto(&form,
+		rule.Field(&form.Status, rule.Required, rule.In(models.IssueStatusOpen, models.IssueStatusClosed)),
+	); err != nil {
+		var inputErr *lweb.InputError
+		if errors.As(err, &inputErr) {
+			return apperror.Failure(http.StatusBadRequest, "ErrBadRequestH", "ErrStatusValue", nil)
+		}
 		return lweb.Fail(err)
-	}
-	if form.Status != models.IssueStatusOpen && form.Status != models.IssueStatusClosed {
-		return apperror.Failure(http.StatusBadRequest, "ErrBadRequestH", "ErrStatusValue", nil)
 	}
 	if err := actions.SetIssueStatus(r, page.Issue.ID, form.Status); err != nil {
 		return workspace.Error(err)

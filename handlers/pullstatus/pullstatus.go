@@ -2,8 +2,10 @@
 package pullstatus
 
 import (
+	"errors"
 	"net/http"
 
+	"go.laravel.com/validation/rule"
 	lweb "go.laravel.com/web"
 
 	"github.com/podhmo/go-classic-mpa-sample/actions"
@@ -21,7 +23,20 @@ func Store(r *lweb.Request) *lweb.Response {
 		return pullerror.Error(err)
 	}
 
-	switch r.PostFormValue("status") {
+	var form struct {
+		Status string `json:"status"`
+	}
+	if err := r.ValidateInto(&form,
+		rule.Field(&form.Status, rule.Required, rule.In("closed", "open")),
+	); err != nil {
+		var inputErr *lweb.InputError
+		if errors.As(err, &inputErr) {
+			return apperror.Failure(http.StatusBadRequest, "ErrBadRequestH", "ErrUnknownStatus", nil)
+		}
+		return lweb.Fail(err)
+	}
+
+	switch form.Status {
 	case "closed":
 		if !pr.Open() {
 			return apperror.Failure(http.StatusConflict, "ErrPRTransitionH", "ErrCloseOnlyM", nil)
@@ -33,8 +48,6 @@ func Store(r *lweb.Request) *lweb.Response {
 		if err := actions.ReopenPull(r, pr.ID); err != nil {
 			return pullerror.Error(err)
 		}
-	default:
-		return apperror.Failure(http.StatusBadRequest, "ErrBadRequestH", "ErrUnknownStatus", nil)
 	}
 	detailURL, err := routepath.Path(r, "pulls.show", "id", pr.ID)
 	if err != nil {

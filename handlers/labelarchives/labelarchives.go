@@ -4,6 +4,8 @@ package labelarchives
 import (
 	"net/http"
 
+	"go.laravel.com/validation"
+	"go.laravel.com/validation/rule"
 	lweb "go.laravel.com/web"
 
 	"github.com/podhmo/go-classic-mpa-sample/actions"
@@ -23,14 +25,19 @@ func Store(r *lweb.Request) *lweb.Response {
 		return workspace.Error(err)
 	}
 
-	var archived bool
-	switch r.FormValue("archived") {
-	case "1":
-		archived = true
-	case "0":
-	default:
+	form := struct {
+		Archived string `json:"archived"`
+	}{Archived: r.FormValue("archived")}
+	failed, err := validation.Validate(r, &form,
+		rule.Field(&form.Archived, rule.Required, rule.In("0", "1")),
+	)
+	if err != nil {
+		return lweb.Fail(err)
+	}
+	if len(failed) != 0 {
 		return apperror.Failure(http.StatusBadRequest, "ErrBadRequestH", "ErrArchivedValue", nil)
 	}
+	archived := form.Archived == "1"
 	if err := actions.ArchiveLabel(r, label.ID, archived); err != nil {
 		return workspace.Error(err)
 	}

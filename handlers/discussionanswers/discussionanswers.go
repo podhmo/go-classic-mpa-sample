@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 
+	"go.laravel.com/validation/rule"
 	lweb "go.laravel.com/web"
 
 	"github.com/podhmo/go-classic-mpa-sample/actions"
@@ -30,17 +31,16 @@ func Store(r *lweb.Request) *lweb.Response {
 	var form struct {
 		Answer string `json:"answer"`
 	}
-	if err := r.BindInto(&form); err != nil {
+	if err := r.ValidateInto(&form,
+		rule.Field(&form.Answer, rule.Required, rule.In("0", "1")),
+	); err != nil {
+		var inputErr *lweb.InputError
+		if errors.As(err, &inputErr) {
+			return apperror.Failure(http.StatusBadRequest, "ErrBadRequestH", "ErrAnswerValue", nil)
+		}
 		return lweb.Fail(err)
 	}
-	var answer bool
-	switch form.Answer {
-	case "1":
-		answer = true
-	case "0":
-	default:
-		return apperror.Failure(http.StatusBadRequest, "ErrBadRequestH", "ErrAnswerValue", nil)
-	}
+	answer := form.Answer == "1"
 
 	var prevID int64
 	if partial.Wants(r) {

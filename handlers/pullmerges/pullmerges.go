@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strings"
 
+	"go.laravel.com/validation/rule"
 	lweb "go.laravel.com/web"
 
 	"github.com/podhmo/go-classic-mpa-sample/actions"
@@ -69,10 +70,19 @@ func Store(r *lweb.Request) *lweb.Response {
 	if !pr.Open() {
 		return apperror.Failure(http.StatusConflict, "ErrNotMergeableH", "ErrMergeOnlyM", nil)
 	}
-	method := gitrepo.MergeMethod(r.PostFormValue("method"))
-	if !method.Valid() {
-		return apperror.Failure(http.StatusBadRequest, "ErrBadRequestH", "ErrUnknownMethod", nil)
+	var form struct {
+		Method string `json:"method"`
 	}
+	if err := r.ValidateInto(&form,
+		rule.Field(&form.Method, rule.Required, rule.In(string(gitrepo.MethodMerge), string(gitrepo.MethodSquash), string(gitrepo.MethodRebase))),
+	); err != nil {
+		var inputErr *lweb.InputError
+		if errors.As(err, &inputErr) {
+			return apperror.Failure(http.StatusBadRequest, "ErrBadRequestH", "ErrUnknownMethod", nil)
+		}
+		return lweb.Fail(err)
+	}
+	method := gitrepo.MergeMethod(form.Method)
 	message := ""
 	if method == gitrepo.MethodSquash {
 		message = fmt.Sprintf("%s (#%d)", pr.Title, pr.ID)
