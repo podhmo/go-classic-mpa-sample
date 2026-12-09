@@ -1399,3 +1399,6 @@ production markdownのissue参照link生成を `routepath` へ移し、legacy co
 ## 実装ログ: change high-water mark の model aggregate 化（2026-12-10）
 
 `LatestChangeSeq` を `model.Builder.Max[*int64]` へ移し、empty tableが0へ写ることをaction testで固定した。backend-only変更のため `make test-storybook` は省略した。
+## 実装ログ: discussion nested route lookup の relationship query 化（2026-12-10）
+
+thread/reply編集系loaderを全件eager load+scanからsummary parent+relationship queryへ移し、dead化したprivate full-detail route lookup helperを削除した。backend-only変更のため `make test-storybook` は省略した。

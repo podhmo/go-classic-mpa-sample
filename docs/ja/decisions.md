@@ -1888,3 +1888,7 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 ## changes high-water markもmodel aggregateを使う（2026-12-10）
 
 - `changes.seq` のMAXは `COALESCE` のraw projectionではなく `model.Builder.Max[*int64]` で読み、empty tableのnilだけapplication semanticsの0へ写す。aggregate helperが返すnullable semanticsをSQLで隠さず、zero-row contractをGo側で明示する。
+
+## discussion nested route lookupは全件graphではなくrelationship queryで読む（2026-12-10）
+
+- thread/reply edit/delete/hide系はdetail表示用の全thread eager loadを必要としない。parent discussionはsummary projectionでcanonical workspace checkし、対象threadだけ `threads` relationship経由でreplies付きに読む。detail表示とvalidation error再描画は従来通り全件graphを使う。

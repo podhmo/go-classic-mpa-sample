@@ -146,17 +146,6 @@ func DiscussionFromRouteInWorkspace(r *lweb.Request, wsID int64) (*models.Discus
 	return &discussion, nil
 }
 
-func discussionFromRoute(r *lweb.Request) (*models.Discussion, error) {
-	discussion, err := discussionQuery().FromRoute(r, "id")
-	if db.IsNotFound(err) {
-		return nil, sql.ErrNoRows
-	}
-	if err != nil {
-		return nil, err
-	}
-	return &discussion, nil
-}
-
 func discussionByID(ctx context.Context, id int64) (*models.Discussion, error) {
 	discussion, err := discussionQuery().Where("id", "=", id).First(ctx)
 	if db.IsNotFound(err) {
@@ -178,6 +167,10 @@ type Detail struct {
 }
 
 func Load(r *lweb.Request) (Detail, error) {
+	return load(r, true)
+}
+
+func load(r *lweb.Request, detailed bool) (Detail, error) {
 	base := layout.Resolve(r)
 	ws, err := workspace.FromRoute(r)
 	if err != nil {
@@ -186,7 +179,14 @@ func Load(r *lweb.Request) (Detail, error) {
 	base.Section = "discussions"
 	base.Workspace = ws
 
-	discussionModel, err := discussionFromRoute(r)
+	query := discussionSummaryQuery()
+	if detailed {
+		query = discussionQuery()
+	}
+	discussionModel, err := query.FromRoute(r, "id")
+	if db.IsNotFound(err) {
+		return Detail{}, sql.ErrNoRows
+	}
 	if err != nil {
 		return Detail{}, err
 	}
@@ -200,7 +200,7 @@ func Load(r *lweb.Request) (Detail, error) {
 		}
 		return Detail{}, &workspace.CanonicalRedirect{Target: workspace.RebasePath(r, "/w/"+real.Slug)}
 	}
-	return Detail{Base: base, Discussion: discussionModel, Threads: discussionModel.Threads}, nil
+	return Detail{Base: base, Discussion: &discussionModel, Threads: discussionModel.Threads}, nil
 }
 
 // ThreadInDiscussion resolves one opening post with its replies and authors.
@@ -256,7 +256,7 @@ func FindReply(thread *models.DiscussionThread, id int64) *models.DiscussionComm
 }
 
 func LoadThread(r *lweb.Request) (Detail, error) {
-	page, err := Load(r)
+	page, err := load(r, false)
 	if err != nil {
 		return page, err
 	}
@@ -264,10 +264,11 @@ func LoadThread(r *lweb.Request) (Detail, error) {
 	if err != nil || threadID <= 0 {
 		return page, sql.ErrNoRows
 	}
-	page.Thread = FindThread(page.Threads, threadID)
-	if page.Thread == nil {
-		return page, sql.ErrNoRows
+	thread, err := ThreadInDiscussion(r, page.Discussion.ID, threadID)
+	if err != nil {
+		return page, err
 	}
+	page.Thread = thread
 	return page, nil
 }
 
