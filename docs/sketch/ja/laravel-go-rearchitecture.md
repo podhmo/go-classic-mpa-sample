@@ -913,3 +913,11 @@ root `tests/tests.go` を追加し、upstream skeletonに倣って `laraveltest.
 
 この種のread-only canonical route testから順に置き換える。comparison/trailing/API/pull startup overrideが必要なtestはproduction `Options` の責務ではないため、無理に `laraveltest` へ寄せない。`go test ./tests/feature -run 'TestWorkspaceListFragmentAndLiveWiring|TestLaravelTestHarnessServesSeededWorkspaces'` を通した。UI surfaceは触っていないため `make test-storybook` はこのsliceでは省略した。
 
+## 実装ログ: form/CSRF/auth test の移行境界 inventory（2026-12-09）
+
+`webtest` はbrowser同様に `Sec-Fetch-Site: same-origin` を送り、same-host redirectを追跡しつつ最初のresponseとsession error bagをassertionできる。そのためcanonical form validationでは `_token` をHTMLからscrapeする必要がなく、`client.From(form).Post(...).AssertRedirectBackWithErrors(...)` がそのまま使える。`TestWorkspaceStoreValidationRedirectsBackWithErrorsAndOldInput` をこの形へ移し、duplicate slug errorとold inputを確認した。
+
+inventory結果は次の通り。workspace/label/issue/discussion/pullのcanonical validation redirect-back testは同じpatternで移行可能。partial form testも `WithHeader("X-Partial", "1")` で乗る見込み。CSRF negativeはcross-site contractへreframeすれば移せるが、metadata欠落そのものを意図するtestは残す。register/login/logoutのbrowser flowはfactory userとcookie/redirect assertionで順次移せる。file DB restart、remember cookie persistence、legacy fallback/current user互換、outer trailing slash/static/API adapter、SSE timing、pull repo startup override、classic comparison corpusは `bootstrap.Options()` のstatic baselineまたはin-memory isolated DBに乗らないためcustom harnessへ残す。
+
+`go test ./tests/feature -run TestWorkspaceStoreValidationRedirectsBackWithErrorsAndOldInput` を通した。UI surfaceは触っていないため `make test-storybook` はこのsliceでは省略した。
+

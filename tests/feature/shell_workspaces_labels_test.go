@@ -337,41 +337,15 @@ func TestLaravelNavMarksCurrentSection(t *testing.T) {
 }
 
 func TestWorkspaceStoreValidationRedirectsBackWithErrorsAndOldInput(t *testing.T) {
-	srv, _ := newExperimentServer(t)
-	defer srv.Close()
-	client := experimentClient(t)
+	client := tests.New(t)
+	client.Get("/workspaces/new").AssertOK()
 
-	res, err := client.Get(srv.URL + "/workspaces/new")
-	if err != nil {
-		t.Fatalf("GET new: %v", err)
-	}
-	form := readBody(t, res)
-	token := csrfToken(t, form)
-
-	res, err = client.PostForm(srv.URL+"/workspaces", url.Values{
-		"_token": {token},
-		"slug":   {"default"},
-		"name":   {"Duplicate"},
-	})
-	if err != nil {
-		t.Fatalf("POST duplicate workspace: %v", err)
-	}
-	_ = readBody(t, res)
-	if res.StatusCode != http.StatusFound {
-		t.Fatalf("duplicate status = %d, want 302", res.StatusCode)
-	}
-
-	res, err = client.Get(res.Header.Get("Location"))
-	if err != nil {
-		t.Fatalf("GET redirect-back form: %v", err)
-	}
-	body := readBody(t, res)
-	if !strings.Contains(body, "This slug is already taken.") {
-		t.Errorf("redirect-back form does not include the slug error")
-	}
-	if !strings.Contains(body, `value="default"`) {
-		t.Errorf("redirect-back form does not include old slug input")
-	}
+	client.From("/workspaces/new").Post("/workspaces", url.Values{
+		"slug": {"default"},
+		"name": {"Duplicate"},
+	}).AssertRedirectBackWithErrors("slug").
+		AssertInvalidMessage("slug", "already taken").
+		AssertSee(`value="default"`)
 }
 
 func TestWorkspaceDestroyRejectsLastWorkspace(t *testing.T) {
