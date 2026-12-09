@@ -15,6 +15,7 @@
 
 | # | 重要度 | 状態 | 概要 | 詳細 |
 |---|--------|------|------|------|
+| 48 | nit | 修正済 | auth form の password input だけ name input より狭い | remember-me の実ブラウザ検証で発見。`input[type="password"]` が共通 input CSS（`width: 100%` など）の対象外で、ログイン/登録フォームの password 欄だけ固有幅になっていた。対応: 共通セレクタへ追加。現行差分以前からの既存表示差異 |
 | 44 | nit | 修正済 | workspace-independent helper の nav workspace は「default」というコメントながら slug 昇順の先頭を使う | legacy pulls の `navWorkspace` は `ListWorkspaces` の先頭を返していた。pulls browser cleanup で helper を `internal/web/workspaces.go` へ移し、default workspace を優先しつつ legacy DB 向けに先頭 fallback を残した。残る利用者は unscoped markdown preview。対応: default 優先の回帰テスト追加 |
 | 47 | nit | 修正済 | files page が rename 以外でも `path → path` と二重表示する | `gitrepo.ChangedFiles` は rename でなくても `OldPath`/`NewPath` へ同じ path を入れる一方、template は `OldPath` の有無だけで rename 表示していた。対応: `OldPath != NewPath` のときだけ arrow を出し、legacy/Laravel 両方の files template に適用 |
 | 46 | nit | 修正済 | files page の行コメントリンク fragment が空で対象行へ飛ばない | `annotateDiffLines` が `RowID` 代入前に `CommentURL` を組み立てていたため `#` 以降が空だった。対応: `RowID` を先に計算し、legacy/Laravel 両方の files page で左/右 anchor を固定 |
