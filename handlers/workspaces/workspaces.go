@@ -8,6 +8,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/actions"
 	"github.com/podhmo/go-classic-mpa-sample/models"
 	"github.com/podhmo/go-classic-mpa-sample/support/i18n"
+	"github.com/podhmo/go-classic-mpa-sample/support/inputlimits"
 	"github.com/podhmo/go-classic-mpa-sample/support/layout"
 	"github.com/podhmo/go-classic-mpa-sample/support/workspace"
 	"go.laravel.com/model"
@@ -15,7 +16,6 @@ import (
 	"go.laravel.com/validation/rule"
 	lweb "go.laravel.com/web"
 
-	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
 )
 
@@ -42,10 +42,10 @@ func (f *workspaceInput) Rules() validation.Rules {
 			model.Unique[models.Workspace]().Message(legacyweb.MessageText(f.lang, "ErrSlugTaken")),
 		),
 		rule.Field(&f.Name,
-			rule.Max(store.MaxTitleRunes).Message(fmt.Sprintf(legacyweb.MessageText(f.lang, "ErrTooLong"), legacyweb.FieldLabel(f.lang, "name"), store.MaxTitleRunes)),
+			rule.Max(inputlimits.MaxTitleRunes).Message(fmt.Sprintf(legacyweb.MessageText(f.lang, "ErrTooLong"), legacyweb.FieldLabel(f.lang, "name"), inputlimits.MaxTitleRunes)),
 		),
 		rule.Field(&f.Description,
-			rule.Max(store.MaxBodyRunes).Message(fmt.Sprintf(legacyweb.MessageText(f.lang, "ErrTooLong"), legacyweb.FieldLabel(f.lang, "description"), store.MaxBodyRunes)),
+			rule.Max(inputlimits.MaxBodyRunes).Message(fmt.Sprintf(legacyweb.MessageText(f.lang, "ErrTooLong"), legacyweb.FieldLabel(f.lang, "description"), inputlimits.MaxBodyRunes)),
 		),
 	)
 }

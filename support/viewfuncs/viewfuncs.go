@@ -12,6 +12,8 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/models"
 	"github.com/podhmo/go-classic-mpa-sample/resources"
 	"github.com/podhmo/go-classic-mpa-sample/support/i18n"
+	"github.com/podhmo/go-classic-mpa-sample/support/inputlimits"
+	"github.com/podhmo/go-classic-mpa-sample/support/moderation"
 	"github.com/podhmo/go-classic-mpa-sample/support/viewdata"
 )
 
@@ -33,7 +35,7 @@ func New(ctx context.Context, pullsOn bool) template.FuncMap {
 		"pullsOn":        func() bool { return pullsOn },
 		"authURL":        legacyweb.AuthURL,
 		"fmtTime":        func(t time.Time) string { return legacyweb.FmtTimeFor(lang(), t) },
-		"maxTitleLen":    func() int { return store.MaxTitleRunes },
+		"maxTitleLen":    func() int { return inputlimits.MaxTitleRunes },
 		"issueStatusURL": issues.StatusURL,
 		"issueLabelURL":  issues.LabelURL,
 		"pullStatusURL":  pulls.StatusURL,
@@ -57,7 +59,7 @@ func New(ctx context.Context, pullsOn bool) template.FuncMap {
 				return legacyweb.AuthorNameFor(lang(), nil)
 			}
 		},
-		"hideReasons": func() []string { return store.HideReasons },
+		"hideReasons": func() []string { return moderation.HideReasons },
 		"hideReasonLabel": func(code any) string {
 			switch reason := code.(type) {
 			case string:

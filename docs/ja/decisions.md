@@ -1272,3 +1272,8 @@ store 側は create/delete だけでなく、list row に表示される title/c
 
 - pull comment inputは `actions.PullCommentInput`、merge metadataは `actions.PullMergeInfo`、merge git timeoutは `actions.MergeGitTimeout` がproductionの正である。browser handler/actionはlegacy `store.PRCommentInput`/`store.PRMergeInfo` を使わない。
 - `/api/v1` と `zatu` local backendはfrozen legacy input/metadataを外部contractに保持するため、`internal/legacyconv.PullCommentInput`/`PullMergeInfo` でproduction action inputへ明示変換する。legacy timeoutはclassic compatibility implementationに残し、production browser merge pathはactions側のtimeoutを使う。
+
+## validation limits/moderation reasons は production support package を正にする（2026-12-09）
+
+- browser form/action/template helperが共有するlength limitsは `support/inputlimits`、hide reasonsは `support/moderation` が持つ。`store.Max*Runes`/`store.HideReasons` はfrozen classic/API/CLI compatibility側の同一値として残す。
+- production browserはLaravel Go validation rulesにproduction constantsを渡し、moderation actionsは `support/moderation.ValidHideReason` と `actions.ErrInvalidHideReason` を使う。legacy `store.Validate*` implementationはclassic/API/CLIのwire validation ownerとして残し、このsliceでは複製しない。

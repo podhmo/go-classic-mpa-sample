@@ -13,9 +13,9 @@ import (
 
 	"github.com/podhmo/go-classic-mpa-sample/internal/events"
 	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
-	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	"github.com/podhmo/go-classic-mpa-sample/models"
 	"github.com/podhmo/go-classic-mpa-sample/services"
+	"github.com/podhmo/go-classic-mpa-sample/support/moderation"
 	"github.com/podhmo/go-classic-mpa-sample/support/pullgit"
 )
 
@@ -191,7 +191,7 @@ func DeletePRComment(ctx context.Context, prID, commentID int64) error {
 // SetPRCommentHidden minimizes a comment with a required reason, or restores
 // it when reason is empty. Moderation does not bump pull activity.
 func SetPRCommentHidden(ctx context.Context, prID, commentID int64, reason string) error {
-	if reason != "" && !store.ValidHideReason(reason) {
+	if reason != "" && !moderation.ValidHideReason(reason) {
 		return ErrInvalidHideReason
 	}
 	return db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {

@@ -640,3 +640,9 @@ pull entity projectionのmodel化に続き、pull create/update inputとlist fil
 pull commentの入力型とmerge完了メタデータもlegacy `store` から切り離した。`actions.BuildPRComment`/`CreatePRComment` は `actions.PullCommentInput`、merge writeは `actions.PullMergeInfo` を受け取り、browser merge pathのgit timeoutも `actions.MergeGitTimeout` が持つ。これでpull browser workflowはentity projection、list filter、create/update input、review comment input、merge metadataまでproduction typeで閉じる。
 
 `/api/v1` と `zatu` local backendは引き続きfrozen `store.PRCommentInput`/`store.PRMergeInfo` をwire/local backend contractに使い、`internal/legacyconv` で変換する。残る主要なlegacy依存はvalidation helper/limitsとclassic comparison implementation本体であり、次はvalidation ownershipをproduction側へ寄せる。
+
+## 実装ログ: validation limits/moderation reasons の production ownership化（2026-12-09）
+
+browser handlers、moderation actions、template funcsが参照していたlength limitsとhide reasonsを `support/inputlimits`/`support/moderation` へ移した。これによりproduction handler/action層から `internal/store` のvalidation constantsへの依存がほぼ消え、残る production package内のlegacy importはcompatibility bridge、label input/metadata、author DTO conversion boundaryに限定される。
+
+`store.ValidateIssueInput` などのlegacy validation implementation自体はclassic/API/CLIのcontract ownerとして残した。production browserはLaravel Go validation rulesへconstantsを渡す構成なので、legacy validatorをproductionへ複写はしない。

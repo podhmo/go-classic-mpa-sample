@@ -12,10 +12,10 @@ import (
 
 	"github.com/podhmo/go-classic-mpa-sample/internal/events"
 	"github.com/podhmo/go-classic-mpa-sample/internal/export"
-	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	"github.com/podhmo/go-classic-mpa-sample/models"
 	"github.com/podhmo/go-classic-mpa-sample/support/apperror"
 	"github.com/podhmo/go-classic-mpa-sample/support/discussionload"
+	"github.com/podhmo/go-classic-mpa-sample/support/moderation"
 	"github.com/podhmo/go-classic-mpa-sample/support/workspace"
 )
 
@@ -187,7 +187,7 @@ func bindHideReason(r *lweb.Request, hide bool) (string, *lweb.Response) {
 	if err := r.BindInto(&form); err != nil {
 		return "", lweb.Fail(err)
 	}
-	if !store.ValidHideReason(form.Reason) {
+	if !moderation.ValidHideReason(form.Reason) {
 		return "", apperror.Failure(http.StatusBadRequest, "ErrBadRequestH", "ErrHideReason", nil)
 	}
 	return form.Reason, nil

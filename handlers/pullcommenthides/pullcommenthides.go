@@ -10,9 +10,9 @@ import (
 	lweb "go.laravel.com/web"
 
 	"github.com/podhmo/go-classic-mpa-sample/actions"
-	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	"github.com/podhmo/go-classic-mpa-sample/models"
 	"github.com/podhmo/go-classic-mpa-sample/support/apperror"
+	"github.com/podhmo/go-classic-mpa-sample/support/moderation"
 	"github.com/podhmo/go-classic-mpa-sample/support/partial"
 	"github.com/podhmo/go-classic-mpa-sample/support/pullerror"
 	"github.com/podhmo/go-classic-mpa-sample/support/pullload"
@@ -46,7 +46,7 @@ func setHidden(r *lweb.Request, hide bool) *lweb.Response {
 			return lweb.Fail(err)
 		}
 		reason = form.Reason
-		if !store.ValidHideReason(reason) {
+		if !moderation.ValidHideReason(reason) {
 			return apperror.Failure(http.StatusBadRequest, "ErrBadRequestH", "ErrHideReason", nil)
 		}
 	}

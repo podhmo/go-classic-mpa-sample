@@ -17,6 +17,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
 	"github.com/podhmo/go-classic-mpa-sample/support/i18n"
+	"github.com/podhmo/go-classic-mpa-sample/support/inputlimits"
 	"github.com/podhmo/go-classic-mpa-sample/support/labelload"
 	"github.com/podhmo/go-classic-mpa-sample/support/layout"
 	"github.com/podhmo/go-classic-mpa-sample/support/partial"
@@ -56,7 +57,7 @@ func (f *labelInput) Rules() validation.Rules {
 	return validation.For(f,
 		rule.Field(&f.Name,
 			rule.Required.Message(legacyweb.MessageText(f.lang, "NameRequired")),
-			rule.Max(store.MaxLabelNameRunes).Message(fmt.Sprintf(legacyweb.MessageText(f.lang, "ErrTooLong"), legacyweb.FieldLabel(f.lang, "name"), store.MaxLabelNameRunes)),
+			rule.Max(inputlimits.MaxLabelNameRunes).Message(fmt.Sprintf(legacyweb.MessageText(f.lang, "ErrTooLong"), legacyweb.FieldLabel(f.lang, "name"), inputlimits.MaxLabelNameRunes)),
 		),
 		rule.Field(&f.Color,
 			rule.Required.Message(legacyweb.MessageText(f.lang, "ColorRequired")),

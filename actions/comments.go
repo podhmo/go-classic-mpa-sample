@@ -9,8 +9,8 @@ import (
 	"go.laravel.com/model"
 
 	"github.com/podhmo/go-classic-mpa-sample/internal/events"
-	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	"github.com/podhmo/go-classic-mpa-sample/models"
+	"github.com/podhmo/go-classic-mpa-sample/support/moderation"
 )
 
 // CreateComment appends a comment, bumps the issue's activity timestamp, and
@@ -93,7 +93,7 @@ func DeleteComment(ctx context.Context, issueID, commentID int64) error {
 // it when reason is empty. Moderation does not bump the parent issue's
 // activity timestamp.
 func SetCommentHidden(ctx context.Context, issueID, commentID int64, reason string) error {
-	if reason != "" && !store.ValidHideReason(reason) {
+	if reason != "" && !moderation.ValidHideReason(reason) {
 		return ErrInvalidHideReason
 	}
 	return db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {

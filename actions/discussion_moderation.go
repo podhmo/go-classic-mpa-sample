@@ -9,8 +9,8 @@ import (
 	"go.laravel.com/model"
 
 	"github.com/podhmo/go-classic-mpa-sample/internal/events"
-	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	"github.com/podhmo/go-classic-mpa-sample/models"
+	"github.com/podhmo/go-classic-mpa-sample/support/moderation"
 )
 
 // UpdateDiscussionThread replaces a thread body, stamping edited_at only when
@@ -76,7 +76,7 @@ func DeleteDiscussionThread(ctx context.Context, discussionID, threadID int64) e
 // SetDiscussionThreadHidden minimizes a thread or restores it when reason is
 // empty. Replies stay visible because they are independent posts.
 func SetDiscussionThreadHidden(ctx context.Context, discussionID, threadID int64, reason string) error {
-	if reason != "" && !store.ValidHideReason(reason) {
+	if reason != "" && !moderation.ValidHideReason(reason) {
 		return ErrInvalidHideReason
 	}
 	return db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
@@ -174,7 +174,7 @@ func DeleteDiscussionReply(ctx context.Context, discussionID, threadID, commentI
 // SetDiscussionReplyHidden minimizes a reply or restores it when reason is
 // empty. Moderation does not bump the parent discussion's activity timestamp.
 func SetDiscussionReplyHidden(ctx context.Context, discussionID, threadID, commentID int64, reason string) error {
-	if reason != "" && !store.ValidHideReason(reason) {
+	if reason != "" && !moderation.ValidHideReason(reason) {
 		return ErrInvalidHideReason
 	}
 	return db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
