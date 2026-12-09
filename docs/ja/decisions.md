@@ -1917,3 +1917,7 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 
 - issue/pull status、label archive、discussion answer、merge methodは固定集合への遷移入力なので `rule.Required` + `rule.In` で宣言的に検査し、failureは従来のresource固有400 (`ErrStatusValue` など) へ写像する。`gitrepo.MergeMethod.Valid` のようなdomain helperはgit/service層の契約として残し、HTTP input validationへ直接埋め込まない。
 - label archiveだけはlegacyが `FormValue` 経由でquery stringも受けていたため、binding対象をbody-onlyへ変えず、入力を集めたstructを `validation.Validate` で検査してwire互換を保つ。
+
+## fragment ids queryはpartial inputのshared parserで読む（2026-12-10）
+
+- issue/discussion/pullのlive fragment endpointは同じ `ids` contract（repeated keyとcomma-separatedを混在可、空segment無視、1未満/非数は400）を持つ。resourceごとのparser複製は置かず、`support/partial.IDSet` がこのwire-level入力形状をownする。server-side query-builderの入力型ではなくHTML fragment wireの型なので、validation errorではなく呼び出し側が `ErrInvalidIDs` へ写像する。

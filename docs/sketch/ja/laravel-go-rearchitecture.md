@@ -1420,3 +1420,6 @@ comment moderation endpointのhide reason bindingを `moderation.HideForm` + fra
 ## 実装ログ: enum mutation 入力の declarative validation 化（2026-12-10）
 
 issue/pull status、label archive、discussion answer、merge methodのfinite vocabularyをframework validationへ寄せた。focused issue/discussion/label/pull feature testsを確認し、backend-only変更のため `make test-storybook` は省略した。
+## 実装ログ: fragment ID query parsing の共通化（2026-12-10）
+
+live fragment endpointの `ids` 解析を `support/partial.IDSet` へ集約し、issue/discussion/pullの重複parserを削除した。3 resourceのfragment feature testsを確認し、backend-only変更のため `make test-storybook` は省略した。

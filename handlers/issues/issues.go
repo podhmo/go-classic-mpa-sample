@@ -315,18 +315,11 @@ func CommentsFragment(r *lweb.Request) *lweb.Response {
 	if err != nil {
 		return workspace.Error(err)
 	}
-	if raw, present := r.URL.Query()["ids"]; present {
-		ids := map[int64]bool{}
-		for _, part := range strings.Split(strings.Join(raw, ","), ",") {
-			if part == "" {
-				continue
-			}
-			id, err := strconv.ParseInt(part, 10, 64)
-			if err != nil || id < 1 {
-				return apperror.Failure(http.StatusBadRequest, "ErrBadRequestH", "ErrInvalidIDs", nil)
-			}
-			ids[id] = true
-		}
+	ids, err := partial.IDSet(r, "ids")
+	if err != nil {
+		return apperror.Failure(http.StatusBadRequest, "ErrBadRequestH", "ErrInvalidIDs", nil)
+	}
+	if ids != nil {
 		comments := page.Comments[:0]
 		for _, comment := range page.Comments {
 			if ids[comment.ID] {

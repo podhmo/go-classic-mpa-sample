@@ -1,11 +1,9 @@
 package pulls
 
 import (
-	"fmt"
 	"log"
 	"net/http"
 	"strconv"
-	"strings"
 	"time"
 
 	lweb "go.laravel.com/web"
@@ -16,6 +14,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/services"
 	"github.com/podhmo/go-classic-mpa-sample/support/apperror"
 	"github.com/podhmo/go-classic-mpa-sample/support/layout"
+	"github.com/podhmo/go-classic-mpa-sample/support/partial"
 	"github.com/podhmo/go-classic-mpa-sample/support/pullerror"
 	"github.com/podhmo/go-classic-mpa-sample/support/pullgit"
 	"github.com/podhmo/go-classic-mpa-sample/support/pullload"
@@ -124,25 +123,6 @@ func ArticleFragment(r *lweb.Request) *lweb.Response {
 	return lweb.View("pulls.show", page).Fragment("pr_article")
 }
 
-func parsePullCommentIDs(r *lweb.Request) (map[int64]bool, error) {
-	raw, present := r.URL.Query()["ids"]
-	if !present {
-		return nil, nil
-	}
-	ids := map[int64]bool{}
-	for _, part := range strings.Split(strings.Join(raw, ","), ",") {
-		if part == "" {
-			continue
-		}
-		id, err := strconv.ParseInt(part, 10, 64)
-		if err != nil || id < 1 {
-			return nil, fmt.Errorf("invalid comment id %q", part)
-		}
-		ids[id] = true
-	}
-	return ids, nil
-}
-
 func filterPRComments(comments []*models.PullComment, ids map[int64]bool) []*models.PullComment {
 	if ids == nil {
 		return comments
@@ -161,7 +141,7 @@ func CommentsFragment(r *lweb.Request) *lweb.Response {
 	if err != nil {
 		return pullerror.Error(err)
 	}
-	ids, err := parsePullCommentIDs(r)
+	ids, err := partial.IDSet(r, "ids")
 	if err != nil {
 		return apperror.Failure(http.StatusBadRequest, "ErrBadRequestH", "ErrInvalidIDs", nil)
 	}

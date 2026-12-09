@@ -1,11 +1,9 @@
 package discussions
 
 import (
-	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
-	"strings"
 	"time"
 
 	lweb "go.laravel.com/web"
@@ -16,6 +14,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/services"
 	"github.com/podhmo/go-classic-mpa-sample/support/apperror"
 	"github.com/podhmo/go-classic-mpa-sample/support/discussionload"
+	"github.com/podhmo/go-classic-mpa-sample/support/partial"
 	"github.com/podhmo/go-classic-mpa-sample/support/workspace"
 )
 
@@ -87,25 +86,6 @@ func DetailEvents(r *lweb.Request) *lweb.Response {
 	}.Response()
 }
 
-func parseLaravelIDSet(r *lweb.Request) (map[int64]bool, error) {
-	raw, present := r.URL.Query()["ids"]
-	if !present {
-		return nil, nil
-	}
-	set := map[int64]bool{}
-	for _, part := range strings.Split(strings.Join(raw, ","), ",") {
-		if part == "" {
-			continue
-		}
-		id, err := strconv.ParseInt(part, 10, 64)
-		if err != nil || id < 1 {
-			return nil, errors.New("bad id")
-		}
-		set[id] = true
-	}
-	return set, nil
-}
-
 func filterDiscussionThreads(threads []models.DiscussionThread, ids map[int64]bool) []models.DiscussionThread {
 	if ids == nil {
 		return threads
@@ -141,7 +121,7 @@ func ArticleFragment(r *lweb.Request) *lweb.Response {
 }
 
 func ThreadsFragment(r *lweb.Request) *lweb.Response {
-	ids, err := parseLaravelIDSet(r)
+	ids, err := partial.IDSet(r, "ids")
 	if err != nil {
 		return apperror.Failure(http.StatusBadRequest, "ErrBadRequestH", "ErrInvalidIDs", nil)
 	}
@@ -158,7 +138,7 @@ func RepliesFragment(r *lweb.Request) *lweb.Response {
 	if err != nil || threadID < 1 {
 		return apperror.Failure(http.StatusBadRequest, "ErrBadRequestH", "ErrInvalidThreadID", nil)
 	}
-	ids, err := parseLaravelIDSet(r)
+	ids, err := partial.IDSet(r, "ids")
 	if err != nil {
 		return apperror.Failure(http.StatusBadRequest, "ErrBadRequestH", "ErrInvalidIDs", nil)
 	}
