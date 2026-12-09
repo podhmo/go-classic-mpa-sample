@@ -267,3 +267,7 @@ issues/discussions/pulls の custom verb整理が終わったため、handler pa
 pull comment作成の diff anchor validation/snippet snapshot を `actions.BuildPRComment` へ移した。ここは git revision解決、changed-files validation、left/right側の snapshot SHA選択、snippet取得が絡む noisy multi-step operationなので upstreamの action guidanceに合う。一方、comment edit/delete/hide や discussion post lifecycle は現行store内で atomicに完結する single persistence mutationであり、handlerから薄い action へ移すだけの層は作らない。
 
 `cmd/zatudan` 起動処理も見直し、現段階では SQLite store/git repo/hub の construction を cmd に残す判断にした。これらは Laravel servicesというより strangler期間の infrastructure composition rootで、API/static fallbackや seed/watch 起動にも必要である。persistence/model移行後に legacy storeが消えれば自然に縮小する。以上をもって services/actions導入TODOは完了とし、残りの abstraction整理は persistence/auth再設計側で扱う。
+
+## 実装ログ: feature test の resource 分割（2026-12-09）
+
+4000行あった `tests/feature/app_test.go` を resource 単位の `shell_workspaces_labels_test.go`、`auth_test.go`、`issues_test.go`、`discussions_test.go`、`stale_validation_test.go` へ分け、共通の server/client/CSRF helper は `helpers_test.go` に残した。Goのtestは同一package内でhelperを共有できるため、移動だけで済み import は goimportsで再解決した。`pulls_test.go` や `discussion_detail_test.go` は既に分かれていたので触らない。
