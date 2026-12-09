@@ -1807,3 +1807,7 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 ## comment form actionもnamed routeから生成する（2026-12-10）
 
 - nested resourceのedit/delete form actionはpath連結ではなくcomments.update/comments.destroy routeから生成する。cancel/anchorだけはfragment付きのbrowser contractなのでdetail route生成後に `#comment-N` を付ける。まずissue commentへ適用する。
+
+## pull comment form actionもissue commentと同じ規則にする（2026-12-10）
+
+- pull comment edit/delete form actionもcomments.update/comments.destroy routeから生成する。fragment付きcancelだけdetail routeへ `#comment-N` を付ける規則はresource間で共通にする。
