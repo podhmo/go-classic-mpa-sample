@@ -418,3 +418,9 @@ login formに `remember` checkboxを追加し、成功時は `auth.Login(..., fo
 `support/issueload` / `support/labelload` の read helperは `*web.Request` ではなく `context.Context` を受け取る形へ寄せた。Laravel handlerでは requestそのものがcontextを満たすため呼び出し側は変わらず、kernel外のJSON APIやCLI local modeでは `database.Context(ctx)` を渡せる。これにより issue list/detail/markdown/comment read、label name resolution/visible label readをbrowserと同じmodel projectionへ統一した。
 
 production APIはdatabase bindingがある限りlegacy issue/label readへ落ちないことをspy store testで固定した。CLI local modeも `localBackend` がworkspace idを保持し、issue list/view/comment/label readを同じhelperへ寄せた。write側はまだlegacy storeで、read modelとlegacy writeが同じSQLite poolを使う段階的移行である。
+
+## 実装ログ: issue/comment write の API/CLI 共有（2026-12-09）
+
+issue create/patch/status/deleteとissue comment create/edit/delete/hide/unhideを、production APIとCLI local modeでも `actions` のtransactionへ寄せた。API patchだけはbrowserのfull updateと意味が違うため、`actions.PatchIssue` として `COALESCE` partial update、workspace scope、version predicate、label link置換、`changes` hintをlegacy contractどおり独立実装した。APIはdatabase bindingがある限りlegacy writeへ落ちないことをspy store testで固定し、CLI local modeもscope確認だけmodel readで行ってから同じactionを呼ぶ。
+
+これでissue/commentはbrowser/API/CLIの主要read/writeが Laravel model/action 境界へ揃った。残るlegacy store依存はdiscussion/pull系、label writeのAPI/CLI側、API token、legacy session、classic comparison corpusである。

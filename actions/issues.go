@@ -84,6 +84,58 @@ func UpdateIssue(ctx context.Context, id int64, input store.IssueInput) error {
 	})
 }
 
+// PatchIssue applies a partial workspace-scoped update with the legacy API's
+// optimistic-concurrency and quiet label-filtering semantics.
+func PatchIssue(ctx context.Context, wsID, id int64, patch store.IssuePatch) error {
+	return db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
+		var title, body any
+		if patch.Title != nil {
+			title = *patch.Title
+		}
+		if patch.Body != nil {
+			body = *patch.Body
+		}
+		query := `UPDATE issues SET title = COALESCE(?, title), body = COALESCE(?, body),
+			version = version + 1, updated_at = ?
+			WHERE id = ? AND workspace_id = ?`
+		args := []any{title, body, time.Now().UTC(), id, wsID}
+		if patch.ExpectedVersion > 0 {
+			query += " AND version = ?"
+			args = append(args, patch.ExpectedVersion)
+		}
+		result, err := db.Exec(ctx, query, args...)
+		if err != nil {
+			return err
+		}
+		affected, err := result.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if affected == 0 {
+			exists, err := db.Table("issues").Where("id", "=", id).Where("workspace_id", "=", wsID).Count(ctx)
+			if err != nil {
+				return err
+			}
+			if exists == 0 {
+				return store.ErrNotFound
+			}
+			if patch.ExpectedVersion > 0 {
+				return store.ErrVersionConflict
+			}
+			return store.ErrNotFound
+		}
+		if patch.SetLabels {
+			if err := replaceIssueLabels(ctx, id, wsID, patch.LabelIDs); err != nil {
+				return err
+			}
+		}
+		if err := RecordChange(ctx, events.Change{Topic: events.IssueTopic(id), Kind: events.KindEdit, Target: id}); err != nil {
+			return err
+		}
+		return RecordChange(ctx, events.Change{Topic: events.IssuesTopic, Kind: events.KindEdit, Target: id})
+	})
+}
+
 // DeleteIssue removes an issue and records detail/list/workspace-count
 // invalidation hints in the same transaction. Comments and label links are
 // removed by the schema's cascades.

@@ -111,7 +111,7 @@ integer timestamp と datetime text が混ざると SQLite の type ordering と
 
 1. `models/user.go` — auth providerとlayout user resolutionの基盤。**done**。browser register/loginのusers write/readも `actions/accounts.go` の Laravel model操作へ移し、legacy storeの `CreateUser`/`AuthenticateUser` は production browser authのsystem of recordではなくなった。
 2. `models/workspace.go` / `models/label.go` — workspaceはbrowser create/deleteのmodel action化・ `model.Unique` 移行・browser list/delete readの `WithCount` model projection化が済み、mutationと `changes` insertは `db.TransactionWithAttempts` に入った。browser scoped route、workspaceless compatibility redirect、production API/CLIのworkspace read/writeもmodel/action化済み。labelはbrowser managementのread/writeをmodel/action化済みで、optimistic concurrencyもLaravel query builder上に移行済み。production API/CLIのvisible label read/name resolutionもmodel projection化済み。issue/discussion attachmentとAPI/CLIのwrite側は未着手。
-3. `models/issue.go` / `models/comment.go` — issue create/update/delete/statusとcomment create/edit/delete/hideはmodel/query-builder action化済みで、label linkや楽観lock、no-op timestamp、 `changes` hintもtransaction内。production API/CLIのissue/comment read projectionはmodel化済み。issue/commentのAPI/CLI write compatibility、legacy session/table撤去、route model解決の更なる整理は未着手。
+3. `models/issue.go` / `models/comment.go` — issue create/update/delete/statusとcomment create/edit/delete/hideはmodel/query-builder action化済みで、label linkや楽観lock、no-op timestamp、 `changes` hintもtransaction内。production API/CLIのissue/comment read projectionとwrite compatibilityはmodel/action化済み。legacy session/table撤去、route model解決の更なる整理は未着手。
 4. `models/discussion.go` / thread/reply — nested関係とanswer constraintが複雑なので後回し。
 5. `models/pull_request.go` / `models/pr_comment.go` — merge reservation redesignと一緒に行う。
 

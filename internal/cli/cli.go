@@ -136,6 +136,67 @@ func (b localBackend) ListLabels(ctx context.Context, kind string) ([]*store.Lab
 	return labelload.Visible(b.conn.Context(ctx), b.wsID, kind, false)
 }
 
+func (b localBackend) CreateIssue(ctx context.Context, in store.IssueInput, authorID int64) (int64, error) {
+	issue, err := actions.CreateIssue(b.conn.Context(ctx), b.wsID, in, authorID)
+	if err != nil {
+		return 0, err
+	}
+	return issue.ID, nil
+}
+
+func (b localBackend) UpdateIssue(ctx context.Context, id int64, in store.IssueInput) error {
+	if _, err := b.GetIssue(ctx, id); err != nil {
+		return err
+	}
+	return actions.UpdateIssue(b.conn.Context(ctx), id, in)
+}
+
+func (b localBackend) SetIssueStatus(ctx context.Context, id int64, status string) error {
+	if _, err := b.GetIssue(ctx, id); err != nil {
+		return err
+	}
+	return actions.SetIssueStatus(b.conn.Context(ctx), id, status)
+}
+
+func (b localBackend) DeleteIssue(ctx context.Context, id int64) error {
+	if _, err := b.GetIssue(ctx, id); err != nil {
+		return err
+	}
+	return actions.DeleteIssue(b.conn.Context(ctx), id)
+}
+
+func (b localBackend) CreateComment(ctx context.Context, issueID int64, body string, authorID int64) (int64, error) {
+	if _, err := b.GetIssue(ctx, issueID); err != nil {
+		return 0, err
+	}
+	comment, err := actions.CreateComment(b.conn.Context(ctx), issueID, body, authorID)
+	if err != nil {
+		return 0, err
+	}
+	return comment.ID, nil
+}
+
+func (b localBackend) UpdateComment(ctx context.Context, issueID, commentID int64, body string) error {
+	if _, err := b.GetIssue(ctx, issueID); err != nil {
+		return err
+	}
+	return actions.UpdateComment(b.conn.Context(ctx), issueID, commentID, body, 0)
+}
+
+func (b localBackend) DeleteComment(ctx context.Context, issueID, commentID int64) error {
+	if _, err := b.GetIssue(ctx, issueID); err != nil {
+		return err
+	}
+	return actions.DeleteComment(b.conn.Context(ctx), issueID, commentID)
+}
+
+func (b localBackend) SetCommentHidden(ctx context.Context, issueID, commentID int64, reason string) error {
+	if _, err := b.GetIssue(ctx, issueID); err != nil {
+		return err
+	}
+	return actions.SetCommentHidden(b.conn.Context(ctx), issueID, commentID, reason)
+}
+
 func (b localBackend) ListWorkspaces(ctx context.Context) ([]*store.Workspace, error) {
 	return workspaceLookup.List(b.conn.Context(ctx))
 }

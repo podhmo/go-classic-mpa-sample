@@ -42,7 +42,7 @@ func moderationDTO(m store.Moderation) Moderation {
 // findIssueComment re-reads one comment after a mutation (the DTO the
 // response carries); nil when the list cannot be read or the id is gone.
 func (h *handler) findIssueComment(r *http.Request, issueID, commentID int64) *store.Comment {
-	c, err := h.store.GetComment(r.Context(), issueID, commentID)
+	c, err := h.issueCommentRead(r, issueID, commentID)
 	if err != nil {
 		return nil
 	}
@@ -61,12 +61,8 @@ func (h *handler) requireIssueComment(w http.ResponseWriter, r *http.Request, ws
 	if !ok {
 		return nil, false
 	}
-	issue, err := h.store.GetIssue(r.Context(), id)
-	if err != nil {
+	if _, err := h.issueInWorkspaceRead(r, ws.ID, id); err != nil {
 		h.storeError(w, err)
-		return nil, false
-	}
-	if !h.requireScope(w, ws, issue.WorkspaceID) {
 		return nil, false
 	}
 	c := h.findIssueComment(r, id, cid)
@@ -171,7 +167,7 @@ func (h *handler) updateComment(w http.ResponseWriter, r *http.Request, ws *stor
 	if !ok {
 		return
 	}
-	if err := h.store.UpdateCommentVersion(r.Context(), c.IssueID, c.ID, body, expected); err != nil {
+	if err := h.updateCommentWrite(r, c.IssueID, c.ID, body, expected); err != nil {
 		h.storeError(w, err)
 		return
 	}
@@ -188,7 +184,7 @@ func (h *handler) deleteComment(w http.ResponseWriter, r *http.Request, ws *stor
 	if !ok {
 		return
 	}
-	if err := h.store.DeleteComment(r.Context(), c.IssueID, c.ID); err != nil {
+	if err := h.deleteCommentWrite(r, c.IssueID, c.ID); err != nil {
 		h.storeError(w, err)
 		return
 	}
@@ -217,7 +213,7 @@ func (h *handler) setCommentHidden(w http.ResponseWriter, r *http.Request, ws *s
 	if !ok {
 		return
 	}
-	if err := h.store.SetCommentHidden(r.Context(), c.IssueID, c.ID, reason); err != nil {
+	if err := h.setCommentHiddenWrite(r, c.IssueID, c.ID, reason); err != nil {
 		h.storeError(w, err)
 		return
 	}

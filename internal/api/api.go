@@ -356,6 +356,77 @@ func (h *handler) labelsRead(r *http.Request, wsID int64, kind string) ([]*store
 	return labelload.Visible(h.database.Context(r.Context()), wsID, kind, false)
 }
 
+func (h *handler) issueCommentRead(r *http.Request, issueID, commentID int64) (*store.Comment, error) {
+	if h.database == nil {
+		return h.store.GetComment(r.Context(), issueID, commentID)
+	}
+	return issueload.CommentInIssue(h.database.Context(r.Context()), issueID, commentID)
+}
+
+func (h *handler) createIssueWrite(r *http.Request, wsID int64, input store.IssueInput, authorID int64) (int64, error) {
+	if h.database == nil {
+		return h.store.CreateIssue(r.Context(), wsID, input, authorID)
+	}
+	issue, err := actions.CreateIssue(h.database.Context(r.Context()), wsID, input, authorID)
+	if err != nil {
+		return 0, err
+	}
+	return issue.ID, nil
+}
+
+func (h *handler) patchIssueWrite(r *http.Request, wsID, id int64, patch store.IssuePatch) error {
+	if h.database == nil {
+		return h.store.PatchIssueInWorkspace(r.Context(), wsID, id, patch)
+	}
+	return actions.PatchIssue(h.database.Context(r.Context()), wsID, id, patch)
+}
+
+func (h *handler) setIssueStatusWrite(r *http.Request, id int64, status string) error {
+	if h.database == nil {
+		return h.store.SetIssueStatus(r.Context(), id, status)
+	}
+	return actions.SetIssueStatus(h.database.Context(r.Context()), id, status)
+}
+
+func (h *handler) deleteIssueWrite(r *http.Request, id int64) error {
+	if h.database == nil {
+		return h.store.DeleteIssue(r.Context(), id)
+	}
+	return actions.DeleteIssue(h.database.Context(r.Context()), id)
+}
+
+func (h *handler) createCommentWrite(r *http.Request, issueID int64, body string, authorID int64) (int64, error) {
+	if h.database == nil {
+		return h.store.CreateComment(r.Context(), issueID, body, authorID)
+	}
+	comment, err := actions.CreateComment(h.database.Context(r.Context()), issueID, body, authorID)
+	if err != nil {
+		return 0, err
+	}
+	return comment.ID, nil
+}
+
+func (h *handler) updateCommentWrite(r *http.Request, issueID, commentID int64, body string, expectedVersion int64) error {
+	if h.database == nil {
+		return h.store.UpdateCommentVersion(r.Context(), issueID, commentID, body, expectedVersion)
+	}
+	return actions.UpdateComment(h.database.Context(r.Context()), issueID, commentID, body, expectedVersion)
+}
+
+func (h *handler) deleteCommentWrite(r *http.Request, issueID, commentID int64) error {
+	if h.database == nil {
+		return h.store.DeleteComment(r.Context(), issueID, commentID)
+	}
+	return actions.DeleteComment(h.database.Context(r.Context()), issueID, commentID)
+}
+
+func (h *handler) setCommentHiddenWrite(r *http.Request, issueID, commentID int64, reason string) error {
+	if h.database == nil {
+		return h.store.SetCommentHidden(r.Context(), issueID, commentID, reason)
+	}
+	return actions.SetCommentHidden(h.database.Context(r.Context()), issueID, commentID, reason)
+}
+
 type User struct {
 	ID   int64  `json:"id"`
 	Name string `json:"name"`

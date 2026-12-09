@@ -127,12 +127,12 @@ func (h *handler) createIssue(w http.ResponseWriter, r *http.Request, ws *store.
 		writeError(w, http.StatusUnprocessableEntity, "Validation failed.", fields(fe))
 		return
 	}
-	id, err := h.store.CreateIssue(r.Context(), ws.ID, input, actorID(r))
+	id, err := h.createIssueWrite(r, ws.ID, input, actorID(r))
 	if err != nil {
 		h.storeError(w, err)
 		return
 	}
-	issue, err := h.store.GetIssue(r.Context(), id)
+	issue, err := h.issueInWorkspaceRead(r, ws.ID, id)
 	if err != nil {
 		h.storeError(w, err)
 		return
@@ -185,11 +185,11 @@ func (h *handler) updateIssue(w http.ResponseWriter, r *http.Request, ws *store.
 		writeError(w, http.StatusUnprocessableEntity, "Validation failed.", fields(fe))
 		return
 	}
-	if err := h.store.PatchIssueInWorkspace(r.Context(), ws.ID, id, patch); err != nil {
+	if err := h.patchIssueWrite(r, ws.ID, id, patch); err != nil {
 		h.storeError(w, err)
 		return
 	}
-	issue, err := h.store.GetIssueInWorkspace(r.Context(), ws.ID, id)
+	issue, err := h.issueInWorkspaceRead(r, ws.ID, id)
 	if err != nil {
 		h.storeError(w, err)
 		return
@@ -215,19 +215,15 @@ func (h *handler) setIssueStatus(w http.ResponseWriter, r *http.Request, ws *sto
 		writeError(w, http.StatusUnprocessableEntity, "Validation failed.", map[string]string{"status": "Status must be \"open\" or \"closed\"."})
 		return
 	}
-	issue0, err := h.store.GetIssue(r.Context(), id)
-	if err != nil {
+	if _, err := h.issueInWorkspaceRead(r, ws.ID, id); err != nil {
 		h.storeError(w, err)
 		return
 	}
-	if !h.requireScope(w, ws, issue0.WorkspaceID) {
-		return
-	}
-	if err := h.store.SetIssueStatus(r.Context(), id, in.Status); err != nil {
+	if err := h.setIssueStatusWrite(r, id, in.Status); err != nil {
 		h.storeError(w, err)
 		return
 	}
-	issue, err := h.store.GetIssue(r.Context(), id)
+	issue, err := h.issueInWorkspaceRead(r, ws.ID, id)
 	if err != nil {
 		h.storeError(w, err)
 		return
@@ -241,15 +237,11 @@ func (h *handler) deleteIssue(w http.ResponseWriter, r *http.Request, ws *store.
 	if !ok {
 		return
 	}
-	issue, err := h.store.GetIssue(r.Context(), id)
-	if err != nil {
+	if _, err := h.issueInWorkspaceRead(r, ws.ID, id); err != nil {
 		h.storeError(w, err)
 		return
 	}
-	if !h.requireScope(w, ws, issue.WorkspaceID) {
-		return
-	}
-	if err := h.store.DeleteIssue(r.Context(), id); err != nil {
+	if err := h.deleteIssueWrite(r, id); err != nil {
 		h.storeError(w, err)
 		return
 	}
@@ -275,20 +267,16 @@ func (h *handler) createComment(w http.ResponseWriter, r *http.Request, ws *stor
 	}
 	// GetIssue keeps a missing issue a 404 rather than a dangling comment
 	// (the store also FK-guards, but the error would be generic).
-	issue0, err := h.store.GetIssue(r.Context(), id)
+	if _, err := h.issueInWorkspaceRead(r, ws.ID, id); err != nil {
+		h.storeError(w, err)
+		return
+	}
+	cid, err := h.createCommentWrite(r, id, body, actorID(r))
 	if err != nil {
 		h.storeError(w, err)
 		return
 	}
-	if !h.requireScope(w, ws, issue0.WorkspaceID) {
-		return
-	}
-	cid, err := h.store.CreateComment(r.Context(), id, body, actorID(r))
-	if err != nil {
-		h.storeError(w, err)
-		return
-	}
-	c, err := h.store.GetComment(r.Context(), id, cid)
+	c, err := h.issueCommentRead(r, id, cid)
 	if err != nil {
 		h.storeError(w, err)
 		return

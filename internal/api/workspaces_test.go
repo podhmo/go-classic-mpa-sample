@@ -53,6 +53,34 @@ func (workspaceStoreSpy) ListLabels(context.Context, int64, string) ([]*store.La
 	return nil, errLegacyWorkspaceLookup
 }
 
+func (workspaceStoreSpy) CreateIssue(context.Context, int64, store.IssueInput, int64) (int64, error) {
+	return 0, errLegacyWorkspaceLookup
+}
+func (workspaceStoreSpy) PatchIssueInWorkspace(context.Context, int64, int64, store.IssuePatch) error {
+	return errLegacyWorkspaceLookup
+}
+func (workspaceStoreSpy) SetIssueStatus(context.Context, int64, string) error {
+	return errLegacyWorkspaceLookup
+}
+func (workspaceStoreSpy) DeleteIssue(context.Context, int64) error {
+	return errLegacyWorkspaceLookup
+}
+func (workspaceStoreSpy) GetComment(context.Context, int64, int64) (*store.Comment, error) {
+	return nil, errLegacyWorkspaceLookup
+}
+func (workspaceStoreSpy) CreateComment(context.Context, int64, string, int64) (int64, error) {
+	return 0, errLegacyWorkspaceLookup
+}
+func (workspaceStoreSpy) UpdateCommentVersion(context.Context, int64, int64, string, int64) error {
+	return errLegacyWorkspaceLookup
+}
+func (workspaceStoreSpy) DeleteComment(context.Context, int64, int64) error {
+	return errLegacyWorkspaceLookup
+}
+func (workspaceStoreSpy) SetCommentHidden(context.Context, int64, int64, string) error {
+	return errLegacyWorkspaceLookup
+}
+
 func TestWorkspaceEndpointsUseLaravelModelsWhenDatabaseIsBound(t *testing.T) {
 	database, err := db.Open(db.Config{URL: "sqlite:" + filepath.Join(t.TempDir(), "test.db")}, sqlite.Driver)
 	if err != nil {
@@ -109,6 +137,42 @@ func TestWorkspaceEndpointsUseLaravelModelsWhenDatabaseIsBound(t *testing.T) {
 	}
 	if res.StatusCode != http.StatusOK || !strings.Contains(buf.String(), "model-read comment") {
 		t.Fatalf("markdown = %d %q, want issue export", res.StatusCode, buf.String())
+	}
+	if code, body := do(t, srv, "POST", "/api/v1/w/default/issues", `{"title":"api write issue","body":"before"}`); code != http.StatusCreated {
+		t.Fatalf("create issue = %d, want 201", code)
+	} else {
+		created, _ := body["issue"].(map[string]any)
+		id := int64(created["id"].(float64))
+		issuePath := "/api/v1/w/default/issues/" + strconv.FormatInt(id, 10)
+		if code, _ := do(t, srv, "PATCH", issuePath, `{"body":"after"}`); code != http.StatusOK {
+			t.Fatalf("patch issue = %d, want 200", code)
+		}
+		if code, _ := do(t, srv, "POST", issuePath+"/status", `{"status":"closed"}`); code != http.StatusOK {
+			t.Fatalf("close issue = %d, want 200", code)
+		}
+		var commentID int64
+		if code, body := do(t, srv, "POST", issuePath+"/comments", `{"body":"write comment"}`); code != http.StatusCreated {
+			t.Fatalf("create comment = %d, want 201", code)
+		} else {
+			comment, _ := body["comment"].(map[string]any)
+			commentID = int64(comment["id"].(float64))
+		}
+		commentPath := issuePath + "/comments/" + strconv.FormatInt(commentID, 10)
+		if code, _ := do(t, srv, "PATCH", commentPath, `{"body":"edited comment"}`); code != http.StatusOK {
+			t.Fatalf("patch comment = %d, want 200", code)
+		}
+		if code, _ := do(t, srv, "POST", commentPath+"/hide", `{"reason":"spam"}`); code != http.StatusOK {
+			t.Fatalf("hide comment = %d, want 200", code)
+		}
+		if code, _ := do(t, srv, "POST", commentPath+"/unhide", `{}`); code != http.StatusOK {
+			t.Fatalf("unhide comment = %d, want 200", code)
+		}
+		if code, _ := do(t, srv, "DELETE", commentPath, ""); code != http.StatusNoContent {
+			t.Fatalf("delete comment = %d, want 204", code)
+		}
+		if code, _ := do(t, srv, "DELETE", issuePath, ""); code != http.StatusNoContent {
+			t.Fatalf("delete issue = %d, want 204", code)
+		}
 	}
 	if code, _ := do(t, srv, "POST", "/api/v1/workspaces", `{"slug":"alpha"}`); code != http.StatusCreated {
 		t.Fatalf("create workspace = %d, want 201", code)
