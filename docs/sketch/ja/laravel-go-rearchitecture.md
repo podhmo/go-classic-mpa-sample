@@ -1105,3 +1105,6 @@ canonical 404のstyled localized error pageとCSRF failureのstyled error page�
 ## 実装ログ: issue list EXISTS filter の builder query 化（2026-12-10）
 
 `support/issueload` のlabel/author/label-id filterを`WhereRaw("EXISTS ...")`から`WhereExists` + correlated subqueryへ移した。shared-or-workspace label scopeは`WhereGroup`で括り、case-insensitive label名比較だけは`lower(...) = lower(?)`のraw expressionとして残す。全文substring検索は`instr(lower(...))`によるliteral semanticsがcontractなので`WhereLike`へは置き換えない。`TestIssueListLaravelFiltersPaginationAndLiveWiring`へ`label:`/`author:` qualifierの回帰を追加し、`go test ./tests/feature -run 'TestIssueListLaravelFiltersPaginationAndLiveWiring' -count=1` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。
+## 実装ログ: discussion reply chain EXISTS の builder query 化（2026-12-10）
+
+`actions/discussion_moderation.go` のreply update/delete/hide共通lookupからnested `EXISTS` raw SQLを外し、`WhereExists` + correlated `discussion_threads` subqueryへ移した。discussion/thread/reply chainを同じSQL条件で絞るsecurity semanticsは変えず、`edited_at` conditionalとversion incrementはこれまでどおりatomic expressionの`db.Raw` valueである。`go test ./actions ./tests/feature -run 'TestDiscussion(Detail|Answer|Moderation|Thread|Reply)' -count=1` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。

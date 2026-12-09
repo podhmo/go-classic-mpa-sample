@@ -99,15 +99,15 @@ func SetDiscussionThreadHidden(ctx context.Context, discussionID, threadID int64
 	})
 }
 
-const discussionReplyChainExists = `EXISTS (
-	SELECT 1 FROM discussion_threads t
-	WHERE t.id = discussion_comments.thread_id AND t.discussion_id = ?)`
-
 func discussionReplyQuery(discussionID, threadID, commentID int64) *db.Query {
+	thread := db.Table("discussion_threads as t").
+		SelectRaw("1").
+		WhereColumn("t.id", "=", "discussion_comments.thread_id").
+		Where("t.discussion_id", "=", discussionID)
 	return db.Table("discussion_comments").
 		Where("id", "=", commentID).
 		Where("thread_id", "=", threadID).
-		WhereRaw(discussionReplyChainExists, discussionID)
+		WhereExists(thread)
 }
 
 // UpdateDiscussionReply replaces a reply body, stamping edited_at only when
