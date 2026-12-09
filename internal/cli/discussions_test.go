@@ -6,19 +6,15 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/podhmo/go-classic-mpa-sample/internal/store"
+	"github.com/podhmo/go-classic-mpa-sample/database/seeders"
 )
 
-// seedCategories gives a fresh DB the standard category rows (and the
-// rest of the demo data — SeedDemoData is all-or-nothing).
+// seedCategories gives a fresh DB the standard production master categories.
 func seedCategories(t *testing.T, dbPath string) {
 	t.Helper()
-	st, err := store.Open(dbPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer st.Close()
-	if err := st.SeedDemoData(context.Background()); err != nil {
+	database := openProductionFixtureDB(t, dbPath)
+	defer database.Close()
+	if err := seeders.EnsureMasterData(database.Context(context.Background())); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -213,13 +209,14 @@ func TestDiscussionUsageAndErrors(t *testing.T) {
 	db := t.TempDir() + "/test.db"
 	seedCategories(t, db)
 	o := localOptions(t, db)
+	existingID := createDiscussion(t, o, "usage fixture", "general")
 
 	for _, args := range [][]string{
 		{"discussion", "view"},                                             // missing number
 		{"discussion", "view", "abc"},                                      // bad number
 		{"discussion", "create", "--title", "x"},                           // missing --category
 		{"discussion", "create", "--category", "qa"},                       // missing --title
-		{"discussion", "edit", "1"},                                        // nothing to update
+		{"discussion", "edit", itoa(existingID)},                           // nothing to update
 		{"discussion", "comment"},                                          // missing action
 		{"discussion", "answer", "1"},                                      // missing --thread
 		{"discussion", "view", "1", "-w"},                                  // -w without --server

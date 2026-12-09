@@ -191,6 +191,8 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
 
 - [x] **production/internal dependency boundary の architecture test 化**: production root packagesがfrozen classic/machine compatibility internalsへ依存しないことを`go list`で固定する。
 
+- [x] **CLI test fixture の production seed/action 化**: `internal/cli` testsがfixture準備とtoken検証にfrozen classic storeを使わないようにする。
+
 - [x] **zatu local backend の legacy store embedding 除去**: localBackendが全Backend methodをproduction load/actionでimplement済みかを確認し、embedded fallbackとschema ownership残差を小さく外す。
 - [x] **zatu local CLI testsのproduction backend化**: localOptionsがclassic store seamへ寄っている既存testを default localBackend へ段階移行し、frozen output/error contractの差分を分類する。
 - [x] **classic comparison API constructor boundary の分離判断**: `internal/api` に残る `NewClassic` / classic合成adapterと `NewLaravel` production adapterのpackage boundaryを inventory し、移せる最小単位だけ分ける。

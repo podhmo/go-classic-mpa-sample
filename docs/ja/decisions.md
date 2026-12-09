@@ -1511,3 +1511,8 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 
 - production root packages（actions/handlers/models/routes/services/support/export/gitrepo/liveupdates/database seeders）はfrozen classic implementationやmachine compatibility internalsへ依存しない。`bootstrap` だけが `/api/v1` adapter constructionのために `internal/api` 系へ到達しうるが、`internal/store` / `internal/web` へは到達しない。
 - この境界はreview時の手作業inventoryではなく `tests/architecture_test.go` の `go list -deps` assertionで固定する。machine compatibility adapter自体はintentional dependencyなので、core production packagesの禁止対象には含めない。
+
+## CLI test fixtureは production schema/seed/action で準備する（2026-12-10）
+
+- `zatu` local modeはproduction model/action backendなので、CLI testがfixture準備やtoken検証のために `store.Open` するとlegacy schema side effect（特にlegacy sessions table）とfrozen classic semanticsをテストへ持ち込む。fixtureはLaravel migrationを適用した同じSQLiteファイルへproduction action/master seederで投入する。
+- demo dataが不要なcategory fixtureは `EnsureDemoData` ではなく `EnsureMasterData` に限定する。usage/error testが既存discussionを必要とする場合はCLI自身で最小fixtureを作り、classic demo corpusの全量投入には依存しない。

@@ -10,11 +10,15 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/podhmo/go-classic-mpa-sample/internal/store"
+	laraveldb "go.laravel.com/db"
+	"go.laravel.com/db/sqlite"
+
+	"github.com/podhmo/go-classic-mpa-sample/actions"
+	"github.com/podhmo/go-classic-mpa-sample/models"
 	"github.com/podhmo/go-classic-mpa-sample/support/passwordauth"
 )
 
-// run exercises the CLI against a real store in a temp DB via the Options
+// run exercises the CLI against a real production backend in a temp DB via the Options
 // seams — the same path main takes minus the os.Args dance.
 func run(t *testing.T, o Options, args ...string) (code int, stdout, stderr string) {
 	t.Helper()
@@ -51,19 +55,51 @@ func localOptions(t *testing.T, dbPath string) Options {
 	}
 }
 
+func openProductionFixtureDB(t *testing.T, dbPath string) *laraveldb.DB {
+	t.Helper()
+	database, err := laraveldb.Open(laraveldb.Config{URL: "sqlite:" + dbPath}, sqlite.Driver)
+	if err != nil {
+		t.Fatalf("open production fixture db: %v", err)
+	}
+	if err := prepareLocalDatabase(context.Background(), database); err != nil {
+		database.Close()
+		t.Fatalf("prepare production fixture db: %v", err)
+	}
+	return database
+}
+
 func seedIssue(t *testing.T, dbPath string, title string) int64 {
 	t.Helper()
-	st, err := store.Open(dbPath)
+	database := openProductionFixtureDB(t, dbPath)
+	defer database.Close()
+	issue, err := actions.CreateIssue(database.Context(context.Background()), 1,
+		actions.IssueInput{Title: title, Body: "body of " + title}, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer st.Close()
-	id, err := st.CreateIssue(context.Background(), 1,
-		store.IssueInput{Title: title, Body: "body of " + title}, 0)
+	return issue.ID
+}
+
+func seedUser(t *testing.T, dbPath, name string) int64 {
+	t.Helper()
+	database := openProductionFixtureDB(t, dbPath)
+	defer database.Close()
+	user, err := actions.CreateUser(database.Context(context.Background()), name, "hashed")
 	if err != nil {
 		t.Fatal(err)
 	}
-	return id
+	return user.ID
+}
+
+func apiTokenUserID(t *testing.T, dbPath, token string) int64 {
+	t.Helper()
+	database := openProductionFixtureDB(t, dbPath)
+	defer database.Close()
+	user, err := actions.APITokenUser(database.Context(context.Background()), token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return user.ID
 }
 
 func TestDefaultLocalBackendPreparesLaravelSchemaWithoutLegacyStore(t *testing.T) {
@@ -133,14 +169,14 @@ func TestIssueListAndViewLocal(t *testing.T) {
 func TestIssueListSearchStatusQualifierLocal(t *testing.T) {
 	db := t.TempDir() + "/test.db"
 	id := seedIssue(t, db, "qualified issue")
-	st, err := store.Open(db)
-	if err != nil {
+	database := openProductionFixtureDB(t, db)
+	if err := actions.SetIssueStatus(database.Context(context.Background()), id, models.IssueStatusClosed); err != nil {
+		database.Close()
 		t.Fatal(err)
 	}
-	if err := st.SetIssueStatus(context.Background(), id, store.StatusClosed); err != nil {
+	if err := database.Close(); err != nil {
 		t.Fatal(err)
 	}
-	st.Close()
 	o := localOptions(t, db)
 
 	code, out, _ := run(t, o, "issue", "list", "--search", "is:closed")
@@ -353,18 +389,7 @@ func TestHelp(t *testing.T) {
 
 func TestAuthTokenLocal(t *testing.T) {
 	db := t.TempDir() + "/test.db"
-	st, err := store.Open(db)
-	if err != nil {
-		t.Fatal(err)
-	}
-	uid, err := st.CreateUser(context.Background(), "carol", "hashed")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := st.UserByName(context.Background(), "carol"); err != nil {
-		t.Fatal(err)
-	}
-	st.Close()
+	uid := seedUser(t, db, "carol")
 
 	o := localOptions(t, db)
 	code, out, errOut := run(t, o, "auth", "token", "--user", "carol")
@@ -376,17 +401,8 @@ func TestAuthTokenLocal(t *testing.T) {
 		t.Fatalf("auth token output: stdout %q stderr %q", out, errOut)
 	}
 
-	st, err = store.Open(db)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer st.Close()
-	u, err := st.APITokenUser(context.Background(), token)
-	if err != nil {
-		t.Fatalf("issued token does not resolve: %v", err)
-	}
-	if u.ID != uid {
-		t.Fatalf("token resolves to user %d, want %d", u.ID, uid)
+	if got := apiTokenUserID(t, db, token); got != uid {
+		t.Fatalf("token resolves to user %d, want %d", got, uid)
 	}
 
 	code, _, _ = run(t, o, "auth", "token", "--user", "nobody")
@@ -399,16 +415,8 @@ func TestAuthTokenLocal(t *testing.T) {
 // hash prefixes (never plaintext), revoke deletes by prefix id or by an
 // explicit --token, and --server is refused everywhere.
 func TestAuthTokenListRevoke(t *testing.T) {
-	ctx := context.Background()
 	db := t.TempDir() + "/test.db"
-	st, err := store.Open(db)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := st.CreateUser(ctx, "dave", "hashed"); err != nil {
-		t.Fatal(err)
-	}
-	st.Close()
+	seedUser(t, db, "dave")
 
 	o := localOptions(t, db)
 
@@ -619,14 +627,7 @@ func TestCommentModerationLocal(t *testing.T) {
 
 func TestAuthTokenUsesDefaultLaravelTokenStore(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "zatudan.db")
-	st, err := store.Open(dbPath)
-	if err != nil {
-		t.Fatalf("store.Open: %v", err)
-	}
-	if _, err := st.CreateUser(context.Background(), "erin", "irrelevant-hash"); err != nil {
-		t.Fatalf("CreateUser: %v", err)
-	}
-	st.Close()
+	seedUser(t, dbPath, "erin")
 
 	code, out, errOut := run(t, Options{}, "auth", "token", "--user", "erin", "-db", dbPath)
 	if code != ExitOK {
@@ -637,13 +638,14 @@ func TestAuthTokenUsesDefaultLaravelTokenStore(t *testing.T) {
 		t.Fatal("auth token returned empty plaintext")
 	}
 
-	st, err = store.Open(dbPath)
+	database := openProductionFixtureDB(t, dbPath)
+	defer database.Close()
+	user, err := actions.UserByName(database.Context(context.Background()), "erin")
 	if err != nil {
-		t.Fatalf("reopen store: %v", err)
+		t.Fatalf("seeded user lookup: %v", err)
 	}
-	defer st.Close()
-	user, err := st.APITokenUser(context.Background(), token)
-	if err != nil || user.Name != "erin" {
-		t.Fatalf("issued token resolves user=%v err=%v", user, err)
+	resolved, err := actions.APITokenUser(database.Context(context.Background()), token)
+	if err != nil || resolved.ID != user.ID {
+		t.Fatalf("issued token resolves user=%v err=%v", resolved, err)
 	}
 }
