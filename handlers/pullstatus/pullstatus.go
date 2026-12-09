@@ -31,11 +31,11 @@ func Store(r *lweb.Request) *lweb.Response {
 		if !pr.Open() {
 			return apperror.Failure(http.StatusConflict, "ErrPRTransitionH", "ErrCloseOnlyM", nil)
 		}
-		if err := actions.ClosePull(r, svc.Store, svc.Pulls, pr); err != nil {
+		if err := actions.ClosePull(r, svc.Pulls, pr); err != nil {
 			return pullerror.Error(err)
 		}
 	case "open":
-		if err := svc.Store.ReopenPullRequest(r, pr.ID); err != nil {
+		if err := actions.ReopenPull(r, pr.ID); err != nil {
 			return pullerror.Error(err)
 		}
 	default:

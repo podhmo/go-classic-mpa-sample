@@ -63,7 +63,7 @@ func Update(r *lweb.Request) *lweb.Response {
 	if res := partial.MissingVersionConflict(form.Version); res != nil {
 		return res
 	}
-	if err := st.UpdatePRCommentVersion(r, page.PR.ID, page.Comment.ID, form.Body, form.Version); err != nil {
+	if err := actions.UpdatePRComment(r, page.PR.ID, page.Comment.ID, form.Body, form.Version); err != nil {
 		return pullerror.Error(err)
 	}
 	return draft.RedirectWithCleanup(editModel(page, lang).CancelURL, form.DraftKey)
@@ -92,7 +92,7 @@ func Destroy(r *lweb.Request) *lweb.Response {
 	if err != nil {
 		return pullerror.Error(err)
 	}
-	if err := st.DeletePRComment(r, page.PR.ID, page.Comment.ID); err != nil {
+	if err := actions.DeletePRComment(r, page.PR.ID, page.Comment.ID); err != nil {
 		return pullerror.Error(err)
 	}
 	return lweb.Redirect(fmt.Sprintf("/pulls/%d", page.PR.ID)).WithStatus(http.StatusSeeOther)
@@ -174,13 +174,14 @@ func Store(r *lweb.Request) *lweb.Response {
 	if page.User != nil {
 		authorID = page.User.ID
 	}
-	commentID, err := st.CreatePRComment(r, page.PR.ID, in, authorID)
+	comment, err := actions.CreatePRComment(r, page.PR.ID, in, authorID)
 	if err != nil {
 		if errors.Is(err, store.ErrInvalidAnchor) {
 			return apperror.Failure(http.StatusBadRequest, "ErrBadRequestH", "ErrAnchorInvalid", err)
 		}
 		return pullerror.Error(err)
 	}
+	commentID := comment.ID
 	if !partial.Wants(r) {
 		if in.Path != "" || form.Back == "files" {
 			return lweb.Redirect(fmt.Sprintf("%s/files#comment-%d", detailURL, commentID)).WithStatus(http.StatusSeeOther)

@@ -393,3 +393,7 @@ browser discussion list/detail/thread/reply loadをLaravel model readへ移し�
 ## 実装ログ: pull read projection（2026-12-09）
 
 browser pull list/detail/files/comment fragments/edit lookupをLaravel model readへ移した。`models.PullRequest` は `pull_requests`、`models.PullComment` は `pr_comments` をexplicit table nameで指し、authorをeager loadする。`pr_id` はGo initialismの `PRID` から自動snake-caseすると `prid` になるため `db:"pr_id"` を明示した。comment route modelは全件scanではなく `(pr_id, id)` scoped queryへ変えた。pull feature test helperはdatabase未接続appを作れないためshared database構築へ揃え、storybook SQL fixtureにpull_requests/pr_commentsを追加した。
+
+## 実装ログ: pull write/merge lifecycle（2026-12-09）
+
+browser pull create/update、close/reopen、merge reservation/release/mark-merged、comment create/edit/delete/hideをLaravel transaction actionへ移した。PR作成時のgit pinはlegacy contractどおりDB commit後の外部副作用として残し、失敗時はrowを残したまま `ErrPinFailed` を返す。mergeはgit操作自体をtransactionに入れず、reservation取得→git merge→pin更新→status writeの順を保つ。deferred reservation releaseはrequest cancellationと切り離す必要があるが、`context.Background()` だけではLaravel DB bindingを失うため、`db.From(ctx).Context(background)` でconnectionだけを引き継ぐ形にした。

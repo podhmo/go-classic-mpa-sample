@@ -14,6 +14,7 @@ import (
 	"go.laravel.com/validation/rule"
 	lweb "go.laravel.com/web"
 
+	"github.com/podhmo/go-classic-mpa-sample/actions"
 	"github.com/podhmo/go-classic-mpa-sample/internal/events"
 	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
@@ -32,13 +33,6 @@ import (
 
 type Persistence interface {
 	ListWorkspaces(context.Context) ([]*store.Workspace, error)
-	CreatePullRequest(context.Context, store.PRInput, int64, func(int64) error) (int64, error)
-	UpdatePullRequest(context.Context, int64, store.PRInput) error
-	ClosePullRequest(context.Context, int64, string, string) error
-	ReopenPullRequest(context.Context, int64) error
-	ReserveMerge(context.Context, int64) (int64, error)
-	ReleaseMerge(context.Context, int64, int64) error
-	MarkMergedWithReservation(context.Context, int64, store.PRMergeInfo, int64) error
 }
 
 type PullRepo = services.PullRepo
@@ -384,7 +378,7 @@ func (h *dependencies) Store(r *lweb.Request) *lweb.Response {
 		authorID = user.ID
 	}
 	headSHA := in.HeadSHA
-	id, err := h.store.CreatePullRequest(ctx, in, authorID, func(prID int64) error {
+	id, err := actions.CreatePull(ctx, in, authorID, func(prID int64) error {
 		return h.repo.PinHead(ctx, prID, headSHA)
 	})
 	if err != nil {
@@ -487,7 +481,7 @@ func (h *dependencies) Update(r *lweb.Request) *lweb.Response {
 		Body:            form.Body,
 		ExpectedVersion: form.Version,
 	}
-	if err := h.store.UpdatePullRequest(r, pr.ID, input); err != nil {
+	if err := actions.UpdatePull(r, pr.ID, input); err != nil {
 		return pullerror.Error(err)
 	}
 

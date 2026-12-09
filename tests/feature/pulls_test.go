@@ -161,6 +161,10 @@ func TestPullCreateNormalizesRefsAndPinsHead(t *testing.T) {
 	assertCSRFMismatch(t, res)
 	res.Body.Close()
 
+	changesBefore, err := st.ListChanges(t.Context(), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
 	res = pullPost(t, client, srv.URL+"/pulls", pullFormValues(token, map[string]string{
 		"base":  "main",
 		"head":  "feat",
@@ -181,6 +185,20 @@ func TestPullCreateNormalizesRefsAndPinsHead(t *testing.T) {
 	}
 	if pr.BaseRef != "refs/heads/main" || pr.HeadRef != "refs/heads/feat" {
 		t.Fatalf("normalized refs = %q/%q", pr.BaseRef, pr.HeadRef)
+	}
+	if pr.Version != 1 {
+		t.Fatalf("created PR version = %d, want schema default 1", pr.Version)
+	}
+	changes, err := st.ListChanges(t.Context(), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(changes) != len(changesBefore)+1 {
+		t.Fatalf("create changes = %+v, want one more than before %+v", changes, changesBefore)
+	}
+	last := changes[len(changes)-1]
+	if last.Topic != events.PullsTopic || last.Kind != events.KindNew || last.Target != pr.ID {
+		t.Errorf("last create change = %+v, want pulls/new for %d", last, pr.ID)
 	}
 	pin, err := repo.RevParse(t.Context(), "refs/zatudan/pr/1/head")
 	if err != nil {
@@ -902,6 +920,16 @@ func TestPullCommentCreatePlainPartialNoJSAndCSRF(t *testing.T) {
 	}
 	if len(comments) != 2 || comments[0].Body != "plain partial" || comments[1].Body != "plain no-js" {
 		t.Fatalf("comments after create = %+v", comments)
+	}
+	if comments[0].Version != 1 || comments[1].Version != 1 {
+		t.Fatalf("created comment versions = %d, %d, want schema default 1", comments[0].Version, comments[1].Version)
+	}
+	updated, err := st.GetPullRequest(t.Context(), pr.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !updated.UpdatedAt.After(pr.UpdatedAt) {
+		t.Fatalf("pull updated_at did not advance: before %v after %v", pr.UpdatedAt, updated.UpdatedAt)
 	}
 }
 

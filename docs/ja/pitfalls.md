@@ -141,3 +141,5 @@
 - `belongs_to_many` はjoin table名がLaravel慣例と違う場合 `model:"belongs_to_many,table=issue_labels"` のように明示する。zatudanの複数形join tableは慣例外。（2026-12-09）
 
 - Laravel model の自動snake-caseは連続したinitialismを語境界として保持しない。例えば `PRID` は `prid` になるため、DB列が `pr_id` のときは `db:"pr_id"` を明示する。`UserID` → `user_id` の例だけから判断しない。
+
+- request cancellationと切り離したcleanupでLaravel DBを使うとき、`context.Background()` だけではapplication/connection bindingが消える。`db.From(ctx).Context(context.Background())` のようにconnectionを明示的に引き継ぐ。tx内なら `db.Outside` も検討するが、単にbackgroundへ変えるだけでは `db.From` がpanicする。
