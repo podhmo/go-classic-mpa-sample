@@ -423,4 +423,12 @@ production APIはdatabase bindingがある限りlegacy issue/label readへ落ち
 
 issue create/patch/status/deleteとissue comment create/edit/delete/hide/unhideを、production APIとCLI local modeでも `actions` のtransactionへ寄せた。API patchだけはbrowserのfull updateと意味が違うため、`actions.PatchIssue` として `COALESCE` partial update、workspace scope、version predicate、label link置換、`changes` hintをlegacy contractどおり独立実装した。APIはdatabase bindingがある限りlegacy writeへ落ちないことをspy store testで固定し、CLI local modeもscope確認だけmodel readで行ってから同じactionを呼ぶ。
 
-これでissue/commentはbrowser/API/CLIの主要read/writeが Laravel model/action 境界へ揃った。残るlegacy store依存はdiscussion/pull系、label writeのAPI/CLI側、API token、legacy session、classic comparison corpusである。
+これでissue/commentはbrowser/API/CLIの主要read/writeが Laravel model/action 境界へ揃った。残るlegacy store依存はpull系、label writeのAPI/CLI側、API token、legacy session、classic comparison corpusである。
+
+## 実装ログ: discussion read/write の API/CLI 共有（2026-12-09）
+
+`support/discussionload` のlist/category/detail/thread/reply read helperを `context.Context` 基盤へ揃え、production APIとCLI local modeもbrowserと同じmodel projectionへ寄せた。detail readはdiscussion本体、threads、replies、authorまでnested eager loadし、API/CLIではworkspace scopeを `DetailInWorkspace` / `DiscussionInWorkspace` で確認する。
+
+write側は既存 `actions` を再利用し、discussion create/update/delete、thread/reply create/edit/delete/hide/unhide、answer mark/unmarkまでproduction APIとCLI local modeでLaravel transactionへ統一した。API spy testでdatabase bindingがある限りlegacy discussion methodsへ落ちないことを固定した。この過程でmoderation endpoint側に残っていた `GetDiscussion` の直接利用がspy testで検出できたので、scope解決もmodel read helperへ揃えた。
+
+なお bare schemaだけでは discussion_categories seed rowが入らないため、API model testではcategory fixtureを明示insertする。seed dataをschema初期化と混ぜない現行構造の制約であり、test fixture側で吸収する。

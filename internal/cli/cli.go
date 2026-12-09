@@ -41,6 +41,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/internal/client"
 	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
+	"github.com/podhmo/go-classic-mpa-sample/support/discussionload"
 	"github.com/podhmo/go-classic-mpa-sample/support/issueload"
 	"github.com/podhmo/go-classic-mpa-sample/support/labelload"
 	workspaceLookup "github.com/podhmo/go-classic-mpa-sample/support/workspace"
@@ -136,6 +137,23 @@ func (b localBackend) ListLabels(ctx context.Context, kind string) ([]*store.Lab
 	return labelload.Visible(b.conn.Context(ctx), b.wsID, kind, false)
 }
 
+func (b localBackend) ListDiscussions(ctx context.Context, f store.DiscussionListFilter) ([]*store.Discussion, int, error) {
+	return discussionload.ListDiscussions(b.conn.Context(ctx), b.wsID, f)
+}
+
+func (b localBackend) GetDiscussion(ctx context.Context, id int64) (*store.Discussion, error) {
+	return discussionload.DiscussionInWorkspace(b.conn.Context(ctx), b.wsID, id)
+}
+
+func (b localBackend) ListDiscussionThreads(ctx context.Context, discussionID int64) ([]*store.DiscussionThread, error) {
+	_, threads, err := discussionload.DetailInWorkspace(b.conn.Context(ctx), b.wsID, discussionID)
+	return threads, err
+}
+
+func (b localBackend) ListDiscussionCategories(ctx context.Context) ([]*store.DiscussionCategory, error) {
+	return discussionload.ListCategories(b.conn.Context(ctx))
+}
+
 func (b localBackend) CreateIssue(ctx context.Context, in store.IssueInput, authorID int64) (int64, error) {
 	issue, err := actions.CreateIssue(b.conn.Context(ctx), b.wsID, in, authorID)
 	if err != nil {
@@ -195,6 +213,99 @@ func (b localBackend) SetCommentHidden(ctx context.Context, issueID, commentID i
 		return err
 	}
 	return actions.SetCommentHidden(b.conn.Context(ctx), issueID, commentID, reason)
+}
+
+func (b localBackend) CreateDiscussion(ctx context.Context, in store.DiscussionInput, authorID int64) (int64, error) {
+	discussion, err := actions.CreateDiscussion(b.conn.Context(ctx), b.wsID, in, authorID)
+	if err != nil {
+		return 0, err
+	}
+	return discussion.ID, nil
+}
+
+func (b localBackend) UpdateDiscussion(ctx context.Context, id int64, in store.DiscussionInput) error {
+	if _, err := b.GetDiscussion(ctx, id); err != nil {
+		return err
+	}
+	return actions.UpdateDiscussion(b.conn.Context(ctx), id, in)
+}
+
+func (b localBackend) DeleteDiscussion(ctx context.Context, id int64) error {
+	if _, err := b.GetDiscussion(ctx, id); err != nil {
+		return err
+	}
+	return actions.DeleteDiscussion(b.conn.Context(ctx), id)
+}
+
+func (b localBackend) CreateDiscussionThread(ctx context.Context, discussionID int64, body string, authorID int64) (int64, error) {
+	if _, err := b.GetDiscussion(ctx, discussionID); err != nil {
+		return 0, err
+	}
+	thread, err := actions.CreateDiscussionThread(b.conn.Context(ctx), discussionID, body, authorID)
+	if err != nil {
+		return 0, err
+	}
+	return thread.ID, nil
+}
+
+func (b localBackend) CreateDiscussionComment(ctx context.Context, discussionID, threadID int64, body string, authorID int64) (int64, error) {
+	if _, err := b.GetDiscussion(ctx, discussionID); err != nil {
+		return 0, err
+	}
+	reply, err := actions.CreateDiscussionReply(b.conn.Context(ctx), discussionID, threadID, body, authorID)
+	if err != nil {
+		return 0, err
+	}
+	return reply.ID, nil
+}
+
+func (b localBackend) SetThreadAnswer(ctx context.Context, discussionID, threadID int64, answer bool) error {
+	if _, err := b.GetDiscussion(ctx, discussionID); err != nil {
+		return err
+	}
+	return actions.SetThreadAnswer(b.conn.Context(ctx), discussionID, threadID, answer)
+}
+
+func (b localBackend) UpdateDiscussionThread(ctx context.Context, discussionID, threadID int64, body string) error {
+	if _, err := b.GetDiscussion(ctx, discussionID); err != nil {
+		return err
+	}
+	return actions.UpdateDiscussionThread(b.conn.Context(ctx), discussionID, threadID, body, 0)
+}
+
+func (b localBackend) DeleteDiscussionThread(ctx context.Context, discussionID, threadID int64) error {
+	if _, err := b.GetDiscussion(ctx, discussionID); err != nil {
+		return err
+	}
+	return actions.DeleteDiscussionThread(b.conn.Context(ctx), discussionID, threadID)
+}
+
+func (b localBackend) SetDiscussionThreadHidden(ctx context.Context, discussionID, threadID int64, reason string) error {
+	if _, err := b.GetDiscussion(ctx, discussionID); err != nil {
+		return err
+	}
+	return actions.SetDiscussionThreadHidden(b.conn.Context(ctx), discussionID, threadID, reason)
+}
+
+func (b localBackend) UpdateDiscussionComment(ctx context.Context, discussionID, threadID, commentID int64, body string) error {
+	if _, err := b.GetDiscussion(ctx, discussionID); err != nil {
+		return err
+	}
+	return actions.UpdateDiscussionReply(b.conn.Context(ctx), discussionID, threadID, commentID, body, 0)
+}
+
+func (b localBackend) DeleteDiscussionComment(ctx context.Context, discussionID, threadID, commentID int64) error {
+	if _, err := b.GetDiscussion(ctx, discussionID); err != nil {
+		return err
+	}
+	return actions.DeleteDiscussionReply(b.conn.Context(ctx), discussionID, threadID, commentID)
+}
+
+func (b localBackend) SetDiscussionCommentHidden(ctx context.Context, discussionID, threadID, commentID int64, reason string) error {
+	if _, err := b.GetDiscussion(ctx, discussionID); err != nil {
+		return err
+	}
+	return actions.SetDiscussionReplyHidden(b.conn.Context(ctx), discussionID, threadID, commentID, reason)
 }
 
 func (b localBackend) ListWorkspaces(ctx context.Context) ([]*store.Workspace, error) {

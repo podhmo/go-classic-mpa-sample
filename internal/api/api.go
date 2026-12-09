@@ -25,6 +25,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/actions"
 	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
+	"github.com/podhmo/go-classic-mpa-sample/support/discussionload"
 	"github.com/podhmo/go-classic-mpa-sample/support/issueload"
 	"github.com/podhmo/go-classic-mpa-sample/support/labelload"
 	workspaceLookup "github.com/podhmo/go-classic-mpa-sample/support/workspace"
@@ -354,6 +355,177 @@ func (h *handler) labelsRead(r *http.Request, wsID int64, kind string) ([]*store
 		return h.store.ListLabels(r.Context(), wsID, kind)
 	}
 	return labelload.Visible(h.database.Context(r.Context()), wsID, kind, false)
+}
+
+func (h *handler) listDiscussionsRead(r *http.Request, wsID int64, f store.DiscussionListFilter) ([]*store.Discussion, int, error) {
+	if h.database == nil {
+		return h.store.ListDiscussions(r.Context(), wsID, f)
+	}
+	return discussionload.ListDiscussions(h.database.Context(r.Context()), wsID, f)
+}
+
+func (h *handler) discussionInWorkspaceRead(r *http.Request, wsID, id int64) (*store.Discussion, error) {
+	if h.database == nil {
+		discussion, err := h.store.GetDiscussion(r.Context(), id)
+		if err != nil {
+			return nil, err
+		}
+		if discussion.WorkspaceID != wsID {
+			return nil, store.ErrNotFound
+		}
+		return discussion, nil
+	}
+	return discussionload.DiscussionInWorkspace(h.database.Context(r.Context()), wsID, id)
+}
+
+func (h *handler) discussionDetailRead(r *http.Request, wsID, id int64) (*store.Discussion, []*store.DiscussionThread, error) {
+	if h.database == nil {
+		discussion, err := h.discussionInWorkspaceRead(r, wsID, id)
+		if err != nil {
+			return nil, nil, err
+		}
+		threads, err := h.store.ListDiscussionThreads(r.Context(), id)
+		if err != nil {
+			return nil, nil, err
+		}
+		return discussion, threads, nil
+	}
+	return discussionload.DetailInWorkspace(h.database.Context(r.Context()), wsID, id)
+}
+
+func (h *handler) discussionCategoriesRead(r *http.Request) ([]*store.DiscussionCategory, error) {
+	if h.database == nil {
+		return h.store.ListDiscussionCategories(r.Context())
+	}
+	return discussionload.ListCategories(h.database.Context(r.Context()))
+}
+
+func (h *handler) discussionThreadRead(r *http.Request, discussionID, threadID int64) (*store.DiscussionThread, error) {
+	if h.database == nil {
+		threads, err := h.store.ListDiscussionThreads(r.Context(), discussionID)
+		if err != nil {
+			return nil, err
+		}
+		for _, thread := range threads {
+			if thread.ID == threadID {
+				return thread, nil
+			}
+		}
+		return nil, store.ErrNotFound
+	}
+	return discussionload.ThreadInDiscussion(h.database.Context(r.Context()), discussionID, threadID)
+}
+
+func (h *handler) discussionReplyRead(r *http.Request, discussionID, threadID, commentID int64) (*store.DiscussionComment, error) {
+	if h.database == nil {
+		thread, err := h.discussionThreadRead(r, discussionID, threadID)
+		if err != nil {
+			return nil, err
+		}
+		for _, comment := range thread.Comments {
+			if comment.ID == commentID {
+				return comment, nil
+			}
+		}
+		return nil, store.ErrNotFound
+	}
+	return discussionload.ReplyInThread(h.database.Context(r.Context()), discussionID, threadID, commentID)
+}
+
+func (h *handler) createDiscussionWrite(r *http.Request, wsID int64, input store.DiscussionInput, authorID int64) (int64, error) {
+	if h.database == nil {
+		return h.store.CreateDiscussion(r.Context(), wsID, input, authorID)
+	}
+	discussion, err := actions.CreateDiscussion(h.database.Context(r.Context()), wsID, input, authorID)
+	if err != nil {
+		return 0, err
+	}
+	return discussion.ID, nil
+}
+
+func (h *handler) updateDiscussionWrite(r *http.Request, id int64, input store.DiscussionInput) error {
+	if h.database == nil {
+		return h.store.UpdateDiscussion(r.Context(), id, input)
+	}
+	return actions.UpdateDiscussion(h.database.Context(r.Context()), id, input)
+}
+
+func (h *handler) deleteDiscussionWrite(r *http.Request, id int64) error {
+	if h.database == nil {
+		return h.store.DeleteDiscussion(r.Context(), id)
+	}
+	return actions.DeleteDiscussion(h.database.Context(r.Context()), id)
+}
+
+func (h *handler) createDiscussionThreadWrite(r *http.Request, discussionID int64, body string, authorID int64) (int64, error) {
+	if h.database == nil {
+		return h.store.CreateDiscussionThread(r.Context(), discussionID, body, authorID)
+	}
+	thread, err := actions.CreateDiscussionThread(h.database.Context(r.Context()), discussionID, body, authorID)
+	if err != nil {
+		return 0, err
+	}
+	return thread.ID, nil
+}
+
+func (h *handler) createDiscussionReplyWrite(r *http.Request, discussionID, threadID int64, body string, authorID int64) (int64, error) {
+	if h.database == nil {
+		return h.store.CreateDiscussionComment(r.Context(), discussionID, threadID, body, authorID)
+	}
+	reply, err := actions.CreateDiscussionReply(h.database.Context(r.Context()), discussionID, threadID, body, authorID)
+	if err != nil {
+		return 0, err
+	}
+	return reply.ID, nil
+}
+
+func (h *handler) setThreadAnswerWrite(r *http.Request, discussionID, threadID int64, answer bool) error {
+	if h.database == nil {
+		return h.store.SetThreadAnswer(r.Context(), discussionID, threadID, answer)
+	}
+	return actions.SetThreadAnswer(h.database.Context(r.Context()), discussionID, threadID, answer)
+}
+
+func (h *handler) updateDiscussionThreadWrite(r *http.Request, discussionID, threadID int64, body string, expectedVersion int64) error {
+	if h.database == nil {
+		return h.store.UpdateDiscussionThreadVersion(r.Context(), discussionID, threadID, body, expectedVersion)
+	}
+	return actions.UpdateDiscussionThread(h.database.Context(r.Context()), discussionID, threadID, body, expectedVersion)
+}
+
+func (h *handler) deleteDiscussionThreadWrite(r *http.Request, discussionID, threadID int64) error {
+	if h.database == nil {
+		return h.store.DeleteDiscussionThread(r.Context(), discussionID, threadID)
+	}
+	return actions.DeleteDiscussionThread(h.database.Context(r.Context()), discussionID, threadID)
+}
+
+func (h *handler) setDiscussionThreadHiddenWrite(r *http.Request, discussionID, threadID int64, reason string) error {
+	if h.database == nil {
+		return h.store.SetDiscussionThreadHidden(r.Context(), discussionID, threadID, reason)
+	}
+	return actions.SetDiscussionThreadHidden(h.database.Context(r.Context()), discussionID, threadID, reason)
+}
+
+func (h *handler) updateDiscussionReplyWrite(r *http.Request, discussionID, threadID, commentID int64, body string, expectedVersion int64) error {
+	if h.database == nil {
+		return h.store.UpdateDiscussionCommentVersion(r.Context(), discussionID, threadID, commentID, body, expectedVersion)
+	}
+	return actions.UpdateDiscussionReply(h.database.Context(r.Context()), discussionID, threadID, commentID, body, expectedVersion)
+}
+
+func (h *handler) deleteDiscussionReplyWrite(r *http.Request, discussionID, threadID, commentID int64) error {
+	if h.database == nil {
+		return h.store.DeleteDiscussionComment(r.Context(), discussionID, threadID, commentID)
+	}
+	return actions.DeleteDiscussionReply(h.database.Context(r.Context()), discussionID, threadID, commentID)
+}
+
+func (h *handler) setDiscussionReplyHiddenWrite(r *http.Request, discussionID, threadID, commentID int64, reason string) error {
+	if h.database == nil {
+		return h.store.SetDiscussionCommentHidden(r.Context(), discussionID, threadID, commentID, reason)
+	}
+	return actions.SetDiscussionReplyHidden(h.database.Context(r.Context()), discussionID, threadID, commentID, reason)
 }
 
 func (h *handler) issueCommentRead(r *http.Request, issueID, commentID int64) (*store.Comment, error) {

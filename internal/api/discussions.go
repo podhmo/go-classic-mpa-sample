@@ -23,7 +23,7 @@ func (h *handler) listDiscussions(w http.ResponseWriter, r *http.Request, ws *st
 		Page:         queryPage(r),
 		PerPage:      min(queryInt(r, "per_page", defaultPerPage), maxPerPage),
 	}
-	discussions, total, err := h.store.ListDiscussions(r.Context(), ws.ID, f)
+	discussions, total, err := h.listDiscussionsRead(r, ws.ID, f)
 	if err != nil {
 		h.storeError(w, err)
 		return
@@ -45,15 +45,7 @@ func (h *handler) getDiscussion(w http.ResponseWriter, r *http.Request, ws *stor
 	if !ok {
 		return
 	}
-	d, err := h.store.GetDiscussion(r.Context(), id)
-	if err != nil {
-		h.storeError(w, err)
-		return
-	}
-	if !h.requireScope(w, ws, d.WorkspaceID) {
-		return
-	}
-	threads, err := h.store.ListDiscussionThreads(r.Context(), id)
+	d, threads, err := h.discussionDetailRead(r, ws.ID, id)
 	if err != nil {
 		h.storeError(w, err)
 		return
@@ -72,15 +64,7 @@ func (h *handler) discussionMarkdown(w http.ResponseWriter, r *http.Request, ws 
 	if !ok {
 		return
 	}
-	d, err := h.store.GetDiscussion(r.Context(), id)
-	if err != nil {
-		h.storeError(w, err)
-		return
-	}
-	if !h.requireScope(w, ws, d.WorkspaceID) {
-		return
-	}
-	threads, err := h.store.ListDiscussionThreads(r.Context(), id)
+	d, threads, err := h.discussionDetailRead(r, ws.ID, id)
 	if err != nil {
 		h.storeError(w, err)
 		return
@@ -130,12 +114,12 @@ func (h *handler) createDiscussion(w http.ResponseWriter, r *http.Request, ws *s
 		writeError(w, http.StatusUnprocessableEntity, "Validation failed.", fields(fe))
 		return
 	}
-	id, err := h.store.CreateDiscussion(r.Context(), ws.ID, input, actorID(r))
+	id, err := h.createDiscussionWrite(r, ws.ID, input, actorID(r))
 	if err != nil {
 		h.storeError(w, err)
 		return
 	}
-	d, err := h.store.GetDiscussion(r.Context(), id)
+	d, err := h.discussionInWorkspaceRead(r, ws.ID, id)
 	if err != nil {
 		h.storeError(w, err)
 		return
@@ -154,12 +138,9 @@ func (h *handler) updateDiscussion(w http.ResponseWriter, r *http.Request, ws *s
 	if !decodeBody(w, r, &in) {
 		return
 	}
-	d, err := h.store.GetDiscussion(r.Context(), id)
+	d, err := h.discussionInWorkspaceRead(r, ws.ID, id)
 	if err != nil {
 		h.storeError(w, err)
-		return
-	}
-	if !h.requireScope(w, ws, d.WorkspaceID) {
 		return
 	}
 	expected, ok := parseIfMatch(w, r)
@@ -204,11 +185,11 @@ func (h *handler) updateDiscussion(w http.ResponseWriter, r *http.Request, ws *s
 		writeError(w, http.StatusUnprocessableEntity, "Validation failed.", fields(fe))
 		return
 	}
-	if err := h.store.UpdateDiscussion(r.Context(), id, input); err != nil {
+	if err := h.updateDiscussionWrite(r, id, input); err != nil {
 		h.storeError(w, err)
 		return
 	}
-	d, err = h.store.GetDiscussion(r.Context(), id)
+	d, err = h.discussionInWorkspaceRead(r, ws.ID, id)
 	if err != nil {
 		h.storeError(w, err)
 		return
@@ -222,15 +203,11 @@ func (h *handler) deleteDiscussion(w http.ResponseWriter, r *http.Request, ws *s
 	if !ok {
 		return
 	}
-	d, err := h.store.GetDiscussion(r.Context(), id)
-	if err != nil {
+	if _, err := h.discussionInWorkspaceRead(r, ws.ID, id); err != nil {
 		h.storeError(w, err)
 		return
 	}
-	if !h.requireScope(w, ws, d.WorkspaceID) {
-		return
-	}
-	if err := h.store.DeleteDiscussion(r.Context(), id); err != nil {
+	if err := h.deleteDiscussionWrite(r, id); err != nil {
 		h.storeError(w, err)
 		return
 	}
@@ -255,20 +232,16 @@ func (h *handler) createDiscussionThread(w http.ResponseWriter, r *http.Request,
 		writeError(w, http.StatusUnprocessableEntity, "Validation failed.", map[string]string{"body": fe.Message})
 		return
 	}
-	d, err := h.store.GetDiscussion(r.Context(), id)
+	if _, err := h.discussionInWorkspaceRead(r, ws.ID, id); err != nil {
+		h.storeError(w, err)
+		return
+	}
+	tid, err := h.createDiscussionThreadWrite(r, id, body, actorID(r))
 	if err != nil {
 		h.storeError(w, err)
 		return
 	}
-	if !h.requireScope(w, ws, d.WorkspaceID) {
-		return
-	}
-	tid, err := h.store.CreateDiscussionThread(r.Context(), id, body, actorID(r))
-	if err != nil {
-		h.storeError(w, err)
-		return
-	}
-	t := findDiscussionThread(h.store, r, id, tid)
+	t := findDiscussionThread(h, r, id, tid)
 	if t == nil {
 		writeJSON(w, http.StatusCreated, map[string]any{"thread": map[string]any{"id": tid}})
 		return
@@ -298,20 +271,16 @@ func (h *handler) createDiscussionComment(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusUnprocessableEntity, "Validation failed.", map[string]string{"body": fe.Message})
 		return
 	}
-	d0, err := h.store.GetDiscussion(r.Context(), id)
+	if _, err := h.discussionInWorkspaceRead(r, ws.ID, id); err != nil {
+		h.storeError(w, err)
+		return
+	}
+	cid, err := h.createDiscussionReplyWrite(r, id, tid, body, actorID(r))
 	if err != nil {
 		h.storeError(w, err)
 		return
 	}
-	if !h.requireScope(w, ws, d0.WorkspaceID) {
-		return
-	}
-	cid, err := h.store.CreateDiscussionComment(r.Context(), id, tid, body, actorID(r))
-	if err != nil {
-		h.storeError(w, err)
-		return
-	}
-	t := findDiscussionThread(h.store, r, id, tid)
+	t := findDiscussionThread(h, r, id, tid)
 	if c := findDiscussionComment(t, cid); c != nil {
 		writeJSON(w, http.StatusCreated, map[string]any{"comment": discussionCommentDTO(c)})
 		return
@@ -319,17 +288,12 @@ func (h *handler) createDiscussionComment(w http.ResponseWriter, r *http.Request
 	writeJSON(w, http.StatusCreated, map[string]any{"comment": map[string]any{"id": cid}})
 }
 
-func findDiscussionThread(st Store, r *http.Request, discussionID, threadID int64) *store.DiscussionThread {
-	threads, err := st.ListDiscussionThreads(r.Context(), discussionID)
+func findDiscussionThread(h *handler, r *http.Request, discussionID, threadID int64) *store.DiscussionThread {
+	thread, err := h.discussionThreadRead(r, discussionID, threadID)
 	if err != nil {
 		return nil
 	}
-	for _, t := range threads {
-		if t.ID == threadID {
-			return t
-		}
-	}
-	return nil
+	return thread
 }
 
 func findDiscussionComment(t *store.DiscussionThread, id int64) *store.DiscussionComment {
@@ -366,15 +330,11 @@ func (h *handler) setThreadAnswer(w http.ResponseWriter, r *http.Request, ws *st
 		writeError(w, http.StatusUnprocessableEntity, "Validation failed.", map[string]string{"answer": "Answer is required."})
 		return
 	}
-	d, err := h.store.GetDiscussion(r.Context(), id)
-	if err != nil {
+	if _, err := h.discussionInWorkspaceRead(r, ws.ID, id); err != nil {
 		h.storeError(w, err)
 		return
 	}
-	if !h.requireScope(w, ws, d.WorkspaceID) {
-		return
-	}
-	if err := h.store.SetThreadAnswer(r.Context(), id, tid, *in.Answer); err != nil {
+	if err := h.setThreadAnswerWrite(r, id, tid, *in.Answer); err != nil {
 		h.storeError(w, err)
 		return
 	}
@@ -383,7 +343,7 @@ func (h *handler) setThreadAnswer(w http.ResponseWriter, r *http.Request, ws *st
 
 // GET /api/v1/discussion-categories → {"categories": [...]}
 func (h *handler) listDiscussionCategories(w http.ResponseWriter, r *http.Request) {
-	cats, err := h.store.ListDiscussionCategories(r.Context())
+	cats, err := h.discussionCategoriesRead(r)
 	if err != nil {
 		h.storeError(w, err)
 		return
@@ -486,7 +446,7 @@ func (h *handler) resolveCategoryID(r *http.Request, id int64, slug string) (int
 	if slug == "" {
 		return id, nil, nil
 	}
-	cats, err := h.store.ListDiscussionCategories(r.Context())
+	cats, err := h.discussionCategoriesRead(r)
 	if err != nil {
 		return 0, nil, err
 	}

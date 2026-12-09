@@ -84,15 +84,11 @@ func (h *handler) requireThread(w http.ResponseWriter, r *http.Request, ws *stor
 	if !ok {
 		return 0, nil, false
 	}
-	d, err := h.store.GetDiscussion(r.Context(), id)
-	if err != nil {
+	if _, err := h.discussionInWorkspaceRead(r, ws.ID, id); err != nil {
 		h.storeError(w, err)
 		return 0, nil, false
 	}
-	if !h.requireScope(w, ws, d.WorkspaceID) {
-		return 0, nil, false
-	}
-	t := findDiscussionThread(h.store, r, id, tid)
+	t := findDiscussionThread(h, r, id, tid)
 	if t == nil {
 		writeError(w, http.StatusNotFound, "Not found.", nil)
 		return 0, nil, false
@@ -238,11 +234,11 @@ func (h *handler) updateThread(w http.ResponseWriter, r *http.Request, ws *store
 	if !ok {
 		return
 	}
-	if err := h.store.UpdateDiscussionThreadVersion(r.Context(), id, t.ID, body, expected); err != nil {
+	if err := h.updateDiscussionThreadWrite(r, id, t.ID, body, expected); err != nil {
 		h.storeError(w, err)
 		return
 	}
-	if t := findDiscussionThread(h.store, r, id, t.ID); t != nil {
+	if t := findDiscussionThread(h, r, id, t.ID); t != nil {
 		writeJSON(w, http.StatusOK, map[string]any{"thread": discussionThreadDTO(t)})
 		return
 	}
@@ -256,7 +252,7 @@ func (h *handler) deleteThread(w http.ResponseWriter, r *http.Request, ws *store
 	if !ok {
 		return
 	}
-	if err := h.store.DeleteDiscussionThread(r.Context(), id, t.ID); err != nil {
+	if err := h.deleteDiscussionThreadWrite(r, id, t.ID); err != nil {
 		h.storeError(w, err)
 		return
 	}
@@ -285,11 +281,11 @@ func (h *handler) setThreadHidden(w http.ResponseWriter, r *http.Request, ws *st
 	if !ok {
 		return
 	}
-	if err := h.store.SetDiscussionThreadHidden(r.Context(), id, t.ID, reason); err != nil {
+	if err := h.setDiscussionThreadHiddenWrite(r, id, t.ID, reason); err != nil {
 		h.storeError(w, err)
 		return
 	}
-	if t := findDiscussionThread(h.store, r, id, t.ID); t != nil {
+	if t := findDiscussionThread(h, r, id, t.ID); t != nil {
 		writeJSON(w, http.StatusOK, map[string]any{"thread": discussionThreadDTO(t)})
 		return
 	}
@@ -310,11 +306,11 @@ func (h *handler) updateReply(w http.ResponseWriter, r *http.Request, ws *store.
 	if !ok {
 		return
 	}
-	if err := h.store.UpdateDiscussionCommentVersion(r.Context(), id, c.ThreadID, c.ID, body, expected); err != nil {
+	if err := h.updateDiscussionReplyWrite(r, id, c.ThreadID, c.ID, body, expected); err != nil {
 		h.storeError(w, err)
 		return
 	}
-	if t := findDiscussionThread(h.store, r, id, c.ThreadID); t != nil {
+	if t := findDiscussionThread(h, r, id, c.ThreadID); t != nil {
 		if c := findDiscussionComment(t, c.ID); c != nil {
 			writeJSON(w, http.StatusOK, map[string]any{"comment": discussionCommentDTO(c)})
 			return
@@ -329,7 +325,7 @@ func (h *handler) deleteReply(w http.ResponseWriter, r *http.Request, ws *store.
 	if !ok {
 		return
 	}
-	if err := h.store.DeleteDiscussionComment(r.Context(), id, c.ThreadID, c.ID); err != nil {
+	if err := h.deleteDiscussionReplyWrite(r, id, c.ThreadID, c.ID); err != nil {
 		h.storeError(w, err)
 		return
 	}
@@ -358,11 +354,11 @@ func (h *handler) setReplyHidden(w http.ResponseWriter, r *http.Request, ws *sto
 	if !ok {
 		return
 	}
-	if err := h.store.SetDiscussionCommentHidden(r.Context(), id, c.ThreadID, c.ID, reason); err != nil {
+	if err := h.setDiscussionReplyHiddenWrite(r, id, c.ThreadID, c.ID, reason); err != nil {
 		h.storeError(w, err)
 		return
 	}
-	if t := findDiscussionThread(h.store, r, id, c.ThreadID); t != nil {
+	if t := findDiscussionThread(h, r, id, c.ThreadID); t != nil {
 		if c := findDiscussionComment(t, c.ID); c != nil {
 			writeJSON(w, http.StatusOK, map[string]any{"comment": discussionCommentDTO(c)})
 			return

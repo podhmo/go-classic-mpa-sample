@@ -3,6 +3,7 @@
 package discussionload
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -159,9 +160,9 @@ func filteredDiscussions(wsID int64, f store.DiscussionListFilter) *model.Builde
 
 // ListDiscussions reads one browser list page with category/author/labels and
 // the answer existence aggregate eager-loaded, plus the total before pagination.
-func ListDiscussions(r *lweb.Request, wsID int64, f store.DiscussionListFilter) ([]*store.Discussion, int, error) {
+func ListDiscussions(ctx context.Context, wsID int64, f store.DiscussionListFilter) ([]*store.Discussion, int, error) {
 	filtered := filteredDiscussions(wsID, f)
-	total, err := filtered.Count(r)
+	total, err := filtered.Count(ctx)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -181,7 +182,7 @@ func ListDiscussions(r *lweb.Request, wsID int64, f store.DiscussionListFilter) 
 	} else {
 		query = query.OrderByDesc("created_at").OrderByDesc("id")
 	}
-	discussions, err := query.Get(r)
+	discussions, err := query.Get(ctx)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -193,8 +194,8 @@ func ListDiscussions(r *lweb.Request, wsID int64, f store.DiscussionListFilter) 
 }
 
 // ListCategories reads seed-defined discussion categories in display order.
-func ListCategories(r *lweb.Request) ([]*store.DiscussionCategory, error) {
-	categories, err := model.Query[models.DiscussionCategory]().OrderBy("name").Get(r)
+func ListCategories(ctx context.Context) ([]*store.DiscussionCategory, error) {
+	categories, err := model.Query[models.DiscussionCategory]().OrderBy("name").Get(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -209,11 +210,11 @@ func ListCategories(r *lweb.Request) ([]*store.DiscussionCategory, error) {
 // DiscussionInWorkspace resolves a summary projection only when the discussion
 // belongs to wsID; an id from another workspace is the same not-found as a
 // missing row.
-func DiscussionInWorkspace(r *lweb.Request, wsID, discussionID int64) (*store.Discussion, error) {
+func DiscussionInWorkspace(ctx context.Context, wsID, discussionID int64) (*store.Discussion, error) {
 	discussion, err := discussionSummaryQuery().
 		Where("id", "=", discussionID).
 		Where("workspace_id", "=", wsID).
-		First(r)
+		First(ctx)
 	if db.IsNotFound(err) {
 		return nil, store.ErrNotFound
 	}
@@ -223,8 +224,27 @@ func DiscussionInWorkspace(r *lweb.Request, wsID, discussionID int64) (*store.Di
 	return LegacyDiscussion(&discussion), nil
 }
 
-func discussionByID(r *lweb.Request, id int64) (*models.Discussion, error) {
-	discussion, err := discussionQuery().Where("id", "=", id).First(r)
+// DetailInWorkspace resolves a discussion and its nested posts only when the
+// discussion belongs to wsID. It is the machine/API shape; browser canonical
+// redirects still live in Load.
+func DetailInWorkspace(ctx context.Context, wsID, discussionID int64) (*store.Discussion, []*store.DiscussionThread, error) {
+	discussionModel, err := discussionByID(ctx, discussionID)
+	if err != nil {
+		return nil, nil, err
+	}
+	discussion := LegacyDiscussion(discussionModel)
+	if discussion.WorkspaceID != wsID {
+		return nil, nil, store.ErrNotFound
+	}
+	threads := make([]*store.DiscussionThread, 0, len(discussionModel.Threads))
+	for i := range discussionModel.Threads {
+		threads = append(threads, LegacyThread(&discussionModel.Threads[i]))
+	}
+	return discussion, threads, nil
+}
+
+func discussionByID(ctx context.Context, id int64) (*models.Discussion, error) {
+	discussion, err := discussionQuery().Where("id", "=", id).First(ctx)
 	if db.IsNotFound(err) {
 		return nil, store.ErrNotFound
 	}
@@ -280,6 +300,38 @@ func Load(r *lweb.Request) (Detail, error) {
 		threads = append(threads, LegacyThread(&discussionModel.Threads[i]))
 	}
 	return Detail{Base: base, Discussion: discussion, Threads: threads}, nil
+}
+
+// ThreadInDiscussion resolves one opening post with its replies and authors.
+func ThreadInDiscussion(ctx context.Context, discussionID, threadID int64) (*store.DiscussionThread, error) {
+	thread, err := model.Query[models.DiscussionThread]().
+		With("author").
+		WithQuery("comments", func(q *model.Builder[models.DiscussionComment]) *model.Builder[models.DiscussionComment] {
+			return q.OrderBy("created_at").OrderBy("id").With("author")
+		}).
+		Where("id", "=", threadID).
+		Where("discussion_id", "=", discussionID).
+		First(ctx)
+	if db.IsNotFound(err) {
+		return nil, store.ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return LegacyThread(&thread), nil
+}
+
+// ReplyInThread resolves one reply through its discussion/thread chain.
+func ReplyInThread(ctx context.Context, discussionID, threadID, commentID int64) (*store.DiscussionComment, error) {
+	thread, err := ThreadInDiscussion(ctx, discussionID, threadID)
+	if err != nil {
+		return nil, err
+	}
+	reply := FindReply(thread, commentID)
+	if reply == nil {
+		return nil, store.ErrNotFound
+	}
+	return reply, nil
 }
 
 func FindThread(threads []*store.DiscussionThread, id int64) *store.DiscussionThread {
