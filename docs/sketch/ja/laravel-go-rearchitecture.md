@@ -835,3 +835,9 @@ API token lookupを `internal/laravelapi.Tokens` へ移し、bearer middleware�
 
 kernelがtrailing slashを落とすため、trailing slash requestだけはouter stdlib compatibility pathに残した。credentialがない場合はAPI routeを登録しないfail-closed mountも維持する。feature testでmalformed JSONのfrozen error、canonical workspace list、trailing slash JSON 404を確認し、bootstrap testでcredentialなしのunmounted 404を確認した。`go test ./...`、`go vet ./...`、gofmtを通した。UI surfaceは触っていないため `make test-storybook` はこのsliceでは省略した。
 
+## 実装ログ: issues handler transitional dependencies の除去（2026-12-09）
+
+`handlers/issues` から request ごとにprivate structを組み立てる `dependencies` / `handlersFrom` を除いた。route actionとprivate helperはどちらもpackage-level functionとなり、event hubだけを必要とするlist/detail SSE endpointが `services.From(r).Hub` を直接引く。action間の薄いforwarderも残さず、`Index` / `Store` / `DetailEvents` などのexported function自体がimplementationを持つ。
+
+これは大型resourceをupstream Laravel Goのpackage-level action形へ寄せる最初のsliceである。`go test ./...`、`go vet ./...`、gofmt を通した。UI surface自体は変えていないため `make test-storybook` はこのsliceでは省略した。
+
