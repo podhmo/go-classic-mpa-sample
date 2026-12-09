@@ -17,8 +17,8 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/support/workspace"
 )
 
-func discussionSummaryQuery() *model.Builder[models.Discussion] {
-	return model.Query[models.Discussion]().
+func withDiscussionSummaryRelations(query *model.Builder[models.Discussion]) *model.Builder[models.Discussion] {
+	return query.
 		With("category", "author").
 		WithExists("answer_threads").
 		WithQuery("labels", func(q *model.Builder[models.Label]) *model.Builder[models.Label] {
@@ -26,8 +26,8 @@ func discussionSummaryQuery() *model.Builder[models.Discussion] {
 		})
 }
 
-func discussionQuery() *model.Builder[models.Discussion] {
-	return discussionSummaryQuery().
+func withDiscussionDetailRelations(query *model.Builder[models.Discussion]) *model.Builder[models.Discussion] {
+	return withDiscussionSummaryRelations(query).
 		WithQuery("threads", func(q *model.Builder[models.DiscussionThread]) *model.Builder[models.DiscussionThread] {
 			return q.OrderBy("created_at").OrderBy("id").
 				With("author").
@@ -35,6 +35,22 @@ func discussionQuery() *model.Builder[models.Discussion] {
 					return c.OrderBy("created_at").OrderBy("id").With("author")
 				})
 		})
+}
+
+func discussionSummaryQuery() *model.Builder[models.Discussion] {
+	return withDiscussionSummaryRelations(model.Query[models.Discussion]())
+}
+
+func workspaceDiscussionSummaryQuery(wsID int64) *model.Builder[models.Discussion] {
+	return withDiscussionSummaryRelations(model.Related[models.Discussion](&models.Workspace{ID: wsID}, "discussions"))
+}
+
+func discussionQuery() *model.Builder[models.Discussion] {
+	return withDiscussionDetailRelations(model.Query[models.Discussion]())
+}
+
+func workspaceDiscussionQuery(wsID int64) *model.Builder[models.Discussion] {
+	return withDiscussionDetailRelations(model.Related[models.Discussion](&models.Workspace{ID: wsID}, "discussions"))
 }
 
 // ListFilter controls ListDiscussions. Zero values apply the defaults
@@ -49,7 +65,7 @@ type ListFilter struct {
 }
 
 func filteredDiscussions(wsID int64, f ListFilter) *model.Builder[models.Discussion] {
-	query := discussionSummaryQuery().Where("workspace_id", "=", wsID)
+	query := workspaceDiscussionSummaryQuery(wsID)
 	if f.CategorySlug != "" {
 		query = query.WhereRelationEq("category", "slug", f.CategorySlug)
 	}
@@ -103,9 +119,8 @@ func ListCategories(ctx context.Context) ([]*models.DiscussionCategory, error) {
 // belongs to wsID; an id from another workspace is the same not-found as a
 // missing row.
 func DiscussionInWorkspace(ctx context.Context, wsID, discussionID int64) (*models.Discussion, error) {
-	discussion, err := discussionSummaryQuery().
+	discussion, err := workspaceDiscussionSummaryQuery(wsID).
 		Where("id", "=", discussionID).
-		Where("workspace_id", "=", wsID).
 		First(ctx)
 	if db.IsNotFound(err) {
 		return nil, sql.ErrNoRows
@@ -120,22 +135,21 @@ func DiscussionInWorkspace(ctx context.Context, wsID, discussionID int64) (*mode
 // discussion belongs to wsID. It is the machine/API shape; browser canonical
 // redirects still live in Load.
 func DetailInWorkspace(ctx context.Context, wsID, discussionID int64) (*models.Discussion, []models.DiscussionThread, error) {
-	discussionModel, err := discussionByID(ctx, discussionID)
+	discussionModel, err := workspaceDiscussionQuery(wsID).Where("id", "=", discussionID).First(ctx)
+	if db.IsNotFound(err) {
+		return nil, nil, sql.ErrNoRows
+	}
 	if err != nil {
 		return nil, nil, err
 	}
-	if discussionModel.WorkspaceID != wsID {
-		return nil, nil, sql.ErrNoRows
-	}
-	return discussionModel, discussionModel.Threads, nil
+	return &discussionModel, discussionModel.Threads, nil
 }
 
 // DiscussionFromRouteInWorkspace resolves the `{id}` discussion route
 // parameter as a summary projection only inside wsID. Cross-workspace IDs are
 // the same not-found as missing rows.
 func DiscussionFromRouteInWorkspace(r *lweb.Request, wsID int64) (*models.Discussion, error) {
-	discussion, err := discussionSummaryQuery().
-		Where("workspace_id", "=", wsID).
+	discussion, err := workspaceDiscussionSummaryQuery(wsID).
 		FromRoute(r, "id")
 	if db.IsNotFound(err) {
 		return nil, sql.ErrNoRows

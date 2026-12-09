@@ -203,14 +203,14 @@ func ListIssues(ctx context.Context, wsID int64, f ListFilter) ([]*models.Issue,
 // IssueInWorkspace resolves an issue only when it belongs to wsID; an id from
 // another workspace is the same not-found as a missing row.
 func IssueInWorkspace(ctx context.Context, wsID, issueID int64) (*models.Issue, error) {
-	issueModel, err := issueByID(ctx, issueID)
+	issueModel, err := workspaceIssueQuery(wsID).Where("id", "=", issueID).First(ctx)
+	if db.IsNotFound(err) {
+		return nil, sql.ErrNoRows
+	}
 	if err != nil {
 		return nil, err
 	}
-	if issueModel.WorkspaceID != wsID {
-		return nil, sql.ErrNoRows
-	}
-	return issueModel, nil
+	return &issueModel, nil
 }
 
 // ListComments reads an issue's timeline with authors through Laravel model

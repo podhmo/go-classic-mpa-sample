@@ -1471,3 +1471,6 @@ reply write queryのrootをthreadの `comments` relationshipへ移し、discussi
 ## 実装ログ: issue workspace scope の relationship query 化（2026-12-10）
 
 issue list/detail lookupとAPI patch writeのworkspace scopeをworkspace `issues` relationshipへ移した。label visibility内のworkspace条件はlabel ownershipなので残る。canonical workspace redirect/not-foundとlist feature testsを確認し、backend-only変更のため `make test-storybook` は省略した。
+## 実装ログ: discussion workspace scope の relationship query 化（2026-12-10）
+
+discussion list/summary/detail lookupをworkspace `discussions` relationshipへ移し、見落としていた `IssueInWorkspace` もrelationship queryへ揃えた。canonical workspace redirectとlist feature testsを確認し、backend-only変更のため `make test-storybook` は省略した。
