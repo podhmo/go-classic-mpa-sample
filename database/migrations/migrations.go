@@ -8,7 +8,7 @@ import (
 	"go.laravel.com/schema"
 	"go.laravel.com/session"
 
-	"github.com/podhmo/go-classic-mpa-sample/internal/store"
+	"github.com/podhmo/go-classic-mpa-sample/database/legacyschema"
 )
 
 // SchemaBaseline is the part OpenDatabase must apply before legacy store or
@@ -33,7 +33,7 @@ var All = []db.Migration{
 }
 
 func applyLegacySchemaBaseline(ctx context.Context) error {
-	return store.MigrateSchema(ctx, db.From(ctx).Pool())
+	return legacyschema.Migrate(ctx, db.From(ctx).Pool())
 }
 
 func dropLegacySessionsTable(ctx context.Context) error {

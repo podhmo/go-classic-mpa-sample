@@ -88,10 +88,10 @@ func main() {
 	}()
 	st := database.Store
 
-	// Master data (default workspace, discussion categories; labels come
-	// with the schema) is ensured on every start so the app functions on a
-	// fresh database. Demo data stays opt-in via -seed: without it the
-	// server starts with master data only.
+	// Master data (default workspace, discussion categories, shared labels)
+	// is ensured on every start so the app functions on a fresh database.
+	// Demo data stays opt-in via -seed: without it the server starts with
+	// master data only.
 	if err := seeders.EnsureMasterData(database.DB.Context(context.Background())); err != nil {
 		log.Fatalf("ensure master data: %v", err)
 	}

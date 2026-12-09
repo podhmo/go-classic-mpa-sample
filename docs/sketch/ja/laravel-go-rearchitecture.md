@@ -520,3 +520,9 @@ production schema bootstrapをLaravel migration ownershipへ寄せた。`bootstr
 legacy `sessions` tableはproduction browser authから既に外れているため、`2026_12_09_000100_drop_legacy_sessions_table` でproduction schemaからdropする。classic comparison corpusは `store.Open`/`FromDB` 経由でtableをrepairでき、production側の `store.FromMigratedDB` はlegacy session sweepをしない。これでlegacy session table/schema bootstrapのproduction依存はかなり削れた。残るschema owner問題は、domain table DDLそのものがまだ `internal/store` のlegacy migration chainに住んでいる点である。
 
 transaction/optimistic concurrency inventoryもあわせて確認した。issues/discussions/pulls/comments/workspacesのwrite actionは `db.TransactionWithAttempts` / `db.TransactionValueWithAttempts` 内でconditional updateと `RecordChange` を行い、label archiveだけはsingle writeなのでtransaction不要と判断する。pull mergeのgit subprocessだけは本質的にDB transaction外の副作用であり、DB側のreservation/status writeはtransaction化済みである。
+
+## 実装ログ: legacy schema chain の root database 移動（2026-12-09）
+
+squashed DDLと `user_version` v1–v11 migration chainを `internal/store/store.go` から root `database/legacyschema` へ移した。production Laravel baselineとclassic comparison corpusは同じfrozen baselineを共有するが、schema implementationはstore packageの所有物ではなくなった。migration内部を直接組み立てていたtestもlegacyschema packageへ移し、store testは `SchemaVersion` だけを確認する。
+
+これによりdomain table DDLは `internal/store` の外へ出た。chain自体は互換baselineなので削除せず、今後のschema変更は `database/migrations` のforward-only Laravel migrationへ足す。`sessions` tableだけはproduction drop後もcomparison corpusが `EnsureLegacySessions` でrepairできる。残るpersistence寄りの大きなlegacy依存は、opt-in demo dataが `Store.SeedDemoData` に住んでいる点である。

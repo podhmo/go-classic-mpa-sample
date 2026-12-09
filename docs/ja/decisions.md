@@ -1172,3 +1172,9 @@ store 側は create/delete だけでなく、list row に表示される title/c
 - `bootstrap.OpenDatabase` は legacy store migrationを直接呼ばず、Laravel migration tableで記録される `SchemaBaseline` だけを先に実行する。baselineは既存DB互換のため legacy `user_version` chainへdelegateする `NoTransaction` migrationであり、今後のschema変更はこのchainへ足さず forward-only Laravel migrationとして書く。
 - framework table migrationはapplication configをcontextから読むことがあるため、bootstrap段階ではdomain baselineだけを実行し、`laravel.New` 後のstartup migrationで残りを実行する。session tableは `SESSION_TABLE=laravel_sessions` のconfig反映後に作る。
 - production browser authはLaravel sessionのみなので、legacy `sessions` tableはstartup migrationでdropする。classic comparison corpusが同じDB fileを直接 `store.Open` した場合だけ、`store.FromDB` がlegacy session schemaをrepairする。productionの `store.FromMigratedDB` はlegacy session sweepをしない。
+
+## legacy schema baseline は root `database/legacyschema` へ移し、`internal/store` は schema owner にしない（2026-12-09）
+
+- legacy `user_version` migration chainとsquashed DDLを `internal/store` から root `database/legacyschema` へ移した。productionのLaravel baseline migrationとclassic comparison corpusの両方が同じ frozen baseline を呼ぶが、DDLのownerはpersistence implementationではなくdatabase packageである。
+- このchainは frozen baseline とし、今後のschema変更は `database/migrations` のforward-only Laravel migrationへ書く。migration内部testもlegacyschema packageへ移し、store testは公開済みschema versionだけを確認する。
+- legacy `sessions` repairだけはcomparison corpus用の別入口 `EnsureLegacySessions` に残す。production migrationはbaseline後にtableをdropし、このrepair pathを通らない。

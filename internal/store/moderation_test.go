@@ -2,9 +2,7 @@ package store
 
 import (
 	"context"
-	"database/sql"
 	"errors"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -429,71 +427,5 @@ func TestModerationEvents(t *testing.T) {
 		if c.Topic != st.topic || c.Kind != st.kind || c.Target != st.target || c.Parent != st.parent {
 			t.Fatalf("change[%d] (%s) = %+v", i, st.name, c)
 		}
-	}
-}
-
-// TestMigrateV4AddsColumns drives the upgrade path of the guarded ALTERs:
-// a pre-moderation table (v3 shape) gains the columns on Open.
-func TestMigrateV4AddsColumns(t *testing.T) {
-	ctx := context.Background()
-	path := filepath.Join(t.TempDir(), "v3.db")
-
-	// Build a database shaped like a v3 one: the moderation columns are
-	// absent and user_version is stamped 3. Running migrate() then runs
-	// only migrateV4.
-	db, err := sql.Open("sqlite", "file:"+path+"?_pragma=foreign_keys(1)")
-	if err != nil {
-		t.Fatalf("sql.Open: %v", err)
-	}
-	if _, err := db.ExecContext(ctx, `
-		CREATE TABLE comments (id INTEGER PRIMARY KEY, issue_id INTEGER, body TEXT, created_at INTEGER);
-		CREATE TABLE discussion_threads (id INTEGER PRIMARY KEY, discussion_id INTEGER, body TEXT, created_at INTEGER);
-		CREATE TABLE discussion_comments (id INTEGER PRIMARY KEY, thread_id INTEGER, body TEXT, created_at INTEGER);
-		INSERT INTO comments VALUES(1, 1, 'old', 0);
-		PRAGMA user_version = 3`); err != nil {
-		t.Fatalf("build v3 db: %v", err)
-	}
-	if err := db.Close(); err != nil {
-		t.Fatalf("close: %v", err)
-	}
-
-	// migrate() alone: Open would create the full schema first.
-	raw, err := sql.Open("sqlite", "file:"+path+"?_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)")
-	if err != nil {
-		t.Fatalf("reopen: %v", err)
-	}
-	defer raw.Close()
-	if err := migrate(ctx, raw); err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
-	var version int
-	if err := raw.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
-		t.Fatalf("user_version: %v", err)
-	}
-	if version != schemaVersion {
-		t.Fatalf("version = %d, want %d", version, schemaVersion)
-	}
-	for _, table := range []string{"comments", "discussion_threads", "discussion_comments"} {
-		var n int
-		if err := raw.QueryRowContext(ctx,
-			"SELECT COUNT(*) FROM pragma_table_info('"+table+"') WHERE name IN ('edited_at','hidden_at','hidden_reason')").Scan(&n); err != nil {
-			t.Fatalf("probe %s: %v", table, err)
-		}
-		if n != 3 {
-			t.Fatalf("%s gained %d moderation columns, want 3", table, n)
-		}
-	}
-	// Existing rows keep working — NULLs read back as unedited/visible.
-	var hid nullSQLiteTime
-	if err := raw.QueryRowContext(ctx, "SELECT hidden_at FROM comments WHERE id = 1").Scan(&hid); err != nil {
-		t.Fatalf("select: %v", err)
-	}
-	if hid.Valid {
-		t.Fatal("legacy row reads hidden")
-	}
-	// The CHECK lands on migrated columns too.
-	if _, err := raw.ExecContext(ctx,
-		"UPDATE comments SET hidden_reason = 'bogus' WHERE id = 1"); err == nil {
-		t.Fatal("CHECK constraint missing on migrated column")
 	}
 }

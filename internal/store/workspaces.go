@@ -1,5 +1,5 @@
-// Workspaces: GitHub-repository-like containers (see schemaDDL in
-// store.go). Every issue and discussion belongs to exactly one workspace; deleting a workspace cascades to its contents like a
+// Workspaces: GitHub-repository-like containers (see the frozen baseline in
+// database/legacyschema). Every issue and discussion belongs to exactly one workspace; deleting a workspace cascades to its contents like a
 // GitHub repository deletion. Design: docs/sketch/ja/workspaces.md.
 package store
 

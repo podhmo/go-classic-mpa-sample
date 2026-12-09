@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"github.com/podhmo/go-classic-mpa-sample/database/legacyschema"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -261,8 +262,8 @@ func TestMigrationFreshAndLegacyDB(t *testing.T) {
 	if err := s.db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
 		t.Fatalf("read user_version: %v", err)
 	}
-	if version != schemaVersion {
-		t.Errorf("fresh DB user_version = %d, want %d", version, schemaVersion)
+	if version != legacyschema.SchemaVersion() {
+		t.Errorf("fresh DB user_version = %d, want %d", version, legacyschema.SchemaVersion())
 	}
 	for _, q := range []string{
 		"SELECT workspace_id, author_id FROM issues LIMIT 0",
