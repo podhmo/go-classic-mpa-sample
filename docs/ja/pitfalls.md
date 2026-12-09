@@ -224,3 +224,7 @@ Laravel Go v0.3.0の `TrimStrings` / `ConvertEmptyStrings` はglobal middleware�
 ## QueryIntoのpre-populated defaultもvalidationされる（2026-12-10）
 
 `QueryInto` はmissing/invalid optional fieldをstarting valueへ戻すが、そのstarting value自体もvalidation対象である。例えばcanonical defaultが `newest` でaccepted explicit valueが `oldest` だけのsortでは、`Sort:"newest"` を初期値にすると `rule.In("oldest")` がdefaultへ失敗して400になる。zero defaultでbindingし、canonical defaultへの正規化はvalidation後に行う。
+
+## TrimStringsはbodyだけでなくquery inputにも効く（2026-12-10）
+
+Laravel Goの `queryData()` もrequest input transformsを通す。したがって `QueryInto` で受け取るlist search文字列はglobal `TrimStrings` 済みで、handler側の `strings.TrimSpace` は二重実装である。例外指定したfieldだけ手動境界を残し、通常のquery文字列はmiddlewareへ任せる。

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"log"
 	"net/http"
-	"strings"
 
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
@@ -119,7 +118,7 @@ func parsePullListFilter(r *lweb.Request) (pullload.ListFilter, bool, error) {
 	}
 	return pullload.ListFilter{
 		Status:  query.Status,
-		Query:   strings.TrimSpace(query.Query),
+		Query:   query.Query,
 		Sort:    query.Sort,
 		Page:    query.Page,
 		PerPage: pager.DefaultListPerPage,

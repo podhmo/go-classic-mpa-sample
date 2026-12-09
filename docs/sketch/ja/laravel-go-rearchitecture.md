@@ -1477,3 +1477,6 @@ discussion list/summary/detail lookupをworkspace `discussions` relationshipへ�
 ## 実装ログ: form trim 二重実装の整理（2026-12-10）
 
 auth/label formの手動 `TrimSpace` を削除し、whitespace auth validationとlabel create validation feature testsでglobal middleware semanticsを確認した。backend input handlingのみのため `make test-storybook` は省略した。
+## 実装ログ: list search query trim の middleware 一元化（2026-12-10）
+
+issue/discussion/pull listの手動query trimを削除し、leading/trailing space付き検索語のregression assertionsを追加した。backend query handlingのみのため `make test-storybook` は省略した。

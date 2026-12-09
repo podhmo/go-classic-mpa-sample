@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/podhmo/go-classic-mpa-sample/models"
@@ -135,7 +134,7 @@ func parseIssueListFilter(r *lweb.Request) (issueload.ListFilter, error) {
 	}
 	f := issueload.ListFilter{
 		Status:  query.Status,
-		Query:   strings.TrimSpace(query.Query),
+		Query:   query.Query,
 		Sort:    query.Sort,
 		Page:    query.Page,
 		PerPage: pager.DefaultListPerPage,

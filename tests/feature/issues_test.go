@@ -89,6 +89,9 @@ func TestIssueListLaravelFiltersPaginationAndLiveWiring(t *testing.T) {
 	client.Get(fmt.Sprintf("/w/default/issues?status=all&label=%d", label.ID)).AssertOK().
 		AssertSee("Showing 1–1 of 1 issues").
 		AssertSee("filter-me issue-20")
+	client.Get("/w/default/issues?q=+filter-me+").AssertOK().
+		AssertSee("Showing 1–20 of 21 issues").
+		AssertSee("filter-me issue-20")
 	client.Get("/w/default/issues?q=" + url.QueryEscape("is:closed")).AssertOK().
 		AssertSee("Showing 1–2 of 2 issues").
 		AssertSee("closed issue-00")

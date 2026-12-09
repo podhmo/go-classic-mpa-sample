@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
-	"strings"
 
 	"github.com/podhmo/go-classic-mpa-sample/models"
 	"go.laravel.com/urls"
@@ -140,7 +139,7 @@ func parseDiscussionListFilter(r *lweb.Request) (discussionload.ListFilter, erro
 	return discussionload.ListFilter{
 		CategorySlug: query.CategorySlug,
 		Answered:     query.Answered,
-		Query:        strings.TrimSpace(query.Query),
+		Query:        query.Query,
 		Sort:         query.Sort,
 		Page:         query.Page,
 		PerPage:      pager.DefaultListPerPage,

@@ -516,6 +516,15 @@ func TestPullListFilterAndPagination(t *testing.T) {
 		t.Fatalf("invalid optional sort/page should fall back to newest first page: status=%d body=%.200q", res.StatusCode, body)
 	}
 
+	res, err = srv.Client().Get(srv.URL + "/pulls?status=all&q=+topic+05+")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body = readBody(t, res)
+	if !strings.Contains(body, "topic 05") || strings.Contains(body, "topic 06") {
+		t.Errorf("middleware-trimmed filtered list did not isolate topic 05")
+	}
+
 	res, err = srv.Client().Get(srv.URL + "/pulls?status=bogus")
 	if err != nil {
 		t.Fatal(err)

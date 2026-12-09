@@ -174,6 +174,7 @@ func TestDiscussionListLaravelFiltersPaginationAndLiveWiring(t *testing.T) {
 		"/w/default/discussions?answered=yes":   {"Showing 1–1 of 1 discussions", "question in qa"},
 		"/w/default/discussions?answered=no":    {"Showing 1–20 of 21 discussions", "filter-me discussion-20"},
 		"/w/default/discussions?q=filter-me":    {"Showing 1–20 of 21 discussions", "filter-me discussion-20"},
+		"/w/default/discussions?q=+filter-me+":  {"Showing 1–20 of 21 discussions", "filter-me discussion-20"},
 		"/w/default/discussions?answered=bogus": {"Showing 1–20 of 22 discussions", "filter-me discussion-20"},
 	} {
 		client.Get(path).AssertOK().
