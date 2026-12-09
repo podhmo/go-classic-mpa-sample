@@ -21,8 +21,20 @@ import (
 
 var ErrAnchorPath = errors.New("pull comment anchor path is outside the diff")
 
-func BuildPRComment(ctx context.Context, repo services.PullRepo, pr *models.PullRequest, body, path, line, side string) (store.PRCommentInput, error) {
-	in := store.PRCommentInput{Body: strings.TrimSpace(body)}
+// PullCommentInput carries the validated body plus optional review anchor.
+// Empty Path means a conversation comment; anchored comments carry all of
+// Line/Side/AnchorSHA/DiffSnippet as the legacy-compatible projection.
+type PullCommentInput struct {
+	Body        string
+	Path        string
+	Line        int
+	Side        string
+	AnchorSHA   string
+	DiffSnippet string
+}
+
+func BuildPRComment(ctx context.Context, repo services.PullRepo, pr *models.PullRequest, body, path, line, side string) (PullCommentInput, error) {
+	in := PullCommentInput{Body: strings.TrimSpace(body)}
 	if path == "" {
 		return in, nil
 	}
@@ -77,7 +89,7 @@ func BuildPRComment(ctx context.Context, repo services.PullRepo, pr *models.Pull
 
 // CreatePRComment appends a conversation or anchored review comment, bumps
 // the pull's activity timestamp, and records its invalidation hint atomically.
-func CreatePRComment(ctx context.Context, prID int64, in store.PRCommentInput, authorID int64) (*models.PullComment, error) {
+func CreatePRComment(ctx context.Context, prID int64, in PullCommentInput, authorID int64) (*models.PullComment, error) {
 	if (in.Path == "") != (in.Line == 0) {
 		return nil, ErrInvalidAnchor
 	}

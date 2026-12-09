@@ -744,7 +744,7 @@ func (h *handler) createPRCommentWrite(r *http.Request, prID int64, input store.
 	if h.database == nil {
 		return h.store.CreatePRComment(r.Context(), prID, input, authorID)
 	}
-	comment, err := actions.CreatePRComment(h.database.Context(r.Context()), prID, input, authorID)
+	comment, err := actions.CreatePRComment(h.database.Context(r.Context()), prID, legacyconv.PullCommentInput(input), authorID)
 	if err != nil {
 		return 0, err
 	}
@@ -790,7 +790,7 @@ func (h *handler) markPullMergedWrite(ctx context.Context, id int64, info store.
 	if h.database == nil {
 		return h.store.MarkMergedWithReservation(ctx, id, info, token)
 	}
-	return actions.MarkPullMergedWithReservation(h.database.Context(ctx), id, info, token)
+	return actions.MarkPullMergedWithReservation(h.database.Context(ctx), id, legacyconv.PullMergeInfo(info), token)
 }
 
 func (h *handler) labelByIDRead(r *http.Request, id int64) (*store.Label, error) {

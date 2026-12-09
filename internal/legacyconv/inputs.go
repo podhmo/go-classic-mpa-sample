@@ -72,3 +72,21 @@ func PullInput(input store.PRInput) actions.PullInput {
 		ExpectedVersion: input.ExpectedVersion,
 	}
 }
+
+// PullCommentInput converts the frozen legacy pull comment input to the
+// production action input.
+func PullCommentInput(input store.PRCommentInput) actions.PullCommentInput {
+	return actions.PullCommentInput{
+		Body: input.Body, Path: input.Path, Line: input.Line, Side: input.Side,
+		AnchorSHA: input.AnchorSHA, DiffSnippet: input.DiffSnippet,
+	}
+}
+
+// PullMergeInfo converts the frozen legacy merge metadata to the production
+// action input.
+func PullMergeInfo(info store.PRMergeInfo) actions.PullMergeInfo {
+	return actions.PullMergeInfo{
+		MergeSHA: info.MergeSHA, MergeMethod: info.MergeMethod,
+		HeadSHA: info.HeadSHA, MergeBaseSHA: info.MergeBaseSHA,
+	}
+}

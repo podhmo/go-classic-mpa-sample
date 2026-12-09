@@ -12,6 +12,7 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
 
 ## To Be Implemented
 
+- [x] **pull comment input/merge metadata の production ownership化**: `store.PRCommentInput`/`store.PRMergeInfo`/`MergeGitTimeout` をproduction ownerへ移し、API/CLI boundaryだけlegacy DTOへ変換する。
 - [x] **pull input/filter/status constants の production ownership化**: `store.PRInput`/`store.PRListFilter` をproduction ownerへ移し、API/CLI boundaryだけlegacy DTOへ変換する。pull status constantsは `models.PullStatus*` 側を正にする。
 - [x] **pull entity projection の production model 化**: pull list/detail/conversation/file comment readをlegacy `store.PullRequest`/`store.PRComment`から `models.PullRequest`/`models.PullComment`へ寄せ、git diff helper・API/CLI・pull markdown exportのboundary conversionを明示する。
 - [x] **issue/discussion input/filter/patch/status constants の production ownership化**: `store.IssueInput`/`IssuePatch`/`ListFilter`/`DiscussionInput`/`DiscussionListFilter` と status/format/search constantsをproduction ownerへ移し、API/CLI boundaryだけlegacy DTOへ変換する。

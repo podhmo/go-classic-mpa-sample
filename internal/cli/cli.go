@@ -412,7 +412,7 @@ func (b localBackend) MarkMerged(ctx context.Context, id int64, mi store.PRMerge
 	if _, err := b.GetPullRequest(ctx, id); err != nil {
 		return err
 	}
-	return actions.MarkMerged(b.conn.Context(ctx), id, mi)
+	return actions.MarkMerged(b.conn.Context(ctx), id, legacyconv.PullMergeInfo(mi))
 }
 
 func (b localBackend) ReserveMerge(ctx context.Context, id int64) (int64, error) {
@@ -427,14 +427,14 @@ func (b localBackend) ReleaseMerge(ctx context.Context, id int64, token int64) e
 }
 
 func (b localBackend) MarkMergedWithReservation(ctx context.Context, id int64, mi store.PRMergeInfo, token int64) error {
-	return actions.MarkPullMergedWithReservation(b.conn.Context(ctx), id, mi, token)
+	return actions.MarkPullMergedWithReservation(b.conn.Context(ctx), id, legacyconv.PullMergeInfo(mi), token)
 }
 
 func (b localBackend) CreatePRComment(ctx context.Context, prID int64, in store.PRCommentInput, authorID int64) (int64, error) {
 	if _, err := b.GetPullRequest(ctx, prID); err != nil {
 		return 0, err
 	}
-	comment, err := actions.CreatePRComment(b.conn.Context(ctx), prID, in, authorID)
+	comment, err := actions.CreatePRComment(b.conn.Context(ctx), prID, legacyconv.PullCommentInput(in), authorID)
 	if err != nil {
 		return 0, err
 	}

@@ -14,7 +14,6 @@ import (
 
 	"github.com/podhmo/go-classic-mpa-sample/internal/events"
 	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
-	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	"github.com/podhmo/go-classic-mpa-sample/models"
 	"github.com/podhmo/go-classic-mpa-sample/services"
 )
@@ -264,8 +263,20 @@ func RepairPullPin(ctx context.Context, repo services.PullRepo, pr *models.PullR
 }
 
 // mergeLease bounds a merge reservation. The git operation uses the shorter
-// store.MergeGitTimeout, so expiry is only crash recovery for a lost owner.
-const mergeLease = 5 * time.Minute
+// MergeGitTimeout, so expiry is only crash recovery for a lost owner.
+const (
+	mergeLease      = 5 * time.Minute
+	MergeGitTimeout = 2 * time.Minute
+)
+
+// PullMergeInfo records the git-side merge result the caller already
+// performed.
+type PullMergeInfo struct {
+	MergeSHA     string
+	MergeMethod  string
+	HeadSHA      string
+	MergeBaseSHA string
+}
 
 func reserveMerge(ctx context.Context, id int64) (int64, error) {
 	now := time.Now().UTC()
@@ -308,7 +319,7 @@ func releaseMerge(ctx context.Context, id int64, token int64) error {
 	return err
 }
 
-func markMergedWithReservation(ctx context.Context, id int64, info store.PRMergeInfo, token int64) error {
+func markMergedWithReservation(ctx context.Context, id int64, info PullMergeInfo, token int64) error {
 	return db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
 		now := time.Now().UTC()
 		query := db.Table("pull_requests").Where("id", "=", id).Where("status", "=", models.PullStatusOpen)
@@ -367,14 +378,14 @@ func ReleasePullMerge(ctx context.Context, id int64, token int64) error {
 
 // MarkPullMergedWithReservation records a merge performed by the caller while
 // proving ownership of token.
-func MarkPullMergedWithReservation(ctx context.Context, id int64, info store.PRMergeInfo, token int64) error {
+func MarkPullMergedWithReservation(ctx context.Context, id int64, info PullMergeInfo, token int64) error {
 	return markMergedWithReservation(ctx, id, info, token)
 }
 
 // MarkMerged records a merge performed by the caller without an active
 // reservation token. CLI local mode owns the git merge itself and uses this
 // compatibility boundary.
-func MarkMerged(ctx context.Context, id int64, info store.PRMergeInfo) error {
+func MarkMerged(ctx context.Context, id int64, info PullMergeInfo) error {
 	return markMergedWithReservation(ctx, id, info, 0)
 }
 
@@ -392,7 +403,7 @@ func MergePull(ctx context.Context, repo services.PullRepo, pr *models.PullReque
 		}
 	}()
 
-	mergeCtx, stopMerge := context.WithTimeout(ctx, store.MergeGitTimeout)
+	mergeCtx, stopMerge := context.WithTimeout(ctx, MergeGitTimeout)
 	res, err := repo.Merge(mergeCtx, pr.BaseRef, pr.HeadRef, method, message)
 	stopMerge()
 	if err != nil {
@@ -402,7 +413,7 @@ func MergePull(ctx context.Context, repo services.PullRepo, pr *models.PullReque
 	if err := repo.UpdatePin(ctx, pr.ID, res.HeadSHA); err != nil {
 		log.Printf("actions: pulls: pin #%d on merge: %v", pr.ID, err)
 	}
-	if err := markMergedWithReservation(ctx, pr.ID, store.PRMergeInfo{
+	if err := markMergedWithReservation(ctx, pr.ID, PullMergeInfo{
 		MergeSHA:     res.MergeSHA,
 		MergeMethod:  string(res.Method),
 		HeadSHA:      res.HeadSHA,

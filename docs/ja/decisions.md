@@ -1267,3 +1267,8 @@ store 側は create/delete だけでなく、list row に表示される title/c
 - pull create/update inputは `actions.PullInput`、list filterはread ownerの `support/pullload.ListFilter` が持つ。browser handlerはlegacy `store.PRInput`/`store.PRListFilter` を組み立てず、production typeを直接使う。
 - pull statusは `models.PullStatusOpen/Closed/Merged` がproductionの正であり、legacy `store.PRStatus*` はfrozen wire/test fixture側の値として残す。pagination boundsはissue/discussionと同じく `support/pager` を使う。
 - `/api/v1` と `zatu` local backendはlegacy input/filterを外部contractに保持するため、`internal/legacyconv.PullInput`/`PullFilter` でproduction typeへ明示変換する。
+
+## pull comment input/merge metadata も production owner を持つ（2026-12-09）
+
+- pull comment inputは `actions.PullCommentInput`、merge metadataは `actions.PullMergeInfo`、merge git timeoutは `actions.MergeGitTimeout` がproductionの正である。browser handler/actionはlegacy `store.PRCommentInput`/`store.PRMergeInfo` を使わない。
+- `/api/v1` と `zatu` local backendはfrozen legacy input/metadataを外部contractに保持するため、`internal/legacyconv.PullCommentInput`/`PullMergeInfo` でproduction action inputへ明示変換する。legacy timeoutはclassic compatibility implementationに残し、production browser merge pathはactions側のtimeoutを使う。

@@ -634,3 +634,9 @@ upstreamにない intentional divergenceは変えない。SQLite/legacy schema c
 pull entity projectionのmodel化に続き、pull create/update inputとlist filterもlegacy `store` typeから外した。browser formは `actions.PullInput`、list readは `support/pullload.ListFilter` を直接使い、status判定とfilter defaultは `models.PullStatus*` を正にする。pagination boundsはissue/discussionと同じ `support/pager` へ揃えた。
 
 `/api/v1` と `zatu` local backendはfrozen `store.PRInput`/`store.PRListFilter` を外部contractに保つため、`internal/legacyconv` に `PullInput`/`PullFilter` conversionを追加した。これで主要entityのbrowser read/write input/filterはproduction ownerへ移り、残るlegacy依存はvalidation helper/limits、pull comment/merge metadata input、classic comparison implementation本体である。
+
+## 実装ログ: pull comment input/merge metadata の production ownership化（2026-12-09）
+
+pull commentの入力型とmerge完了メタデータもlegacy `store` から切り離した。`actions.BuildPRComment`/`CreatePRComment` は `actions.PullCommentInput`、merge writeは `actions.PullMergeInfo` を受け取り、browser merge pathのgit timeoutも `actions.MergeGitTimeout` が持つ。これでpull browser workflowはentity projection、list filter、create/update input、review comment input、merge metadataまでproduction typeで閉じる。
+
+`/api/v1` と `zatu` local backendは引き続きfrozen `store.PRCommentInput`/`store.PRMergeInfo` をwire/local backend contractに使い、`internal/legacyconv` で変換する。残る主要なlegacy依存はvalidation helper/limitsとclassic comparison implementation本体であり、次はvalidation ownershipをproduction側へ寄せる。
