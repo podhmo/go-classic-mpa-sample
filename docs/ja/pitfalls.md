@@ -97,3 +97,5 @@
 
 - `go.laravel.com` を minigo source interpretation に任せると、起動時の terminal detection 経由で `x/sys` の `syscall.Signal` 初期化に到達して story render が落ちる。framework 境界は compiled host として bind し、story 側は薄い print/replay だけにする。
 - Laravel `web.Event` v0.2.0/v0.3.0 には `retry:` field がない。legacy SSE の先頭 `retry: 3000` は写経できないので、browser default（3秒）に依存する差分として明示する。
+- このリポジトリには root `go.mod` のほかに `cmd/storybook/go.mod` がある。root 側で `go.laravel.com` を upgrade しても nested module の indirect version は自動で追随せず、`cd cmd/storybook && go test` が `go mod tidy` を要求する。framework upgrade 時は nested module でも `go mod tidy` / `make test-storybook` を確認する。
+- concrete pointer を interface 引数へ直接渡すと nil pointer でも non-nil interface になる。repo optional な dependency を interface injection へ変えるときは、production 側で `if repo != nil` のときだけ interface 変数へ代入しないと「repo なし」判定が静かに反転する。

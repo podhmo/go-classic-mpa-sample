@@ -9,6 +9,7 @@
 | # | 重要度 | 状態 | 概要 | 詳細 |
 |---|--------|------|------|------|
 | 25 | nit | 未修正 | 部分更新の append パスで "Last updated" メタ行が stale | PR #49 の Devin Review 指摘から発覚した同種問題: コメント/返信の部分投稿（`createComment`/`createDiscussionComment` の `X-Partial` 応答）は store の `updated_at` を進めるが、fragment は新 `<li>` のみを返すためヘッダの "Last updated" がリロードまで古いまま。answer swap 側は `discussion_meta` ノード同梱で解決済み（PR #49）。append モードは全ノードを挿入先へ追加する設計なので、自己ターゲットする swap ノードを混ぜるにはプロトコル拡張（例: `data-swap` 印付きノードは `replaceWith`）が要る → TODO.md にタスク記録済 |
+| 44 | nit | 部分緩和 | legacy pulls の nav workspace は「default」というコメントながら slug 昇順の先頭を使う | `internal/web/pulls.go` の `navWorkspace` は `ListWorkspaces` の先頭を返すため、`aaa` のような default より先の slug があると header の Issues/Discussions link が default 以外へ向く。Laravel metadata shell（list/create/edit）では default workspace 優先・なければ先頭に揃えたが、未移行の detail/files/merge 系は legacy のまま。pulls browser cleanup までに最終挙動を統一する |
 
 ## 修正済み
 

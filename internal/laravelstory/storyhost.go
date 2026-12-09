@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/podhmo/go-classic-mpa-sample/internal/events"
+	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
 	"github.com/podhmo/go-classic-mpa-sample/internal/laravelapp"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 )
@@ -51,6 +52,12 @@ var fixtureDiscussionThreads = []*store.DiscussionThread{
 		{ID: 502, ThreadID: 401, Body: "Hidden reply fixture.", Version: 1, CreatedAt: time.Date(2026, 12, 5, 10, 20, 0, 0, time.UTC), Moderation: store.Moderation{Hidden: true, HiddenReason: store.HideReasonOutdated}},
 	}},
 	{ID: 402, DiscussionID: 202, IsAnswer: true, Body: "Accepted answer fixture.", Version: 1, CreatedAt: time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC)},
+}
+
+var fixturePulls = []*store.PullRequest{
+	{ID: 601, BaseRef: "refs/heads/main", HeadRef: "refs/heads/feat/live-fragments", Title: "Refetch pull fragments after SSE hints", Body: "Laravel pull fixture.", Status: store.PRStatusOpen, Version: 1, CreatedAt: time.Date(2026, 12, 6, 8, 0, 0, 0, time.UTC), UpdatedAt: time.Date(2026, 12, 6, 8, 0, 0, 0, time.UTC)},
+	{ID: 602, BaseRef: "refs/heads/main", HeadRef: "refs/heads/feat/review-anchors", Title: "Anchor review comments to diff lines", Body: "Fixture.", Status: store.PRStatusMerged, Version: 2, CreatedAt: time.Date(2026, 12, 5, 8, 0, 0, 0, time.UTC), UpdatedAt: time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC)},
+	{ID: 603, BaseRef: "refs/heads/main", HeadRef: "refs/heads/feat/pin-repair", Title: "Repair stale pull pins", Body: "Fixture.", Status: store.PRStatusClosed, Version: 1, CreatedAt: time.Date(2026, 12, 4, 8, 0, 0, 0, time.UTC), UpdatedAt: time.Date(2026, 12, 4, 9, 0, 0, 0, time.UTC)},
 }
 
 var fixtureIssues = []*store.Issue{
@@ -153,6 +160,58 @@ func (s fixtureStore) CreateWorkspace(context.Context, store.WorkspaceInput) (in
 
 func (s fixtureStore) DeleteWorkspace(context.Context, string) error {
 	panic("storybook: DeleteWorkspace not implemented")
+}
+
+func (s fixtureStore) ListPullRequests(_ context.Context, f store.PRListFilter) ([]*store.PullRequest, int, error) {
+	out := make([]*store.PullRequest, 0, len(fixturePulls))
+	status := f.Status
+	if status == "" {
+		status = store.PRStatusOpen
+	}
+	query := strings.ToLower(f.Query)
+	for _, pr := range fixturePulls {
+		if status != "all" && pr.Status != status {
+			continue
+		}
+		if query != "" && !strings.Contains(strings.ToLower(pr.Title), query) && !strings.Contains(strings.ToLower(pr.Body), query) {
+			continue
+		}
+		out = append(out, pr)
+	}
+	if f.Sort == "oldest" {
+		for i, j := 0, len(out)-1; i < j; i, j = i+1, j-1 {
+			out[i], out[j] = out[j], out[i]
+		}
+	}
+	total := len(out)
+	page := max(f.Page, 1)
+	perPage := f.PerPage
+	if perPage <= 0 {
+		perPage = store.DefaultListPerPage
+	}
+	start := (page - 1) * perPage
+	if start >= len(out) {
+		return []*store.PullRequest{}, total, nil
+	}
+	end := min(start+perPage, len(out))
+	return out[start:end], total, nil
+}
+
+func (s fixtureStore) GetPullRequest(_ context.Context, id int64) (*store.PullRequest, error) {
+	for _, pr := range fixturePulls {
+		if pr.ID == id {
+			return pr, nil
+		}
+	}
+	return nil, store.ErrNotFound
+}
+
+func (s fixtureStore) CreatePullRequest(context.Context, store.PRInput, int64, func(int64) error) (int64, error) {
+	panic("storybook: CreatePullRequest not implemented")
+}
+
+func (s fixtureStore) UpdatePullRequest(context.Context, int64, store.PRInput) error {
+	panic("storybook: UpdatePullRequest not implemented")
 }
 
 var fixtureLabels = []*store.Label{
@@ -400,11 +459,44 @@ func appFor(fixtureName string) (*laravelappShim, error) {
 }
 
 func appForBasePath(fixtureName, basePath string) (*laravelappShim, error) {
-	app, err := laravelapp.NewStorybook(fixtureStore{workspaces: fixture(fixtureName), labels: fixtureLabels}, http.NotFoundHandler(), false, events.NewHub(), slog.New(slog.NewTextHandler(io.Discard, nil)), basePath)
+	app, err := laravelapp.NewStorybook(fixtureStore{workspaces: fixture(fixtureName), labels: fixtureLabels}, http.NotFoundHandler(), fixturePullRepo{}, events.NewHub(), slog.New(slog.NewTextHandler(io.Discard, nil)), basePath)
 	if err != nil {
 		return nil, err
 	}
 	return &laravelappShim{app: app}, nil
+}
+
+type fixturePullRepo struct{}
+
+func (fixturePullRepo) Refs(context.Context) ([]gitrepo.RefName, error) {
+	return []gitrepo.RefName{
+		{Name: "refs/heads/main", Short: "main"},
+		{Name: "refs/heads/feat/live-fragments", Short: "feat/live-fragments"},
+		{Name: "refs/heads/feat/review-anchors", Short: "feat/review-anchors"},
+		{Name: "refs/heads/feat/pin-repair", Short: "feat/pin-repair"},
+	}, nil
+}
+
+func (fixturePullRepo) CurrentBranch(context.Context) (string, error) {
+	return "refs/heads/feat/live-fragments", nil
+}
+
+func (fixturePullRepo) NormalizeRef(_ context.Context, ref string) (string, error) {
+	if ref == "" {
+		return "", gitrepo.ErrBadRef
+	}
+	if strings.HasPrefix(ref, "refs/") {
+		return ref, nil
+	}
+	return "refs/heads/" + ref, nil
+}
+
+func (fixturePullRepo) RevParse(context.Context, string) (string, error) {
+	return "0123456789abcdef0123456789abcdef01234567", nil
+}
+
+func (fixturePullRepo) PinHead(context.Context, int64, string) error {
+	return nil
 }
 
 // laravelappShim hides the concrete framework type inside the host boundary.

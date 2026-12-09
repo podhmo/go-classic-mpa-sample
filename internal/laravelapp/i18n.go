@@ -67,6 +67,8 @@ func viewFuncs(ctx context.Context, pullsOn bool) template.FuncMap {
 		"maxTitleLen":    func() int { return store.MaxTitleRunes },
 		"issueStatusURL": issueStatusURL,
 		"issueLabelURL":  issueLabelURL,
+		"pullStatusURL":  pullStatusURL,
+		"shortRef":       shortPullRef,
 		"markdownWS":     legacyweb.RenderMarkdownForWorkspace,
 		"authorName":     func(u *store.User) string { return legacyweb.AuthorNameFor(lang(), u) },
 		"hideReasons":    func() []string { return store.HideReasons },

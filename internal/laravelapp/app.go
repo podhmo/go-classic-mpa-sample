@@ -32,6 +32,7 @@ type appStore interface {
 	labelStore
 	issueStore
 	discussionStore
+	pullStore
 }
 
 // securityHeaders applies the same policy as the legacy application to routes
@@ -84,28 +85,28 @@ func FrontController(app, legacy http.Handler) http.Handler {
 // is intentionally ephemeral: the experiment does not persist Laravel session
 // state across restarts, while the legacy application keeps its own separate
 // session cookie.
-func New(st appStore, legacy http.Handler, pullsOn bool, hub *events.Hub) (*laravel.App, error) {
-	return NewWithLogger(st, legacy, pullsOn, hub, nil)
+func New(st appStore, legacy http.Handler, repo PullRepo, hub *events.Hub) (*laravel.App, error) {
+	return NewWithLogger(st, legacy, repo, hub, nil)
 }
 
 // NewWithLogger is New with an explicit framework logger. The storybook uses
 // it to keep request logs out of the captured story body.
-func NewWithLogger(st appStore, legacy http.Handler, pullsOn bool, hub *events.Hub, logger *slog.Logger) (*laravel.App, error) {
-	return newWithConfigure(st, legacy, pullsOn, hub, logger, nil)
+func NewWithLogger(st appStore, legacy http.Handler, repo PullRepo, hub *events.Hub, logger *slog.Logger) (*laravel.App, error) {
+	return newWithConfigure(st, legacy, repo, hub, logger, nil)
 }
 
 // NewStorybook is NewWithLogger for the fixture-only storybook. Debug mode is
 // safe there and enables Laravel's disk-backed view loading; basePath is the
 // source directory containing resources/views. Production serving continues
 // to use New/NewWithLogger with debug pages disabled and embedded views.
-func NewStorybook(st appStore, legacy http.Handler, pullsOn bool, hub *events.Hub, logger *slog.Logger, basePath string) (*laravel.App, error) {
-	return newWithConfigure(st, legacy, pullsOn, hub, logger, func(cfg *config.Config, _ *config.Env) {
+func NewStorybook(st appStore, legacy http.Handler, repo PullRepo, hub *events.Hub, logger *slog.Logger, basePath string) (*laravel.App, error) {
+	return newWithConfigure(st, legacy, repo, hub, logger, func(cfg *config.Config, _ *config.Env) {
 		cfg.App.Debug = true
 		cfg.App.BasePath = basePath
 	})
 }
 
-func newWithConfigure(st appStore, legacy http.Handler, pullsOn bool, hub *events.Hub, logger *slog.Logger, configure func(*config.Config, *config.Env)) (*laravel.App, error) {
+func newWithConfigure(st appStore, legacy http.Handler, repo PullRepo, hub *events.Hub, logger *slog.Logger, configure func(*config.Config, *config.Env)) (*laravel.App, error) {
 	cfg := config.Default()
 	cfg.App.Name = "Zatudan"
 	cfg.App.Env = config.Local
@@ -127,6 +128,7 @@ func newWithConfigure(st appStore, legacy http.Handler, pullsOn bool, hub *event
 	issues := &Issues{store: st, hub: hub}
 	discussions := &Discussions{store: st, hub: hub}
 	preview := &Preview{store: st}
+	pulls := &Pulls{store: st, repo: repo}
 	auth := &Auth{store: st}
 	compat := &LegacyCompat{store: st, legacy: legacy}
 
@@ -212,6 +214,14 @@ func newWithConfigure(st appStore, legacy http.Handler, pullsOn bool, hub *event
 				localized(route.Post("/w/{workspace}/labels/{id}/edit", labels.Update)).Name("labels.update")
 				localized(route.Post("/w/{workspace}/labels/{id}/archive", labels.Archive)).Name("labels.archive")
 
+				if repo != nil {
+					localized(route.Get("/pulls", pulls.Index)).Name("pulls.index")
+					localized(route.Get("/pulls/new", pulls.Create)).Name("pulls.create")
+					localized(route.Post("/pulls", pulls.Store)).Name("pulls.store")
+					localized(route.Get("/pulls/{id}/edit", pulls.Edit)).Name("pulls.edit")
+					localized(route.Post("/pulls/{id}/edit", pulls.Update)).Name("pulls.update")
+				}
+
 				// Workspace-less compatibility redirects keep the legacy method/body
 				// forwarding contract. Register them as standard handlers so Laravel
 				// does not parse or consume the body before the redirect.
@@ -227,7 +237,7 @@ func newWithConfigure(st appStore, legacy http.Handler, pullsOn bool, hub *event
 		},
 		Views: resources.Views,
 		ViewFuncs: func(ctx context.Context) template.FuncMap {
-			return viewFuncs(ctx, pullsOn)
+			return viewFuncs(ctx, repo != nil)
 		},
 		Middleware: func(m *laravel.Middleware, cfg *config.Config) {
 			// The legacy application has no method spoofing or browser CORS

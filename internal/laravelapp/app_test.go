@@ -34,7 +34,7 @@ func newExperimentServer(t *testing.T) (*httptest.Server, *store.Store) {
 	}
 
 	legacy := legacyweb.New(st, legacyweb.WithAPIToken("test-token"))
-	app, err := New(st, legacy, false, events.NewHub())
+	app, err := New(st, legacy, nil, events.NewHub())
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -630,7 +630,7 @@ func TestWorkspaceEventsUsesLaravelEventStream(t *testing.T) {
 	}
 	hub := events.NewHub()
 	legacy := legacyweb.New(st)
-	app, err := New(st, legacy, false, hub)
+	app, err := New(st, legacy, nil, hub)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1513,7 +1513,7 @@ func TestIssueEventsUsesLaravelEventStream(t *testing.T) {
 	}
 	hub := events.NewHub()
 	legacy := legacyweb.New(st)
-	app, err := New(st, legacy, false, hub)
+	app, err := New(st, legacy, nil, hub)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1570,7 +1570,7 @@ func TestDiscussionEventsOutliveServerWriteTimeout(t *testing.T) {
 	}
 	hub := events.NewHub()
 	legacy := legacyweb.New(st)
-	app, err := New(st, legacy, false, hub)
+	app, err := New(st, legacy, nil, hub)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -2731,7 +2731,7 @@ func TestDiscussionEventsUsesLaravelEventStream(t *testing.T) {
 	}
 	hub := events.NewHub()
 	legacy := legacyweb.New(st)
-	app, err := New(st, legacy, false, hub)
+	app, err := New(st, legacy, nil, hub)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -3487,7 +3487,7 @@ func TestIssueMarkdownAndDetailEventsUseLaravelRoutes(t *testing.T) {
 	}
 	hub := events.NewHub()
 	legacy := legacyweb.New(st)
-	app, err := New(st, legacy, false, hub)
+	app, err := New(st, legacy, nil, hub)
 	if err != nil {
 		t.Fatal(err)
 	}

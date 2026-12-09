@@ -401,3 +401,22 @@ pulls は issues/discussions より境界が大きい。browser page が DB meta
 repo dependency は `cmd/zatudan` で解決した `*gitrepo.Repo` を Laravel app へ渡し、handler 側は必要な git operation だけの consumer-defined interface に依存させる。git subprocess の ownership は `internal/gitrepo` に残し、Laravel handler から直接 `os/exec` しない。storybook や unit test では fake repo を差せるようにするが、contract test は実 git repo を使う。
 
 layout の workspace 取り扱いも既存と異なる。pulls は workspace-independent で URL は `/pulls` 直下だが、header の Issues/Discussions link には workspace slug が要る。legacy と同じく default workspace を nav 専用データとして渡し、resource scope とはみなさない。
+
+## 24. pulls metadata shell slice（2026-12-09）
+
+`GET /pulls`、`GET /pulls/new` + `POST /pulls`、`GET/POST /pulls/{id}/edit` を Laravel route/view へ移した。detail 自体はまだ legacy fallback のため、作成/更新成功後の 303 は legacy detail へ進む strangler 期間の形になる。
+
+実装メモ:
+
+- `laravelapp.New` の `pullsOn bool` をやめ、metadata shell が必要とする `Refs` / `CurrentBranch` / `NormalizeRef` / `RevParse` / `PinHead` だけを持つ `PullRepo` interface を受けるようにした。production では `*gitrepo.Repo`、storybook では fixed refs を返す fake repo を使う。`*gitrepo.Repo` nil を直接 interface へ入れると non-nil interface になるため、`cmd/zatudan` では nil check 後に代入する。
+- list の status/q/sort/page contract は legacy と同じ。未知 status は 404、out-of-range page は last page clamp、1ページ20件。row は workspace-independent な PR のまま、layout の Issues/Discussions link 用にだけ default workspace（なければ先頭）を view model へ載せる。legacy `navWorkspace` はコメント上 default と書きつつ実装は slug 昇順の先頭だったため、ここだけ意図的に default 優先へ寄せた。残存 legacy pulls page との一時差分は bugs.md #44 に記録した。
+- create form の base は `refs/heads/main` → `refs/heads/master`、head は current branch を既定にする。POST では short ref も `NormalizeRef` で canonical 化し、base/head SHA resolve 後に store row を作り、作成直後に `refs/zatudan/pr/<id>/head` へ pin する。
+- create validation は共通 contract に寄せた。no-JS では redirect-back + flashed errors/old input、`X-Partial` では 422 form fragment + current-request-only old input。成功 partial は `data-partial-redirect` fragment。refs だけ typed validation では表しにくいので、git lookup 後の error を `InputError` field `refs` へ写像した。
+- edit は base/head immutable のまま title/body/version だけを更新する。missing/non-positive version は unconditional update にせず 409、stale positive version は store の version conflict として 409。
+- duplicate open pair は 409、same normalized ref は 422。現状は framework generic error page で、legacy styled error body の完全 parity ではない。detail/mutation slice で error rendering を扱うかは後続判断とする。
+
+server-side feature test では、GET form の CSRF/select options、CSRF mismatch 403 + `X-CSRF-Error`、short ref normalization、作成 pin、duplicate/same-ref status、validation redirect-back/old input、partial 422 fragment、partial success redirect fragment、filter/search/pagination clamp、edit version hidden、更新結果、version conflict を固定した。storybook には pull list/create/edit storyを追加し、fake repo/fake fixture で render できるようにした。`make test-storybook` も通過。
+
+upgrade 後の追加摩擦として、root `go.mod` を v0.3.0 に上げても `cmd/storybook/go.mod` の indirect `go.laravel.com` は v0.2.0 のまま残り、nested module test が `go mod tidy` を要求した。今回は storybook module も v0.3.0 へ tidy した。framework upgrade 時は root だけでなく nested module まで確認する必要がある。
+
+minigo/x/storybook 側の新しい不足は出なかった。compiled host boundary のまま fake repo を constructor injection できたため、pulls fixture のために minigo 側へ迂回は追加していない。

@@ -138,7 +138,11 @@ func main() {
 	go st.WatchChanges(ctx, watermark, hub.Publish)
 
 	legacyHandler := web.New(st, web.WithAPIToken(*apiToken), web.WithAPIEnabled(*apiToken != "" || hasAPITokens), web.WithHub(hub), web.WithRepo(repo))
-	laravelApp, err := laravelapp.New(st, legacyHandler, repo != nil, hub)
+	var pullRepo laravelapp.PullRepo
+	if repo != nil {
+		pullRepo = repo
+	}
+	laravelApp, err := laravelapp.New(st, legacyHandler, pullRepo, hub)
 	if err != nil {
 		log.Fatalf("build Laravel Go experiment: %v", err)
 	}

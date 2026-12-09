@@ -165,6 +165,28 @@ func StoryLaravelDiscussionDelete() {
 	fmt.Print(laravelstory.RenderPage("/w/default/discussions/201/delete", "default"))
 }
 
+// StoryLaravelPullList renders the migrated pull request list with refs,
+// status filters, and pagination metadata.
+//
+//storybook:group renderLaravelPullIndex
+func StoryLaravelPullList() {
+	fmt.Print(laravelstory.RenderPage("/pulls?status=all", "default"))
+}
+
+// StoryLaravelPullCreate renders the migrated pull creation form.
+//
+//storybook:group renderLaravelPullCreate
+func StoryLaravelPullCreate() {
+	fmt.Print(laravelstory.RenderPage("/pulls/new", "default"))
+}
+
+// StoryLaravelPullEdit renders the migrated pull edit form with immutable refs.
+//
+//storybook:group renderLaravelPullEdit
+func StoryLaravelPullEdit() {
+	fmt.Print(laravelstory.RenderPage("/pulls/601/edit", "default"))
+}
+
 // StoryLaravelWorkspaceList renders the migrated workspace index with
 // several rows, counts, and the live-update fragment/script wiring.
 //

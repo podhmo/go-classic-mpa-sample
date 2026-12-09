@@ -1076,3 +1076,9 @@ store 側は create/delete だけでなく、list row に表示される title/c
 - **git mutation は最後**: close/reopen、repair-pin、merge は repo 書き込み・pin・merge reservation・timeout・conflict/dirty/concurrent update を持つ独立した高风险境界。read/comment UI の parity を先に固定してから移す。
 - **ownership を混ぜない**: git subprocess と merge/pin semantics は `internal/gitrepo`、metadata/comment/moderation/change events の system of record は `internal/store`、Laravel 側は browser route/view/form validation/CSRF/SSE/fragment だけを持つ。API/CLI は browser migration で ownership を変えない。pulls は workspace-independent のまま `/pulls` 直下に置き、nav の Issues/Discussions 用にだけ default workspace を view model へ載せる。repo が nil のときは route/nav を出さない。
 - **SSE は invalidation-only**: event payload は変更対象の hint で、fragment endpoint が store と live git data を読み直して HTML を返す。git 側の外部 push は SSE で拾わず、都度計算の表示鮮度に依存する既存設計を変えない。
+
+## Laravel pulls shell は bool ではなく consumer-defined repo interface を inject する（2026-12-09）
+
+- **`pullsOn bool` は捨てる**: list/create/edit は `Refs`・`NormalizeRef`・`RevParse`・`PinHead` を必要とするため、route/nav の有無だけの bool では shell を実装できない。`laravelapp.New` は metadata shell が使う operation だけを持つ `PullRepo` interface を受け、`*gitrepo.Repo` はそれを満たす1実装に留める。
+- **production では nil を明示的に interface へ変換する**: `*gitrepo.Repo` の nil をそのまま interface 引数へ渡すと non-nil interface になり、repo 無効環境でも `/pulls` route/nav が出る。`cmd/zatudan` では `repo != nil` のときだけ `PullRepo` へ代入する。
+- **storybook fixture は git subprocess を持たない**: `fixturePullRepo` が refs/current branch の fixed corpus を返し、fixture store は static PR rows を返す。storybook では render contract だけを見て、create pin や merge semantics は実 git repo を使う feature test に残す。

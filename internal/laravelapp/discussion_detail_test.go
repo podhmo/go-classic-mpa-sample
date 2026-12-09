@@ -611,7 +611,7 @@ func TestDiscussionMarkdownAndDetailEventsUseLaravelRoutes(t *testing.T) {
 	}
 	hub := events.NewHub()
 	legacy := legacyweb.New(st)
-	app, err := New(st, legacy, false, hub)
+	app, err := New(st, legacy, nil, hub)
 	if err != nil {
 		t.Fatal(err)
 	}
