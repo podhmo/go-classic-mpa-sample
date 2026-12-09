@@ -20,6 +20,11 @@
 - **stateless redirect endpoint では Laravel session/CSRF middleware を外す**: web middleware group に入れただけの GET redirect でも `zatudan_laravel_session` と `XSRF-TOKEN` が新規発行され、legacy にない Set-Cookie になった。`/`` と `/locale` は `StartSession` / `ValidateCSRFToken` を外し、`lang` cookie だけを返す。
 - **locale normalize rule は legacy catalog 側の helper を共有する**: Laravel 側へ `en`/`ja` list を写さず、`legacyweb.NormalizeLang` を使う。plaintext cookie contract は `EncryptCookies` の `lang` exception が既に担う。
 
+## legacy browser fallback解体の終了条件（2026-12-09、Laravel Go リアーキテクチャ）
+
+- **productionのlegacy browser fallbackはstyled 404だけのnarrow adapterとして解体完了とみなす**: workspaceless compatibility redirectはLaravel handler、browser resource pageはLaravel routes、`/static`は `resources` + `bootstrap.MountStatic`、`/api/v1`は `internal/api` + `bootstrap.MountAPI` へ分離済み。`web.NewFallback` が残るのはstyled 404とstdlib trailing slash/405 semanticsを保つためで、browser feature ownershipではない。
+- **classic `internal/web` renderer/template/storyはproduction fallbackではなくcomparison corpusとして残す**: unified storybookのclassic laneとlegacy contract testが参照する。削除はLaravel側のUI coverageがclassic corpusを不要にすると判断できたときの別タスクとし、リアーキテクチャ上のproduction構造からは切り離されたものとして扱う。
+
 ## Laravel shell/static/API boundary（2026-12-09、Laravel Go 移植実験）
 
 - **home と `/locale` は Laravel へ移す**: どちらも browser shell の small endpoint で、workspace lookup、Referer sanitization、plaintext lang cookie の parity を feature test で固定できる。legacy 側実装は strangler 期間の direct mount/storybook 互換のため一旦残す。

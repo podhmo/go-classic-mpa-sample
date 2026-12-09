@@ -496,3 +496,9 @@ feature helperもproductionと同じく `NewFallback + MountAPI` 構成へ揃え
 `/static/` のembedded assetとcache/ETag/gzip/versioned import logicを `internal/web` から root `resources` へ移した。URL surface (`/static/<name>?v=<hash>`)、exact path allowlist、immutable cache、Speculation Rules media typeは変えない。productionでは `web.NewFallback` からも外し、`bootstrap.MountStatic` がAPIと同様にlegacy fallbackの前でserveする。full classic comparison corpus (`web.New`) だけは direct mount用に同じresources handlerを内部へ残す。
 
 これでlegacy fallbackのbrowser面はstyled 404だけになった。外部mountでもsecurity headersが欠けないよう `MountStatic` はlegacyと同じdefense-in-depth header/Varyを付ける。storybookは FileServerでdisk assetをlive reloadする必要があるため、classic bookは `resources/static` を指す。single-book Makefile targetも `-static ../../resources/static` を明示する。
+
+## 実装ログ: legacy browser fallback解体の完了判断（2026-12-09）
+
+production compositionをinventoryすると、`web.NewFallback` に残るbrowser面はstyled 404だけになった。workspaceless compatibility redirectはLaravel handler、resource pageはLaravel routes、`/static`はresources/bootstrap、`/api/v1`はinternal/api/bootstrapへ分離済みである。したがってlegacy browser fallback解体タスクは完了とみなす。
+
+classic `internal/web` のrenderer/template/storyはproduction fallbackとしてではなく、unified storybookのclassic laneとlegacy contract testのcomparison corpusとして残す。corpus自体の削除は別判断であり、Laravel自然構成への移行を阻害するものではなくなった。
