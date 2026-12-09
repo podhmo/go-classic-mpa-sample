@@ -1429,3 +1429,6 @@ markdown preview endpointをlocale middlewareでnamed routeから生成し、lay
 ## 実装ログ: markdown preview 入力境界の確認（2026-12-10）
 
 preview入力をframework bindingへ寄せるsliceを試し、global `TrimStrings` がroute `Without` で外せずmarkdown leading whitespaceが失われることを確認したためraw form再読へ戻した。whitespace preservation regression testを追加し、backend-only確認のため `make test-storybook` は省略した。
+## 実装ログ: pull files redirect の named route 化（2026-12-10）
+
+anchored pull comment作成後のfiles redirectを `pulls.files` から生成するようにした。plain/anchored/edge-whitespace comment feature testsを確認し、backend-only変更のため `make test-storybook` は省略した。

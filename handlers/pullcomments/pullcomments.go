@@ -211,7 +211,11 @@ func Store(r *lweb.Request) *lweb.Response {
 	commentID := comment.ID
 	if !partial.Wants(r) {
 		if in.Path != "" || form.Back == "files" {
-			return lweb.Redirect(fmt.Sprintf("%s/files#comment-%d", detailURL, commentID)).WithStatus(http.StatusSeeOther)
+			filesURL, err := routepath.Path(r, "pulls.files", "id", page.PR.ID)
+			if err != nil {
+				return lweb.Fail(err)
+			}
+			return lweb.Redirect(fmt.Sprintf("%s#comment-%d", filesURL, commentID)).WithStatus(http.StatusSeeOther)
 		}
 		return lweb.Redirect(fmt.Sprintf("%s#comment-%d", detailURL, commentID)).WithStatus(http.StatusSeeOther)
 	}

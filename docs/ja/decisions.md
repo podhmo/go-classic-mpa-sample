@@ -1929,3 +1929,7 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 ## markdown previewはframework bindingへ移さずraw form再読を残す（2026-12-10）
 
 - `TrimStrings` はglobal middlewareでroute単位の `Without` 対象外なので、preview routeだけ外してframework bindingへ寄せることはできない。`body` をglobal exceptionへ入れるとpersisted create/edit formのtrim semanticsまで変わる。markdown whitespace保持がwire contractなので、previewだけraw form再読を残し、leading-space regression testで固定する。
+
+## pull files redirectもcollection detailのsuffix連結ではなくnamed routeを使う（2026-12-10）
+
+- anchored/back=filesなcomment作成後の遷移先はpull detail URLへ `/files` を連結するのではなく `pulls.files` routeから生成し、comment anchor fragmentだけhandlerで付ける。detail/showとfilesが同じprefixを共有する現行shapeへの依存をhandlerへ残さない。
