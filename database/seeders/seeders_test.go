@@ -12,6 +12,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/database/factories"
 	"github.com/podhmo/go-classic-mpa-sample/database/migrations"
 	"github.com/podhmo/go-classic-mpa-sample/models"
+	"github.com/podhmo/go-classic-mpa-sample/support/passwordauth"
 )
 
 func openTestDatabase(t *testing.T) context.Context {
@@ -151,6 +152,28 @@ func TestEnsureDemoDataSeedsDemoCorpusIdempotently(t *testing.T) {
 	}
 	if demoUsers != 1 {
 		t.Fatalf("demo users = %d, want 1", demoUsers)
+	}
+
+	issue, err := model.Query[models.Issue]().With("labels").Where("title", "=", "Crash when opening an empty project").First(ctx)
+	if err != nil {
+		t.Fatalf("seeded issue: %v", err)
+	}
+	if issue.Status != models.IssueStatusOpen || len(issue.Labels) != 1 || issue.Labels[0].Name != "Bug" || issue.CreatedAt.IsZero() || issue.UpdatedAt.IsZero() {
+		t.Fatalf("seeded issue projection = %+v", issue)
+	}
+	qa, err := model.Query[models.Discussion]().WithExists("answer_threads").Where("title", "=", "Why is my CSV export empty?").First(ctx)
+	if err != nil {
+		t.Fatalf("seeded qa discussion: %v", err)
+	}
+	if !qa.Answered || !qa.UpdatedAt.After(qa.CreatedAt) {
+		t.Fatalf("seeded qa discussion = %+v", qa)
+	}
+	demo, err := model.Query[models.User]().Where("name", "=", "demo").First(ctx)
+	if err != nil {
+		t.Fatalf("demo user: %v", err)
+	}
+	if demo.Password == nil || !passwordauth.VerifyBcryptPassword("demo", *demo.Password) {
+		t.Fatal("demo user password is not the runtime bcrypt demo hash")
 	}
 
 	if err := EnsureDemoData(ctx); err != nil {

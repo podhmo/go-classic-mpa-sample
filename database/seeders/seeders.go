@@ -88,9 +88,9 @@ func EnsureMasterData(ctx context.Context) error {
 	})
 }
 
-// EnsureDemoData applies the opt-in demo corpus through Laravel's database
-// context. Production startup and init use this entry point; the plain-SQL
-// implementation remains shared with the classic store compatibility wrapper.
+// EnsureDemoData applies the opt-in demo corpus through Laravel models. The
+// plain-SQL implementation remains only for the frozen classic compatibility
+// wrapper.
 func EnsureDemoData(ctx context.Context) error {
-	return demoseed.Seed(ctx, db.From(ctx).Pool())
+	return demoseed.SeedModels(ctx)
 }

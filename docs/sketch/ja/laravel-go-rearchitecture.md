@@ -1123,3 +1123,6 @@ SSE invalidation hint/hubを `internal/events` からroot `liveupdates` へ移�
 ## 実装ログ: pull merge lease predicate の builder query 化（2026-12-10）
 
 pull delete/close/reserve/unowned-mergeのexpiry predicateを`WhereRaw`から`WhereGroup(WhereNull OR <=)`へ移した。OR条件の括弧はmerge lease correctnessなので`WhereGroup`で保持し、時間比較とtoken ownership semanticsは変えない。`go test ./actions ./tests/feature -run 'TestPull(Status|Merge|Delete|Close|Reopen)' -count=1` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。
+## 実装ログ: demo seed の production model/query-builder 化（2026-12-10）
+
+`EnsureDemoData`をplain SQL `demoseed.Seed`から`demoseed.SeedModels`へ切り替え、demo issues/comments/discussions/threads/replies/demo userをmodel create、issue-label pivotをquery builder insertで作るようにした。historical timestampとanswer flag、idempotent re-seed、missing labelのquiet skip、classic plain SQL wrapperは維持する。`TestEnsureDemoDataSeedsDemoCorpusIdempotently`へlabel relation、answer aggregate、bcrypt demo credentialのassertionを足し、`go test ./database/demoseed ./database/seeders -count=1` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。

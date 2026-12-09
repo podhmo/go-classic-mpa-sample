@@ -5,6 +5,10 @@ import (
 	"database/sql"
 	"time"
 
+	"go.laravel.com/db"
+	"go.laravel.com/model"
+
+	"github.com/podhmo/go-classic-mpa-sample/models"
 	"github.com/podhmo/go-classic-mpa-sample/support/passwordauth"
 )
 
@@ -45,6 +49,196 @@ func SeedCategories(ctx context.Context, db *sql.DB) error {
 		return err
 	}
 	return tx.Commit()
+}
+
+// SeedModels inserts the same demo corpus through Laravel models and the
+// query builder. The plain-SQL Seed remains for the frozen classic
+// compatibility path; production seeders use this model-owned implementation.
+func SeedModels(ctx context.Context) error {
+	return db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
+		issues, err := model.Query[models.Issue]().Count(ctx)
+		if err != nil {
+			return err
+		}
+		if issues == 0 {
+			if err := seedIssuesAndLabelsModels(ctx); err != nil {
+				return err
+			}
+		}
+
+		categories, err := model.Query[models.DiscussionCategory]().Count(ctx)
+		if err != nil {
+			return err
+		}
+		if categories == 0 {
+			for _, c := range seedCategoryRows {
+				category := models.DiscussionCategory{Name: c.Name, Slug: c.Slug, Description: c.Description, Format: c.Format}
+				if err := model.Create(ctx, &category); err != nil {
+					return err
+				}
+			}
+		}
+
+		discussions, err := model.Query[models.Discussion]().Count(ctx)
+		if err != nil {
+			return err
+		}
+		if discussions == 0 {
+			if err := seedDiscussionsModels(ctx); err != nil {
+				return err
+			}
+		}
+
+		demoUsers, err := model.Query[models.User]().Where("name", "=", "demo").Count(ctx)
+		if err != nil {
+			return err
+		}
+		if demoUsers == 0 {
+			demoHash, err := passwordauth.HashBcryptPassword("demo")
+			if err != nil {
+				return err
+			}
+			user := models.User{Name: "demo", Password: &demoHash, CreatedAt: time.Now().UTC()}
+			if err := model.Create(ctx, &user); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+func seedModelTime(now time.Time, age time.Duration) time.Time {
+	return time.Unix(now.Add(-age).Unix(), 0).UTC()
+}
+
+func seedWorkspaceModel(ctx context.Context) (*models.Workspace, error) {
+	workspace, err := model.Query[models.Workspace]().Where("slug", "=", models.DefaultWorkspaceSlug).First(ctx)
+	if err == nil {
+		return &workspace, nil
+	}
+	if !db.IsNotFound(err) {
+		return nil, err
+	}
+	workspace, err = model.Query[models.Workspace]().OrderBy("id").First(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return &workspace, nil
+}
+
+func seedIssuesAndLabelsModels(ctx context.Context) error {
+	workspace, err := seedWorkspaceModel(ctx)
+	if err != nil {
+		return err
+	}
+	labels, err := model.Query[models.Label]().
+		WhereNull("workspace_id").
+		Where("kind", "=", seedKindLabelIssue).
+		Where("archived", "=", false).
+		Get(ctx)
+	if err != nil {
+		return err
+	}
+	labelIDs := map[string]int64{}
+	for _, label := range labels {
+		labelIDs[label.Name] = label.ID
+	}
+
+	now := time.Now().UTC()
+	for _, si := range seedIssues {
+		created := seedModelTime(now, si.age)
+		updated := created
+		if si.status == seedStatusClosed {
+			updated = seedModelTime(now, si.age-4*time.Hour)
+		}
+		issue := models.Issue{
+			WorkspaceID: workspace.ID,
+			Title:       si.title,
+			Body:        si.body,
+			Status:      si.status,
+			CreatedAt:   created,
+			UpdatedAt:   updated,
+		}
+		if err := model.Create(ctx, &issue); err != nil {
+			return err
+		}
+		for _, name := range si.labels {
+			labelID, ok := labelIDs[name]
+			if !ok {
+				continue
+			}
+			if err := db.Table("issue_labels").Insert(ctx, db.Values{"issue_id": issue.ID, "label_id": labelID}); err != nil {
+				return err
+			}
+		}
+		for _, c := range si.comments {
+			comment := models.Comment{IssueID: issue.ID, Body: c.body, CreatedAt: seedModelTime(now, c.age)}
+			if err := model.Create(ctx, &comment); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func seedDiscussionsModels(ctx context.Context) error {
+	workspace, err := seedWorkspaceModel(ctx)
+	if err != nil {
+		return err
+	}
+	categories, err := model.Query[models.DiscussionCategory]().Get(ctx)
+	if err != nil {
+		return err
+	}
+	categoryIDs := map[string]int64{}
+	for _, category := range categories {
+		categoryIDs[category.Slug] = category.ID
+	}
+
+	now := time.Now().UTC()
+	for _, sd := range seedDiscussionRows {
+		created := seedModelTime(now, sd.age)
+		updated := created
+		for _, thread := range sd.threads {
+			if at := seedModelTime(now, thread.age); at.After(updated) {
+				updated = at
+			}
+			for _, comment := range thread.comments {
+				if at := seedModelTime(now, comment.age); at.After(updated) {
+					updated = at
+				}
+			}
+		}
+		discussion := models.Discussion{
+			WorkspaceID: workspace.ID,
+			CategoryID:  categoryIDs[sd.category],
+			Title:       sd.title,
+			Body:        sd.body,
+			CreatedAt:   created,
+			UpdatedAt:   updated,
+		}
+		if err := model.Create(ctx, &discussion); err != nil {
+			return err
+		}
+		for _, seedThread := range sd.threads {
+			thread := models.DiscussionThread{
+				DiscussionID: discussion.ID,
+				IsAnswer:     seedThread.isAnswer,
+				Body:         seedThread.body,
+				CreatedAt:    seedModelTime(now, seedThread.age),
+			}
+			if err := model.Create(ctx, &thread); err != nil {
+				return err
+			}
+			for _, seedComment := range seedThread.comments {
+				comment := models.DiscussionComment{ThreadID: thread.ID, Body: seedComment.body, CreatedAt: seedModelTime(now, seedComment.age)}
+				if err := model.Create(ctx, &comment); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	return nil
 }
 
 type seedComment struct {

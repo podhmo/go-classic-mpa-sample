@@ -1501,3 +1501,8 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 
 - `internal/events` の `Change`/`Hub` はupstream framework event/listenerではなく、changes tableをwrite-through logとするSSE invalidation hint配送である。root `events` へ移すとframework eventと誤認するため、root `liveupdates` というdomain名へ移した。
 - production actionsとfrozen classic storeは同じhint contractを参照するが、ownershipはpersistence implementationではなくlive-update contract packageにある。`services.Services` は引き続きshared `*liveupdates.Hub` をthin wiringとして持ち、framework `event.Dispatch` / `listeners.All` へは分離しない。
+
+## demo seed production path は model/query builder が持つ（2026-12-10）
+
+- `database/demoseed` のfixed corpusはshared fixture dataだが、production `EnsureDemoData` はplain SQLへ落とさず `demoseed.SeedModels` 経由でmodel createとquery-builder pivot insertを使う。historical `created_at`/`updated_at` はdemo fixtureの意味なのでnon-zero timestampをmodelへ明示し、zero timestampの自動採番には依存しない。
+- frozen classic storeの `SeedDemoData` wrapperは引き続きplain SQL `demoseed.Seed` を使う。同じcorpusを2箇所へ複写せず、implementationだけproduction/classicで分ける。
