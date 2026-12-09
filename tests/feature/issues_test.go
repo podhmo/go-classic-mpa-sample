@@ -454,79 +454,52 @@ func TestIssueCreatePartialPostUses422FormAndRedirectFragment(t *testing.T) {
 }
 
 func TestIssueEditUsesLaravelRoutes(t *testing.T) {
-	srv, st := newExperimentServer(t)
-	defer srv.Close()
-	client := experimentClient(t)
+	client := tests.New(t)
+	ws, err := model.Query[models.Workspace]().Where("slug", "=", "default").First(client.Context())
+	if err != nil {
+		t.Fatalf("default workspace: %v", err)
+	}
+	label := client.Create(factories.Label.For("workspace", ws), func(label *models.Label) {
+		label.Name = "edit-issue-label"
+		label.Color = "#123456"
+	})
+	issue, err := actions.CreateIssue(client.Context(), ws.ID, actions.IssueInput{
+		Title:    "before issue edit",
+		Body:     "before **body**",
+		LabelIDs: []int64{label.ID},
+	}, 0)
+	if err != nil {
+		t.Fatalf("create issue: %v", err)
+	}
 
-	labelID, err := st.CreateLabel(t.Context(), 1, store.KindLabelIssue, store.LabelInput{Name: "edit-issue-label", Color: "#123456"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	issueID, err := st.CreateIssue(t.Context(), 1, store.IssueInput{Title: "before issue edit", Body: "before **body**", LabelIDs: []int64{labelID}}, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	path := fmt.Sprintf("/w/default/issues/%d/edit", issueID)
-	res, err := client.Get(srv.URL + path)
-	if err != nil {
-		t.Fatalf("GET edit: %v", err)
-	}
-	formHTML := readBody(t, res)
-	if res.StatusCode != http.StatusOK {
-		t.Fatalf("GET edit status = %d, want 200", res.StatusCode)
-	}
-	for _, want := range []string{
-		`action="/w/default/issues/` + strconv.FormatInt(issueID, 10) + `/edit"`,
-		`value="before issue edit"`,
-		`before **body**`,
-		`name="version" value="1"`,
-		`name="label_id[]"`,
-		`page-form.js`,
-		`partial-submit.js`,
-	} {
-		if !strings.Contains(formHTML, want) {
-			t.Errorf("edit form missing %q", want)
-		}
-	}
-	token := csrfToken(t, formHTML)
+	editURL := fmt.Sprintf("/w/default/issues/%d/edit", issue.ID)
+	client.Get(editURL).AssertOK().
+		AssertSee(`action="` + editURL + `"`).
+		AssertSee(`value="before issue edit"`).
+		AssertSee(`before **body**`).
+		AssertSee(`name="version" value="1"`).
+		AssertSee(`name="label_id[]"`).
+		AssertSee(`page-form.js`).
+		AssertSee(`partial-submit.js`)
 
-	draftKey := "draft:anonymous:/w/default/issues/" + strconv.FormatInt(issueID, 10) + "/edit:f-body:version=1"
-	res, err = client.PostForm(srv.URL+path, url.Values{
-		"_token":    {token},
+	draftKey := "draft:anonymous:/w/default/issues/" + strconv.FormatInt(issue.ID, 10) + "/edit:f-body:version=1"
+	res := client.WithoutRedirects().Post(editURL, url.Values{
 		"title":     {"after issue edit"},
 		"body":      {"after **body**"},
 		"version":   {"1"},
 		"draft_key": {draftKey},
 	})
+	res.AssertStatus(http.StatusSeeOther).
+		AssertRedirect(fmt.Sprintf("/w/default/issues/%d", issue.ID)).
+		AssertCookie("zatudan_draft_posted", draftKey)
+	updated, err := model.Find[models.Issue](client.Context(), issue.ID)
 	if err != nil {
-		t.Fatalf("POST edit: %v", err)
-	}
-	_ = readBody(t, res)
-	if res.StatusCode != http.StatusSeeOther {
-		t.Fatalf("edit status = %d, want 303", res.StatusCode)
-	}
-	if got, want := res.Header.Get("Location"), fmt.Sprintf("/w/default/issues/%d", issueID); got != want {
-		t.Fatalf("edit redirect = %q, want %q", got, want)
-	}
-	var cookie *http.Cookie
-	for _, c := range res.Cookies() {
-		if c.Name == "zatudan_draft_posted" {
-			cookie = c
-		}
-	}
-	if cookie == nil || cookie.Value != url.QueryEscape(draftKey) {
-		t.Fatalf("draft cookie = %#v, want escaped %q", cookie, draftKey)
-	}
-	updated, err := st.GetIssue(t.Context(), issueID)
-	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("find updated issue: %v", err)
 	}
 	if updated.Title != "after issue edit" || updated.Body != "after **body**" || updated.Version != 2 {
 		t.Errorf("updated issue mismatch: %+v", updated)
 	}
-	if len(updated.Labels) != 0 {
-		t.Errorf("unchecked labels should be replaced, got %+v", updated.Labels)
-	}
+	client.AssertDatabaseMissing("issue_labels", db.Values{"issue_id": issue.ID})
 }
 
 func TestIssueEditValidationRedirectsBackWithOldInput(t *testing.T) {

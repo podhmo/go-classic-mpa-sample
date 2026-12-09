@@ -1001,3 +1001,7 @@ legacy contract owner抽出後、classic storybookはminigo interpret時に `[]s
 
 `go test ./tests/feature -run 'TestIssue(Create|Edit)PartialPostUses422FormAndRedirectFragment|TestIssueEditRejectsStaleVersion'` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。
 
+## 実装ログ: issue edit canonical route の laraveltest 移行（2026-12-09）
+
+`TestIssueEditUsesLaravelRoutes` を `tests.New`、factory label、production `actions.CreateIssue` によるlabel付きfixtureへ移した。form contract、303 redirect、draft cleanup cookie、version increment、unchecked label replacementをwebtest/model/database assertionで確認する。cookieは `webtest` のunescape済みplaintext contractで検証する。`go test ./tests/feature -run TestIssueEditUsesLaravelRoutes` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。
+
