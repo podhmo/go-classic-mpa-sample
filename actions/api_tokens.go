@@ -31,7 +31,7 @@ func CreateAPIToken(ctx context.Context, userID int64) (string, error) {
 
 // APITokenUser resolves a plaintext token to its owning user.
 func APITokenUser(ctx context.Context, token string) (*models.User, error) {
-	userID, err := db.SelectOne[int64](ctx, "SELECT user_id FROM api_tokens WHERE id = ?", passwordauth.HashToken(token))
+	userID, err := db.Table("api_tokens").Where("id", "=", passwordauth.HashToken(token)).Value[int64](ctx, "user_id")
 	if db.IsNotFound(err) {
 		return nil, sql.ErrNoRows
 	}
@@ -50,7 +50,7 @@ func APITokenUser(ctx context.Context, token string) (*models.User, error) {
 
 // DeleteAPIToken revokes by plaintext value; missing tokens are a no-op.
 func DeleteAPIToken(ctx context.Context, token string) error {
-	_, err := db.Exec(ctx, "DELETE FROM api_tokens WHERE id = ?", passwordauth.HashToken(token))
+	_, err := db.Table("api_tokens").Where("id", "=", passwordauth.HashToken(token)).Delete(ctx)
 	return err
 }
 
@@ -72,10 +72,12 @@ type apiTokenRow struct {
 // ListAPITokens returns token metadata newest first. Plaintext is never
 // recoverable because ID is the stored hash.
 func ListAPITokens(ctx context.Context) ([]*APIToken, error) {
-	rows, err := db.Select[apiTokenRow](ctx,
-		`SELECT t.id, t.created_at, u.id AS user_id, u.name AS user_name, u.created_at AS user_created_at
-		 FROM api_tokens t JOIN users u ON u.id = t.user_id
-		 ORDER BY t.created_at DESC, t.id DESC`)
+	rows, err := db.Table("api_tokens as t").
+		Select("t.id", "t.created_at", "u.id as user_id", "u.name as user_name", "u.created_at as user_created_at").
+		Join("users as u", "u.id", "=", "t.user_id").
+		OrderByDesc("t.created_at").
+		OrderByDesc("t.id").
+		Get[apiTokenRow](ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -92,11 +94,7 @@ func ListAPITokens(ctx context.Context) ([]*APIToken, error) {
 
 // DeleteAPITokenByID revokes by the stored hash id shown in token listings.
 func DeleteAPITokenByID(ctx context.Context, hash string) error {
-	result, err := db.Exec(ctx, "DELETE FROM api_tokens WHERE id = ?", hash)
-	if err != nil {
-		return err
-	}
-	affected, err := result.RowsAffected()
+	affected, err := db.Table("api_tokens").Where("id", "=", hash).Delete(ctx)
 	if err != nil {
 		return err
 	}
