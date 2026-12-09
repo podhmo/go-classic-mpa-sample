@@ -31,7 +31,6 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/internal/legacycontract"
 	"github.com/podhmo/go-classic-mpa-sample/internal/legacyconv"
 	"github.com/podhmo/go-classic-mpa-sample/models"
-	"github.com/podhmo/go-classic-mpa-sample/support/discussionload"
 	"github.com/podhmo/go-classic-mpa-sample/support/pullload"
 )
 
@@ -146,10 +145,12 @@ func newHandler(st Store, envToken string, repo gitrepo.PullOperations, database
 		h.workspaces = st
 		h.issues = st
 		h.labels = st
+		h.discussions = classicDiscussionBackend{store: st}
 	} else {
 		h.workspaces = laravelapi.NewWorkspaces(database)
 		h.issues = laravelapi.NewIssues(database)
 		h.labels = laravelapi.NewLabels(database)
+		h.discussions = laravelapi.NewDiscussions(database)
 	}
 	mux := http.NewServeMux()
 
@@ -358,13 +359,35 @@ type labelBackend interface {
 	ArchiveLabel(ctx context.Context, id int64, archived bool) error
 }
 
+type discussionBackend interface {
+	ListDiscussions(ctx context.Context, wsID int64, f legacycontract.DiscussionListFilter) ([]*legacycontract.Discussion, int, error)
+	GetDiscussionInWorkspace(ctx context.Context, wsID, id int64) (*legacycontract.Discussion, error)
+	GetDiscussionDetailInWorkspace(ctx context.Context, wsID, id int64) (*legacycontract.Discussion, []*legacycontract.DiscussionThread, error)
+	ListDiscussionCategories(ctx context.Context) ([]*legacycontract.DiscussionCategory, error)
+	GetDiscussionThread(ctx context.Context, discussionID, threadID int64) (*legacycontract.DiscussionThread, error)
+	GetDiscussionReply(ctx context.Context, discussionID, threadID, commentID int64) (*legacycontract.DiscussionComment, error)
+	CreateDiscussion(ctx context.Context, wsID int64, input legacycontract.DiscussionInput, authorID int64) (int64, error)
+	UpdateDiscussion(ctx context.Context, id int64, input legacycontract.DiscussionInput) error
+	DeleteDiscussion(ctx context.Context, id int64) error
+	CreateDiscussionThread(ctx context.Context, discussionID int64, body string, authorID int64) (int64, error)
+	CreateDiscussionComment(ctx context.Context, discussionID, threadID int64, body string, authorID int64) (int64, error)
+	SetThreadAnswer(ctx context.Context, discussionID, threadID int64, answer bool) error
+	UpdateDiscussionThreadVersion(ctx context.Context, discussionID, threadID int64, body string, expectedVersion int64) error
+	DeleteDiscussionThread(ctx context.Context, discussionID, threadID int64) error
+	SetDiscussionThreadHidden(ctx context.Context, discussionID, threadID int64, reason string) error
+	UpdateDiscussionCommentVersion(ctx context.Context, discussionID, threadID, commentID int64, body string, expectedVersion int64) error
+	DeleteDiscussionComment(ctx context.Context, discussionID, threadID, commentID int64) error
+	SetDiscussionCommentHidden(ctx context.Context, discussionID, threadID, commentID int64, reason string) error
+}
+
 type handler struct {
-	store      Store
-	repo       gitrepo.PullOperations // nil → /api/v1/pulls* unmounted
-	database   *db.DB
-	workspaces workspaceBackend
-	issues     issueBackend
-	labels     labelBackend
+	store       Store
+	repo        gitrepo.PullOperations // nil → /api/v1/pulls* unmounted
+	database    *db.DB
+	workspaces  workspaceBackend
+	issues      issueBackend
+	labels      labelBackend
+	discussions discussionBackend
 }
 
 func (h *handler) listWorkspacesRead(r *http.Request) ([]*legacycontract.Workspace, error) {
@@ -408,180 +431,75 @@ func (h *handler) labelsRead(r *http.Request, wsID int64, kind string) ([]*legac
 }
 
 func (h *handler) listDiscussionsRead(r *http.Request, wsID int64, f legacycontract.DiscussionListFilter) ([]*legacycontract.Discussion, int, error) {
-	if h.database == nil {
-		return h.store.ListDiscussions(r.Context(), wsID, f)
-	}
-	discussions, total, err := discussionload.ListDiscussions(h.database.Context(r.Context()), wsID, legacyconv.DiscussionFilter(f))
-	return legacyconv.Discussions(discussions), total, err
+	return h.discussions.ListDiscussions(r.Context(), wsID, f)
 }
 
 func (h *handler) discussionInWorkspaceRead(r *http.Request, wsID, id int64) (*legacycontract.Discussion, error) {
-	if h.database == nil {
-		discussion, err := h.store.GetDiscussion(r.Context(), id)
-		if err != nil {
-			return nil, err
-		}
-		if discussion.WorkspaceID != wsID {
-			return nil, legacycontract.ErrNotFound
-		}
-		return discussion, nil
-	}
-	discussion, err := discussionload.DiscussionInWorkspace(h.database.Context(r.Context()), wsID, id)
-	return legacyconv.Discussion(discussion), err
+	return h.discussions.GetDiscussionInWorkspace(r.Context(), wsID, id)
 }
 
 func (h *handler) discussionDetailRead(r *http.Request, wsID, id int64) (*legacycontract.Discussion, []*legacycontract.DiscussionThread, error) {
-	if h.database == nil {
-		discussion, err := h.discussionInWorkspaceRead(r, wsID, id)
-		if err != nil {
-			return nil, nil, err
-		}
-		threads, err := h.store.ListDiscussionThreads(r.Context(), id)
-		if err != nil {
-			return nil, nil, err
-		}
-		return discussion, threads, nil
-	}
-	discussion, threads, err := discussionload.DetailInWorkspace(h.database.Context(r.Context()), wsID, id)
-	return legacyconv.Discussion(discussion), legacyconv.DiscussionThreads(threads), err
+	return h.discussions.GetDiscussionDetailInWorkspace(r.Context(), wsID, id)
 }
 
 func (h *handler) discussionCategoriesRead(r *http.Request) ([]*legacycontract.DiscussionCategory, error) {
-	if h.database == nil {
-		return h.store.ListDiscussionCategories(r.Context())
-	}
-	categories, err := discussionload.ListCategories(h.database.Context(r.Context()))
-	return legacyconv.DiscussionCategories(categories), err
+	return h.discussions.ListDiscussionCategories(r.Context())
 }
 
 func (h *handler) discussionThreadRead(r *http.Request, discussionID, threadID int64) (*legacycontract.DiscussionThread, error) {
-	if h.database == nil {
-		threads, err := h.store.ListDiscussionThreads(r.Context(), discussionID)
-		if err != nil {
-			return nil, err
-		}
-		for _, thread := range threads {
-			if thread.ID == threadID {
-				return thread, nil
-			}
-		}
-		return nil, legacycontract.ErrNotFound
-	}
-	thread, err := discussionload.ThreadInDiscussion(h.database.Context(r.Context()), discussionID, threadID)
-	return legacyconv.DiscussionThread(thread), err
+	return h.discussions.GetDiscussionThread(r.Context(), discussionID, threadID)
 }
 
 func (h *handler) discussionReplyRead(r *http.Request, discussionID, threadID, commentID int64) (*legacycontract.DiscussionComment, error) {
-	if h.database == nil {
-		thread, err := h.discussionThreadRead(r, discussionID, threadID)
-		if err != nil {
-			return nil, err
-		}
-		for _, comment := range thread.Comments {
-			if comment.ID == commentID {
-				return comment, nil
-			}
-		}
-		return nil, legacycontract.ErrNotFound
-	}
-	reply, err := discussionload.ReplyInThread(h.database.Context(r.Context()), discussionID, threadID, commentID)
-	return legacyconv.DiscussionComment(reply), err
+	return h.discussions.GetDiscussionReply(r.Context(), discussionID, threadID, commentID)
 }
 
 func (h *handler) createDiscussionWrite(r *http.Request, wsID int64, input legacycontract.DiscussionInput, authorID int64) (int64, error) {
-	if h.database == nil {
-		return h.store.CreateDiscussion(r.Context(), wsID, input, authorID)
-	}
-	discussion, err := actions.CreateDiscussion(h.database.Context(r.Context()), wsID, legacyconv.DiscussionInput(input), authorID)
-	if err != nil {
-		return 0, err
-	}
-	return discussion.ID, nil
+	return h.discussions.CreateDiscussion(r.Context(), wsID, input, authorID)
 }
 
 func (h *handler) updateDiscussionWrite(r *http.Request, id int64, input legacycontract.DiscussionInput) error {
-	if h.database == nil {
-		return h.store.UpdateDiscussion(r.Context(), id, input)
-	}
-	return actions.UpdateDiscussion(h.database.Context(r.Context()), id, legacyconv.DiscussionInput(input))
+	return h.discussions.UpdateDiscussion(r.Context(), id, input)
 }
 
 func (h *handler) deleteDiscussionWrite(r *http.Request, id int64) error {
-	if h.database == nil {
-		return h.store.DeleteDiscussion(r.Context(), id)
-	}
-	return actions.DeleteDiscussion(h.database.Context(r.Context()), id)
+	return h.discussions.DeleteDiscussion(r.Context(), id)
 }
 
 func (h *handler) createDiscussionThreadWrite(r *http.Request, discussionID int64, body string, authorID int64) (int64, error) {
-	if h.database == nil {
-		return h.store.CreateDiscussionThread(r.Context(), discussionID, body, authorID)
-	}
-	thread, err := actions.CreateDiscussionThread(h.database.Context(r.Context()), discussionID, body, authorID)
-	if err != nil {
-		return 0, err
-	}
-	return thread.ID, nil
+	return h.discussions.CreateDiscussionThread(r.Context(), discussionID, body, authorID)
 }
 
 func (h *handler) createDiscussionReplyWrite(r *http.Request, discussionID, threadID int64, body string, authorID int64) (int64, error) {
-	if h.database == nil {
-		return h.store.CreateDiscussionComment(r.Context(), discussionID, threadID, body, authorID)
-	}
-	reply, err := actions.CreateDiscussionReply(h.database.Context(r.Context()), discussionID, threadID, body, authorID)
-	if err != nil {
-		return 0, err
-	}
-	return reply.ID, nil
+	return h.discussions.CreateDiscussionComment(r.Context(), discussionID, threadID, body, authorID)
 }
 
 func (h *handler) setThreadAnswerWrite(r *http.Request, discussionID, threadID int64, answer bool) error {
-	if h.database == nil {
-		return h.store.SetThreadAnswer(r.Context(), discussionID, threadID, answer)
-	}
-	return actions.SetThreadAnswer(h.database.Context(r.Context()), discussionID, threadID, answer)
+	return h.discussions.SetThreadAnswer(r.Context(), discussionID, threadID, answer)
 }
 
 func (h *handler) updateDiscussionThreadWrite(r *http.Request, discussionID, threadID int64, body string, expectedVersion int64) error {
-	if h.database == nil {
-		return h.store.UpdateDiscussionThreadVersion(r.Context(), discussionID, threadID, body, expectedVersion)
-	}
-	return actions.UpdateDiscussionThread(h.database.Context(r.Context()), discussionID, threadID, body, expectedVersion)
+	return h.discussions.UpdateDiscussionThreadVersion(r.Context(), discussionID, threadID, body, expectedVersion)
 }
 
 func (h *handler) deleteDiscussionThreadWrite(r *http.Request, discussionID, threadID int64) error {
-	if h.database == nil {
-		return h.store.DeleteDiscussionThread(r.Context(), discussionID, threadID)
-	}
-	return actions.DeleteDiscussionThread(h.database.Context(r.Context()), discussionID, threadID)
+	return h.discussions.DeleteDiscussionThread(r.Context(), discussionID, threadID)
 }
 
 func (h *handler) setDiscussionThreadHiddenWrite(r *http.Request, discussionID, threadID int64, reason string) error {
-	if h.database == nil {
-		return h.store.SetDiscussionThreadHidden(r.Context(), discussionID, threadID, reason)
-	}
-	return actions.SetDiscussionThreadHidden(h.database.Context(r.Context()), discussionID, threadID, reason)
+	return h.discussions.SetDiscussionThreadHidden(r.Context(), discussionID, threadID, reason)
 }
 
 func (h *handler) updateDiscussionReplyWrite(r *http.Request, discussionID, threadID, commentID int64, body string, expectedVersion int64) error {
-	if h.database == nil {
-		return h.store.UpdateDiscussionCommentVersion(r.Context(), discussionID, threadID, commentID, body, expectedVersion)
-	}
-	return actions.UpdateDiscussionReply(h.database.Context(r.Context()), discussionID, threadID, commentID, body, expectedVersion)
+	return h.discussions.UpdateDiscussionCommentVersion(r.Context(), discussionID, threadID, commentID, body, expectedVersion)
 }
 
 func (h *handler) deleteDiscussionReplyWrite(r *http.Request, discussionID, threadID, commentID int64) error {
-	if h.database == nil {
-		return h.store.DeleteDiscussionComment(r.Context(), discussionID, threadID, commentID)
-	}
-	return actions.DeleteDiscussionReply(h.database.Context(r.Context()), discussionID, threadID, commentID)
+	return h.discussions.DeleteDiscussionComment(r.Context(), discussionID, threadID, commentID)
 }
 
 func (h *handler) setDiscussionReplyHiddenWrite(r *http.Request, discussionID, threadID, commentID int64, reason string) error {
-	if h.database == nil {
-		return h.store.SetDiscussionCommentHidden(r.Context(), discussionID, threadID, commentID, reason)
-	}
-	return actions.SetDiscussionReplyHidden(h.database.Context(r.Context()), discussionID, threadID, commentID, reason)
+	return h.discussions.SetDiscussionCommentHidden(r.Context(), discussionID, threadID, commentID, reason)
 }
 
 func (h *handler) listPullsRead(r *http.Request, f legacycontract.PRListFilter) ([]*legacycontract.PullRequest, int, error) {

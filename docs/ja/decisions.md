@@ -1419,3 +1419,9 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 - label backend interfaceもclassic storeのmethod名とsignatureを使う。`internal/api` はlabel lookup/list/create/update/archiveについてproduction/classic分岐を持たず、classic backendはstoreを直接使う。
 - production adapterではlegacy DTO conversionを `legacyconv.Label` に寄せ、`internal/api` 内にmodel専用のlabel conversion helperを残さない。visible label listとname lookupはarchivedを除くfrozen read contractなので、`labelload.Visible(..., false)` / `labelload.ByName` をそのまま使う。
 - create/update/archiveはduplicate/version conflict errorだけをwire mappingへ返し、restore-on-createやquiet validationなどの意味論はproduction actionに閉じ込める。API handlerはproduction action名を直接参照しない。
+
+## discussion production API adapter は laravelapi が持ち classic 側だけ小さな合成 adapter を置く（2026-12-09）
+
+- discussion detail/thread/reply lookupは単一のclassic store methodと1対1で対応しない。workspace scope付きdetail、thread scan、reply scanをHTTP handlerへ残すとproduction/classic分岐が戻るため、backend interfaceには `GetDiscussionInWorkspace` / `GetDiscussionDetailInWorkspace` / `GetDiscussionThread` / `GetDiscussionReply` のsemantic methodを置く。
+- classic backendは `classicDiscussionBackend` がfrozen store methodを合成する。workspace/issue/labelと違ってstoreを直接interfaceへ渡さないのは、1対1で満たせないread compositionがあるためであって、classic persistenceへ新しい意味論を足すためではない。
+- production backendは `internal/laravelapi.Discussions` が `discussionload` / `actions` / `legacyconv` を呼ぶ。API handlerはproduction class名を参照せず、validation、wire DTO conversion、HTTP status mappingだけを持つ。

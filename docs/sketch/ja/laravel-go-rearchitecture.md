@@ -810,3 +810,9 @@ scoped readはfrozen contractの `GetIssueInWorkspace` を使い、handler側の
 label list/show/by-name/create/update/archiveのLaravel implementationを `internal/laravelapi.Labels` へ移した。issue/commentと同じくbackend interfaceはclassic storeのsignatureに合わせたため、`internal/api` ではlabelについて `database == nil` 分岐が消え、handlerはresource名を知るだけでproduction action/model loadを直接参照しない。
 
 この移動で `internal/api` にあったmodel専用label conversion helperは `internal/laravelapi` 側へ寄り、server package内のproduction import surfaceも狭まった。`go test ./...`、`go vet ./...`、gofmt を通した。UI surfaceは触っていないため `make test-storybook` はこのsliceでは省略した。
+
+## 実装ログ: discussion production API adapter の抽出（2026-12-09）
+
+discussion/thread/replyのlist/detail/create/update/delete/post/reply/answer/moderationを `internal/laravelapi.Discussions` へ移した。detailやnested lookupはclassic store methodと1対1ではないため、backend interfaceはsemantic methodを持ち、classic側だけ `classicDiscussionBackend` がfrozen store callを合成する。production側は `discussionload` のscoped detail/thread/reply readを使い、従来のeager load形状を保つ。
+
+これで `internal/api` のdiscussion handlerはproduction/classic分岐を持たず、workspace scope、validation、wire conversion、HTTP mappingだけを担当する。`go test ./...`、`go vet ./...`、gofmt を通した。UI surfaceは触っていないため `make test-storybook` はこのsliceでは省略した。

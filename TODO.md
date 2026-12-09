@@ -25,7 +25,7 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
     - [x] **workspace production adapter の抽出**: workspace read/writeを `internal/laravelapi` へ移し、handlerのworkspace分岐をnarrow backend呼び出しへ置き換える。
     - [x] **issue/comment production adapter の抽出**: issue/comment read/writeを `internal/laravelapi` へ移し、handlerのissue/comment分岐をnarrow backend呼び出しへ置き換える。
     - [x] **label production adapter の抽出**: label read/writeを `internal/laravelapi` へ移し、handlerのlabel分岐をnarrow backend呼び出しへ置き換える。
-    - [ ] **discussion production adapter の抽出**: discussion/thread/reply read/writeを `internal/laravelapi` へ移し、handlerのdiscussion分岐をnarrow backend呼び出しへ置き換える。
+    - [x] **discussion production adapter の抽出**: discussion/thread/reply read/writeを `internal/laravelapi` へ移し、handlerのdiscussion分岐をnarrow backend呼び出しへ置き換える。
     - [ ] **pull production adapter の抽出**: pull/comment/merge read/writeを `internal/laravelapi` へ移し、handlerのpull分岐とgit pin/merge orchestration ownerを整理する。
     - [ ] **bearer token production adapter の抽出**: API token lookupのproduction/classic分岐をbackend boundaryへ移し、`internal/api` からdatabase直接参照を外せるか判断する。
   - [ ] **`routes/api.go` ownership の再判断**: Laravel kernel上のAPI route化がCSRF/bearer auth/405/JSON error/body non-parse contractと両立するかをversion-matched docsで確認し、移すものとstdlib compatibility adapterに残すものを分ける。
