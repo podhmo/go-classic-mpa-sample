@@ -28,8 +28,19 @@ type Store struct {
 }
 
 // Business timestamps are stored as UTC SQLite datetime text. Legacy
-// sessions are the exception and still use Unix seconds until browser
-// auth moves to Laravel sessions.
+// sessions are the exception and still use Unix seconds; production browser
+// auth uses Laravel sessions, so this table belongs only to the classic
+// comparison corpus.
+const legacySessionsDDL = `
+CREATE TABLE IF NOT EXISTS sessions (
+	id TEXT PRIMARY KEY,
+	user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	created_at INTEGER NOT NULL,
+	expires_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
+`
+
 // schemaDDL is the complete current schema, built in one shot: the app is
 // pre-release and databases are disposable, so there is no released
 // upgrade path to preserve. Schema work edits this definition directly;
@@ -55,13 +66,7 @@ CREATE TABLE IF NOT EXISTS users (
 	remember_token TEXT,                   -- Laravel auth remember-me token
 	created_at DATETIME NOT NULL
 );
-CREATE TABLE IF NOT EXISTS sessions (
-	id TEXT PRIMARY KEY,
-	user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-	created_at INTEGER NOT NULL,
-	expires_at INTEGER NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
+` + legacySessionsDDL + `
 CREATE TABLE IF NOT EXISTS api_tokens (
 	id TEXT PRIMARY KEY,
 	user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -710,19 +715,49 @@ func sqliteMemoryDSN(dsn string) bool {
 	return len(modes) > 0 && modes[len(modes)-1] == "memory"
 }
 
-// FromDB migrates and returns a Store on an already configured SQLite pool.
+// MigrateSchema applies every legacy schema migration missing from db.
+// Production invokes it through the Laravel migration baseline; the classic
+// comparison corpus still invokes it through Open/FromDB.
+func MigrateSchema(ctx context.Context, db *sql.DB) error {
+	return migrate(ctx, db)
+}
+
+// FromMigratedDB returns a Store on an already migrated SQLite pool.
 // Ownership stays with the caller; Close remains safe because database/sql
 // Close is idempotent, but composition roots that share the pool with Laravel
 // should close the owning database handle rather than the store.
+func FromMigratedDB(db *sql.DB) (*Store, error) {
+	return &Store{db: db}, nil
+}
+
+// FromDB migrates and returns a Store on an already configured SQLite pool.
+// Unlike the production bootstrap path, it keeps the legacy session table
+// available for the classic comparison implementation even when the database
+// previously went through Laravel's production migration that drops it.
 func FromDB(db *sql.DB) (*Store, error) {
-	if err := migrate(context.Background(), db); err != nil {
+	ctx := context.Background()
+	if err := MigrateSchema(ctx, db); err != nil {
 		return nil, err
 	}
-	s := &Store{db: db}
-	if err := s.DeleteExpiredSessions(context.Background()); err != nil {
+	if err := ensureLegacySessionsSchema(ctx, db); err != nil {
+		return nil, err
+	}
+	s, err := FromMigratedDB(db)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.DeleteExpiredSessions(ctx); err != nil {
 		return nil, fmt.Errorf("store: sweep expired sessions: %w", err)
 	}
 	return s, nil
+}
+
+func ensureLegacySessionsSchema(ctx context.Context, db *sql.DB) error {
+	_, err := db.ExecContext(ctx, legacySessionsDDL)
+	if err != nil {
+		return fmt.Errorf("store: ensure legacy sessions schema: %w", err)
+	}
+	return nil
 }
 
 // Open opens (or creates) the SQLite database at path, enables foreign keys,

@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/podhmo/go-classic-mpa-sample/internal/auth"
+	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
 )
 
@@ -528,7 +529,8 @@ func loginLaravel(t *testing.T, client *http.Client, baseURL, name, password str
 }
 
 func TestLegacySessionCookieDoesNotAuthenticate(t *testing.T) {
-	srv, st := newExperimentServer(t)
+	dbPath := filepath.Join(t.TempDir(), "test.db")
+	srv, st, database := newExperimentServerWithDatabase(t, dbPath)
 	defer srv.Close()
 	client := experimentClient(t)
 
@@ -540,7 +542,14 @@ func TestLegacySessionCookieDoesNotAuthenticate(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateUser: %v", err)
 	}
-	legacyToken, err := st.CreateSession(t.Context(), userID, legacyweb.SessionTTL)
+	// Production drops the legacy sessions table. Explicitly enter the
+	// classic compatibility path to create one valid legacy cookie, then
+	// prove the Laravel production server still ignores it.
+	classicStore, err := store.FromDB(database.DB.Pool())
+	if err != nil {
+		t.Fatalf("store.FromDB: %v", err)
+	}
+	legacyToken, err := classicStore.CreateSession(t.Context(), userID, legacyweb.SessionTTL)
 	if err != nil {
 		t.Fatalf("CreateSession: %v", err)
 	}

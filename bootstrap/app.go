@@ -63,7 +63,11 @@ func OpenDatabase(databaseURL string) (*Database, error) {
 	if err != nil {
 		return nil, err
 	}
-	st, err := store.FromDB(ldb.Pool())
+	if _, err := (db.Migrator{DB: ldb, Migrations: migrations.SchemaBaseline}).Migrate(context.Background()); err != nil {
+		_ = ldb.Close()
+		return nil, err
+	}
+	st, err := store.FromMigratedDB(ldb.Pool())
 	if err != nil {
 		_ = ldb.Close()
 		return nil, err

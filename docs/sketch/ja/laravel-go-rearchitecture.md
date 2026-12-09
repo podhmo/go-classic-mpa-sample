@@ -510,3 +510,13 @@ classic `internal/web` のrenderer/template/storyはproduction fallbackとして
 ## 実装ログ: storybook boundary / minigo gaps の inventory（2026-12-09）
 
 `docs/sketch/ja/minigo-storybook-gaps.md` に x/storybook gapsを集約した。multi-book static export未対応、shared `/static/` first-match、`Book.Static` のcwd基準解決、compiled host boundary、read-only fixture、filter表示名の小さな不一致を確認した。zatudan側で必要な迂回は `applicationStaticDir` と narrow fixtureStoreだけで、これらはproduction構造を歪めない。storybook boundaryは現状のcompiled host + SQL fixture方針を維持する。
+
+## 実装ログ: schema bootstrap baseline と legacy sessions drop（2026-12-09）
+
+production schema bootstrapをLaravel migration ownershipへ寄せた。`bootstrap.OpenDatabase` はlegacy `store.FromDB` の自動migrationを直接使わず、`database/migrations.SchemaBaseline` を `db.Migrator` で実行する。baseline自体は既存DB互換のためlegacy `user_version` chainへdelegateする `NoTransaction` migrationで、これによりfresh DB・既存DB・Laravel migration tableの記録が1経路に揃う。今後のschema変更はlegacy migration chainへ足さず、forward-only Laravel migrationとして追加する方針である。
+
+この過程で重要なpitfallを確認した。`session.CreateTable` はmigration context内のapplication configを見てtable名を決めるため、`laravel.New` 前に全migrationを実行すると `laravel_sessions` ではなくdefault `sessions` を作り、legacy tableと衝突する。そこでOpenDatabaseではdomain baselineだけを実行し、framework/config依存migrationはapp construction後のstartup migrationに残す。
+
+legacy `sessions` tableはproduction browser authから既に外れているため、`2026_12_09_000100_drop_legacy_sessions_table` でproduction schemaからdropする。classic comparison corpusは `store.Open`/`FromDB` 経由でtableをrepairでき、production側の `store.FromMigratedDB` はlegacy session sweepをしない。これでlegacy session table/schema bootstrapのproduction依存はかなり削れた。残るschema owner問題は、domain table DDLそのものがまだ `internal/store` のlegacy migration chainに住んでいる点である。
+
+transaction/optimistic concurrency inventoryもあわせて確認した。issues/discussions/pulls/comments/workspacesのwrite actionは `db.TransactionWithAttempts` / `db.TransactionValueWithAttempts` 内でconditional updateと `RecordChange` を行い、label archiveだけはsingle writeなのでtransaction不要と判断する。pull mergeのgit subprocessだけは本質的にDB transaction外の副作用であり、DB側のreservation/status writeはtransaction化済みである。

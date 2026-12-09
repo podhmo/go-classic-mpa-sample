@@ -1160,3 +1160,15 @@ store 側は create/delete だけでなく、list row に表示される title/c
 - 技術的に conversion は可能だが、採用判断にはならない。store の核心は単純 CRUD ではなく、optimistic concurrency の conditional update、moderation timestamp state machine、merge reservation lease、label join/aggregation、search query、mutation と `changes` hint の atomic transaction、cross-process CLI watcher を含む。これらは model へ移しても raw SQL/query builder か専用 transaction 設計が残り、ORM の boilerplate 削減効果が薄い。
 - partial migration も採用しない。Laravel DB connection と既存 store pool が分かれると mutation と `changes` hint を同じ transaction に入れられず、`db.From(ctx)` 前提へ store 全体を再設計する必要がある。users/sessions/password hash を legacy store に残す既決定とも依存が強く、workspaces/labels だけ model 化する利益より ownership の混在が増える。
 - 将来再検討する場合の入口は、全 timestamp column の canonical text datetime conversion と `TimePrecision=time.Second` 相当の方針を決めたうえで、依存の少ない read model から試すこと。ただし現行の strangler/MPA migration 完了後も、`internal/store` を thin service として残す構成を既定とする。
+
+## Laravel ORM/model 非移行判断は撤回し、production persistence は model/action へ寄せる（2026-12-09）
+
+- 同日の「system of record は既存 `internal/store` に残し、Laravel ORM/model へは移行しない」判断は、このリアーキテクチャ方針に従って撤回する。users/workspaces/labels/issues/discussions/pulls/API tokens/changes の production read/write は `models`、`actions`、`support/*load`、Laravel query builder へ移した。
+- `internal/store` は production の service registry から外れ、classic comparison corpus、legacy schema baseline、API/CLI test compatibility adapter として残る。production runtimeが直接store writeへfall backするのは、Laravel database bindingを持たないstandalone/test構成だけに限る。
+- timestamp text変換、conditional update、`changes` hintのatomic write、merge reservationはraw SQL/query builderを併用しながらLaravel transaction上に置く。ORMへ寄せられない部分を理由に全体をlegacy storeへ残す判断はしない。
+
+## production schema bootstrap は Laravel migrations を正とし、legacy sessions は production から drop する（2026-12-09）
+
+- `bootstrap.OpenDatabase` は legacy store migrationを直接呼ばず、Laravel migration tableで記録される `SchemaBaseline` だけを先に実行する。baselineは既存DB互換のため legacy `user_version` chainへdelegateする `NoTransaction` migrationであり、今後のschema変更はこのchainへ足さず forward-only Laravel migrationとして書く。
+- framework table migrationはapplication configをcontextから読むことがあるため、bootstrap段階ではdomain baselineだけを実行し、`laravel.New` 後のstartup migrationで残りを実行する。session tableは `SESSION_TABLE=laravel_sessions` のconfig反映後に作る。
+- production browser authはLaravel sessionのみなので、legacy `sessions` tableはstartup migrationでdropする。classic comparison corpusが同じDB fileを直接 `store.Open` した場合だけ、`store.FromDB` がlegacy session schemaをrepairする。productionの `store.FromMigratedDB` はlegacy session sweepをしない。

@@ -1,10 +1,17 @@
 package bootstrap
 
 import (
+	"context"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"go.laravel.com/db"
+
+	"github.com/podhmo/go-classic-mpa-sample/internal/events"
+	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 )
 
 func TestPersistentAppKeySurvivesReloads(t *testing.T) {
@@ -41,5 +48,95 @@ func TestPersistentAppKeyUsesEnvironmentOverride(t *testing.T) {
 	}
 	if !strings.HasPrefix(key, "base64:") {
 		t.Fatalf("key = %q, want base64 prefix", key)
+	}
+}
+
+func TestOpenDatabaseMigratesDomainSchemaThroughLaravelBaseline(t *testing.T) {
+	database, err := OpenDatabase("sqlite:" + filepath.Join(t.TempDir(), "app.db"))
+	if err != nil {
+		t.Fatalf("OpenDatabase: %v", err)
+	}
+	defer database.Close()
+
+	ctx := database.DB.Context(context.Background())
+	tables, err := db.Select[string](ctx, "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('workspaces', 'issues', 'pull_requests') ORDER BY name")
+	if err != nil {
+		t.Fatalf("inspect tables: %v", err)
+	}
+	if len(tables) != 3 {
+		t.Fatalf("domain tables = %v, want workspaces/issues/pull_requests", tables)
+	}
+	baseline, err := db.Table("migrations").Where("migration", "=", "2026_12_08_000000_apply_legacy_schema_baseline").Count(ctx)
+	if err != nil {
+		t.Fatalf("count baseline migration: %v", err)
+	}
+	if baseline != 1 {
+		t.Fatalf("baseline migration rows = %d, want 1", baseline)
+	}
+}
+
+func TestOpenDatabaseRecordsBaselineOnLegacyStoreDatabase(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "app.db")
+	legacy, err := store.Open(path)
+	if err != nil {
+		t.Fatalf("store.Open: %v", err)
+	}
+	if err := legacy.Close(); err != nil {
+		t.Fatalf("legacy.Close: %v", err)
+	}
+
+	database, err := OpenDatabase("sqlite:" + path)
+	if err != nil {
+		t.Fatalf("OpenDatabase: %v", err)
+	}
+	defer database.Close()
+	ctx := database.DB.Context(context.Background())
+	baseline, err := db.Table("migrations").Where("migration", "=", "2026_12_08_000000_apply_legacy_schema_baseline").Count(ctx)
+	if err != nil {
+		t.Fatalf("count baseline migration: %v", err)
+	}
+	if baseline != 1 {
+		t.Fatalf("baseline migration rows = %d, want 1", baseline)
+	}
+}
+
+func TestProductionMigrationDropsLegacySessionsButClassicStoreCanRecreate(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "app.db")
+	database, err := OpenDatabase("sqlite:" + path)
+	if err != nil {
+		t.Fatalf("OpenDatabase: %v", err)
+	}
+	app, err := NewWithDatabase(http.NotFoundHandler(), nil, events.NewHub(), database)
+	if err != nil {
+		_ = database.Close()
+		t.Fatalf("NewWithDatabase: %v", err)
+	}
+
+	ctx := database.DB.Context(context.Background())
+	tables, err := db.Select[string](ctx, "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('sessions', 'laravel_sessions') ORDER BY name")
+	if err != nil {
+		t.Fatalf("inspect session tables: %v", err)
+	}
+	if got, want := strings.Join(tables, ","), "laravel_sessions"; got != want {
+		t.Fatalf("session tables = %q, want %q", got, want)
+	}
+	if err := app.Close(); err != nil {
+		t.Fatalf("app.Close: %v", err)
+	}
+	if err := database.Close(); err != nil {
+		t.Fatalf("database.Close: %v", err)
+	}
+
+	legacy, err := store.Open(path)
+	if err != nil {
+		t.Fatalf("store.Open after production migration: %v", err)
+	}
+	defer legacy.Close()
+	legacyTables, _, err := legacy.SchemaObjects(context.Background())
+	if err != nil {
+		t.Fatalf("SchemaObjects: %v", err)
+	}
+	if !strings.Contains(","+strings.Join(legacyTables, ",")+",", ",sessions,") {
+		t.Fatalf("classic store did not recreate sessions table: %v", legacyTables)
 	}
 }

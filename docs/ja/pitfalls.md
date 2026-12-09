@@ -153,3 +153,5 @@
 - browser/API/CLIで共有するLaravel model read helperは `*web.Request` ではなく `context.Context` を受け取る設計にする。Laravelの `*web.Request` はcontext interfaceを満たすためbrowser側はそのまま渡せ、kernel外のAPI/CLIでは `database.Context(ctx)` を渡せる。helperがconcrete request型を要求するとkernel外へreuseできない。（2026-12-09）
 
 - structへnarrow interfaceを埋め込むと、そのinterfaceに宣言されていないmethodはunderlying concrete typeに存在してもpromoteされない。移行用wrapperで `Backend` interfaceを埋め込みつつ、merge reservationのような拡張methodをtype assertionで探す設計は静かに失敗する。拡張methodもwrapperの明示methodとして実装するか、埋め込むinterface自体へ含める。（2026-12-09）
+
+- **Laravel migration の `Run` context依存DDLをapp construction前に実行してはいけない**: `session.CreateTable` はcontext内のapplication configからtable名を読む。`laravel.New` 前のbootstrapで全migrationを流すとconfig未反映のdefault `sessions` tableを作り、zatudanのlegacy `sessions` tableと衝突する。domain schema baselineだけを `OpenDatabase` で先に実行し、framework/config依存migrationは `laravel.New` 後に回す。
