@@ -38,15 +38,6 @@ type Persistence interface {
 	CreateDiscussion(context.Context, int64, store.DiscussionInput, int64) (int64, error)
 	UpdateDiscussion(context.Context, int64, store.DiscussionInput) error
 	ListDiscussionThreads(context.Context, int64) ([]*store.DiscussionThread, error)
-	CreateDiscussionThread(context.Context, int64, string, int64) (int64, error)
-	CreateDiscussionComment(context.Context, int64, int64, string, int64) (int64, error)
-	SetThreadAnswer(context.Context, int64, int64, bool) error
-	UpdateDiscussionThreadVersion(context.Context, int64, int64, string, int64) error
-	DeleteDiscussionThread(context.Context, int64, int64) error
-	SetDiscussionThreadHidden(context.Context, int64, int64, string) error
-	UpdateDiscussionCommentVersion(context.Context, int64, int64, int64, string, int64) error
-	DeleteDiscussionComment(context.Context, int64, int64, int64) error
-	SetDiscussionCommentHidden(context.Context, int64, int64, int64, string) error
 }
 
 type Handlers struct {
@@ -113,62 +104,6 @@ func ThreadsFragment(r *lweb.Request) *lweb.Response {
 
 func RepliesFragment(r *lweb.Request) *lweb.Response {
 	return handlersFrom(r).RepliesFragment(r)
-}
-
-func StorePost(r *lweb.Request) *lweb.Response {
-	return handlersFrom(r).StorePost(r)
-}
-
-func UpdateAnswer(r *lweb.Request) *lweb.Response {
-	return handlersFrom(r).UpdateAnswer(r)
-}
-
-func EditThread(r *lweb.Request) *lweb.Response {
-	return handlersFrom(r).EditThread(r)
-}
-
-func UpdateThread(r *lweb.Request) *lweb.Response {
-	return handlersFrom(r).UpdateThread(r)
-}
-
-func DeleteThread(r *lweb.Request) *lweb.Response {
-	return handlersFrom(r).DeleteThread(r)
-}
-
-func DestroyThread(r *lweb.Request) *lweb.Response {
-	return handlersFrom(r).DestroyThread(r)
-}
-
-func HideThread(r *lweb.Request) *lweb.Response {
-	return handlersFrom(r).HideThread(r)
-}
-
-func UnhideThread(r *lweb.Request) *lweb.Response {
-	return handlersFrom(r).UnhideThread(r)
-}
-
-func EditReply(r *lweb.Request) *lweb.Response {
-	return handlersFrom(r).EditReply(r)
-}
-
-func UpdateReply(r *lweb.Request) *lweb.Response {
-	return handlersFrom(r).UpdateReply(r)
-}
-
-func DeleteReply(r *lweb.Request) *lweb.Response {
-	return handlersFrom(r).DeleteReply(r)
-}
-
-func DestroyReply(r *lweb.Request) *lweb.Response {
-	return handlersFrom(r).DestroyReply(r)
-}
-
-func HideReply(r *lweb.Request) *lweb.Response {
-	return handlersFrom(r).HideReply(r)
-}
-
-func UnhideReply(r *lweb.Request) *lweb.Response {
-	return handlersFrom(r).UnhideReply(r)
 }
 
 func Delete(r *lweb.Request) *lweb.Response {

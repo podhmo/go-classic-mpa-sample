@@ -11,7 +11,13 @@ import (
 
 	"github.com/podhmo/go-classic-mpa-sample/handlers/auth"
 	"github.com/podhmo/go-classic-mpa-sample/handlers/compatibility"
+	"github.com/podhmo/go-classic-mpa-sample/handlers/discussionanswers"
+	"github.com/podhmo/go-classic-mpa-sample/handlers/discussionposts"
+	"github.com/podhmo/go-classic-mpa-sample/handlers/discussionreplies"
+	"github.com/podhmo/go-classic-mpa-sample/handlers/discussionreplyhides"
 	"github.com/podhmo/go-classic-mpa-sample/handlers/discussions"
+	"github.com/podhmo/go-classic-mpa-sample/handlers/discussionthreadhides"
+	"github.com/podhmo/go-classic-mpa-sample/handlers/discussionthreads"
 	"github.com/podhmo/go-classic-mpa-sample/handlers/issuecommenthides"
 	"github.com/podhmo/go-classic-mpa-sample/handlers/issuecomments"
 	"github.com/podhmo/go-classic-mpa-sample/handlers/issues"
@@ -93,20 +99,20 @@ func Web(compat *compatibility.Handlers, legacy http.Handler, pullsOn bool) func
 		i18n.Localized(route.Get("/w/{workspace}/discussions/{id}/fragments/article", discussions.ArticleFragment)).Name("discussions.fragments.article")
 		i18n.Localized(route.Get("/w/{workspace}/discussions/{id}/fragments/threads", discussions.ThreadsFragment)).Name("discussions.fragments.threads")
 		i18n.Localized(route.Get("/w/{workspace}/discussions/{id}/fragments/replies", discussions.RepliesFragment)).Name("discussions.fragments.replies")
-		i18n.Localized(route.Post("/w/{workspace}/discussions/{id}/comments", discussions.StorePost)).Name("discussions.comments.store")
-		i18n.Localized(route.Post("/w/{workspace}/discussions/{id}/comments/{cid}/answer", discussions.UpdateAnswer)).Name("discussions.comments.answer")
-		i18n.Localized(route.Get("/w/{workspace}/discussions/{id}/threads/{tid}/edit", discussions.EditThread)).Name("discussions.threads.edit")
-		i18n.Localized(route.Post("/w/{workspace}/discussions/{id}/threads/{tid}/edit", discussions.UpdateThread)).Name("discussions.threads.update")
-		i18n.Localized(route.Get("/w/{workspace}/discussions/{id}/threads/{tid}/delete", discussions.DeleteThread)).Name("discussions.threads.delete")
-		i18n.Localized(route.Post("/w/{workspace}/discussions/{id}/threads/{tid}/delete", discussions.DestroyThread)).Name("discussions.threads.destroy")
-		i18n.Localized(route.Post("/w/{workspace}/discussions/{id}/threads/{tid}/hide", discussions.HideThread)).Name("discussions.threads.hide")
-		i18n.Localized(route.Post("/w/{workspace}/discussions/{id}/threads/{tid}/unhide", discussions.UnhideThread)).Name("discussions.threads.unhide")
-		i18n.Localized(route.Get("/w/{workspace}/discussions/{id}/threads/{tid}/comments/{cid}/edit", discussions.EditReply)).Name("discussions.replies.edit")
-		i18n.Localized(route.Post("/w/{workspace}/discussions/{id}/threads/{tid}/comments/{cid}/edit", discussions.UpdateReply)).Name("discussions.replies.update")
-		i18n.Localized(route.Get("/w/{workspace}/discussions/{id}/threads/{tid}/comments/{cid}/delete", discussions.DeleteReply)).Name("discussions.replies.delete")
-		i18n.Localized(route.Post("/w/{workspace}/discussions/{id}/threads/{tid}/comments/{cid}/delete", discussions.DestroyReply)).Name("discussions.replies.destroy")
-		i18n.Localized(route.Post("/w/{workspace}/discussions/{id}/threads/{tid}/comments/{cid}/hide", discussions.HideReply)).Name("discussions.replies.hide")
-		i18n.Localized(route.Post("/w/{workspace}/discussions/{id}/threads/{tid}/comments/{cid}/unhide", discussions.UnhideReply)).Name("discussions.replies.unhide")
+		i18n.Localized(route.Post("/w/{workspace}/discussions/{id}/comments", discussionposts.Store)).Name("discussions.comments.store")
+		i18n.Localized(route.Post("/w/{workspace}/discussions/{id}/comments/{cid}/answer", discussionanswers.Store)).Name("discussions.comments.answer")
+		i18n.Localized(route.Get("/w/{workspace}/discussions/{id}/threads/{tid}/edit", discussionthreads.Edit)).Name("discussions.threads.edit")
+		i18n.Localized(route.Post("/w/{workspace}/discussions/{id}/threads/{tid}/edit", discussionthreads.Update)).Name("discussions.threads.update")
+		i18n.Localized(route.Get("/w/{workspace}/discussions/{id}/threads/{tid}/delete", discussionthreads.Delete)).Name("discussions.threads.delete")
+		i18n.Localized(route.Post("/w/{workspace}/discussions/{id}/threads/{tid}/delete", discussionthreads.Destroy)).Name("discussions.threads.destroy")
+		i18n.Localized(route.Post("/w/{workspace}/discussions/{id}/threads/{tid}/hide", discussionthreadhides.Store)).Name("discussions.threads.hide")
+		i18n.Localized(route.Post("/w/{workspace}/discussions/{id}/threads/{tid}/unhide", discussionthreadhides.Destroy)).Name("discussions.threads.unhide")
+		i18n.Localized(route.Get("/w/{workspace}/discussions/{id}/threads/{tid}/comments/{cid}/edit", discussionreplies.Edit)).Name("discussions.replies.edit")
+		i18n.Localized(route.Post("/w/{workspace}/discussions/{id}/threads/{tid}/comments/{cid}/edit", discussionreplies.Update)).Name("discussions.replies.update")
+		i18n.Localized(route.Get("/w/{workspace}/discussions/{id}/threads/{tid}/comments/{cid}/delete", discussionreplies.Delete)).Name("discussions.replies.delete")
+		i18n.Localized(route.Post("/w/{workspace}/discussions/{id}/threads/{tid}/comments/{cid}/delete", discussionreplies.Destroy)).Name("discussions.replies.destroy")
+		i18n.Localized(route.Post("/w/{workspace}/discussions/{id}/threads/{tid}/comments/{cid}/hide", discussionreplyhides.Store)).Name("discussions.replies.hide")
+		i18n.Localized(route.Post("/w/{workspace}/discussions/{id}/threads/{tid}/comments/{cid}/unhide", discussionreplyhides.Destroy)).Name("discussions.replies.unhide")
 		i18n.Localized(route.Get("/w/{workspace}/discussions/{id}/delete", discussions.Delete)).Name("discussions.delete")
 		i18n.Localized(route.Post("/w/{workspace}/discussions/{id}/delete", discussions.Destroy)).Name("discussions.destroy")
 		i18n.Localized(route.Get("/w/{workspace}/labels", labels.Index)).Name("labels.index")

@@ -247,3 +247,9 @@ comment作成は diff anchor validationが git files range/snippet生成と deta
 pull comment 作成も `handlers/pullcomments.Store` へ移し、diff anchor validationに必要な revision range 計算を `support/pullgit` へ切り出した。invalid form partial が使う template fieldは `PR` / `CommentDraft` / `User` だけなので、作成失敗時に commits/merge/pin state を再計算する必要はない。これは従来 `detailPage` 経由で余分に実行されていた git log/merge check/pin check を減らす小さな副次効果がある。
 
 これで pull comment lifecycleは `pullcomments` / `pullcommenthides` に揃った。parent `handlers/pulls` に残るのは core CRUD/detail/list/files/eventsで、custom verbのcomment操作はなくなった。
+
+## 実装ログ: discussion posts/replies の sub-resource 化（2026-12-09）
+
+discussion の nested post lifecycleを parent `handlers/discussions` から分けた。thread edit/deleteは `handlers/discussionthreads`、reply edit/deleteは `handlers/discussionreplies`、hide/unhideはそれぞれ `discussionthreadhides` / `discussionreplyhides`、post/reply作成は `discussionposts`、answer markerは `discussionanswers` が持つ。canonical workspace解決と nested route model解決は `support/discussionload` に寄せ、parent detail側も同じ loaderを使う。
+
+answer endpointは既存wire contractが `/comments/{cid}/answer` で、`cid` 実体は thread idという命名の歪みを残している。互換性を断って `/threads/{tid}/answer` へ寄せるかは別判断にする。少なくともhandler ownershipは sub-resource化できた。

@@ -1,0 +1,125 @@
+// Package discussionreplies owns edit and delete for replies nested under discussion posts.
+package discussionreplies
+
+import (
+	"errors"
+	"fmt"
+	"net/http"
+
+	"go.laravel.com/validation"
+	"go.laravel.com/validation/rule"
+	lweb "go.laravel.com/web"
+
+	"github.com/podhmo/go-classic-mpa-sample/internal/store"
+	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
+	"github.com/podhmo/go-classic-mpa-sample/services"
+	"github.com/podhmo/go-classic-mpa-sample/support/comments"
+	"github.com/podhmo/go-classic-mpa-sample/support/discussionload"
+	"github.com/podhmo/go-classic-mpa-sample/support/draft"
+	"github.com/podhmo/go-classic-mpa-sample/support/i18n"
+	"github.com/podhmo/go-classic-mpa-sample/support/layout"
+	"github.com/podhmo/go-classic-mpa-sample/support/partial"
+	"github.com/podhmo/go-classic-mpa-sample/support/workspace"
+)
+
+type editInput struct {
+	Body     string `json:"body"`
+	Version  int64  `json:"version"`
+	DraftKey string `json:"draft_key"`
+
+	lang string
+}
+
+func (f *editInput) Rules() validation.Rules {
+	return validation.For(f,
+		rule.Field(&f.Body,
+			rule.Required.Message(legacyweb.MessageText(f.lang, "BodyRequired")),
+			rule.Max(store.MaxBodyRunes).Message(fmt.Sprintf(legacyweb.MessageText(f.lang, "ErrTooLong"), legacyweb.FieldLabel(f.lang, "body"), store.MaxBodyRunes)),
+		),
+	)
+}
+
+type deletePage struct {
+	layout.Base
+	Heading   string
+	Noun      string
+	Preview   string
+	Replies   int
+	Action    string
+	CancelURL string
+}
+
+func editModel(page discussionload.Detail, lang string) comments.EditPage {
+	detailURL := discussionload.URL(page.Workspace, page.Discussion)
+	return comments.EditPage{
+		Base:      page.Base,
+		Heading:   fmt.Sprintf(legacyweb.MessageText(lang, "EditComment"), page.Comment.ID),
+		Action:    fmt.Sprintf("%s/threads/%d/comments/%d/edit", detailURL, page.Thread.ID, page.Comment.ID),
+		CancelURL: fmt.Sprintf("%s#comment-%d", detailURL, page.Comment.ID),
+		Body:      page.Comment.Body,
+		Version:   page.Comment.Version,
+	}
+}
+
+func Edit(r *lweb.Request) *lweb.Response {
+	page, err := discussionload.LoadReply(r, services.From(r).Store)
+	if err != nil {
+		return workspace.Error(err)
+	}
+	return lweb.View("issues.comment_edit", editModel(page, i18n.StateFrom(r.Context()).Lang))
+}
+
+func Update(r *lweb.Request) *lweb.Response {
+	st := services.From(r).Store
+	page, err := discussionload.LoadReply(r, st)
+	if err != nil {
+		return workspace.Error(err)
+	}
+	lang := i18n.StateFrom(r.Context()).Lang
+	form := editInput{lang: lang}
+	if err := r.ValidateInto(&form); err != nil {
+		if res := partial.MissingVersionConflict(form.Version); res != nil {
+			return res
+		}
+		return lweb.Fail(err)
+	}
+	if res := partial.MissingVersionConflict(form.Version); res != nil {
+		return res
+	}
+	if err := st.UpdateDiscussionCommentVersion(r, page.Discussion.ID, page.Thread.ID, page.Comment.ID, form.Body, form.Version); err != nil {
+		if errors.Is(err, store.ErrVersionConflict) {
+			return lweb.Abort(http.StatusConflict)
+		}
+		return workspace.Error(err)
+	}
+	return draft.RedirectWithCleanup(editModel(page, lang).CancelURL, form.DraftKey)
+}
+
+func Delete(r *lweb.Request) *lweb.Response {
+	page, err := discussionload.LoadReply(r, services.From(r).Store)
+	if err != nil {
+		return workspace.Error(err)
+	}
+	lang := i18n.StateFrom(r.Context()).Lang
+	detailURL := discussionload.URL(page.Workspace, page.Discussion)
+	return lweb.View("discussions.post_delete", deletePage{
+		Base:      page.Base,
+		Heading:   fmt.Sprintf(legacyweb.MessageText(lang, "DeleteComment"), page.Comment.ID),
+		Noun:      "comment",
+		Preview:   comments.Excerpt(page.Comment.Body),
+		Action:    fmt.Sprintf("%s/threads/%d/comments/%d/delete", detailURL, page.Thread.ID, page.Comment.ID),
+		CancelURL: fmt.Sprintf("%s#comment-%d", detailURL, page.Comment.ID),
+	})
+}
+
+func Destroy(r *lweb.Request) *lweb.Response {
+	st := services.From(r).Store
+	page, err := discussionload.LoadReply(r, st)
+	if err != nil {
+		return workspace.Error(err)
+	}
+	if err := st.DeleteDiscussionComment(r, page.Discussion.ID, page.Thread.ID, page.Comment.ID); err != nil {
+		return workspace.Error(err)
+	}
+	return lweb.Redirect(fmt.Sprintf("%s#thread-%d", discussionload.URL(page.Workspace, page.Discussion), page.Thread.ID)).WithStatus(http.StatusSeeOther)
+}
