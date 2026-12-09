@@ -22,6 +22,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/support/partial"
 	"github.com/podhmo/go-classic-mpa-sample/support/pullerror"
 	"github.com/podhmo/go-classic-mpa-sample/support/pullload"
+	"github.com/podhmo/go-classic-mpa-sample/support/routepath"
 	"github.com/podhmo/go-classic-mpa-sample/support/uimessages"
 )
 
@@ -93,7 +94,11 @@ func Destroy(r *lweb.Request) *lweb.Response {
 	if err := actions.DeletePRComment(r, page.PR.ID, page.Comment.ID); err != nil {
 		return pullerror.Error(err)
 	}
-	return lweb.Redirect(fmt.Sprintf("/pulls/%d", page.PR.ID)).WithStatus(http.StatusSeeOther)
+	detailURL, err := routepath.Path(r, "pulls.show", "id", page.PR.ID)
+	if err != nil {
+		return lweb.Fail(err)
+	}
+	return lweb.Redirect(detailURL).WithStatus(http.StatusSeeOther)
 }
 
 type createInput struct {
@@ -141,7 +146,10 @@ func Store(r *lweb.Request) *lweb.Response {
 		return pullerror.Error(err)
 	}
 	form := createInput{lang: i18n.StateFrom(r.Context()).Lang}
-	detailURL := fmt.Sprintf("/pulls/%d", page.PR.ID)
+	detailURL, err := routepath.Path(r, "pulls.show", "id", page.PR.ID)
+	if err != nil {
+		return lweb.Fail(err)
+	}
 	if err := r.ValidateInto(&form); err != nil {
 		if res := partial.InvalidForm(r, partial.ValidationInputError(err), map[string]any{"body": form.Body}, func() *lweb.Response {
 			page.CommentDraft = form.Body

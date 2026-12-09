@@ -16,6 +16,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/support/partial"
 	"github.com/podhmo/go-classic-mpa-sample/support/pullerror"
 	"github.com/podhmo/go-classic-mpa-sample/support/pullload"
+	"github.com/podhmo/go-classic-mpa-sample/support/routepath"
 )
 
 type fragmentData struct {
@@ -56,7 +57,11 @@ func setHidden(r *lweb.Request, hide bool) *lweb.Response {
 		}
 		return pullerror.Error(err)
 	}
-	anchor := fmt.Sprintf("/pulls/%d#comment-%d", page.PR.ID, page.Comment.ID)
+	detailURL, err := routepath.Path(r, "pulls.show", "id", page.PR.ID)
+	if err != nil {
+		return lweb.Fail(err)
+	}
+	anchor := fmt.Sprintf("%s#comment-%d", detailURL, page.Comment.ID)
 	if !partial.Wants(r) {
 		return lweb.Redirect(anchor).WithStatus(http.StatusSeeOther)
 	}
