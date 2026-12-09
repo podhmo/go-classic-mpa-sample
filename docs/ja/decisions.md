@@ -1527,3 +1527,8 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 
 - `zatu` local modeはserverと同じproduction persistenceを直接開く。fresh DBでschemaだけ適用するとissue master labelはlegacy baseline由来で見えるのにdiscussion categoryがなく、resourceごとに使える状態が崩れる。したがってCLI preparationはLaravel migrations後に `seeders.EnsureMasterData` まで行う。
 - これはdemo dataの自動投入ではない。master dataはproduction reference dataでありidempotentにのみ挿入する。upstream Laravelの `migrate` / `db:seed` 分離とはずれるが、zatudanのstore.Open-styleな自動準備contractに合わせる。
+
+## pull custom harnessのfixtureもproduction action/modelで用意する（2026-12-10）
+
+- repo-dependent pull testsはSSE/pin/git subprocess/stub repo境界のためcustom harnessに残すが、fixture persistenceまでfrozen classic storeで用意する必要はない。pull/comment/merge reservationのwriteとassertion readはproduction actions/models/pullloadを使う。
+- test-only `pullFixture` は呼び出し形を小さく保つadapterであり、新しいdomain ownerではない。harness構造やgit repo依存は変えず、legacy storeへの依存だけを除去する。

@@ -14,14 +14,74 @@ import (
 	"testing"
 	"time"
 
+	"go.laravel.com/model"
+
+	"github.com/podhmo/go-classic-mpa-sample/actions"
 	"github.com/podhmo/go-classic-mpa-sample/bootstrap"
 	"github.com/podhmo/go-classic-mpa-sample/database/seeders"
 	"github.com/podhmo/go-classic-mpa-sample/gitrepo"
 	"github.com/podhmo/go-classic-mpa-sample/internal/api"
-	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	"github.com/podhmo/go-classic-mpa-sample/liveupdates"
+	"github.com/podhmo/go-classic-mpa-sample/models"
 	"github.com/podhmo/go-classic-mpa-sample/support/fallback"
+	"github.com/podhmo/go-classic-mpa-sample/support/pullload"
 )
+
+// pullFixture is the test-only production fixture owner for the custom pull
+// harness. Its methods intentionally mirror the small slice of the frozen
+// store contract these tests use, but every operation goes through production
+// actions/models on the same database as the server.
+type pullFixture struct {
+	database *bootstrap.Database
+}
+
+func newPullFixture(database *bootstrap.Database) *pullFixture {
+	return &pullFixture{database: database}
+}
+
+func (f *pullFixture) ctx(ctx context.Context) context.Context {
+	return f.database.DB.Context(ctx)
+}
+
+func (f *pullFixture) ListChanges(ctx context.Context, after int64) ([]liveupdates.Change, error) {
+	return actions.ListChanges(f.ctx(ctx), after)
+}
+
+func (f *pullFixture) GetPullRequest(ctx context.Context, id int64) (*models.PullRequest, error) {
+	pull, err := model.Find[models.PullRequest](f.ctx(ctx), id)
+	if err != nil {
+		return nil, err
+	}
+	return &pull, nil
+}
+
+func (f *pullFixture) CreatePullRequest(ctx context.Context, in actions.PullInput, authorID int64, pin func(int64) error) (int64, error) {
+	return actions.CreatePull(f.ctx(ctx), in, authorID, pin)
+}
+
+func (f *pullFixture) ClosePullRequest(ctx context.Context, id int64, headSHA, mergeBaseSHA string) error {
+	return actions.ClosePullRecord(f.ctx(ctx), id, headSHA, mergeBaseSHA)
+}
+
+func (f *pullFixture) CreatePRComment(ctx context.Context, prID int64, in actions.PullCommentInput, authorID int64) (int64, error) {
+	comment, err := actions.CreatePRComment(f.ctx(ctx), prID, in, authorID)
+	if err != nil {
+		return 0, err
+	}
+	return comment.ID, nil
+}
+
+func (f *pullFixture) ListPRComments(ctx context.Context, prID int64) ([]*models.PullComment, error) {
+	return pullload.ListComments(f.ctx(ctx), prID)
+}
+
+func (f *pullFixture) ReserveMerge(ctx context.Context, id int64) (int64, error) {
+	return actions.ReservePullMerge(f.ctx(ctx), id)
+}
+
+func (f *pullFixture) ReleaseMerge(ctx context.Context, id int64, token int64) error {
+	return actions.ReleasePullMerge(f.ctx(ctx), id, token)
+}
 
 func initPullTestRepo(t *testing.T) *gitrepo.Repo {
 	t.Helper()
@@ -65,13 +125,13 @@ func initPullTestRepo(t *testing.T) *gitrepo.Repo {
 	return repo
 }
 
-func newPullExperimentServer(t *testing.T) (*httptest.Server, *store.Store, *gitrepo.Repo) {
+func newPullExperimentServer(t *testing.T) (*httptest.Server, *pullFixture, *gitrepo.Repo) {
 	t.Helper()
 	srv, st, repo, _ := newPullExperimentServerWithHub(t)
 	return srv, st, repo
 }
 
-func newPullExperimentServerWithHub(t *testing.T) (*httptest.Server, *store.Store, *gitrepo.Repo, *liveupdates.Hub) {
+func newPullExperimentServerWithHub(t *testing.T) (*httptest.Server, *pullFixture, *gitrepo.Repo, *liveupdates.Hub) {
 	t.Helper()
 	repo := initPullTestRepo(t)
 	database, err := bootstrap.OpenDatabase("sqlite:" + filepath.Join(t.TempDir(), "test.db"))
@@ -85,10 +145,6 @@ func newPullExperimentServerWithHub(t *testing.T) (*httptest.Server, *store.Stor
 		}
 		_ = database.Close()
 	})
-	st, err := store.FromMigratedDB(database.DB.Pool())
-	if err != nil {
-		t.Fatalf("store.FromMigratedDB: %v", err)
-	}
 	if err := seeders.EnsureMasterData(database.DB.Context(t.Context())); err != nil {
 		t.Fatalf("EnsureMasterData: %v", err)
 	}
@@ -109,20 +165,16 @@ func newPullExperimentServerWithHub(t *testing.T) (*httptest.Server, *store.Stor
 	hub := applicationHub(t, server.App)
 	srv := httptest.NewServer(server.Handler)
 	t.Cleanup(srv.Close)
-	return srv, st, repo, hub
+	return srv, newPullFixture(database), repo, hub
 }
 
-func newPullExperimentServerForRepo(t *testing.T, repo *gitrepo.Repo, pullRepo gitrepo.PullOperations) (*httptest.Server, *store.Store, *gitrepo.Repo, *liveupdates.Hub) {
+func newPullExperimentServerForRepo(t *testing.T, repo *gitrepo.Repo, pullRepo gitrepo.PullOperations) (*httptest.Server, *pullFixture, *gitrepo.Repo, *liveupdates.Hub) {
 	t.Helper()
 	database, err := bootstrap.OpenDatabase("sqlite:" + filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatalf("OpenDatabase: %v", err)
 	}
 	t.Cleanup(func() { database.Close() })
-	st, err := store.FromMigratedDB(database.DB.Pool())
-	if err != nil {
-		t.Fatalf("store.FromMigratedDB: %v", err)
-	}
 	if err := seeders.EnsureMasterData(database.DB.Context(t.Context())); err != nil {
 		t.Fatalf("EnsureMasterData: %v", err)
 	}
@@ -141,7 +193,7 @@ func newPullExperimentServerForRepo(t *testing.T, repo *gitrepo.Repo, pullRepo g
 	hub := applicationHub(t, app)
 	srv := httptest.NewServer(bootstrap.FrontController(app, infrastructure))
 	t.Cleanup(srv.Close)
-	return srv, st, repo, hub
+	return srv, newPullFixture(database), repo, hub
 }
 
 func pullPost(t *testing.T, client *http.Client, target string, values url.Values) *http.Response {
@@ -244,8 +296,8 @@ func TestPullCreateNormalizesRefsAndPinsHead(t *testing.T) {
 	if err != nil {
 		t.Fatalf("created pin missing: %v", err)
 	}
-	if pin != pr.HeadSHA {
-		t.Fatalf("pin = %q, want head SHA %q", pin, pr.HeadSHA)
+	if pin != pr.HeadSHAValue() {
+		t.Fatalf("pin = %q, want head SHA %q", pin, pr.HeadSHAValue())
 	}
 }
 
@@ -419,7 +471,7 @@ func TestPullCreatePartialPostUses422FormAndRedirectFragment(t *testing.T) {
 func TestPullListFilterAndPagination(t *testing.T) {
 	srv, st, _ := newPullExperimentServer(t)
 	for i := range 21 {
-		_, err := st.CreatePullRequest(t.Context(), store.PRInput{
+		_, err := st.CreatePullRequest(t.Context(), actions.PullInput{
 			BaseRef: "refs/heads/main",
 			HeadRef: fmt.Sprintf("refs/heads/topic-%02d", i),
 			BaseSHA: "base",
@@ -468,7 +520,7 @@ func TestPullListFilterAndPagination(t *testing.T) {
 func TestPullEditValidationAndVersionConflict(t *testing.T) {
 	srv, st, _ := newPullExperimentServer(t)
 	client := experimentClient(t)
-	id, err := st.CreatePullRequest(t.Context(), store.PRInput{
+	id, err := st.CreatePullRequest(t.Context(), actions.PullInput{
 		BaseRef: "refs/heads/main",
 		HeadRef: "refs/heads/feat",
 		BaseSHA: "base",
@@ -521,18 +573,18 @@ func TestPullEditValidationAndVersionConflict(t *testing.T) {
 	}
 }
 
-func seedOpenPull(t *testing.T, st *store.Store, repo *gitrepo.Repo) *store.PullRequest {
+func seedOpenPull(t *testing.T, st *pullFixture, repo *gitrepo.Repo) *models.PullRequest {
 	t.Helper()
 	return seedOpenPullRefs(t, st, repo, "refs/heads/feat", "detail pull")
 }
 
-func seedOpenPullRefs(t *testing.T, st *store.Store, repo *gitrepo.Repo, headRef, title string) *store.PullRequest {
+func seedOpenPullRefs(t *testing.T, st *pullFixture, repo *gitrepo.Repo, headRef, title string) *models.PullRequest {
 	t.Helper()
 	baseSHA, headSHA, err := repo.RevParsePair(t.Context(), "refs/heads/main", headRef)
 	if err != nil {
 		t.Fatalf("RevParsePair: %v", err)
 	}
-	id, err := st.CreatePullRequest(t.Context(), store.PRInput{
+	id, err := st.CreatePullRequest(t.Context(), actions.PullInput{
 		BaseRef: "refs/heads/main",
 		HeadRef: headRef,
 		BaseSHA: baseSHA,
@@ -581,7 +633,7 @@ func TestPullDetailShowsLiveGitStateAndPinWarning(t *testing.T) {
 func TestPullArticleAndCommentsFragments(t *testing.T) {
 	srv, st, repo := newPullExperimentServer(t)
 	pr := seedOpenPull(t, st, repo)
-	commentID, err := st.CreatePRComment(t.Context(), pr.ID, store.PRCommentInput{Body: "fragment comment"}, 0)
+	commentID, err := st.CreatePRComment(t.Context(), pr.ID, actions.PullCommentInput{Body: "fragment comment"}, 0)
 	if err != nil {
 		t.Fatalf("CreatePRComment: %v", err)
 	}
@@ -647,7 +699,7 @@ func TestPullArticleAndCommentsFragments(t *testing.T) {
 func TestPullCommentEditAndDeleteModerationFlow(t *testing.T) {
 	srv, st, repo := newPullExperimentServer(t)
 	pr := seedOpenPull(t, st, repo)
-	commentID, err := st.CreatePRComment(t.Context(), pr.ID, store.PRCommentInput{Body: "before edit"}, 0)
+	commentID, err := st.CreatePRComment(t.Context(), pr.ID, actions.PullCommentInput{Body: "before edit"}, 0)
 	if err != nil {
 		t.Fatalf("CreatePRComment: %v", err)
 	}
@@ -718,7 +770,7 @@ func TestPullCommentEditAndDeleteModerationFlow(t *testing.T) {
 func TestPullCommentHidePartialAndUnhideNoJS(t *testing.T) {
 	srv, st, repo := newPullExperimentServer(t)
 	pr := seedOpenPull(t, st, repo)
-	commentID, err := st.CreatePRComment(t.Context(), pr.ID, store.PRCommentInput{Body: "hide me"}, 0)
+	commentID, err := st.CreatePRComment(t.Context(), pr.ID, actions.PullCommentInput{Body: "hide me"}, 0)
 	if err != nil {
 		t.Fatalf("CreatePRComment: %v", err)
 	}
@@ -765,7 +817,7 @@ func TestPullCommentHidePartialAndUnhideNoJS(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(comments) != 1 || comments[0].Hidden {
+	if len(comments) != 1 || comments[0].Hidden() {
 		t.Fatalf("comments after unhide = %+v", comments)
 	}
 }
@@ -1043,13 +1095,13 @@ func TestPullCommentCreateAnchoredValidationAndSnippet(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if left.Path != "a.txt" || left.Line != 1 || left.Side != "left" || left.AnchorSHA != headSHA {
+	if left.PathValue() != "a.txt" || left.LineValue() != 1 || left.Side != "left" || left.AnchorSHAValue() != headSHA {
 		t.Fatalf("left anchor = %+v, head %q", left, headSHA)
 	}
-	if !strings.Contains(left.DiffSnippet, "one") || strings.Contains(left.DiffSnippet, "one changed") {
-		t.Fatalf("left snippet = %q, want merge-base blob", left.DiffSnippet)
+	if !strings.Contains(left.DiffSnippetValue(), "one") || strings.Contains(left.DiffSnippetValue(), "one changed") {
+		t.Fatalf("left snippet = %q, want merge-base blob", left.DiffSnippetValue())
 	}
-	if right.Path != "b.txt" || right.Side != "right" || right.AnchorSHA != headSHA || !strings.Contains(right.DiffSnippet, "two") {
+	if right.PathValue() != "b.txt" || right.Side != "right" || right.AnchorSHAValue() != headSHA || !strings.Contains(right.DiffSnippetValue(), "two") {
 		t.Fatalf("right anchor = %+v, head %q", right, headSHA)
 	}
 }
@@ -1095,7 +1147,7 @@ func TestPullLineCommentPreservesPathEdgeWhitespace(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(comments) != 1 || comments[0].Path != path {
+	if len(comments) != 1 || comments[0].PathValue() != path {
 		t.Fatalf("edge whitespace comments = %+v", comments)
 	}
 }
@@ -1160,7 +1212,7 @@ func TestPullFilesRenameAndLeftAnchorUseOldPath(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(comments) != 1 || comments[0].Path != "c.txt" || comments[0].Side != "left" || !strings.Contains(comments[0].DiffSnippet, "one") {
+	if len(comments) != 1 || comments[0].PathValue() != "c.txt" || comments[0].Side != "left" || !strings.Contains(comments[0].DiffSnippetValue(), "one") {
 		t.Fatalf("rename left comments = %+v", comments)
 	}
 }
@@ -1209,7 +1261,7 @@ func TestPullStatusCloseReopenAndCSRF(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if closed.Status != store.PRStatusClosed || closed.HeadSHA != headSHA || closed.MergeBaseSHA == "" {
+	if closed.Status != models.PullStatusClosed || closed.HeadSHAValue() != headSHA || closed.MergeBaseSHAValue() == "" {
 		t.Fatalf("closed pull = %+v, head %q", closed, headSHA)
 	}
 	pinSHA, err := repo.RevParse(t.Context(), gitrepo.PinRef(pr.ID))
@@ -1328,22 +1380,22 @@ func TestPullMergeFormAndSuccessfulSquashMerge(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if merged.Status != store.PRStatusMerged || merged.MergeSHA == "" || merged.MergeMethod != "squash" || merged.HeadSHA == "" || merged.MergeBaseSHA == "" {
+	if merged.Status != models.PullStatusMerged || merged.MergeSHAValue() == "" || merged.MergeMethodValue() != "squash" || merged.HeadSHAValue() == "" || merged.MergeBaseSHAValue() == "" {
 		t.Fatalf("merged pull = %+v", merged)
 	}
 	pinSHA, err := repo.RevParse(t.Context(), gitrepo.PinRef(pr.ID))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if pinSHA != merged.HeadSHA {
-		t.Fatalf("merge pin = %q, want head %q", pinSHA, merged.HeadSHA)
+	if pinSHA != merged.HeadSHAValue() {
+		t.Fatalf("merge pin = %q, want head %q", pinSHA, merged.HeadSHAValue())
 	}
 	mainSHA, err := repo.RevParse(t.Context(), pr.BaseRef)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if mainSHA != merged.MergeSHA {
-		t.Fatalf("base SHA = %q, want merge SHA %q", mainSHA, merged.MergeSHA)
+	if mainSHA != merged.MergeSHAValue() {
+		t.Fatalf("base SHA = %q, want merge SHA %q", mainSHA, merged.MergeSHAValue())
 	}
 }
 
@@ -1495,8 +1547,8 @@ func TestPullMergeTimeoutContextAndConcurrentUpdateReRender(t *testing.T) {
 		if res.StatusCode != http.StatusInternalServerError {
 			t.Fatalf("stub failure status = %d, want 500", res.StatusCode)
 		}
-		if remaining <= 100*time.Second || remaining > store.MergeGitTimeout {
-			t.Fatalf("merge context remaining = %v, want close to %v", remaining, store.MergeGitTimeout)
+		if remaining <= 100*time.Second || remaining > actions.MergeGitTimeout {
+			t.Fatalf("merge context remaining = %v, want close to %v", remaining, actions.MergeGitTimeout)
 		}
 		releaseToken, err := st.ReserveMerge(t.Context(), pr.ID)
 		if err != nil {

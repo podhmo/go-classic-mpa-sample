@@ -1150,3 +1150,6 @@ legacy password migration testsのuser fixtureをraw SQL insertからproduction 
 ## 実装ログ: README architecture inventory の Laravel Go 更新（2026-12-10）
 
 READMEのarchitecture/test/account/stack記述を現行ownershipへ合わせた。productionはbootstrap/routes/handlers/actions/models/database/resources、frozen classicはinternal/store/internal/web、machine compatibilityはinternal/api/internal/laravelapi/internal/cli/internal/clientという境界を明記した。bcrypt/login-time migration、laravel_sessions、laraveltest feature testsの記述も更新した。docs-onlyのsliceだが、既定どおり `go test ./...`、`go vet ./...`、gofmtを確認する。UI surfaceは触っていないため `make test-storybook` は省略した。
+## 実装ログ: pull custom harness fixture の production action/model 化（2026-12-10）
+
+repo-dependent pull custom harnessからfrozen classic store fixtureを除去した。test-only `pullFixture` がproduction actions/models/pullloadへ委譲し、pull create/close/comment/list/merge reservationとassertion readをカバーする。harness自体はgit repo、pin、SSE incremental read、stub repo timeoutを検証するためcustomのまま残し、laraveltestへは無理に移さない。`go test ./tests/feature -run TestPull -count=1` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。
