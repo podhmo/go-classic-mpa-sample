@@ -1557,3 +1557,8 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 
 - `/static/` はbare file serverではなく、assetsごとのexact routeとしてproduction web route tableへ登録する。immutable query version、ETag、gzip、CSP、stale version 404は引き続き `resources` のhandlerがownし、unknown `/static/*` はrouteにマッチしないためstyled browser fallbackへ落ちる。
 - これによりproduction serverのouter stdlib infrastructureはtrailing slash API/page compatibilityとSSE write deadlineだけになり、static asset ownershipはbootstrap mountではなく `routes.Web` へ移る。classic frozen `internal/web` がassetをserveしないcontractは変えない。
+
+## storybookのcompiled host boundaryは現時点でも必要（2026-12-10）
+
+- resources/handlers分離後も、Laravel storyが直接application dependency graphをsource interpretationする形には移さない。`internal/laravelstory`のcompiled bindingを外す実験では、model readが実SQLite databaseを開く地点で `sqlite.NewConnector` がminigo runtimeへ解決できず全Laravel storyがtrapした。framework/framework driver/low-level host facilityをinterpreterへ入れるより、thin storyだけをinterpretしapplicationとfixture DBをcompiled hostへ置く方が小さい。
+- この判断はclassic comparison laneを残す意味とは別である。classic laneは引き続き `internal/web` をinterpretし、Laravel laneは `stories/laravel` のthin storyだけをinterpretする。

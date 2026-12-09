@@ -4,12 +4,11 @@
 // A story is an exported func StoryXxx() — or a handler-shaped
 // func StoryHttpXxx(w, r) — in a file guarded by a build tag (default
 // "story"), so the go toolchain never builds it into the real binary. The
-// story calls the renderer with dummy view models; storybook interprets
-// internal/web with that tag enabled and captures what the story prints
-// to stdout, or what it writes to a recorder. Story discovery and the
-// render loop live in github.com/podhmo/minigo/x/storybook; this command
-// adds the binds this application needs (see bindApp) and static-asset
-// serving.
+// classic lane interprets internal/web with that tag enabled, while the
+// Laravel lane interprets only thin stories and keeps the application behind
+// the compiled internal/laravelstory boundary. Story discovery and the render
+// loop live in github.com/podhmo/minigo/x/storybook; this command adds the
+// binds this application needs (see bindApp) and static-asset serving.
 //
 //	storybook -list ./internal/web          # list stories
 //	storybook ./internal/web StoryIssueList # print one story's body

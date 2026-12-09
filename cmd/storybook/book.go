@@ -29,8 +29,8 @@ type Book struct {
 }
 
 // bindApp is the Book.Setup hook: it registers the host packages the
-// interpreted internal/web code needs but should never run from source,
-// once on the base engine every render session forks from.
+// interpreted story lanes need but should never run from source, once on the
+// base engine every render session forks from.
 //
 //   - modernc.org/sqlite is bound as an EMPTY package, so internal/store
 //     can be interpreted (its `import _ "modernc.org/sqlite"` resolves to
@@ -42,9 +42,10 @@ type Book struct {
 func bindApp(e *minigo.Engine) error {
 	e.Bind("modernc.org/sqlite", map[string]runtime.Value{})
 
-	// Laravel's dependency graph reaches low-level host facilities (for
-	// example syscall.Signal through terminal detection). The storybook keeps
-	// that framework boundary compiled and interprets only the thin stories.
+	// Laravel's dependency graph reaches low-level host facilities (the SQLite
+	// connector used for real model queries, and syscall.Signal through terminal
+	// detection). The storybook keeps that framework boundary compiled and
+	// interprets only the thin stories.
 	e.Bind("github.com/podhmo/go-classic-mpa-sample/internal/laravelstory", map[string]runtime.Value{
 		"RenderPage":    laravelstory.RenderPage,
 		"ServeFragment": laravelstory.ServeFragment,

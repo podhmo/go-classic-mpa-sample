@@ -1171,3 +1171,6 @@ exact `/static/*` assetを `bootstrap.MountStatic` のouter mountから `routes.
 ## 実装ログ: static fallback wrapper の除去（2026-12-10）
 
 前sliceでexact static route化した後も `routes.Web` が `fallback.WithStatic` を通していたため、fallback側の重複wrapperを除去した。これでexact assetはLaravel route tableだけがserveし、fallbackはunknown pathのstyled 404専用になる。`internal/web` frozen fallbackがassetをserveしないcontractは変えない。
+## 実装ログ: storybook compiled host boundary の再評価（2026-12-10）
+
+open itemだったcompiled host boundaryの存続可否を実験した。`internal/laravelstory` bindingを外すとLaravel storiesが `bootstrap.OpenDatabase` 経由の `sqlite.NewConnector` でruntime trapし、resources/handlers分離後もdirect source interpretationへ移せないことを確認した。storybook command/bookコメントをclassic laneとLaravel compiled host laneの現行形へ合わせた。production codeやUI surfaceは変更していない。
