@@ -42,9 +42,6 @@ type Persistence interface {
 	MarkMergedWithReservation(context.Context, int64, store.PRMergeInfo, int64) error
 	ListPRComments(context.Context, int64) ([]*store.PRComment, error)
 	CreatePRComment(context.Context, int64, store.PRCommentInput, int64) (int64, error)
-	UpdatePRCommentVersion(context.Context, int64, int64, string, int64) error
-	DeletePRComment(context.Context, int64, int64) error
-	SetPRCommentHidden(context.Context, int64, int64, string) error
 }
 
 type PullRepo = services.PullRepo
@@ -106,30 +103,6 @@ func Edit(r *lweb.Request) *lweb.Response {
 
 func Update(r *lweb.Request) *lweb.Response {
 	return handlersFrom(r).Update(r)
-}
-
-func EditComment(r *lweb.Request) *lweb.Response {
-	return handlersFrom(r).EditComment(r)
-}
-
-func UpdateComment(r *lweb.Request) *lweb.Response {
-	return handlersFrom(r).UpdateComment(r)
-}
-
-func DeleteComment(r *lweb.Request) *lweb.Response {
-	return handlersFrom(r).DeleteComment(r)
-}
-
-func DestroyComment(r *lweb.Request) *lweb.Response {
-	return handlersFrom(r).DestroyComment(r)
-}
-
-func HideComment(r *lweb.Request) *lweb.Response {
-	return handlersFrom(r).HideComment(r)
-}
-
-func UnhideComment(r *lweb.Request) *lweb.Response {
-	return handlersFrom(r).UnhideComment(r)
 }
 
 type pullListPage struct {

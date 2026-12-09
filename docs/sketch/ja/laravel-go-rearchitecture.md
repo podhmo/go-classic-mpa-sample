@@ -235,3 +235,9 @@ create の `X-Partial` invalid form は detail page の `issue_comment_form` fra
 Laravel ORM/model・auth/session を採用する前提の変換設計を `docs/sketch/ja/laravel-go-persistence-auth.md` に書いた。重要な確認結果は、Laravel SQLite driverが `time.Time` を UTC datetime textとして扱い integer unix timeを読まないこと、merge reservationの `merging_at` が wall clockではなく lease token兼用であること、Laravel authがbcrypt前提でargon2id PHC hashをbulk conversionできないことである。
 
 設計の要点は、integer/datetimeの dual-writeを避けて legacy storeの SQLite encodingを先に datetime textへ揃え、merge reservationは tokenとexpiryへ分離し、passwordは login-time migration、browser sessionは `laravel_sessions` table + bridge middlewareで移行するもの。これは persistence implementation の大きな方向転換なので `docs/ja/decisions.md` にも記録した。
+
+## 実装ログ: pull comment edit/delete/hide の sub-resource 化（2026-12-09）
+
+pull comment の edit/delete/hide/unhide を `handlers/pullcomments` と `handlers/pullcommenthides` へ分け、route model解決を `support/pullload` に置いた。pull merge側の重複していた default workspace + pull解決も同じ helperへ寄せた。これで pull のcomment lifecycleは parent resourceの custom verbではなく nested sub-resourceとして扱える。
+
+comment作成は diff anchor validationが git files range/snippet生成と detail page再描画に依存するため、まだ parent `handlers/pulls` と `pulls/files` 側に残る。次は create側で必要な git-dependent compositionを action/helperへ切り出せば、`pullcomments.Store` へ移せる。

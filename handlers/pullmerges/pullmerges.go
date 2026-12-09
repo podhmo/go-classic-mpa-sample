@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"log"
 	"net/http"
-	"strconv"
 	"strings"
 
 	lweb "go.laravel.com/web"
@@ -20,7 +19,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/support/i18n"
 	"github.com/podhmo/go-classic-mpa-sample/support/layout"
 	"github.com/podhmo/go-classic-mpa-sample/support/pullerror"
-	"github.com/podhmo/go-classic-mpa-sample/support/workspace"
+	"github.com/podhmo/go-classic-mpa-sample/support/pullload"
 )
 
 type mergePage struct {
@@ -31,27 +30,11 @@ type mergePage struct {
 }
 
 func page(r *lweb.Request) (mergePage, error) {
-	svc := services.From(r)
-	base, err := layout.Resolve(r, svc.Store)
+	detail, err := pullload.Load(r, services.From(r).Store)
 	if err != nil {
 		return mergePage{}, err
 	}
-	ws, err := workspace.LookupDefault(r.Context(), svc.Store)
-	if err != nil {
-		return mergePage{}, err
-	}
-	base.Workspace = ws
-	base.Section = "pulls"
-
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil || id <= 0 {
-		return mergePage{}, store.ErrNotFound
-	}
-	pr, err := svc.Store.GetPullRequest(r, id)
-	if err != nil {
-		return mergePage{}, err
-	}
-	return mergePage{Base: base, PR: pr}, nil
+	return mergePage{Base: detail.Base, PR: detail.PR}, nil
 }
 
 func mergeCheck(r *lweb.Request, pr *store.PullRequest) *gitrepo.MergeCheck {

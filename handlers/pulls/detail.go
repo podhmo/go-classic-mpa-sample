@@ -1,7 +1,6 @@
 package pulls
 
 import (
-	"errors"
 	"fmt"
 	"log"
 	"net/http"
@@ -14,13 +13,8 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/internal/events"
 	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
-	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
 	"github.com/podhmo/go-classic-mpa-sample/support/apperror"
-	"github.com/podhmo/go-classic-mpa-sample/support/comments"
-	"github.com/podhmo/go-classic-mpa-sample/support/draft"
-	"github.com/podhmo/go-classic-mpa-sample/support/i18n"
 	"github.com/podhmo/go-classic-mpa-sample/support/layout"
-	"github.com/podhmo/go-classic-mpa-sample/support/partial"
 	"github.com/podhmo/go-classic-mpa-sample/support/pullerror"
 )
 
@@ -35,18 +29,6 @@ type pullDetailPage struct {
 	Comment        *store.PRComment
 	CommentDraft   string
 	CommentError   string
-}
-
-type pullCommentPage struct {
-	layout.Base
-	PR      *store.PullRequest
-	Comment *store.PRComment
-}
-
-type pullCommentFragmentData struct {
-	C         *store.PRComment
-	PR        *store.PullRequest
-	Workspace *store.Workspace
 }
 
 func (h *Handlers) requirePull(r *lweb.Request) (*store.PullRequest, error) {
@@ -236,152 +218,4 @@ func (h *Handlers) DetailEvents(r *lweb.Request) *lweb.Response {
 			}
 		},
 	}.Response()
-}
-
-func (h *Handlers) commentPage(r *lweb.Request) (pullCommentPage, error) {
-	base, err := h.page(r)
-	if err != nil {
-		return pullCommentPage{}, err
-	}
-	pr, err := h.requirePull(r)
-	if err != nil {
-		return pullCommentPage{}, err
-	}
-	commentID, err := strconv.ParseInt(r.PathValue("cid"), 10, 64)
-	if err != nil || commentID <= 0 {
-		return pullCommentPage{}, store.ErrNotFound
-	}
-	comments, err := h.store.ListPRComments(r, pr.ID)
-	if err != nil {
-		return pullCommentPage{}, err
-	}
-	for _, comment := range comments {
-		if comment.ID == commentID {
-			return pullCommentPage{Base: base, PR: pr, Comment: comment}, nil
-		}
-	}
-	return pullCommentPage{}, store.ErrNotFound
-}
-
-func pullCommentEditModel(page pullCommentPage, lang string) comments.EditPage {
-	detailURL := fmt.Sprintf("/pulls/%d", page.PR.ID)
-	heading := fmt.Sprintf(legacyweb.MessageText(lang, "EditComment"), page.Comment.ID)
-	return comments.EditPage{
-		Base:      page.Base,
-		Heading:   heading,
-		Action:    fmt.Sprintf("%s/comments/%d/edit", detailURL, page.Comment.ID),
-		CancelURL: fmt.Sprintf("%s#comment-%d", detailURL, page.Comment.ID),
-		Body:      page.Comment.Body,
-		Version:   page.Comment.Version,
-	}
-}
-
-func (h *Handlers) EditComment(r *lweb.Request) *lweb.Response {
-	page, err := h.commentPage(r)
-	if err != nil {
-		return pullerror.Error(err)
-	}
-	lang := i18n.StateFrom(r.Context()).Lang
-	return lweb.View("issues.comment_edit", pullCommentEditModel(page, lang))
-}
-
-func (h *Handlers) UpdateComment(r *lweb.Request) *lweb.Response {
-	page, err := h.commentPage(r)
-	if err != nil {
-		return pullerror.Error(err)
-	}
-	lang := i18n.StateFrom(r.Context()).Lang
-	form := comments.NewEditInput(lang)
-	if err := r.ValidateInto(&form); err != nil {
-		if res := partial.MissingVersionConflict(form.Version); res != nil {
-			return res
-		}
-		return lweb.Fail(err)
-	}
-	if res := partial.MissingVersionConflict(form.Version); res != nil {
-		return res
-	}
-	if err := h.store.UpdatePRCommentVersion(r, page.PR.ID, page.Comment.ID, form.Body, form.Version); err != nil {
-		return pullerror.Error(err)
-	}
-	return draft.RedirectWithCleanup(pullCommentEditModel(page, lang).CancelURL, form.DraftKey)
-}
-
-func (h *Handlers) DeleteComment(r *lweb.Request) *lweb.Response {
-	page, err := h.commentPage(r)
-	if err != nil {
-		return pullerror.Error(err)
-	}
-	lang := i18n.StateFrom(r.Context()).Lang
-	detailURL := fmt.Sprintf("/pulls/%d", page.PR.ID)
-	return lweb.View("issues.comment_delete", comments.DeletePage{
-		Base:      page.Base,
-		Heading:   fmt.Sprintf(legacyweb.MessageText(lang, "DeleteComment"), page.Comment.ID),
-		Preview:   comments.Excerpt(page.Comment.Body),
-		Action:    fmt.Sprintf("%s/comments/%d/delete", detailURL, page.Comment.ID),
-		CancelURL: fmt.Sprintf("%s#comment-%d", detailURL, page.Comment.ID),
-	})
-}
-
-func (h *Handlers) DestroyComment(r *lweb.Request) *lweb.Response {
-	page, err := h.commentPage(r)
-	if err != nil {
-		return pullerror.Error(err)
-	}
-	if err := h.store.DeletePRComment(r, page.PR.ID, page.Comment.ID); err != nil {
-		return pullerror.Error(err)
-	}
-	return lweb.Redirect(fmt.Sprintf("/pulls/%d", page.PR.ID)).WithStatus(http.StatusSeeOther)
-}
-
-func (h *Handlers) HideComment(r *lweb.Request) *lweb.Response {
-	return h.setCommentHidden(r, true)
-}
-
-func (h *Handlers) UnhideComment(r *lweb.Request) *lweb.Response {
-	return h.setCommentHidden(r, false)
-}
-
-func (h *Handlers) setCommentHidden(r *lweb.Request, hide bool) *lweb.Response {
-	page, err := h.commentPage(r)
-	if err != nil {
-		return pullerror.Error(err)
-	}
-	reason := ""
-	if hide {
-		var form struct {
-			Reason string `json:"reason"`
-		}
-		if err := r.BindInto(&form); err != nil {
-			return lweb.Fail(err)
-		}
-		reason = form.Reason
-		if !store.ValidHideReason(reason) {
-			return apperror.Failure(http.StatusBadRequest, "ErrBadRequestH", "ErrHideReason", nil)
-		}
-	}
-	if err := h.store.SetPRCommentHidden(r, page.PR.ID, page.Comment.ID, reason); err != nil {
-		if errors.Is(err, store.ErrInvalidHideReason) {
-			return apperror.Failure(http.StatusBadRequest, "ErrBadRequestH", "ErrHideReason", err)
-		}
-		return pullerror.Error(err)
-	}
-	anchor := fmt.Sprintf("/pulls/%d#comment-%d", page.PR.ID, page.Comment.ID)
-	if !partial.Wants(r) {
-		return lweb.Redirect(anchor).WithStatus(http.StatusSeeOther)
-	}
-	comments, err := h.store.ListPRComments(r, page.PR.ID)
-	if err != nil {
-		return pullerror.Error(err)
-	}
-	for _, comment := range comments {
-		if comment.ID == page.Comment.ID {
-			return lweb.View("pulls.show", pullCommentFragmentData{
-				C:         comment,
-				PR:        page.PR,
-				Workspace: page.Workspace,
-			}).Fragment("pr_comment")
-		}
-	}
-	return pullerror.Error(store.ErrNotFound)
 }

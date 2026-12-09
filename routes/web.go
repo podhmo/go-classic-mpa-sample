@@ -19,6 +19,8 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/handlers/labelarchives"
 	"github.com/podhmo/go-classic-mpa-sample/handlers/labels"
 	"github.com/podhmo/go-classic-mpa-sample/handlers/preview"
+	"github.com/podhmo/go-classic-mpa-sample/handlers/pullcommenthides"
+	"github.com/podhmo/go-classic-mpa-sample/handlers/pullcomments"
 	"github.com/podhmo/go-classic-mpa-sample/handlers/pullmerges"
 	"github.com/podhmo/go-classic-mpa-sample/handlers/pullpinrepairs"
 	"github.com/podhmo/go-classic-mpa-sample/handlers/pulls"
@@ -129,12 +131,12 @@ func Web(compat *compatibility.Handlers, legacy http.Handler, pullsOn bool) func
 			i18n.Localized(route.Post("/pulls/{id}/merge", pullmerges.Store)).Name("pulls.merge.store")
 			i18n.Localized(route.Get("/pulls/{id}/edit", pulls.Edit)).Name("pulls.edit")
 			i18n.Localized(route.Post("/pulls/{id}/edit", pulls.Update)).Name("pulls.update")
-			i18n.Localized(route.Get("/pulls/{id}/comments/{cid}/edit", pulls.EditComment)).Name("pulls.comments.edit")
-			i18n.Localized(route.Post("/pulls/{id}/comments/{cid}/edit", pulls.UpdateComment)).Name("pulls.comments.update")
-			i18n.Localized(route.Get("/pulls/{id}/comments/{cid}/delete", pulls.DeleteComment)).Name("pulls.comments.delete")
-			i18n.Localized(route.Post("/pulls/{id}/comments/{cid}/delete", pulls.DestroyComment)).Name("pulls.comments.destroy")
-			i18n.Localized(route.Post("/pulls/{id}/comments/{cid}/hide", pulls.HideComment)).Name("pulls.comments.hide")
-			i18n.Localized(route.Post("/pulls/{id}/comments/{cid}/unhide", pulls.UnhideComment)).Name("pulls.comments.unhide")
+			i18n.Localized(route.Get("/pulls/{id}/comments/{cid}/edit", pullcomments.Edit)).Name("pulls.comments.edit")
+			i18n.Localized(route.Post("/pulls/{id}/comments/{cid}/edit", pullcomments.Update)).Name("pulls.comments.update")
+			i18n.Localized(route.Get("/pulls/{id}/comments/{cid}/delete", pullcomments.Delete)).Name("pulls.comments.delete")
+			i18n.Localized(route.Post("/pulls/{id}/comments/{cid}/delete", pullcomments.Destroy)).Name("pulls.comments.destroy")
+			i18n.Localized(route.Post("/pulls/{id}/comments/{cid}/hide", pullcommenthides.Store)).Name("pulls.comments.hide")
+			i18n.Localized(route.Post("/pulls/{id}/comments/{cid}/unhide", pullcommenthides.Destroy)).Name("pulls.comments.unhide")
 		}
 
 		// Workspace-less compatibility redirects keep the legacy method/body
