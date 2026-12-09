@@ -34,19 +34,19 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/support/viewfuncs"
 )
 
-// Dependencies are the application services and compatibility adapters that
-// bootstrap wires into the Laravel application. They remain injected while
-// persistence, git, and the legacy API/static adapter move behind services.
-// The unexported logger is a storybook-only implementation detail, not part of
-// the production startup contract.
-type Dependencies struct {
-	Legacy    http.Handler
-	Repo      gitrepo.PullOperations
-	Database  *Database
-	Configure func(*config.Config, *config.Env)
+// startupDependencies are the runtime startup inputs bootstrap wires into the
+// Laravel application. Legacy remains explicit only while the strangler
+// migration keeps test/comparison fallbacks outside production composition.
+type startupDependencies struct {
+	Legacy   http.Handler
+	Repo     gitrepo.PullOperations
+	Database *Database
+}
 
-	logger *slog.Logger
-	appKey string
+type constructorOverrides struct {
+	logger    *slog.Logger
+	appKey    string
+	configure func(*config.Config, *config.Env)
 }
 
 // Database is the application's SQLite handle. OpenDatabase applies the frozen
@@ -140,6 +140,9 @@ func storybookBasePath() (string, error) {
 }
 
 func newWithConfigure(legacy http.Handler, repo gitrepo.PullOperations, database *Database, logger *slog.Logger, configure func(*config.Config, *config.Env)) (*laravel.App, error) {
+	if concrete, ok := repo.(*gitrepo.Repo); ok && concrete == nil {
+		repo = nil
+	}
 	appKey := ""
 	if database != nil {
 		key, err := persistentAppKey(database.URL)
@@ -148,13 +151,14 @@ func newWithConfigure(legacy http.Handler, repo gitrepo.PullOperations, database
 		}
 		appKey = key
 	}
-	app, err := laravel.New(Options(Dependencies{
-		Legacy:    legacy,
-		Repo:      repo,
-		Database:  database,
-		Configure: configure,
+	app, err := laravel.New(options(startupDependencies{
+		Legacy:   legacy,
+		Repo:     repo,
+		Database: database,
+	}, constructorOverrides{
 		logger:    logger,
 		appKey:    appKey,
+		configure: configure,
 	}))
 	if err != nil {
 		return nil, err
@@ -227,10 +231,10 @@ func sqliteDatabasePath(databaseURL string) string {
 	return path
 }
 
-// Options assembles Laravel's application options. The signature carries
-// dependencies explicitly during the migration; once persistence and git are
-// application services, the no-argument skeleton shape can be restored.
-func Options(deps Dependencies) laravel.Options {
+// options assembles Laravel's application options. Static application wiring
+// lives here; constructor-specific concerns such as storybook logging and
+// generated app keys arrive through constructorOverrides.
+func options(deps startupDependencies, overrides constructorOverrides) laravel.Options {
 	cfg := config.Default()
 	cfg.App.Name = "Zatudan"
 	cfg.App.Env = config.Local
@@ -244,7 +248,7 @@ func Options(deps Dependencies) laravel.Options {
 	// encrypted cookies survive restarts without requiring a .env file.
 	cfg.App.Key = os.Getenv("APP_KEY")
 	if cfg.App.Key == "" {
-		cfg.App.Key = deps.appKey
+		cfg.App.Key = overrides.appKey
 	}
 	if cfg.App.Key == "" {
 		cfg.App.Key = crypt.GenerateKey(cfg.App.Cipher)
@@ -270,9 +274,9 @@ func Options(deps Dependencies) laravel.Options {
 
 	options := laravel.Options{
 		Config:    cfg,
-		Configure: deps.Configure,
+		Configure: overrides.configure,
 		DB:        databaseHandle,
-		Logger:    deps.logger,
+		Logger:    overrides.logger,
 		Errors: lweb.Errors{
 			Render: apperror.Render(),
 		},

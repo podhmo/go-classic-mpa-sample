@@ -1328,5 +1328,11 @@ store 側は create/delete だけでなく、list row に表示される title/c
 ## pull repository interface は API/browser で共有する（2026-12-09）
 
 - `internal/api` が必要とする `Unpin` だけが `gitrepo.PullOperations` から欠けていたため、interfaceへ追加し、`api.NewLaravel` / `api.NewClassic` はconcrete `*gitrepo.Repo` ではなく `gitrepo.PullOperations` を受け取る。browser serviceとJSON compatibility APIは同じpull repository abstractionを共有し、`bootstrap.NewServer` はconcrete bridgeを持たない。
-- optional repoをinterface化するとtyped nilがnon-nil interfaceになるGoの罠がある。cmdとclassic web mountでは `repo != nil` のときだけinterface変数へ代入し、API constructor側でもconcrete `*gitrepo.Repo` のtyped nilをnilへ正規化する。
+- optional repoをinterface化するとtyped nilがnon-nil interfaceになるGoの罠がある。cmdとclassic web mountでは `repo != nil` のときだけinterface変数へ代入し、API constructorとbootstrap constructorの両方でもconcrete `*gitrepo.Repo` のtyped nilをnilへ正規化する。
 - これにより `ServerDependencies.Repo` はstartup時にresolveされたrepository abstractionそのものになり、testはmerge stubのようなinterface implementationをproduction compositionへそのまま渡せる。低level manual compositionを残す必要はあるが、型の不整合を理由にはしない。
+
+## bootstrap.Options の migration dependency bag は公開しない（2026-12-09）
+
+- exported `bootstrap.Options` / `Dependencies` は外部から使われていなかったため公開面から外し、内部でも小さな `startupDependencies{Legacy, Repo, Database}` へ縮小した。production callerは `ServerDependencies` を `NewServer` へ渡す形を正とし、test/comparisonだけ低level constructorのlegacy injectionを使う。
+- storybook silent logger、generated persistent app key、storybook debug/basePath configのようなconstructor固有の調整はstartup dependencyではないので `constructorOverrides` へ分離した。framework options本体にはstartup inputだけを渡し、static wiringとconstructor overrideを混ぜない。
+- upstreamのno-argument `bootstrap.Options()` に完全に揃うには、legacy fallback injectionとrepo有無によるconditional pull route registrationをroutesのstatic wiringから外す必要がある。これはstrangler migration完了前のtest/comparison contractと衝突するため現時点では内部の小さなstartup dependencyに留める。

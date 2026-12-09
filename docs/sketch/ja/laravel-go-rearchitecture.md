@@ -701,4 +701,10 @@ temp dirへcopyしたviewを読むdisk reload testだけは `NewStorybookWithBas
 
 `gitrepo.PullOperations` に `Unpin` を加え、`internal/api` constructorとhandlerをinterfaceベースへ替えた。これでbrowser serviceとJSON compatibility APIは同じabstractionを受け取り、`ServerDependencies.Repo` も `gitrepo.PullOperations` になった。`NewServer` 内のconcrete bridgeは削除した。
 
-typed nilを避けるため、cmdとclassic web mountではnilでないconcrete repoだけをinterface変数へ入れる。API constructorでも `*gitrepo.Repo` のtyped nilをnilへ正規化し、repo-less deploymentで `/api/v1/pulls*` が誤ってmountされないようにした。この罠は既存pitfall記録とも一致する。
+typed nilを避けるため、cmdとclassic web mountではnilでないconcrete repoだけをinterface変数へ入れる。API constructorとbootstrap constructorでも `*gitrepo.Repo` のtyped nilをnilへ正規化し、repo-less deploymentで `/api/v1/pulls*` やbrowser pull routesが誤ってmountされないようにした。この罠は既存pitfall記録とも一致する。
+
+## 実装ログ: bootstrap.Options dependency surface の縮小（2026-12-09）
+
+exported `bootstrap.Options` / `Dependencies` は外部使用がなく、migration用の公開dependency bagになっていたため非公開化した。内部配線は `startupDependencies{Legacy, Repo, Database}` だけを受け、storybook logger、persistent app key、debug/basePath configureは `constructorOverrides` 側へ分けた。これでframework optionsのstatic wiringとconstructor固有overrideが同じstructへ混ざらない。
+
+production callerの公開contractは `ServerDependencies` + `NewServer` に寄った。`New` / `NewWithDatabase` はtest/comparisonとinit migration用の低level constructorとして残る。upstreamのno-argument `bootstrap.Options()` そのものには、legacy fallback injectionとpull route conditional registrationが残る限り到達できない。無理にno-arg化せず、この制約はdecisionsへ記録した。
