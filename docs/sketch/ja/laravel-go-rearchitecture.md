@@ -373,3 +373,7 @@ issue comment create/edit/delete/hideを `actions` のtransactionへ移した。
 ## 実装ログ: issue read projection（2026-12-09）
 
 browser issue list/detail/edit/delete/status/comment loadをLaravel model readへ移した。`models.Issue` は `author` belongs_toと `labels` belongs_to_manyを持ち、listではfilter用SQLだけlegacy contractを保ちつつprojectionとeager loadをframeworkへ寄せる。comment timelineも `With("author")` で読む。templateはまだlegacy DTOを要求するため `support/issueload` がmodel→legacy DTO変換を引き受ける。storybookのin-memory fixture storeはmodel queryへ効かないため、SQL fixtureにもlabelsとissue_labels linkを追加した。またdatabase未接続の `bootstrap.New` testがmodel readで500になることを確認し、markdown/detail-events testをshared database構築へ直した。
+
+## 実装ログ: discussion mutations（2026-12-09）
+
+discussion create/update/deleteを `actions` のtransactionへ移した。createはcategory存在確認、model insert、label link置換、list/workspace-count hintをatomicに行う。updateはversion predicateつきconditional updateで、qa以外へのcategory移動時にanswer markをclearし、必要ならdetail resync hintも同じtransactionへ入れる。deleteはdetail/list/workspace-count hintを記録し、threads/repliesはschema cascadeに任せる。browser discussion lifecycleのwrite側はmodel/action境界へ揃い、残るのはlist/detail/thread/reply/answer/moderationである。

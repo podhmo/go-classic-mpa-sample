@@ -290,11 +290,25 @@ func TestDiscussionCreateUsesLaravelRoutes(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetDiscussion: %v", err)
 	}
-	if created.Title != "Laravel discussion" || created.Body != "created **bold**" || created.Category.ID != categoryID {
+	if created.Title != "Laravel discussion" || created.Body != "created **bold**" || created.Category.ID != categoryID || created.Version != 1 {
 		t.Errorf("created discussion mismatch: %+v", created)
 	}
 	if len(created.Labels) != 2 {
 		t.Errorf("created labels = %+v, want two valid labels", created.Labels)
+	}
+
+	changes, err := st.ListChanges(t.Context(), 0)
+	if err != nil {
+		t.Fatalf("ListChanges: %v", err)
+	}
+	if len(changes) != 2 {
+		t.Fatalf("create changes = %#v, want discussions/new and workspaces/edit hints", changes)
+	}
+	if changes[0].Topic != events.DiscussionsTopic || changes[0].Kind != events.KindNew || changes[0].Target != id {
+		t.Errorf("first create change = %#v, want discussions/new for %d", changes[0], id)
+	}
+	if changes[1].Topic != events.WorkspacesTopic || changes[1].Kind != events.KindEdit || changes[1].Target != created.WorkspaceID {
+		t.Errorf("second create change = %#v, want workspaces/edit for %d", changes[1], created.WorkspaceID)
 	}
 }
 
@@ -578,6 +592,68 @@ func TestDiscussionEditValidationAndConflict(t *testing.T) {
 	_ = readBody(t, res)
 	if res.StatusCode != http.StatusConflict {
 		t.Fatalf("stale edit status = %d, want 409", res.StatusCode)
+	}
+}
+
+func TestDiscussionEditMovingToOpenClearsAnswerThroughModelAction(t *testing.T) {
+	srv, st := newExperimentServer(t)
+	defer srv.Close()
+	client := experimentClient(t)
+
+	qaID := discussionCategoryID(t, st, store.CategoryFormatQA)
+	openID := discussionCategoryID(t, st, store.CategoryFormatOpen)
+	discussionID, err := st.CreateDiscussion(t.Context(), 1, store.DiscussionInput{Title: "answered question", Body: "body", CategoryID: qaID}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	threadID, err := st.CreateDiscussionThread(t.Context(), discussionID, "answer", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SetThreadAnswer(t.Context(), discussionID, threadID, true); err != nil {
+		t.Fatal(err)
+	}
+
+	path := fmt.Sprintf("/w/default/discussions/%d/edit", discussionID)
+	res, err := client.Get(srv.URL + path)
+	if err != nil {
+		t.Fatalf("GET edit: %v", err)
+	}
+	token := csrfToken(t, readBody(t, res))
+	res, err = client.PostForm(srv.URL+path, url.Values{
+		"_token":      {token},
+		"title":       {"answered question"},
+		"body":        {"body"},
+		"category_id": {strconv.FormatInt(openID, 10)},
+		"version":     {"1"},
+	})
+	if err != nil {
+		t.Fatalf("POST edit: %v", err)
+	}
+	_ = readBody(t, res)
+	if res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("edit status = %d, want 303", res.StatusCode)
+	}
+	updated, err := st.GetDiscussion(t.Context(), discussionID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if updated.Category.ID != openID || updated.Answered {
+		t.Fatalf("updated discussion = %+v, want open category without answer", updated)
+	}
+
+	changes, err := st.ListChanges(t.Context(), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var resync bool
+	for _, change := range changes {
+		if change.Topic == events.DiscussionTopic(discussionID) && change.Kind == events.KindResync && change.Target == discussionID {
+			resync = true
+		}
+	}
+	if !resync {
+		t.Fatalf("moving to open did not record discussion resync hint: %#v", changes)
 	}
 }
 

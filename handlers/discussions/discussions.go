@@ -13,6 +13,7 @@ import (
 	"go.laravel.com/validation/rule"
 	lweb "go.laravel.com/web"
 
+	"github.com/podhmo/go-classic-mpa-sample/actions"
 	"github.com/podhmo/go-classic-mpa-sample/internal/events"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
@@ -32,10 +33,7 @@ type Persistence interface {
 	ListDiscussions(context.Context, int64, store.DiscussionListFilter) ([]*store.Discussion, int, error)
 	ListDiscussionCategories(context.Context) ([]*store.DiscussionCategory, error)
 	GetDiscussion(context.Context, int64) (*store.Discussion, error)
-	DeleteDiscussion(context.Context, int64) error
 	ListLabels(context.Context, int64, string) ([]*store.Label, error)
-	CreateDiscussion(context.Context, int64, store.DiscussionInput, int64) (int64, error)
-	UpdateDiscussion(context.Context, int64, store.DiscussionInput) error
 	ListDiscussionThreads(context.Context, int64) ([]*store.DiscussionThread, error)
 }
 
@@ -407,7 +405,7 @@ func (h *dependencies) Store(r *lweb.Request) *lweb.Response {
 		authorID = base.User.ID
 	}
 	input := form.storeInput()
-	id, err := h.store.CreateDiscussion(r, base.Workspace.ID, input, authorID)
+	discussion, err := actions.CreateDiscussion(r, base.Workspace.ID, input, authorID)
 	if errors.Is(err, store.ErrInvalidCategory) {
 		message := legacyweb.MessageText(form.lang, "CategoryRequired")
 		if res := h.createFormInvalid(r, partial.InputError("category_id", message), form); res != nil {
@@ -419,7 +417,7 @@ func (h *dependencies) Store(r *lweb.Request) *lweb.Response {
 		return lweb.Fail(err)
 	}
 
-	detailURL := fmt.Sprintf("/w/%s/discussions/%d", base.Workspace.Slug, id)
+	detailURL := fmt.Sprintf("/w/%s/discussions/%d", base.Workspace.Slug, discussion.ID)
 	var res *lweb.Response
 	if partial.Wants(r) {
 		res = lweb.View("discussions.form", discussionFormPage{
@@ -519,7 +517,7 @@ func (h *dependencies) Update(r *lweb.Request) *lweb.Response {
 	}
 
 	input := form.storeInput()
-	err = h.store.UpdateDiscussion(r, discussion.ID, input)
+	err = actions.UpdateDiscussion(r, discussion.ID, input)
 	if errors.Is(err, store.ErrInvalidCategory) {
 		message := legacyweb.MessageText(form.lang, "CategoryRequired")
 		if res := h.editFormInvalid(r, partial.InputError("category_id", message), form); res != nil {
@@ -585,7 +583,7 @@ func (h *dependencies) Destroy(r *lweb.Request) *lweb.Response {
 	if err != nil {
 		return workspace.Error(err)
 	}
-	if err := h.store.DeleteDiscussion(r, page.Discussion.ID); err != nil {
+	if err := actions.DeleteDiscussion(r, page.Discussion.ID); err != nil {
 		return workspace.Error(err)
 	}
 	return lweb.Redirect("/w/" + page.Workspace.Slug + "/discussions").WithStatus(http.StatusSeeOther)
