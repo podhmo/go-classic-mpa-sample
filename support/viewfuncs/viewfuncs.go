@@ -8,7 +8,6 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/models"
 	"github.com/podhmo/go-classic-mpa-sample/resources"
 	"github.com/podhmo/go-classic-mpa-sample/services"
-	"github.com/podhmo/go-classic-mpa-sample/support/authflow"
 	"github.com/podhmo/go-classic-mpa-sample/support/i18n"
 	"github.com/podhmo/go-classic-mpa-sample/support/inputlimits"
 	"github.com/podhmo/go-classic-mpa-sample/support/issueload"
@@ -41,7 +40,6 @@ func New(ctx context.Context) template.FuncMap {
 			return uimessages.LabelScopeText(lang(), *wsID)
 		},
 		"pullsOn":     func() bool { return services.From(ctx).Pulls != nil },
-		"authURL":     authflow.AuthURL,
 		"fmtTime":     func(t time.Time) string { return uimessages.FmtTimeFor(lang(), t) },
 		"maxTitleLen": func() int { return inputlimits.MaxTitleRunes },
 		"issueStatusURL": func(ws *models.Workspace, f issueload.ListFilter, status string) string {

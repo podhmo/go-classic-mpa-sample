@@ -1937,3 +1937,7 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 ## locale endpoint判定はproductionではmatched route名から渡す（2026-12-10）
 
 - `?lang=` のcleanup redirectをlocale endpoint自身へ適用しない判定はroute種別であり、URL文字列の再解釈ではない。`uimessages.ResolveLocaleForRoute` はbooleanだけを受け、Laravel middlewareは `RouteIs("locale")` を渡す。stdlib fallbackとclassic internal/webはnamed routeを持たないため `/locale` path判定をfrozen compatibilityとして残す。
+
+## production template funcはnamed routeへ移した時点で退役させる（2026-12-10）
+
+- `authURL` はclassic internal/webのcontext-free helperとして残すが、production resources viewでは `routePath` が `next` query生成まで担うため登録を続ける意味がない。未使用のproduction template funcはviewfuncsから外し、legacy側だけがfrozen helperを呼ぶ形にする。

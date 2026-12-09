@@ -1435,3 +1435,6 @@ anchored pull comment作成後のfiles redirectを `pulls.files` から生成す
 ## 実装ログ: locale endpoint 判定の route name 化（2026-12-10）
 
 production locale resolutionが `RouteIs("locale")` を使うようにし、fallback側のpath判定はfrozen boundaryへ残した。locale/referer/i18n feature testsを確認し、backend-only変更のため `make test-storybook` は省略した。
+## 実装ログ: production authURL template func の退役（2026-12-10）
+
+named route移行後に参照がなくなった `authURL` をproduction viewfuncsから削除した。auth/i18n feature testsを確認し、render output unchangedのbackend cleanupなので `make test-storybook` は省略した。
