@@ -18,8 +18,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/podhmo/go-classic-mpa-sample/internal/auth"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
+	"github.com/podhmo/go-classic-mpa-sample/support/passwordauth"
 )
 
 // fakeStore is an in-memory implementation of the Store contract used by the
@@ -947,9 +947,9 @@ func (f *fakeStore) userByName(name string) *fakeUser {
 // addUser is a test helper that registers a user with a real password.
 func (f *fakeStore) addUser(t *testing.T, name, password string) *store.User {
 	t.Helper()
-	hash, err := auth.HashBcryptPassword(password)
+	hash, err := passwordauth.HashBcryptPassword(password)
 	if err != nil {
-		t.Fatalf("auth.HashPassword: %v", err)
+		t.Fatalf("passwordauth.HashPassword: %v", err)
 	}
 	id, err := f.CreateUser(context.Background(), name, hash)
 	if err != nil {
@@ -1051,7 +1051,7 @@ func (f *fakeStore) AuthenticateUser(_ context.Context, name, password string) (
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	fu := f.userByName(name)
-	if fu == nil || !auth.VerifyBcryptPassword(password, fu.passwordHash) {
+	if fu == nil || !passwordauth.VerifyBcryptPassword(password, fu.passwordHash) {
 		return nil, store.ErrInvalidCredentials
 	}
 	u := fu.user
@@ -1061,11 +1061,11 @@ func (f *fakeStore) AuthenticateUser(_ context.Context, name, password string) (
 func (f *fakeStore) CreateSession(_ context.Context, userID int64, ttl time.Duration) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	token, err := auth.NewToken()
+	token, err := passwordauth.NewToken()
 	if err != nil {
 		return "", err
 	}
-	f.sessions[auth.HashToken(token)] = userID
+	f.sessions[passwordauth.HashToken(token)] = userID
 	return token, nil
 }
 
@@ -1075,7 +1075,7 @@ func (f *fakeStore) SessionUser(_ context.Context, token string, _ time.Duration
 	if f.sessionUserErr != nil {
 		return nil, f.sessionUserErr
 	}
-	uid, ok := f.sessions[auth.HashToken(token)]
+	uid, ok := f.sessions[passwordauth.HashToken(token)]
 	if !ok {
 		return nil, store.ErrNotFound
 	}
@@ -1090,7 +1090,7 @@ func (f *fakeStore) SessionUser(_ context.Context, token string, _ time.Duration
 func (f *fakeStore) DeleteSession(_ context.Context, token string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	delete(f.sessions, auth.HashToken(token))
+	delete(f.sessions, passwordauth.HashToken(token))
 	return nil
 }
 

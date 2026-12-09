@@ -7,8 +7,8 @@ import (
 	laravelhash "go.laravel.com/hash"
 	"go.laravel.com/model"
 
-	passwordauth "github.com/podhmo/go-classic-mpa-sample/internal/auth"
 	"github.com/podhmo/go-classic-mpa-sample/models"
+	passwordauth "github.com/podhmo/go-classic-mpa-sample/support/passwordauth"
 )
 
 // CreateUser registers a user with a pre-computed bcrypt password hash.

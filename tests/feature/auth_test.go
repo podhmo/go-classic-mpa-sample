@@ -11,10 +11,10 @@ import (
 	"go.laravel.com/db"
 
 	"github.com/podhmo/go-classic-mpa-sample/database/factories"
-	"github.com/podhmo/go-classic-mpa-sample/internal/auth"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
 	"github.com/podhmo/go-classic-mpa-sample/models"
+	"github.com/podhmo/go-classic-mpa-sample/support/passwordauth"
 	"github.com/podhmo/go-classic-mpa-sample/tests"
 )
 
@@ -168,7 +168,7 @@ func TestLaravelLoginRememberMeReauthenticatesAfterSessionEnds(t *testing.T) {
 	defer srv.Close()
 	client := experimentClient(t)
 
-	hash, err := auth.HashBcryptPassword("password")
+	hash, err := passwordauth.HashBcryptPassword("password")
 	if err != nil {
 		t.Fatalf("HashPassword: %v", err)
 	}
@@ -315,7 +315,7 @@ func TestLegacySessionCookieDoesNotAuthenticate(t *testing.T) {
 	defer srv.Close()
 	client := experimentClient(t)
 
-	hash, err := auth.HashBcryptPassword("password")
+	hash, err := passwordauth.HashBcryptPassword("password")
 	if err != nil {
 		t.Fatalf("HashBcryptPassword: %v", err)
 	}
@@ -372,7 +372,7 @@ func TestLaravelSessionSurvivesServerRestart(t *testing.T) {
 	first, st := newExperimentServerAt(t, dbPath)
 	client := experimentClient(t)
 
-	hash, err := auth.HashBcryptPassword("password")
+	hash, err := passwordauth.HashBcryptPassword("password")
 	if err != nil {
 		t.Fatalf("HashBcryptPassword: %v", err)
 	}
@@ -428,7 +428,7 @@ func TestLegacyFallbackNotFoundUsesLaravelCurrentUser(t *testing.T) {
 	defer srv.Close()
 	client := experimentClient(t)
 
-	hash, err := auth.HashBcryptPassword("password")
+	hash, err := passwordauth.HashBcryptPassword("password")
 	if err != nil {
 		t.Fatalf("HashBcryptPassword: %v", err)
 	}
@@ -456,7 +456,7 @@ func TestLaravelLoginMigratesLegacyArgonPasswordThroughModelAction(t *testing.T)
 	defer srv.Close()
 	client := experimentClient(t)
 
-	legacy, err := auth.HashPassword("correct horse")
+	legacy, err := passwordauth.HashPassword("correct horse")
 	if err != nil {
 		t.Fatalf("HashPassword: %v", err)
 	}
@@ -494,7 +494,7 @@ func TestLaravelLoginSkipsMigrationForLegacyPasswordBeyondBcryptLimit(t *testing
 	client := experimentClient(t)
 	password := strings.Repeat("x", 73)
 
-	legacy, err := auth.HashPassword(password)
+	legacy, err := passwordauth.HashPassword(password)
 	if err != nil {
 		t.Fatalf("HashPassword: %v", err)
 	}

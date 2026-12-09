@@ -1491,3 +1491,8 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 
 - `internal/gitrepo` はlegacy implementationではなく、production pull workflow・API adapter・CLI local backendが共有するgit integrationだった。upstream structure.md/services.mdの「integration実装はrootの専用packageへ置き、`services` はthin wiringに保つ」形に合わせ、root `gitrepo` へ移した。
 - `services.Services` はこれまでどおり `gitrepo.PullOperations` interfaceをfield typeとして参照するだけにし、repo resolution/pin/merge subprocess ownershipはintegration packageへ残す。physical moveに伴うbehavior変更はない。
+
+## password credential primitive は `support/passwordauth` が持つ（2026-12-10）
+
+- Argon2id legacy hash verification、bcrypt migration hash、opaque session/API token primitiveはclassic persistenceではなくproduction auth actionとfrozen classic storeが共有するcredential primitiveである。upstream structure.mdのroot package方針に合わせ、`internal/auth` から `support/passwordauth` へ移した。
+- `support/authflow` はbrowser form/input/next URL policyを持ち、`support/passwordauth` はcryptographic primitiveだけを持つ。両者をmergeせず、legacy Argon2id compatibilityもbcrypt migration contractも変えない。

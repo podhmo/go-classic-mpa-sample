@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/podhmo/go-classic-mpa-sample/internal/auth"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
+	"github.com/podhmo/go-classic-mpa-sample/support/passwordauth"
 )
 
 // run exercises the CLI against a real store in a temp DB via the Options
@@ -449,7 +449,7 @@ func TestAuthTokenListRevoke(t *testing.T) {
 	prefix := strings.Fields(lines[0])[0]
 	remaining := tokens[0]
 	for _, tok := range tokens {
-		if strings.HasPrefix(auth.HashToken(tok), prefix) {
+		if strings.HasPrefix(passwordauth.HashToken(tok), prefix) {
 			remaining = tokens[1]
 			if tok == tokens[1] {
 				remaining = tokens[0]

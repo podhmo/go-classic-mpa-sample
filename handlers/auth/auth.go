@@ -14,11 +14,11 @@ import (
 	lweb "go.laravel.com/web"
 
 	"github.com/podhmo/go-classic-mpa-sample/actions"
-	passwordauth "github.com/podhmo/go-classic-mpa-sample/internal/auth"
 	"github.com/podhmo/go-classic-mpa-sample/support/authflow"
 	"github.com/podhmo/go-classic-mpa-sample/support/i18n"
 	"github.com/podhmo/go-classic-mpa-sample/support/layout"
 	"github.com/podhmo/go-classic-mpa-sample/support/partial"
+	passwordauth "github.com/podhmo/go-classic-mpa-sample/support/passwordauth"
 	"github.com/podhmo/go-classic-mpa-sample/support/uimessages"
 )
 

@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"time"
 
-	"github.com/podhmo/go-classic-mpa-sample/internal/auth"
+	"github.com/podhmo/go-classic-mpa-sample/support/passwordauth"
 )
 
 const (
@@ -183,7 +183,7 @@ func Seed(ctx context.Context, db *sql.DB) error {
 	// The demo account lets people try the login flow out of the box. The
 	// bcrypt hash is computed at runtime; no credential literal is stored
 	// in the source.
-	demoHash, err := auth.HashBcryptPassword("demo")
+	demoHash, err := passwordauth.HashBcryptPassword("demo")
 	if err != nil {
 		return err
 	}

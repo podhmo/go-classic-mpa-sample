@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/podhmo/go-classic-mpa-sample/internal/auth"
+	"github.com/podhmo/go-classic-mpa-sample/support/passwordauth"
 )
 
 type panicOnRead struct{}
@@ -28,7 +28,7 @@ func TestRenderCurrentPathDoesNotParsePostBody(t *testing.T) {
 func TestSessionLookupFailureIs500NotAnonymous(t *testing.T) {
 	srv, f := newTestServer(t)
 	u := f.addUser(t, "alice", "password123")
-	f.sessions[auth.HashToken("tok")] = u.ID
+	f.sessions[passwordauth.HashToken("tok")] = u.ID
 
 	// A transient lookup failure must fail the request — proceeding
 	// anonymously would save an authored post without its author.
@@ -62,7 +62,7 @@ func TestSessionLookupFailureIs500NotAnonymous(t *testing.T) {
 func TestStaticAssetsSkipSessionLookup(t *testing.T) {
 	srv, f := newTestServer(t)
 	u := f.addUser(t, "alice", "password123")
-	f.sessions[auth.HashToken("tok")] = u.ID
+	f.sessions[passwordauth.HashToken("tok")] = u.ID
 	f.sessionUserErr = errors.New("db gone")
 
 	req, err := http.NewRequest(http.MethodGet, srv.URL+"/static/app.css", nil)

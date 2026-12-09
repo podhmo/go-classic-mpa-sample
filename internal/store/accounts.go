@@ -8,8 +8,8 @@ import (
 	"errors"
 	"time"
 
-	"github.com/podhmo/go-classic-mpa-sample/internal/auth"
 	"github.com/podhmo/go-classic-mpa-sample/internal/legacycontract"
+	"github.com/podhmo/go-classic-mpa-sample/support/passwordauth"
 
 	sqliteDriver "modernc.org/sqlite"
 	sqlite3 "modernc.org/sqlite/lib"
@@ -23,7 +23,7 @@ type User = legacycontract.User
 const maxBcryptPasswordBytes = 72
 
 // CreateUser inserts a user with a pre-computed bcrypt password hash (see
-// internal/auth.HashBcryptPassword). Returns ErrDuplicateName when the name
+// passwordauth.HashBcryptPassword). Returns ErrDuplicateName when the name
 // is already taken.
 func (s *Store) CreateUser(ctx context.Context, name, passwordHash string) (int64, error) {
 	res, err := s.db.ExecContext(ctx,
@@ -91,12 +91,12 @@ func (s *Store) AuthenticateUser(ctx context.Context, name, password string) (*U
 	}
 	u.CreatedAt = created.Time
 	if bcryptHash.Valid && bcryptHash.String != "" {
-		if !auth.VerifyBcryptPassword(password, bcryptHash.String) {
+		if !passwordauth.VerifyBcryptPassword(password, bcryptHash.String) {
 			return nil, ErrInvalidCredentials
 		}
 		return &u, nil
 	}
-	if !legacyHash.Valid || !auth.VerifyPassword(password, legacyHash.String) {
+	if !legacyHash.Valid || !passwordauth.VerifyPassword(password, legacyHash.String) {
 		return nil, ErrInvalidCredentials
 	}
 	// Bcrypt cannot represent passwords longer than 72 bytes. Legacy Argon2id
@@ -105,7 +105,7 @@ func (s *Store) AuthenticateUser(ctx context.Context, name, password string) (*U
 	if len(password) > maxBcryptPasswordBytes {
 		return &u, nil
 	}
-	migrated, err := auth.HashBcryptPassword(password)
+	migrated, err := passwordauth.HashBcryptPassword(password)
 	if err != nil {
 		return nil, err
 	}
@@ -120,14 +120,14 @@ func (s *Store) AuthenticateUser(ctx context.Context, name, password string) (*U
 // token. Only the token's SHA-256 is stored; the plaintext goes to the
 // caller exactly once, for the Set-Cookie header.
 func (s *Store) CreateSession(ctx context.Context, userID int64, ttl time.Duration) (string, error) {
-	token, err := auth.NewToken()
+	token, err := passwordauth.NewToken()
 	if err != nil {
 		return "", err
 	}
 	now := time.Now().UTC()
 	if _, err := s.db.ExecContext(ctx,
 		"INSERT INTO sessions(id, user_id, created_at, expires_at) VALUES(?, ?, ?, ?)",
-		auth.HashToken(token), userID, now.Unix(), now.Add(ttl).Unix()); err != nil {
+		passwordauth.HashToken(token), userID, now.Unix(), now.Add(ttl).Unix()); err != nil {
 		return "", err
 	}
 	return token, nil
@@ -140,7 +140,7 @@ func (s *Store) CreateSession(ctx context.Context, userID int64, ttl time.Durati
 // passed to CreateSession — deriving it from the row would inflate the
 // idle window after every renewal.
 func (s *Store) SessionUser(ctx context.Context, token string, ttl time.Duration) (*User, error) {
-	tokenHash := auth.HashToken(token)
+	tokenHash := passwordauth.HashToken(token)
 	var u User
 	var userCreated nullSQLiteTime
 	var expiresAt int64
@@ -175,7 +175,7 @@ func (s *Store) SessionUser(ctx context.Context, token string, ttl time.Duration
 // DeleteSession ends one session (logout). Missing tokens are a no-op.
 func (s *Store) DeleteSession(ctx context.Context, token string) error {
 	_, err := s.db.ExecContext(ctx,
-		"DELETE FROM sessions WHERE id = ?", auth.HashToken(token))
+		"DELETE FROM sessions WHERE id = ?", passwordauth.HashToken(token))
 	return err
 }
 
@@ -188,20 +188,20 @@ func (s *Store) DeleteExpiredSessions(ctx context.Context) error {
 }
 
 // Per-user Bearer tokens for /api/v1. They reuse the sessions primitives
-// (auth.NewToken/HashToken: only the SHA-256 is stored) but have no
+// (passwordauth.NewToken/HashToken: only the SHA-256 is stored) but have no
 // expiry — an API token lives until its row is deleted (revoked).
 
 // CreateAPIToken issues an opaque API token for userID and returns its
 // plaintext. The plaintext is shown to the caller exactly once, like a
 // session token.
 func (s *Store) CreateAPIToken(ctx context.Context, userID int64) (string, error) {
-	token, err := auth.NewToken()
+	token, err := passwordauth.NewToken()
 	if err != nil {
 		return "", err
 	}
 	if _, err := s.db.ExecContext(ctx,
 		"INSERT INTO api_tokens(id, user_id, created_at) VALUES(?, ?, ?)",
-		auth.HashToken(token), userID, sqliteNow()); err != nil {
+		passwordauth.HashToken(token), userID, sqliteNow()); err != nil {
 		return "", err
 	}
 	return token, nil
@@ -215,7 +215,7 @@ func (s *Store) APITokenUser(ctx context.Context, token string) (*User, error) {
 	err := s.db.QueryRowContext(ctx,
 		`SELECT u.id, u.name, u.created_at
 		 FROM api_tokens t JOIN users u ON u.id = t.user_id WHERE t.id = ?`,
-		auth.HashToken(token)).
+		passwordauth.HashToken(token)).
 		Scan(&u.ID, &u.Name, &created)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
@@ -231,7 +231,7 @@ func (s *Store) APITokenUser(ctx context.Context, token string) (*User, error) {
 // tokens are a no-op.
 func (s *Store) DeleteAPIToken(ctx context.Context, token string) error {
 	_, err := s.db.ExecContext(ctx,
-		"DELETE FROM api_tokens WHERE id = ?", auth.HashToken(token))
+		"DELETE FROM api_tokens WHERE id = ?", passwordauth.HashToken(token))
 	return err
 }
 

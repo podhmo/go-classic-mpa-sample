@@ -1,4 +1,4 @@
-// Package auth holds the credential primitives of the account feature:
+// Package passwordauth holds the credential primitives of the account feature:
 // argon2id password hashing in PHC string form and opaque session tokens.
 //
 // Password hashes embed their parameters ($argon2id$v=19$m=...,t=...,p=...
@@ -6,7 +6,7 @@
 // string and a future parameter change needs no migration. Session tokens
 // are random and only their SHA-256 is ever stored — a read of the
 // sessions table cannot steal a live session.
-package auth
+package passwordauth
 
 import (
 	"crypto/rand"

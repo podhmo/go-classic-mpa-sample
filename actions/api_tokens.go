@@ -8,8 +8,8 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/model"
 
-	passwordauth "github.com/podhmo/go-classic-mpa-sample/internal/auth"
 	"github.com/podhmo/go-classic-mpa-sample/models"
+	passwordauth "github.com/podhmo/go-classic-mpa-sample/support/passwordauth"
 )
 
 // CreateAPIToken issues an opaque API token and returns its plaintext once;
