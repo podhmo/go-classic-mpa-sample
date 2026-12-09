@@ -241,3 +241,9 @@ Laravel ORM/model・auth/session を採用する前提の変換設計を `docs/s
 pull comment の edit/delete/hide/unhide を `handlers/pullcomments` と `handlers/pullcommenthides` へ分け、route model解決を `support/pullload` に置いた。pull merge側の重複していた default workspace + pull解決も同じ helperへ寄せた。これで pull のcomment lifecycleは parent resourceの custom verbではなく nested sub-resourceとして扱える。
 
 comment作成は diff anchor validationが git files range/snippet生成と detail page再描画に依存するため、まだ parent `handlers/pulls` と `pulls/files` 側に残る。次は create側で必要な git-dependent compositionを action/helperへ切り出せば、`pullcomments.Store` へ移せる。
+
+## 実装ログ: pull comment 作成の sub-resource 化（2026-12-09）
+
+pull comment 作成も `handlers/pullcomments.Store` へ移し、diff anchor validationに必要な revision range 計算を `support/pullgit` へ切り出した。invalid form partial が使う template fieldは `PR` / `CommentDraft` / `User` だけなので、作成失敗時に commits/merge/pin state を再計算する必要はない。これは従来 `detailPage` 経由で余分に実行されていた git log/merge check/pin check を減らす小さな副次効果がある。
+
+これで pull comment lifecycleは `pullcomments` / `pullcommenthides` に揃った。parent `handlers/pulls` に残るのは core CRUD/detail/list/files/eventsで、custom verbのcomment操作はなくなった。

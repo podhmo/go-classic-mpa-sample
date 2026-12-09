@@ -16,6 +16,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/support/apperror"
 	"github.com/podhmo/go-classic-mpa-sample/support/layout"
 	"github.com/podhmo/go-classic-mpa-sample/support/pullerror"
+	"github.com/podhmo/go-classic-mpa-sample/support/pullgit"
 )
 
 type pullDetailPage struct {
@@ -39,22 +40,8 @@ func (h *Handlers) requirePull(r *lweb.Request) (*store.PullRequest, error) {
 	return h.store.GetPullRequest(r, id)
 }
 
-func pullDiffRange(pr *store.PullRequest) (from, to string) {
-	if pr.Open() {
-		return pr.BaseRef, pr.HeadRef
-	}
-	from, to = pr.MergeBaseSHA, pr.HeadSHA
-	if from == "" {
-		from = pr.BaseRef
-	}
-	if to == "" {
-		to = gitrepo.PinRef(pr.ID)
-	}
-	return from, to
-}
-
 func (h *Handlers) loadPullView(r *lweb.Request, pr *store.PullRequest) (commits []gitrepo.Commit, check *gitrepo.MergeCheck) {
-	from, to := pullDiffRange(pr)
+	from, to := pullgit.DiffRange(pr)
 	open := pr.Open()
 	if open {
 		baseSHA, headSHA, err := h.repo.RevParsePair(r.Context(), pr.BaseRef, pr.HeadRef)

@@ -124,7 +124,7 @@ func Web(compat *compatibility.Handlers, legacy http.Handler, pullsOn bool) func
 			i18n.Localized(route.Get("/pulls/{id}/fragments/article", pulls.ArticleFragment)).Name("pulls.fragments.article")
 			i18n.Localized(route.Get("/pulls/{id}/fragments/comments", pulls.CommentsFragment)).Name("pulls.fragments.comments")
 			i18n.Localized(route.Get("/pulls/{id}/files", pulls.Files)).Name("pulls.files")
-			i18n.Localized(route.Post("/pulls/{id}/comments", pulls.StoreComment)).Name("pulls.comments.store")
+			i18n.Localized(route.Post("/pulls/{id}/comments", pullcomments.Store)).Name("pulls.comments.store")
 			i18n.Localized(route.Post("/pulls/{id}/status", pullstatus.Store)).Name("pulls.status")
 			i18n.Localized(route.Post("/pulls/{id}/repair-pin", pullpinrepairs.Store)).Name("pulls.repair-pin")
 			i18n.Localized(route.Get("/pulls/{id}/merge", pullmerges.Create)).Name("pulls.merge")

@@ -41,7 +41,6 @@ type Persistence interface {
 	ReleaseMerge(context.Context, int64, int64) error
 	MarkMergedWithReservation(context.Context, int64, store.PRMergeInfo, int64) error
 	ListPRComments(context.Context, int64) ([]*store.PRComment, error)
-	CreatePRComment(context.Context, int64, store.PRCommentInput, int64) (int64, error)
 }
 
 type PullRepo = services.PullRepo
@@ -91,10 +90,6 @@ func CommentsFragment(r *lweb.Request) *lweb.Response {
 
 func Files(r *lweb.Request) *lweb.Response {
 	return handlersFrom(r).Files(r)
-}
-
-func StoreComment(r *lweb.Request) *lweb.Response {
-	return handlersFrom(r).StoreComment(r)
 }
 
 func Edit(r *lweb.Request) *lweb.Response {
