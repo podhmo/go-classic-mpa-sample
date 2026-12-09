@@ -170,3 +170,9 @@ root `services/` を導入し、`bootstrap` が `laravel.BuildServices` 経由�
 routes は workspaces/auth/shell/preview/labels/issues/discussions/pulls について、struct method ではなく `handlers/<resource>.Index` / `.Store` / `.Show` などの package-level action を参照するようになった。内部実装はまだ private な handler struct を request ごとに組み立てる transitional な形だが、route table から constructor injection は外せた。`Store` という名前は CRUD action `Store` と衝突するため、resource package の narrow persistence interface は `Persistence` に renamed した。これは upstream の「repository を乱造しない」という意図とは別に、action namespace を守る改名である。
 
 残差は custom verb の sub-resource 分割と、private handler struct を消す action 抽出。特に comment mutation、moderation、pull merge/status/repair-pin は store update + event publish + fragment response が絡むので、`actions/` へ切り出す対象として扱う。
+
+## 実装ログ: pull mutation の actions 抽出（2026-12-09）
+
+pull close/repair-pin/merge の git + DB reservation + pin 更新を `actions/pulls.go` へ移した。handler は HTTP input、localized error mapping、confirmation page の再描画だけを持ち、domain operation は `services.From(r)` で得た store/repo を action へ渡す形になった。reopen は単一 store call のため handler に残す。
+
+ここで重要な pitfall として、merge のエラーは git merge failure だけでなく reservation/MarkMerged の store error も返る。action 抽出で error path をまとめると、従来 `pullError` で localized conflict page へ写像していた `ErrMergeInProgress` などを framework default の 500 に落としやすい。HTTP 写像は action へ移さず、handler 側で store error と git conflict/dirty/concurrent update を分けて扱う必要がある。また repair-pin は open PR の `RevParse` 失敗を 500 ではなく「修復不能」の conflict として扱う legacy contract だった。

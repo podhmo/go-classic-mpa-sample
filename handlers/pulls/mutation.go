@@ -1,19 +1,19 @@
 package pulls
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"log"
 	"net/http"
 	"strings"
-	"time"
 
 	lweb "go.laravel.com/web"
 
+	"github.com/podhmo/go-classic-mpa-sample/actions"
 	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
+	"github.com/podhmo/go-classic-mpa-sample/services"
 	"github.com/podhmo/go-classic-mpa-sample/support/apperror"
 	"github.com/podhmo/go-classic-mpa-sample/support/i18n"
 	"github.com/podhmo/go-classic-mpa-sample/support/layout"
@@ -24,13 +24,6 @@ type pullMergePage struct {
 	PR    *store.PullRequest
 	Check *gitrepo.MergeCheck
 	Error string
-}
-
-func (h *Handlers) pinRepairTarget(r *lweb.Request, pr *store.PullRequest) (string, error) {
-	if pr.Open() {
-		return h.repo.RevParse(r.Context(), pr.HeadRef)
-	}
-	return pr.HeadSHA, nil
 }
 
 // UpdateStatus applies close/reopen. Close archives the currently visible
@@ -46,17 +39,8 @@ func (h *Handlers) UpdateStatus(r *lweb.Request) *lweb.Response {
 		if !pr.Open() {
 			return apperror.Failure(http.StatusConflict, "ErrPRTransitionH", "ErrCloseOnlyM", nil)
 		}
-		headSHA, err := h.repo.RevParse(r.Context(), pr.HeadRef)
-		if err != nil {
-			headSHA = ""
-		}
-		if headSHA != "" {
-			if err := h.repo.UpdatePin(r.Context(), pr.ID, headSHA); err != nil {
-				return pullError(err)
-			}
-		}
-		mergeBase, _ := h.repo.MergeBase(r.Context(), pr.BaseRef, pr.HeadRef)
-		if err := h.store.ClosePullRequest(r, pr.ID, headSHA, mergeBase); err != nil {
+		svc := services.From(r)
+		if err := actions.ClosePull(r, svc.Store, svc.Pulls, pr); err != nil {
 			return pullError(err)
 		}
 	case "open":
@@ -77,22 +61,10 @@ func (h *Handlers) RepairPin(r *lweb.Request) *lweb.Response {
 	if err != nil {
 		return pullError(err)
 	}
-	expected := ""
-	if !pr.Open() {
-		expected = pr.HeadSHA
-	}
-	needs, current, err := h.repo.PinRepairState(r.Context(), pr.ID, expected)
-	if err != nil {
-		return pullError(err)
-	}
-	if !needs {
-		return lweb.Redirect(fmt.Sprintf("/pulls/%d", pr.ID)).WithStatus(http.StatusSeeOther)
-	}
-	target, err := h.pinRepairTarget(r, pr)
-	if err != nil || target == "" {
-		return apperror.Failure(http.StatusConflict, "ErrNotMergeableH", "ErrPinUnrepairable", nil)
-	}
-	if err := h.repo.RepairPin(r.Context(), pr.ID, target, current); err != nil {
+	if _, err := actions.RepairPullPin(r, services.From(r).Pulls, pr); err != nil {
+		if errors.Is(err, actions.ErrPinUnrepairable) {
+			return apperror.Failure(http.StatusConflict, "ErrNotMergeableH", "ErrPinUnrepairable", nil)
+		}
 		if errors.Is(err, gitrepo.ErrConcurrentUpdate) {
 			return apperror.Failure(http.StatusConflict, "ErrNotMergeableH", "ErrPinConflict", err)
 		}
@@ -155,22 +127,11 @@ func (h *Handlers) Merge(r *lweb.Request) *lweb.Response {
 	if method == gitrepo.MethodSquash {
 		msg = fmt.Sprintf("%s (#%d)", pr.Title, pr.ID)
 	}
-	token, err := h.store.ReserveMerge(r, pr.ID)
-	if err != nil {
-		return pullError(err)
-	}
-	defer func() {
-		releaseCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		if err := h.store.ReleaseMerge(releaseCtx, pr.ID, token); err != nil {
-			log.Printf("laravelapp: pulls: release merge reservation #%d: %v", pr.ID, err)
+	svc := services.From(r)
+	if _, err := actions.MergePull(r, svc.Store, svc.Pulls, pr, method, msg); err != nil {
+		if errors.Is(err, store.ErrNotFound) || errors.Is(err, store.ErrVersionConflict) || errors.Is(err, store.ErrInvalidPRTransition) || errors.Is(err, store.ErrMergeInProgress) || errors.Is(err, store.ErrDuplicatePR) || errors.Is(err, store.ErrSameRef) {
+			return pullError(err)
 		}
-	}()
-
-	mergeCtx, stopMerge := context.WithTimeout(r.Context(), store.MergeGitTimeout)
-	res, err := h.repo.Merge(mergeCtx, pr.BaseRef, pr.HeadRef, method, msg)
-	stopMerge()
-	if err != nil {
 		var conflict *gitrepo.ConflictError
 		var dirty *gitrepo.DirtyWorktreeError
 		lang := i18n.StateFrom(r.Context()).Lang
@@ -190,16 +151,5 @@ func (h *Handlers) Merge(r *lweb.Request) *lweb.Response {
 		return lweb.View("pulls.merge", page).WithStatus(http.StatusConflict)
 	}
 
-	if err := h.repo.UpdatePin(r.Context(), pr.ID, res.HeadSHA); err != nil {
-		log.Printf("laravelapp: pulls: pin #%d on merge: %v", pr.ID, err)
-	}
-	if err := h.store.MarkMergedWithReservation(r, pr.ID, store.PRMergeInfo{
-		MergeSHA:     res.MergeSHA,
-		MergeMethod:  string(res.Method),
-		HeadSHA:      res.HeadSHA,
-		MergeBaseSHA: res.MergeBaseSHA,
-	}, token); err != nil {
-		return pullError(err)
-	}
 	return lweb.Redirect(fmt.Sprintf("/pulls/%d", pr.ID)).WithStatus(http.StatusSeeOther)
 }
