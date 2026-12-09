@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"go.laravel.com/db"
+
 	"github.com/podhmo/go-classic-mpa-sample/database/factories"
 	"github.com/podhmo/go-classic-mpa-sample/internal/auth"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
@@ -17,29 +19,16 @@ import (
 )
 
 func TestLaravelValidationSessionUsesDatabaseTable(t *testing.T) {
-	dbPath := filepath.Join(t.TempDir(), "test.db")
-	srv, _ := newExperimentServerAt(t, dbPath)
-	defer srv.Close()
-	client := experimentClient(t)
+	client := tests.New(t)
+	client.Get("/register").AssertOK()
 
-	res, err := client.Get(srv.URL + "/register")
-	if err != nil {
-		t.Fatalf("GET register: %v", err)
-	}
-	token := csrfToken(t, readBody(t, res))
-	res = postLaravelRegister(t, client, srv.URL+"/register", token, url.Values{
+	client.From("/register").Post("/register", url.Values{
 		"name":     {"db-session-user"},
 		"password": {"short"},
-	})
-	_ = followRegisterError(t, client, res)
+	}).AssertRedirectBackWithErrors("password")
 
-	db, err := sql.Open("sqlite", "file:"+dbPath)
+	count, err := db.Table("laravel_sessions").Count(client.Context())
 	if err != nil {
-		t.Fatalf("sql.Open: %v", err)
-	}
-	defer db.Close()
-	var count int
-	if err := db.QueryRow("SELECT COUNT(*) FROM laravel_sessions").Scan(&count); err != nil {
 		t.Fatalf("count laravel_sessions: %v", err)
 	}
 	if count == 0 {
@@ -399,57 +388,31 @@ func TestLaravelLogoutEndsLaravelSession(t *testing.T) {
 }
 
 func TestLaravelLogoutKeepsTokenlessSameOriginContract(t *testing.T) {
-	srv, st := newExperimentServer(t)
-	defer srv.Close()
-	client := experimentClient(t)
+	client := tests.New(t)
+	client.Create(factories.User, func(user *models.User) { user.Name = "alice" })
 
-	hash, err := auth.HashBcryptPassword("password")
-	if err != nil {
-		t.Fatalf("HashBcryptPassword: %v", err)
-	}
-	if _, err := st.CreateUser(t.Context(), "alice", hash); err != nil {
-		t.Fatalf("CreateUser: %v", err)
-	}
-
-	postLogout := func(headers map[string]string) *http.Response {
+	login := func() {
 		t.Helper()
-		req, err := http.NewRequest(http.MethodPost, srv.URL+"/logout", nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for name, value := range headers {
-			req.Header.Set(name, value)
-		}
-		res, err := client.Do(req)
-		if err != nil {
-			t.Fatalf("POST logout: %v", err)
-		}
-		_ = readBody(t, res)
-		return res
+		client.Get("/login").AssertOK()
+		client.WithoutRedirects().Post("/login", url.Values{
+			"name":     {"alice"},
+			"password": {"password"},
+			"next":     {"/workspaces"},
+		}).AssertRedirect("/workspaces")
 	}
 	visibleUser := func() bool {
 		t.Helper()
-		res, err := client.Get(srv.URL + "/workspaces")
-		if err != nil {
-			t.Fatalf("GET workspaces: %v", err)
-		}
-		return strings.Contains(readBody(t, res), "@alice")
+		return strings.Contains(client.Get("/workspaces").Body, "@alice")
 	}
 
-	loginLaravel(t, client, srv.URL, "alice", "password")
-	res := postLogout(nil)
-	if res.StatusCode != http.StatusSeeOther {
-		t.Fatalf("tokenless same-origin logout status = %d, want 303", res.StatusCode)
-	}
+	login()
+	client.WithoutRedirects().Post("/logout", nil).AssertRedirect("/issues")
 	if visibleUser() {
 		t.Fatal("tokenless same-origin logout did not end the Laravel session")
 	}
 
-	loginLaravel(t, client, srv.URL, "alice", "password")
-	res = postLogout(map[string]string{"Sec-Fetch-Site": "cross-site"})
-	if res.StatusCode != http.StatusForbidden {
-		t.Fatalf("cross-site logout status = %d, want 403", res.StatusCode)
-	}
+	login()
+	client.WithHeader("Sec-Fetch-Site", "cross-site").WithoutRedirects().Post("/logout", nil).AssertForbidden()
 	if !visibleUser() {
 		t.Fatal("cross-site logout ended the Laravel session")
 	}

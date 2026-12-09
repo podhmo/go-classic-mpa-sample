@@ -202,3 +202,4 @@ legacy store DTOはworkspace共有labelを `WorkspaceID=0`、review anchorを空
 ## Laravel test harness
 
 - **`webtest` のform POSTはbrowser-likeに `Sec-Fetch-Site: same-origin` を送るため `_token` scrapingが要らない**: migration中にgeneric `http.Client` の手順を持ち込むとsession token前提のboilerplateが残る。redirect-back validationは `client.From(form).Post(...)`、success redirectのLocationだけを見たい場合は `WithoutRedirects()` を使う。cross-site negativeは `WithHeader("Sec-Fetch-Site", "cross-site")` で明示する。
+- **logout testでは `ActingAs` を使わない**: `laraveltest.ActingAs` はpassword/sessionをbypassしてrequest contextへuserを置く。同じclientで後続GETするとlogout後もuserが見えるため、session invalidationを検証したことにならない。実login formかsessionを作る経路を使い、`WithoutRedirects()`でもshared jarへresponse cookieが入ることを利用する。

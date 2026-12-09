@@ -927,3 +927,11 @@ inventory結果は次の通り。workspace/label/issue/discussion/pullのcanonic
 
 login failureはredirect追跡後のbodyからcredential error、old input、remember checkbox、password非flash、sanitized nextを確認する。register successはwebtestがredirectを自動追跡するため、最初の303 Locationだけを見る `WithoutRedirects()` clientでunsafe nextの `/issues` 化を確認した。restart/persistent file DBやlegacy cookie互換はこのsliceの対象外である。`go test ./tests/feature -run 'TestLaravel(RegisterRejectsUnsafeNext|LoginValidationAndFailureUseRedirectBack)'` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。
 
+## 実装ログ: logout/session cookie flow の laraveltest 移行判断（2026-12-09）
+
+`TestLaravelLogoutKeepsTokenlessSameOriginContract` を `tests.New` へ移した。login自体はbrowser flowで行い、`WithoutRedirects()` のshared jarでsession cookieを保持する。tokenless same-origin logoutは303 `/issues`後に `@alice` が消え、cross-site logoutは403でsessionが残ることを確認する。`ActingAs` はsessionをbypassするcontext injectionなので、logoutそのものの検証には使わない。
+
+`TestLaravelValidationSessionUsesDatabaseTable` も移した。file DBをraw SQLで開く代わりに、validation redirect-back後の `laravel_sessions` rowを同じtest transaction内でquery builderから数える。これによりproduction file layoutではなく「zatudan configがdatabase session driverを選ぶ」というbehaviorを直接検証する。
+
+remember cookieの脱session再認証とserver restart persistenceはcustom harnessへ残す。前者はsession cookieだけを外してremember cookieを残すbrowser jar操作が必要で、後者はlaraveltestのclientごとのin-memory SQLiteではrestart後も同じfile DBを開くcontractを表せない。legacy cookie/fallback互換も引き続き対象外である。`go test ./tests/feature -run 'TestLaravel(ValidationSessionUsesDatabaseTable|LogoutKeepsTokenlessSameOriginContract)'` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。
+

@@ -131,6 +131,7 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
   - [x] **read-only workspace fragment test の移行**: `/workspaces` とfragment/live wiring assertionsを `tests.New` + webtest assertionsへ寄せる。
   - [x] **form/CSRF/auth feature test の移行境界 inventory**: redirect-back validation、cookie locale、login/registerのどれが `laraveltest` へ素直に乗るかを小さく分類し、乗るものだけ移す。
   - [x] **login/register form flow の laraveltest 移行**: factory userとwebtest redirect/cookie assertionsで、restart/persistent DBやlegacy cookie境界を除く認証form testを小さく移す。
-  - [ ] **logout/session cookie flow の laraveltest 移行判断**: tokenless same-origin logout、database session table、remember cookieのどこまでがin-memory harnessで検証できるかを分け、移せるものだけ移す。
+  - [x] **logout/session cookie flow の laraveltest 移行判断**: tokenless same-origin logout、database session table、remember cookieのどこまでがin-memory harnessで検証できるかを分け、移せるものだけ移す。
+  - [ ] **login/register成功時のsession cookie flow の laraveltest 移行判断**: `WithoutRedirects` response cookieとshared jarで即時login・cookie attributeを検証できるかを確認し、restart/rememberを除いて移す。
 
 Guides referenced below are in the `modern-web-guidance` catalog (`.agents/skills/modern-web-guidance/`): run `npx -y modern-web-guidance@latest retrieve "<id>"` before implementing. Prefer declarative HTML/CSS; JavaScript is allowed only when its behavior can be verified via the storybook (`docs/ja/decisions.md` "JavaScript 方針") — entries marked **JS** need a `/static/` external file (CSP `script-src 'self'`; inline `<script>` stays blocked). When the first JS file lands, update the "No JavaScript." claim in `layout.html`'s footer.
