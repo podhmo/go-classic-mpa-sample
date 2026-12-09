@@ -1763,3 +1763,7 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 ## discussion collection viewもnamed routeから生成する（2026-12-10）
 
 - discussion list/form/delete viewのcollection/show/create/events/destroy pathはissueと同じく `routePath` へ寄せる。category filter queryはquery orderingを含むexisting HTML contractなのでこのsliceでは手書きpathに残す。
+
+## discussion detail viewもnamed routeから生成する（2026-12-10）
+
+- discussion detail viewのdetail/edit/markdown/delete/answer/post create pathは `routePath` へ寄せる。shared action form baseや`data-live-fragments` prefixはresource boundaryをまたぐためこのsliceでは手書きpathに残す。

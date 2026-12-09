@@ -11,14 +11,14 @@
 {{define "content"}}
 <nav class="breadcrumb" aria-label="{{BreadcrumbAria}}">
   <ol>
-    <li><a href="/w/{{.Workspace.Slug}}/discussions">{{LayoutNavDiscussions}}</a></li>
+    <li><a href="{{routePath "discussions.index" "workspace" .Workspace.Slug}}">{{LayoutNavDiscussions}}</a></li>
     <li><a href="#" aria-current="page">#{{.Discussion.ID}}</a></li>
   </ol>
 </nav>
 
 {{template "discussion_article" .}}
 
-<section id="comments" class="comments" data-live-kind="discussion" data-live-events="/w/{{.Workspace.Slug}}/discussions/{{.Discussion.ID}}/events" data-live-fragments="/w/{{.Workspace.Slug}}/discussions/{{.Discussion.ID}}/fragments" data-live-list="/w/{{.Workspace.Slug}}/discussions">
+<section id="comments" class="comments" data-live-kind="discussion" data-live-events="{{routePath "discussions.events.detail" "workspace" .Workspace.Slug "id" .Discussion.ID}}" data-live-fragments="/w/{{.Workspace.Slug}}/discussions/{{.Discussion.ID}}/fragments" data-live-list="/w/{{.Workspace.Slug}}/discussions">
   <ol class="comment-list" role="list"{{if not .Threads}} hidden{{end}}>
     {{range .Threads}}{{template "discussion_comment" (dict "Discussion" $.Discussion "Workspace" $.Workspace "C" .)}}{{end}}
   </ol>
@@ -54,19 +54,19 @@
   {{end}}
 
   <div class="issue-actions">
-    <a class="btn" href="/w/{{.Workspace.Slug}}/discussions/{{.Discussion.ID}}/edit">{{BtnEdit}}</a>
+    <a class="btn" href="{{routePath "discussions.edit" "workspace" .Workspace.Slug "id" .Discussion.ID}}">{{BtnEdit}}</a>
     <span class="copy-wrap">
-      <button type="button" class="btn" command="--copy-markdown" commandfor="discussion-article" data-url="/w/{{.Workspace.Slug}}/discussions/{{.Discussion.ID}}/markdown">{{CopyMarkdown}}</button>
+      <button type="button" class="btn" command="--copy-markdown" commandfor="discussion-article" data-url="{{routePath "discussions.markdown" "workspace" .Workspace.Slug "id" .Discussion.ID}}">{{CopyMarkdown}}</button>
       <span class="copy-tip" role="status"></span>
     </span>
     <button type="button" class="btn btn-danger delete-open" commandfor="delete-dialog" command="show-modal">{{BtnDelete}}</button>
-    <a class="btn btn-danger delete-fallback" href="/w/{{.Workspace.Slug}}/discussions/{{.Discussion.ID}}/delete">{{BtnDelete}}</a>
+    <a class="btn btn-danger delete-fallback" href="{{routePath "discussions.delete" "workspace" .Workspace.Slug "id" .Discussion.ID}}">{{BtnDelete}}</a>
   </div>
 
   <dialog id="delete-dialog" class="confirm-dialog" closedby="any" aria-labelledby="delete-dialog-title" aria-describedby="delete-dialog-desc">
     <h2 id="delete-dialog-title">{{DialogDeleteDiscussionT .Discussion.ID}}</h2>
     <p id="delete-dialog-desc">{{DialogDeleteDiscussionDHTML .Discussion.Title}}</p>
-    <form method="post" action="/w/{{.Workspace.Slug}}/discussions/{{.Discussion.ID}}/delete" class="form-actions">
+    <form method="post" action="{{routePath "discussions.destroy" "workspace" .Workspace.Slug "id" .Discussion.ID}}" class="form-actions">
       {{csrfField}}
       <button type="button" class="btn" commandfor="delete-dialog" command="close" autofocus>{{BtnCancel}}</button>
       <button type="submit" class="btn btn-danger">{{BtnDeleteDiscussion}}</button>
@@ -83,7 +83,7 @@
     <a class="comment-permalink" href="#thread-{{.C.ID}}"><time datetime="{{.C.CreatedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{fmtTime .C.CreatedAt}}</time> <span class="visually-hidden">{{PermalinkPost (noun "thread") .C.ID}}</span></a>
     {{if .C.Edited}}· <span class="comment-edited">{{Edited}}</span>{{end}}
     <span class="copy-wrap">
-      <button type="button" class="copy-btn" command="--copy-permalink" commandfor="thread-{{.C.ID}}" data-url="/w/{{.Workspace.Slug}}/discussions/{{.Discussion.ID}}#thread-{{.C.ID}}" aria-label="{{AriaCopyLink (noun "thread") .C.ID}}">{{CopyLink}}</button>
+      <button type="button" class="copy-btn" command="--copy-permalink" commandfor="thread-{{.C.ID}}" data-url="{{routePath "discussions.show" "workspace" .Workspace.Slug "id" .Discussion.ID}}#thread-{{.C.ID}}" aria-label="{{AriaCopyLink (noun "thread") .C.ID}}">{{CopyLink}}</button>
       <span class="copy-tip" role="status"></span>
     </span>
   </header>
@@ -98,7 +98,7 @@
   {{end}}
   <div class="comment-actions">
     {{if eq .Discussion.Category.Format "qa"}}
-    <form method="post" action="/w/{{.Workspace.Slug}}/discussions/{{.Discussion.ID}}/comments/{{.C.ID}}/answer" class="inline-form" data-partial data-partial-mode="replace" data-partial-target="#thread-{{.C.ID}}" data-partial-announce="{{AnnounceAnswer}}">
+    <form method="post" action="{{routePath "discussions.comments.answer" "workspace" .Workspace.Slug "id" .Discussion.ID "cid" .C.ID}}" class="inline-form" data-partial data-partial-mode="replace" data-partial-target="#thread-{{.C.ID}}" data-partial-announce="{{AnnounceAnswer}}">
       {{csrfField}}
       {{if .C.IsAnswer}}
       <input type="hidden" name="answer" value="0">
@@ -162,7 +162,7 @@
     <a class="comment-permalink" href="#comment-{{.C.ID}}"><time datetime="{{.C.CreatedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{fmtTime .C.CreatedAt}}</time> <span class="visually-hidden">{{PermalinkPost (noun "comment") .C.ID}}</span></a>
     {{if .C.Edited}}· <span class="comment-edited">{{Edited}}</span>{{end}}
     <span class="copy-wrap">
-      <button type="button" class="copy-btn" command="--copy-permalink" commandfor="comment-{{.C.ID}}" data-url="/w/{{.Workspace.Slug}}/discussions/{{.Discussion.ID}}#comment-{{.C.ID}}" aria-label="{{AriaCopyLink (noun "comment") .C.ID}}">{{CopyLink}}</button>
+      <button type="button" class="copy-btn" command="--copy-permalink" commandfor="comment-{{.C.ID}}" data-url="{{routePath "discussions.show" "workspace" .Workspace.Slug "id" .Discussion.ID}}#comment-{{.C.ID}}" aria-label="{{AriaCopyLink (noun "comment") .C.ID}}">{{CopyLink}}</button>
       <span class="copy-tip" role="status"></span>
     </span>
   </header>
@@ -208,7 +208,7 @@
 {{define "discussion_reply_form"}}
 {{$replyBag := printf "reply-%d" .C.ID}}
 {{$replyErr := error "body" $replyBag}}
-<form method="post" action="/w/{{.Workspace.Slug}}/discussions/{{.Discussion.ID}}/comments" class="comment-form reply-form" novalidate data-partial data-partial-target="#thread-{{.C.ID}} .comment-replies">
+<form method="post" action="{{routePath "discussions.comments.store" "workspace" .Workspace.Slug "id" .Discussion.ID}}" class="comment-form reply-form" novalidate data-partial data-partial-target="#thread-{{.C.ID}} .comment-replies">
   {{csrfField}}
   <input type="hidden" name="_form" value="{{$replyBag}}">
   <input type="hidden" name="thread_id" value="{{.C.ID}}">
@@ -227,7 +227,7 @@
 
 {{define "discussion_comment_form"}}
 {{$threadErr := error "body" "thread"}}
-<form method="post" action="/w/{{.Workspace.Slug}}/discussions/{{.Discussion.ID}}/comments" class="comment-form card" novalidate data-partial data-partial-target="#comments > .comment-list" data-partial-announce="{{AnnounceThread}}">
+<form method="post" action="{{routePath "discussions.comments.store" "workspace" .Workspace.Slug "id" .Discussion.ID}}" class="comment-form card" novalidate data-partial data-partial-target="#comments > .comment-list" data-partial-announce="{{AnnounceThread}}">
   {{csrfField}}
   <input type="hidden" name="_form" value="thread">
   <div class="field">

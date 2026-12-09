@@ -1306,3 +1306,6 @@ relative named route helperを `support/routepath` へ分離し、issue status r
 ## 実装ログ: discussion list/form/delete view の named route 化（2026-12-10）
 
 discussion collection/show/create/events/destroyへのstatic pathを `routePath` へ移した。template surfaceを触ったため `make test-storybook` を実行した。
+## 実装ログ: discussion detail view の named route 化（2026-12-10）
+
+discussion detail/edit/markdown/delete/answer/post create pathを `routePath` へ移した。template surfaceを触ったため `make test-storybook` を実行した。
