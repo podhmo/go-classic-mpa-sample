@@ -39,11 +39,12 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/support/crossorigin"
 	"github.com/podhmo/go-classic-mpa-sample/support/i18n"
 	"github.com/podhmo/go-classic-mpa-sample/support/inputlimits"
+	"github.com/podhmo/go-classic-mpa-sample/support/pullfeature"
 )
 
 // Web returns the web route registration callback. Compatibility handlers and
 // the legacy fallback are explicit while the strangler migration remains.
-func Web(compat *compatibility.Handlers, legacy http.Handler, pullsOn bool) func(*routing.Router, *config.Config) {
+func Web(compat *compatibility.Handlers, legacy http.Handler) func(*routing.Router, *config.Config) {
 	return func(route *routing.Router, cfg *config.Config) {
 		withoutAuth := []lweb.Middleware{laravelauth.Session[models.User]{}}
 		stateless := func(middleware ...lweb.Middleware) []lweb.Middleware {
@@ -128,7 +129,7 @@ func Web(compat *compatibility.Handlers, legacy http.Handler, pullsOn bool) func
 		i18n.Localized(route.Post("/w/{workspace}/labels/{id}/edit", labels.Update)).Name("labels.update")
 		i18n.Localized(route.Post("/w/{workspace}/labels/{id}/archive", labelarchives.Store)).Name("labels.archive")
 
-		if pullsOn {
+		route.Middleware(lweb.MiddlewareFunc(pullfeature.Enabled)).Group(func(route *routing.Router) {
 			i18n.Localized(route.Get("/pulls", pulls.Index)).Name("pulls.index")
 			i18n.Localized(route.Get("/pulls/new", pulls.Create)).Name("pulls.create")
 			i18n.Localized(route.Post("/pulls", pulls.Store)).Name("pulls.store")
@@ -150,7 +151,7 @@ func Web(compat *compatibility.Handlers, legacy http.Handler, pullsOn bool) func
 			i18n.Localized(route.Post("/pulls/{id}/comments/{cid}/delete", pullcomments.Destroy)).Name("pulls.comments.destroy")
 			i18n.Localized(route.Post("/pulls/{id}/comments/{cid}/hide", pullcommenthides.Store)).Name("pulls.comments.hide")
 			i18n.Localized(route.Post("/pulls/{id}/comments/{cid}/unhide", pullcommenthides.Destroy)).Name("pulls.comments.unhide")
-		}
+		})
 
 		// Workspace-less compatibility redirects keep the legacy method/body
 		// forwarding contract. Register them as standard handlers so Laravel

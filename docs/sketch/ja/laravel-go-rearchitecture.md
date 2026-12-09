@@ -853,3 +853,9 @@ exported route actionの名前とURL contractは変えず、private helperの呼
 
 これで `handlers/` 配下から `dependencies` structと `handlersFrom` assemblingは消え、大きいresourceも小さいresourceと同じくpackage-level actionへ揃った。URL、fragment、validation、SSE contractは変えていない。`go test ./...`、`go vet ./...`、gofmt を通した。UI surface自体は変えていないため `make test-storybook` はこのsliceでは省略した。
 
+## 実装ログ: pull route registration の static wiring 化（2026-12-09）
+
+`routes/web.go` から `pullsOn` conditional registrationを外し、pull系routeは常にtableへ登録する形へ変えた。optional git repoがない場合は `support/pullfeature.Enabled` middlewareが `services.From(r).Pulls == nil` を検知して404を返す。これによりroute fileはstartup booleanを受け取らず、upstream Laravel Goの静的route tableへ近づいた。
+
+templateのpull nav判定もbootstrapから渡すbooleanではなく `services.From(ctx).Pulls` から導く。repoなしfeature testの `/pulls` `/pulls/new` `/pulls/1` `/pulls/1/files` `/pulls/1/merge` が404でnav linkが出ないこと、repoありのpull create/list oracleが通ることを確認した。`go test ./...`、`go vet ./...`、gofmt を通した。UI surface自体は変えていないため `make test-storybook` はこのsliceでは省略した。
+

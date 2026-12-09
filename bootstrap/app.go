@@ -284,11 +284,11 @@ func options(deps startupDependencies, overrides constructorOverrides) laravel.O
 			Render: apperror.Render(),
 		},
 		Routes: laravel.Routes{
-			Web: routes.Web(compat, deps.Legacy, deps.Repo != nil),
+			Web: routes.Web(compat, deps.Legacy),
 		},
 		Views: resources.Views,
 		ViewFuncs: func(ctx context.Context) template.FuncMap {
-			return viewfuncs.New(ctx, deps.Repo != nil)
+			return viewfuncs.New(ctx)
 		},
 		Services: laravel.BuildServices(func(env *config.Env, app *laravel.App) services.Services {
 			svc := services.New(env, app)

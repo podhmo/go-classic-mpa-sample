@@ -1444,3 +1444,9 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 - ただしLaravel defaultのerror envelope `{"message":"Not Found"}`、framework側405、per-resource Laravel handler化はfrozen `/api/v1` contractと一致しない。wire response、validation error、wrong-method 405/`Allow`、body decode errorは引き続き `internal/api` のstdlib compatibility handlerがownする。`routes/api.go` はそのhandlerをexact prefix `/` とsubtree wildcard `/{path...}` の両方で `route.Handle` するだけにする。
 - Laravel kernelはtrailing slashをrouting前に落とすため、frozen stdlib mux semanticsだけはkernel内へ移せない。production serverはcanonical APIをLaravel routeへ通しつつ、trailing slash requestだけouter `MountAPI` compatibility pathへ残す。credentialがないときはAPI route自体を登録せず、従来どおりbrowser fallback 404へ落とす。
 
+## pull browser routes は static registration し feature availability を middleware で判定する（2026-12-09）
+
+- upstream Laravel Goではroute fileは起動時のfeature有無で分岐せず、静的なroute tableを持つ方が自然である。pull requestだけ optional git repoに依存するため、route登録は常に行い、`support/pullfeature.Enabled` middlewareが `services.From(r).Pulls == nil` を404へ写像する。
+- repoなしでも `/pulls*` がframework error renderer経由で404になるため、従来のunmounted routeによる404とbrowser observableなstatusは変えない。routesはrepo有無のbooleanを受け取らず、view templateのnav判定も `services.From(ctx).Pulls` から導く。
+- これはfeature flagをdomain serviceへ寄せる整理であり、pull routesをproductionで常時有効化する判断ではない。repoがないdeploymentでは全pull browser endpointがfail-closedのままである。
+
