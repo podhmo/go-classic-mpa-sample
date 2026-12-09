@@ -1884,3 +1884,7 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 ## production markdownのissue参照URLはnamed routeから生成する（2026-12-10）
 
 - markdown rendererは表示用HTML cacheを持つため、frozen classic rendererのcontext-free APIは残しつつ、production template/previewでは `issues.show` を使うcontext付きrendererへ分岐する。route shapeの所有はroute tableへ寄せ、legacy comparisonは従来の `/w/{slug}/issues/{id}` 文字列生成をfrozen semanticsとして保持する。cache keyにはrenderer modeを含め、escaped route outputとlegacy outputを混ぜない。
+
+## changes high-water markもmodel aggregateを使う（2026-12-10）
+
+- `changes.seq` のMAXは `COALESCE` のraw projectionではなく `model.Builder.Max[*int64]` で読み、empty tableのnilだけapplication semanticsの0へ写す。aggregate helperが返すnullable semanticsをSQLで隠さず、zero-row contractをGo側で明示する。

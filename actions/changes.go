@@ -5,7 +5,6 @@ import (
 	"log"
 	"time"
 
-	"go.laravel.com/db"
 	"go.laravel.com/model"
 
 	"github.com/podhmo/go-classic-mpa-sample/liveupdates"
@@ -34,7 +33,11 @@ const (
 // LatestChangeSeq returns the high-water mark of the changes table — the
 // seq a fresh watcher starts from so it does not replay backlog.
 func LatestChangeSeq(ctx context.Context) (int64, error) {
-	return db.Table("changes").SelectRaw("COALESCE(MAX(seq), 0)").First[int64](ctx)
+	seq, err := model.Query[models.Change]().Max[*int64](ctx, "seq")
+	if err != nil || seq == nil {
+		return 0, err
+	}
+	return *seq, nil
 }
 
 // ListChanges returns the recorded changes with seq > after, in seq order.

@@ -1396,3 +1396,6 @@ issue label filter/login nextリンクのpath baseをnamed routeへ移した。t
 ## 実装ログ: markdown issue reference URL の named route 化（2026-12-10）
 
 production markdownのissue参照link生成を `routepath` へ移し、legacy comparison rendererはcontext-freeなfrozen path生成に残した。storybook専用buildではlinkify自体を無効化するためstub signatureだけ追従した。focused feature testsと `make test-storybook` を実行した。
+## 実装ログ: change high-water mark の model aggregate 化（2026-12-10）
+
+`LatestChangeSeq` を `model.Builder.Max[*int64]` へ移し、empty tableが0へ写ることをaction testで固定した。backend-only変更のため `make test-storybook` は省略した。

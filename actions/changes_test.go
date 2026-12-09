@@ -34,6 +34,10 @@ func openChangesTestDatabase(t *testing.T) (*db.DB, context.Context) {
 func TestChangeActionsListLatestAndPurge(t *testing.T) {
 	_, ctx := openChangesTestDatabase(t)
 
+	empty, err := LatestChangeSeq(ctx)
+	if err != nil || empty != 0 {
+		t.Fatalf("LatestChangeSeq empty = %d, %v; want 0, nil", empty, err)
+	}
 	if err := RecordChange(ctx, liveupdates.Change{Topic: liveupdates.IssuesTopic, Kind: liveupdates.KindNew, Target: 1}); err != nil {
 		t.Fatalf("RecordChange first: %v", err)
 	}
