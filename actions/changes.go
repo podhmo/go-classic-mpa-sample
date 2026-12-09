@@ -14,10 +14,13 @@ import (
 // transaction as the mutation it describes; watchers poll the changes table
 // after commit.
 func RecordChange(ctx context.Context, change events.Change) error {
-	_, err := db.Exec(ctx,
-		"INSERT INTO changes(topic, kind, target, parent, created_at) VALUES(?, ?, ?, ?, ?)",
-		change.Topic, change.Kind, change.Target, change.Parent, time.Now().UTC())
-	return err
+	return db.Table("changes").Insert(ctx, db.Values{
+		"topic":      change.Topic,
+		"kind":       change.Kind,
+		"target":     change.Target,
+		"parent":     change.Parent,
+		"created_at": time.Now().UTC(),
+	})
 }
 
 const (
@@ -44,8 +47,11 @@ type changeRow struct {
 // The returned Seq is the table's position, distinct from the hub's
 // in-process sequence assigned on publish.
 func ListChanges(ctx context.Context, after int64) ([]events.Change, error) {
-	rows, err := db.Select[changeRow](ctx,
-		"SELECT seq, topic, kind, target, parent FROM changes WHERE seq > ? ORDER BY seq", after)
+	rows, err := db.Table("changes").
+		Select("seq", "topic", "kind", "target", "parent").
+		Where("seq", ">", after).
+		OrderBy("seq").
+		Get[changeRow](ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -58,7 +64,7 @@ func ListChanges(ctx context.Context, after int64) ([]events.Change, error) {
 
 // PurgeChanges deletes change rows recorded before before.
 func PurgeChanges(ctx context.Context, before time.Time) error {
-	_, err := db.Exec(ctx, "DELETE FROM changes WHERE created_at < ?", before.UTC())
+	_, err := db.Table("changes").Where("created_at", "<", before.UTC()).Delete(ctx)
 	return err
 }
 

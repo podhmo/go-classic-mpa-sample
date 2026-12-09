@@ -1093,3 +1093,6 @@ canonical 404のstyled localized error pageとCSRF failureのstyled error page�
 ## 実装ログ: pull transition/merge reservation actions の query-builder 化（2026-12-10）
 
 `actions/pulls.go` のdelete/close/reopen/reserve/releaseをraw SQLからLaravel query builderへ移した。merge leaseのOR条件だけは `(merge_expires_at IS NULL OR merge_expires_at <= ?)` をatomicなstate predicateとして`WhereRaw`に残し、`closed_at`/`merge_token`のexplicit null clearはquery builderの`nil` valueで表現する。git操作とpin repairはこのsliceの対象外。`go test ./actions ./tests/feature -run 'TestPull(Status|Merge|Delete|Close|Reopen)' -count=1` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。
+## 実装ログ: change feed actions の query-builder 化（2026-12-10）
+
+`actions/changes.go` のchanges insert/list/purgeをLaravel query builderへ移した。SSE watcherがpollするread pathもquery builderで同じordering contractを保つ。`LatestChangeSeq`の`COALESCE(MAX(seq), 0)`だけはempty tableを0へ正規化するaggregate readなのでraw SQL boundaryに残した。`go test ./actions ./tests/feature -run 'Test(WorkspaceLifecycle|Discussion|Issue)' -count=1` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。
