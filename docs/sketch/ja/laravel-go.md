@@ -383,3 +383,21 @@ version-matched docs v0.2.0 では `route.Match` が複数 method、`{rest...}` 
 - v0.2.0 時代の調査ログに残る 419 や version 表記は当時の記録として読む。現在の framework version は go.mod の v0.3.0 を正とする。
 
 `go test ./internal/laravelapp` は v0.3.0 で通過。full suite の検証結果は PR へ記載する。
+
+## 23. pulls browser slice の分割（2026-12-09）
+
+pulls は issues/discussions より境界が大きい。browser page が DB metadata/comment、live git read、repo write（merge/pin）をまたぐため、vertical slice を route 数ではなく coupling で分ける。
+
+| slice | routes | 主な oracle |
+|---|---|---|
+| metadata shell | `GET /pulls`、`GET /pulls/new`、`POST /pulls`、`GET/POST /pulls/{id}/edit` | list filter/pagination、ref normalization、same-ref/duplicate、create pin、edit version conflict、CSRF 403+header |
+| detail live/moderation | `GET /pulls/{id}`、events、article/comments fragments、comment edit/delete/hide/unhide | live commit/mergeability display、pin warning、SSE invalidation、fragment upsert/resync、moderation partial/no-JS flow |
+| files/comment creation | `GET /pulls/{id}/files`、`POST /pulls/{id}/comments` | per-file diff、truncation fallback、binary/rename、left/right anchor validation、snippet snapshot、partial append、CSRF |
+| git mutation | status、repair-pin、merge GET/POST | close/reopen pin semantics、repair CAS、merge reservation/timeout、conflict/dirty/concurrent re-render、PRG |
+| cleanup | legacy browser pulls 削除 | API/CLI unchanged、repo nil で route/nav なし、browser contract final parity |
+
+分割で特に重要なのは `POST /pulls/{id}/comments` の扱い。plain conversation comment と anchored review comment は同じ endpoint に optional field を載せる設計なので、detail 側だけ先に移すことができない。legacy files page には Laravel session の CSRF token を埋め込む bridge を持たないため、comment POST を CSRF 必須の Laravel route にすると files page からの投稿が壊れる。したがって files page と comment POST を同じ slice にする。移行途中に Laravel-rendered form から legacy endpoint へ `_token` 付きで POST される分には、legacy が unknown field を無視するため問題ない。
+
+repo dependency は `cmd/zatudan` で解決した `*gitrepo.Repo` を Laravel app へ渡し、handler 側は必要な git operation だけの consumer-defined interface に依存させる。git subprocess の ownership は `internal/gitrepo` に残し、Laravel handler から直接 `os/exec` しない。storybook や unit test では fake repo を差せるようにするが、contract test は実 git repo を使う。
+
+layout の workspace 取り扱いも既存と異なる。pulls は workspace-independent で URL は `/pulls` 直下だが、header の Issues/Discussions link には workspace slug が要る。legacy と同じく default workspace を nav 専用データとして渡し、resource scope とはみなさない。

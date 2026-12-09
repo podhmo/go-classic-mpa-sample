@@ -1067,3 +1067,12 @@ store 側は create/delete だけでなく、list row に表示される title/c
 - **beta framework は大きな slice 前に latest へ寄せる**: v0.2.0 → v0.3.0 の breaking change は CSRF status、maintenance mode removal、Laravel 標準 auth interface。zatudan は maintenance mode と Laravel 標準 auth を使っておらず、CSRF test の更新コストだけだったため、pulls の大きな移行へ入る前に v0.3.0 へ上げる。
 - **CSRF mismatch は 403 + `X-CSRF-Error: token-mismatch`**: v0.2.0 の 419 前提を残さず、test では status と header の両方を共有 helper で固定する。browser/fetch 側で 419 を見る code は持たない。
 - **v0.3.0 の fallback GET/HEAD 化は zatudan の wildcard fallback へ直接適用しない**: upgrade note は `route.Fallback` の話で、zatudan は legacy の全 method/body forwarding が必要なため最初から `route.Handle("/{fallback...}", legacy)`。したがって legacy fallback から session/CSRF/cookie middleware を外す workaround は v0.3.0 でも必要なまま残す。
+
+## pulls browser migration は metadata/detail/files/git mutation の順に分ける（2026-12-09）
+
+- **最初は metadata shell**: `/pulls` list、create、edit update は comment/diff rendering を持たず、repo injection・ref normalization・create pin・CSRF validation を小さく検証できる。成功後の detail 遷移は strangler 期間だけ legacy fallback に残る。
+- **detail live/moderation は comment create から分ける**: detail、article/comments fragments、detail SSE、comment edit/delete/hide/unhide は同じ timeline markup を共有する。一方 `POST /pulls/{id}/comments` は plain comment と anchored review comment が同じ endpoint で、legacy files page の form には Laravel CSRF token を埋め込む bridge を持たないため、files page とセットにしないと移行途中の regression になる。
+- **files page と comment create は同じ slice**: files changed page を Laravel 化すると detail/files 両方の create form が `csrfField` を出せる。このタイミングで comment POST を Laravel CSRF 必須にし、diff rendering、rename の old/new path、left/right anchor、snippet snapshot、partial append を検証する。
+- **git mutation は最後**: close/reopen、repair-pin、merge は repo 書き込み・pin・merge reservation・timeout・conflict/dirty/concurrent update を持つ独立した高风险境界。read/comment UI の parity を先に固定してから移す。
+- **ownership を混ぜない**: git subprocess と merge/pin semantics は `internal/gitrepo`、metadata/comment/moderation/change events の system of record は `internal/store`、Laravel 側は browser route/view/form validation/CSRF/SSE/fragment だけを持つ。API/CLI は browser migration で ownership を変えない。pulls は workspace-independent のまま `/pulls` 直下に置き、nav の Issues/Discussions 用にだけ default workspace を view model へ載せる。repo が nil のときは route/nav を出さない。
+- **SSE は invalidation-only**: event payload は変更対象の hint で、fragment endpoint が store と live git data を読み直して HTML を返す。git 側の外部 push は SSE で拾わず、都度計算の表示鮮度に依存する既存設計を変えない。
