@@ -93,7 +93,7 @@ integer timestamp と datetime text が混ざると SQLite の type ordering と
 
 目標は Laravel `auth.Session[models.User]`。移行は次。
 
-1. Laravel session driverを `database` にし、table は `laravel_sessions` にする。legacy `sessions` と衝突させない。
+1. ~~Laravel session driverを `database` にし、table は `laravel_sessions` にする。legacy `sessions` と衝突させない。~~ **done**。現時点で Laravel session が持つのは CSRF/flashだけで、login userはまだ legacy sessionである。
 2. `models.User` に `AuthIdentifier`/`AuthPassword`/`AuthRememberToken` を実装する。`Password`/`RememberToken` は `json:"-"`。
 3. `bootstrap` の web middlewareに `auth.Session[models.User]{Username: "name"}` を追加する。
 4. 移行期間だけ、Laravel sessionに userがいなくて legacy cookieが有効なら legacy storeで userを引き、`auth.Login` へ橋渡しする middlewareを入れる。成功後はlegacy cookie/sessionを失効させる。
@@ -117,10 +117,14 @@ integer timestamp と datetime text が混ざると SQLite の type ordering と
 
 ## 実装済みになった question
 
+- Laravel migrationは server startupでは自動実行されないが、zatudanは `store.Open` による自動 migrationを operational contractにしている。移行期間は bootstrap構築直後に `db.Migrator` を app-scoped contextで実行し、`zatudan init` も同じ Laravel migrationを通す。`session.CreateTable` は `SESSION_TABLE` equivalentの `cfg.Session.Table` を scoped configから読むので、app contextなしで migration helperを呼ぶと default `sessions` tableを作ってしまう。
+
 - legacy table declarationが INTEGER のままでも、conversion後の値は数値として解釈できない text なので SQLite は text として保持する。Laravel側は column declarationではなく `time.Time`/text を decode する custom scannerを持つため、encoding正規化だけで model読取りの前提は満たせる。table rebuildによる宣言型変更は後回しでよい。
 
 ## 未解決 question
 
-- Laravel migration runnerと既存 `PRAGMA user_version` をどう橋渡しするか。Laravel migration tableを authoritativeにした後も、legacy storeが同じDBを開く間は user_version checkを緩める必要がある。
-- SQLite file path は `zatudan -db` flag優先だが、Laravelは `DATABASE_URL` を読む。bootstrapへ pathを明示注入するか、cmdが `DATABASE_URL` equivalent configを設定するか決める。
+- Laravel cookie/session encryption keyは現在も bootごとの random keyである。CSRF/flash sessionは restartで不要になるため実害は小さいが、Laravel auth sessionへ移す前に persistent keyの ownership（`APP_KEY` env、key file、DB内secret、初回生成）を決める必要がある。
+
+- Laravel migration runnerと既存 `PRAGMA user_version` は当面併存する。`migrations` tableは Laravel-owned、legacy schema versionは `PRAGMA user_version` のまま。legacy store側の resourceが全て Laravel model migrationへ移った時点で user_version bridgeを撤去する設計が必要。
+- SQLite file path は `zatudan -db` flag優先。bootstrapへ `DatabaseURL` を明示注入する方針にした。`DATABASE_URL` へ寄せるかは config ownership整理時に再判断する。
 - changes tableは Laravel event/listenerではなく現行 cross-process contractを維持する。model eventへ置き換えるとCLI processからのwriteを捕捉できないので置き換えない。

@@ -19,7 +19,12 @@ import (
 
 func newExperimentServer(t *testing.T) (*httptest.Server, *store.Store) {
 	t.Helper()
-	st, err := store.Open(filepath.Join(t.TempDir(), "test.db"))
+	return newExperimentServerAt(t, filepath.Join(t.TempDir(), "test.db"))
+}
+
+func newExperimentServerAt(t *testing.T, dbPath string) (*httptest.Server, *store.Store) {
+	t.Helper()
+	st, err := store.Open(dbPath)
 	if err != nil {
 		t.Fatalf("store.Open: %v", err)
 	}
@@ -29,7 +34,7 @@ func newExperimentServer(t *testing.T) (*httptest.Server, *store.Store) {
 	}
 
 	legacy := legacyweb.New(st, legacyweb.WithAPIToken("test-token"))
-	app, err := bootstrap.New(st, legacy, nil, events.NewHub())
+	app, err := bootstrap.NewWithDatabase(st, legacy, nil, events.NewHub(), "sqlite:"+dbPath)
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}

@@ -285,3 +285,11 @@ legacy schema v9 として、sessions 以外の business timestamp (`workspaces/
 reader/writer も同じ encodingへ揃えた。`nullSQLiteTime` は upstream `go.laravel.com/db/values.go` の `sqliteTimeLayouts` と同じ layout setを読み、fresh DBで modernc.org/sqliteが `DATETIME` declaration列を `time.Time` で返す場合と、migration済みの INTEGER declaration列が textを返す場合の両方を吸収する。transition確認用に integer legacy値も読めるが、write pathは `sqliteNow()` / `formatSQLiteTime` のtextのみへ統一した。backdate fixtureもtext化し、integer/text mixed dataを ordering testへ持ち込まないようにした。
 
 ここで upstream source cloneを読んだ確認が効いた。LaravelのSQLite時間scanは driverの返す `time.Time` だけでなく textもdecodeするため、既存 table declarationを rebuildせず data encodingだけ先に正規化する順序で十分である。逆に Laravel driverが `_time_format=sqlite` を使う点や、`DATETIME` declarationで `sql.NullString` scanがRFC3339風文字列化になる点は自前 store側で吸収が必要だった。
+
+## 実装ログ: Laravel sqlite connection と database session table（2026-12-09）
+
+Laravel側の sqlite driverを初めて applicationへ配線し、`zatudan -db` と同じ SQLite fileを `DatabaseURL` として bootstrapへ明示注入する形にした。最初の Laravel-owned tableは `laravel_sessions` で、legacy authの `sessions` tableと衝突させない。現時点で Laravel sessionへ載るのは CSRF/flashだけであり、browser loginはまだ legacy opaque token sessionである。
+
+upstreamでは migrationは `migrate` commandが実行するもので、server startupの自動実行ではない。一方 zatudanは `store.Open` 以来 database初期化を自動化しているため、bootstrap構築直後に `db.Migrator` を走らせ、`zatudan init` も同じ migrationを通すことにした。これにより init reportに `laravel_sessions` と Laravelの `migrations` tableが現れる。`session.CreateTable` が `cfg.Session.Table` を app-scoped configから読む点はpitfallとして記録した。
+
+feature testの既定 serverは file DB + Laravel database sessionを使う構成へ寄せ、validation redirect-back後に `laravel_sessions` rowが残ることを直接確認するtestを追加した。large markdown flashを cookieへ入れないという以前の判断は維持しつつ、memory-onlyではなく SQLiteへ永続化する土台ができた。なお Laravel cookie encryption keyはまだ bootごとの random keyなので、login sessionを Laravel authへ移す前に persistent key設計が必要である。

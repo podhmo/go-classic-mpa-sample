@@ -10,9 +10,12 @@ import (
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
 	"go.laravel.com/crypt"
+	"go.laravel.com/db"
+	"go.laravel.com/db/sqlite"
 	lmiddleware "go.laravel.com/middleware"
 	lweb "go.laravel.com/web"
 
+	"github.com/podhmo/go-classic-mpa-sample/database/migrations"
 	"github.com/podhmo/go-classic-mpa-sample/handlers/compatibility"
 	"github.com/podhmo/go-classic-mpa-sample/internal/events"
 	"github.com/podhmo/go-classic-mpa-sample/resources"
@@ -26,12 +29,13 @@ import (
 // bootstrap wires into the Laravel application. They remain injected while
 // persistence, git, and the legacy API/static adapter move behind services.
 type Dependencies struct {
-	Store     services.Store
-	Legacy    http.Handler
-	Repo      services.PullRepo
-	Hub       *events.Hub
-	Logger    *slog.Logger
-	Configure func(*config.Config, *config.Env)
+	Store       services.Store
+	Legacy      http.Handler
+	Repo        services.PullRepo
+	Hub         *events.Hub
+	Logger      *slog.Logger
+	DatabaseURL string
+	Configure   func(*config.Config, *config.Env)
 }
 
 func New(st services.Store, legacy http.Handler, repo services.PullRepo, hub *events.Hub) (*laravel.App, error) {
@@ -39,25 +43,48 @@ func New(st services.Store, legacy http.Handler, repo services.PullRepo, hub *ev
 }
 
 func NewWithLogger(st services.Store, legacy http.Handler, repo services.PullRepo, hub *events.Hub, logger *slog.Logger) (*laravel.App, error) {
-	return newWithConfigure(st, legacy, repo, hub, logger, nil)
+	return newWithConfigure(st, legacy, repo, hub, logger, "", nil)
+}
+
+// NewWithDatabase is New with the Laravel database connection pointed at the
+// same SQLite database as the legacy store. The session store uses it during
+// the persistence migration; models move onto it resource by resource.
+func NewWithDatabase(st services.Store, legacy http.Handler, repo services.PullRepo, hub *events.Hub, databaseURL string) (*laravel.App, error) {
+	return newWithConfigure(st, legacy, repo, hub, nil, databaseURL, nil)
 }
 
 func NewStorybook(st services.Store, legacy http.Handler, repo services.PullRepo, hub *events.Hub, logger *slog.Logger, basePath string) (*laravel.App, error) {
-	return newWithConfigure(st, legacy, repo, hub, logger, func(cfg *config.Config, _ *config.Env) {
+	return newWithConfigure(st, legacy, repo, hub, logger, "", func(cfg *config.Config, _ *config.Env) {
 		cfg.App.Debug = true
 		cfg.App.BasePath = basePath
 	})
 }
 
-func newWithConfigure(st services.Store, legacy http.Handler, repo services.PullRepo, hub *events.Hub, logger *slog.Logger, configure func(*config.Config, *config.Env)) (*laravel.App, error) {
-	return laravel.New(Options(Dependencies{
-		Store:     st,
-		Legacy:    legacy,
-		Repo:      repo,
-		Hub:       hub,
-		Logger:    logger,
-		Configure: configure,
+func newWithConfigure(st services.Store, legacy http.Handler, repo services.PullRepo, hub *events.Hub, logger *slog.Logger, databaseURL string, configure func(*config.Config, *config.Env)) (*laravel.App, error) {
+	app, err := laravel.New(Options(Dependencies{
+		Store:       st,
+		Legacy:      legacy,
+		Repo:        repo,
+		Hub:         hub,
+		Logger:      logger,
+		DatabaseURL: databaseURL,
+		Configure:   configure,
 	}))
+	if err != nil {
+		return nil, err
+	}
+	if databaseURL == "" {
+		return app, nil
+	}
+	// zatudan's operational contract is store.Open-style automatic migration,
+	// not a separate deploy command. Laravel-owned tables therefore migrate at
+	// startup too, while remaining ordinary forward-only Laravel migrations.
+	ctx := app.Context(context.Background())
+	if _, err := (db.Migrator{DB: db.From(ctx), Migrations: migrations.All}).Migrate(ctx); err != nil {
+		_ = app.Close()
+		return nil, err
+	}
+	return app, nil
 }
 
 // Options assembles Laravel's application options. The signature carries
@@ -75,14 +102,19 @@ func Options(deps Dependencies) laravel.Options {
 	cfg.App.Key = crypt.GenerateKey(cfg.App.Cipher)
 	cfg.Session.Cookie = "zatudan_laravel_session"
 	// Laravel's session owns only CSRF/flash form state here; legacy auth owns
-	// login sessions. The experiment already rotates the encryption key on every
-	// restart, so memory sessions have the same durability without putting large
-	// flashed markdown bodies into a browser cookie.
+	// login sessions. With a database connection it uses laravel_sessions so
+	// large flashed markdown bodies do not depend on cookie size or process memory.
+	// Without one (storybook fixtures and small tests) memory remains enough.
 	cfg.Session.Driver = "memory"
+	if deps.DatabaseURL != "" {
+		cfg.Database.URL = deps.DatabaseURL
+		cfg.Session.Driver = "database"
+		cfg.Session.Table = "laravel_sessions"
+	}
 
 	compat := compatibility.New(deps.Store, deps.Legacy)
 
-	return laravel.Options{
+	options := laravel.Options{
 		Config:    cfg,
 		Configure: deps.Configure,
 		Logger:    deps.Logger,
@@ -117,4 +149,9 @@ func Options(deps Dependencies) laravel.Options {
 			m.Global.Prepend(lweb.MiddlewareFunc(securityHeaders))
 		},
 	}
+	if deps.DatabaseURL != "" {
+		options.Drivers = []db.Driver{sqlite.Driver}
+		options.Migrations = migrations.All
+	}
+	return options
 }

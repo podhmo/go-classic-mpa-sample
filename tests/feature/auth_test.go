@@ -1,9 +1,11 @@
 package feature_test
 
 import (
+	"database/sql"
 	"errors"
 	"net/http"
 	"net/url"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -11,6 +13,37 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/internal/auth"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 )
+
+func TestLaravelValidationSessionUsesDatabaseTable(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "test.db")
+	srv, _ := newExperimentServerAt(t, dbPath)
+	defer srv.Close()
+	client := experimentClient(t)
+
+	res, err := client.Get(srv.URL + "/register")
+	if err != nil {
+		t.Fatalf("GET register: %v", err)
+	}
+	token := csrfToken(t, readBody(t, res))
+	res = postLaravelRegister(t, client, srv.URL+"/register", token, url.Values{
+		"name":     {"db-session-user"},
+		"password": {"short"},
+	})
+	_ = followRegisterError(t, client, res)
+
+	db, err := sql.Open("sqlite", "file:"+dbPath)
+	if err != nil {
+		t.Fatalf("sql.Open: %v", err)
+	}
+	defer db.Close()
+	var count int
+	if err := db.QueryRow("SELECT COUNT(*) FROM laravel_sessions").Scan(&count); err != nil {
+		t.Fatalf("count laravel_sessions: %v", err)
+	}
+	if count == 0 {
+		t.Fatal("validation redirect-back did not persist a database session")
+	}
+}
 
 func TestLaravelRegisterFlowIssuesLegacySession(t *testing.T) {
 	srv, st := newExperimentServer(t)
