@@ -26,19 +26,13 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/tests"
 )
 
-func discussionCategoryID(t *testing.T, st *store.Store, format string) int64 {
+func discussionCategoryID(t *testing.T, ctx context.Context, format string) int64 {
 	t.Helper()
-	categories, err := st.ListDiscussionCategories(t.Context())
+	category, err := model.Query[models.DiscussionCategory]().Where("format", "=", format).OrderBy("id").First(ctx)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("discussion category with format %q: %v", format, err)
 	}
-	for _, category := range categories {
-		if category.Format == format {
-			return category.ID
-		}
-	}
-	t.Fatalf("no discussion category with format %q", format)
-	return 0
+	return category.ID
 }
 
 func TestDiscussionDetailAndFragmentsUseLaravelRenderers(t *testing.T) {
@@ -459,15 +453,16 @@ func TestDiscussionDetailEventsUseLaravelEventStream(t *testing.T) {
 	srv := httptest.NewServer(bootstrap.FrontController(app, legacy))
 	defer srv.Close()
 
-	generalID := discussionCategoryID(t, st, store.CategoryFormatOpen)
-	discussionID, err := st.CreateDiscussion(t.Context(), 1, store.DiscussionInput{Title: "event discussion", Body: "body", CategoryID: generalID}, 0)
+	generalID := discussionCategoryID(t, database.DB.Context(t.Context()), models.DiscussionFormatOpen)
+	discussion, err := actions.CreateDiscussion(database.DB.Context(t.Context()), 1, actions.DiscussionInput{Title: "event discussion", Body: "body", CategoryID: generalID}, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	threadID, err := st.CreateDiscussionThread(t.Context(), discussionID, "thread", 0)
+	thread, err := actions.CreateDiscussionThread(database.DB.Context(t.Context()), discussion.ID, "thread", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
+	discussionID, threadID := discussion.ID, thread.ID
 
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()

@@ -10,6 +10,7 @@ import (
 
 	"go.laravel.com/db"
 
+	"github.com/podhmo/go-classic-mpa-sample/actions"
 	"github.com/podhmo/go-classic-mpa-sample/database/factories"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
@@ -164,7 +165,7 @@ func TestLaravelLoginIssuesLaravelSession(t *testing.T) {
 }
 
 func TestLaravelLoginRememberMeReauthenticatesAfterSessionEnds(t *testing.T) {
-	srv, st := newExperimentServer(t)
+	srv, database := newExperimentServer(t)
 	defer srv.Close()
 	client := experimentClient(t)
 
@@ -172,7 +173,7 @@ func TestLaravelLoginRememberMeReauthenticatesAfterSessionEnds(t *testing.T) {
 	if err != nil {
 		t.Fatalf("HashPassword: %v", err)
 	}
-	if _, err := st.CreateUser(t.Context(), "alice", hash); err != nil {
+	if _, err := actions.CreateUser(database.DB.Context(t.Context()), "alice", hash); err != nil {
 		t.Fatalf("CreateUser: %v", err)
 	}
 
@@ -311,7 +312,7 @@ func loginLaravel(t *testing.T, client *http.Client, baseURL, name, password str
 
 func TestLegacySessionCookieDoesNotAuthenticate(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "test.db")
-	srv, st, database := newExperimentServerWithDatabase(t, dbPath)
+	srv, database := newExperimentServerWithDatabase(t, dbPath)
 	defer srv.Close()
 	client := experimentClient(t)
 
@@ -319,7 +320,7 @@ func TestLegacySessionCookieDoesNotAuthenticate(t *testing.T) {
 	if err != nil {
 		t.Fatalf("HashBcryptPassword: %v", err)
 	}
-	userID, err := st.CreateUser(t.Context(), "alice", hash)
+	user, err := actions.CreateUser(database.DB.Context(t.Context()), "alice", hash)
 	if err != nil {
 		t.Fatalf("CreateUser: %v", err)
 	}
@@ -330,7 +331,7 @@ func TestLegacySessionCookieDoesNotAuthenticate(t *testing.T) {
 	if err != nil {
 		t.Fatalf("store.FromDB: %v", err)
 	}
-	legacyToken, err := classicStore.CreateSession(t.Context(), userID, legacyweb.SessionTTL)
+	legacyToken, err := classicStore.CreateSession(t.Context(), user.ID, legacyweb.SessionTTL)
 	if err != nil {
 		t.Fatalf("CreateSession: %v", err)
 	}
@@ -369,14 +370,14 @@ func TestLegacySessionCookieDoesNotAuthenticate(t *testing.T) {
 
 func TestLaravelSessionSurvivesServerRestart(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "test.db")
-	first, st := newExperimentServerAt(t, dbPath)
+	first, database := newExperimentServerAt(t, dbPath)
 	client := experimentClient(t)
 
 	hash, err := passwordauth.HashBcryptPassword("password")
 	if err != nil {
 		t.Fatalf("HashBcryptPassword: %v", err)
 	}
-	if _, err := st.CreateUser(t.Context(), "alice", hash); err != nil {
+	if _, err := actions.CreateUser(database.DB.Context(t.Context()), "alice", hash); err != nil {
 		t.Fatalf("CreateUser: %v", err)
 	}
 	loginLaravel(t, client, first.URL, "alice", "password")
@@ -424,7 +425,7 @@ func TestLaravelErrorPageResolvesCurrentUser(t *testing.T) {
 }
 
 func TestLegacyFallbackNotFoundUsesLaravelCurrentUser(t *testing.T) {
-	srv, st := newExperimentServer(t)
+	srv, database := newExperimentServer(t)
 	defer srv.Close()
 	client := experimentClient(t)
 
@@ -432,7 +433,7 @@ func TestLegacyFallbackNotFoundUsesLaravelCurrentUser(t *testing.T) {
 	if err != nil {
 		t.Fatalf("HashBcryptPassword: %v", err)
 	}
-	if _, err := st.CreateUser(t.Context(), "alice", hash); err != nil {
+	if _, err := actions.CreateUser(database.DB.Context(t.Context()), "alice", hash); err != nil {
 		t.Fatalf("CreateUser: %v", err)
 	}
 	loginLaravel(t, client, srv.URL, "alice", "password")
@@ -452,7 +453,7 @@ func TestLegacyFallbackNotFoundUsesLaravelCurrentUser(t *testing.T) {
 
 func TestLaravelLoginMigratesLegacyArgonPasswordThroughModelAction(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "test.db")
-	srv, _, database := newExperimentServerWithDatabase(t, dbPath)
+	srv, database := newExperimentServerWithDatabase(t, dbPath)
 	defer srv.Close()
 	client := experimentClient(t)
 
@@ -489,7 +490,7 @@ func TestLaravelLoginMigratesLegacyArgonPasswordThroughModelAction(t *testing.T)
 
 func TestLaravelLoginSkipsMigrationForLegacyPasswordBeyondBcryptLimit(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "test.db")
-	srv, _, database := newExperimentServerWithDatabase(t, dbPath)
+	srv, database := newExperimentServerWithDatabase(t, dbPath)
 	defer srv.Close()
 	client := experimentClient(t)
 	password := strings.Repeat("x", 73)

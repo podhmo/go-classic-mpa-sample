@@ -8,7 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/podhmo/go-classic-mpa-sample/internal/store"
+	"github.com/podhmo/go-classic-mpa-sample/actions"
+	"github.com/podhmo/go-classic-mpa-sample/models"
+	"github.com/podhmo/go-classic-mpa-sample/support/inputlimits"
 )
 
 func primeDetailEventStream(t *testing.T, client *http.Client, rawURL string) {
@@ -30,19 +32,20 @@ func primeDetailEventStream(t *testing.T, client *http.Client, rawURL string) {
 }
 
 func TestDiscussionValidationRedirectIgnoresEventStreamPreviousURL(t *testing.T) {
-	srv, st := newExperimentServer(t)
+	srv, database := newExperimentServer(t)
 	defer srv.Close()
 	client := experimentClient(t)
 
-	generalID := discussionCategoryID(t, st, store.CategoryFormatOpen)
-	discussionID, err := st.CreateDiscussion(t.Context(), 1, store.DiscussionInput{Title: "redirect target", Body: "body", CategoryID: generalID}, 0)
+	generalID := discussionCategoryID(t, database.DB.Context(t.Context()), models.DiscussionFormatOpen)
+	discussion, err := actions.CreateDiscussion(database.DB.Context(t.Context()), 1, actions.DiscussionInput{Title: "redirect target", Body: "body", CategoryID: generalID}, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	threadID, err := st.CreateDiscussionThread(t.Context(), discussionID, "thread", 0)
+	thread, err := actions.CreateDiscussionThread(database.DB.Context(t.Context()), discussion.ID, "thread", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
+	discussionID, threadID := discussion.ID, thread.ID
 
 	detailPath := fmt.Sprintf("/w/default/discussions/%d", discussionID)
 	res, err := client.Get(srv.URL + detailPath)
@@ -55,7 +58,7 @@ func TestDiscussionValidationRedirectIgnoresEventStreamPreviousURL(t *testing.T)
 	res, err = client.PostForm(srv.URL+detailPath+"/comments", url.Values{
 		"_token":    {token},
 		"thread_id": {fmt.Sprint(threadID)},
-		"body":      {strings.Repeat("x", store.MaxBodyRunes+1)},
+		"body":      {strings.Repeat("x", inputlimits.MaxBodyRunes+1)},
 	})
 	if err != nil {
 		t.Fatalf("POST invalid reply: %v", err)
@@ -68,14 +71,15 @@ func TestDiscussionValidationRedirectIgnoresEventStreamPreviousURL(t *testing.T)
 }
 
 func TestIssueCommentValidationRedirectIgnoresEventStreamPreviousURL(t *testing.T) {
-	srv, st := newExperimentServer(t)
+	srv, database := newExperimentServer(t)
 	defer srv.Close()
 	client := experimentClient(t)
 
-	issueID, err := st.CreateIssue(t.Context(), 1, store.IssueInput{Title: "redirect target", Body: "body"}, 0)
+	issue, err := actions.CreateIssue(database.DB.Context(t.Context()), 1, actions.IssueInput{Title: "redirect target", Body: "body"}, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
+	issueID := issue.ID
 
 	detailPath := fmt.Sprintf("/w/default/issues/%d", issueID)
 	res, err := client.Get(srv.URL + detailPath)

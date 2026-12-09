@@ -15,23 +15,22 @@ import (
 
 	"github.com/podhmo/go-classic-mpa-sample/bootstrap"
 	"github.com/podhmo/go-classic-mpa-sample/database/seeders"
-	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	"github.com/podhmo/go-classic-mpa-sample/liveupdates"
 	"github.com/podhmo/go-classic-mpa-sample/services"
 )
 
-func newExperimentServer(t *testing.T) (*httptest.Server, *store.Store) {
+func newExperimentServer(t *testing.T) (*httptest.Server, *bootstrap.Database) {
 	t.Helper()
 	return newExperimentServerAt(t, filepath.Join(t.TempDir(), "test.db"))
 }
 
-func newExperimentServerAt(t *testing.T, dbPath string) (*httptest.Server, *store.Store) {
+func newExperimentServerAt(t *testing.T, dbPath string) (*httptest.Server, *bootstrap.Database) {
 	t.Helper()
-	srv, st, _ := newExperimentServerWithDatabase(t, dbPath)
-	return srv, st
+	srv, database := newExperimentServerWithDatabase(t, dbPath)
+	return srv, database
 }
 
-func newExperimentServerWithDatabase(t *testing.T, dbPath string) (*httptest.Server, *store.Store, *bootstrap.Database) {
+func newExperimentServerWithDatabase(t *testing.T, dbPath string) (*httptest.Server, *bootstrap.Database) {
 	t.Helper()
 	database, err := bootstrap.OpenDatabase("sqlite:" + dbPath)
 	if err != nil {
@@ -46,10 +45,6 @@ func newExperimentServerWithDatabase(t *testing.T, dbPath string) (*httptest.Ser
 			t.Errorf("database.Close: %v", err)
 		}
 	})
-	st, err := store.FromMigratedDB(database.DB.Pool())
-	if err != nil {
-		t.Fatalf("store.FromMigratedDB: %v", err)
-	}
 	if err := seeders.EnsureMasterData(database.DB.Context(t.Context())); err != nil {
 		t.Fatalf("EnsureMasterData: %v", err)
 	}
@@ -68,7 +63,7 @@ func newExperimentServerWithDatabase(t *testing.T, dbPath string) (*httptest.Ser
 		}
 	})
 
-	return httptest.NewServer(server.Handler), st, database
+	return httptest.NewServer(server.Handler), database
 }
 
 func applicationHub(t *testing.T, app *laravel.App) *liveupdates.Hub {

@@ -1002,10 +1002,11 @@ func TestIssueDetailEventsUseLaravelEventStream(t *testing.T) {
 	srv := httptest.NewServer(bootstrap.FrontController(app, legacy))
 	defer srv.Close()
 
-	issueID, err := st.CreateIssue(t.Context(), 1, store.IssueInput{Title: "event target", Body: "body"}, 0)
+	issue, err := actions.CreateIssue(database.DB.Context(t.Context()), 1, actions.IssueInput{Title: "event target", Body: "body"}, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
+	issueID := issue.ID
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL+fmt.Sprintf("/w/default/issues/%d/events", issueID), nil)

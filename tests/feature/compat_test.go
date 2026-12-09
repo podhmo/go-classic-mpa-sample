@@ -6,7 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/podhmo/go-classic-mpa-sample/internal/store"
+	"github.com/podhmo/go-classic-mpa-sample/actions"
+	"github.com/podhmo/go-classic-mpa-sample/models"
 )
 
 func TestLegacyCompatibilityCollectionRedirects(t *testing.T) {
@@ -70,22 +71,25 @@ func TestLegacyCompatibilityPostRedirectKeepsMethodWithoutParsingBody(t *testing
 }
 
 func TestLegacyCompatibilityResourceRedirectsToRealWorkspace(t *testing.T) {
-	srv, st := newExperimentServer(t)
+	srv, database := newExperimentServer(t)
 	defer srv.Close()
 	client := experimentClient(t)
 
-	workspaceID, err := st.CreateWorkspace(t.Context(), store.WorkspaceInput{Slug: "team", Name: "Team"})
+	ctx := database.DB.Context(t.Context())
+	workspace, err := actions.CreateWorkspace(ctx, actions.WorkspaceInput{Slug: "team", Name: "Team"})
 	if err != nil {
 		t.Fatalf("CreateWorkspace: %v", err)
 	}
-	issueID, err := st.CreateIssue(t.Context(), workspaceID, store.IssueInput{Title: "team issue", Body: "body"}, 0)
+	issue, err := actions.CreateIssue(ctx, workspace.ID, actions.IssueInput{Title: "team issue", Body: "body"}, 0)
 	if err != nil {
 		t.Fatalf("CreateIssue: %v", err)
 	}
-	discussionID, err := st.CreateDiscussion(t.Context(), workspaceID, store.DiscussionInput{Title: "team discussion", Body: "body", CategoryID: 1}, 0)
+	categoryID := discussionCategoryID(t, ctx, models.DiscussionFormatOpen)
+	discussion, err := actions.CreateDiscussion(ctx, workspace.ID, actions.DiscussionInput{Title: "team discussion", Body: "body", CategoryID: categoryID}, 0)
 	if err != nil {
 		t.Fatalf("CreateDiscussion: %v", err)
 	}
+	issueID, discussionID := issue.ID, discussion.ID
 
 	for _, tc := range []struct {
 		path string

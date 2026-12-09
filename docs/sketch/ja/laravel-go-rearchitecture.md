@@ -1135,3 +1135,6 @@ root `tests` に`go list -deps`ベースのarchitecture testを追加し、produ
 ## 実装ログ: CLI test fixture の production seed/action 化（2026-12-10）
 
 `internal/cli` testsのfixture準備からfrozen classic `store.Open`を外し、Laravel migration済みDBへproduction actionsでissue/userを投入し、token解決もproduction actionで確認する形へ移した。discussion category fixtureはdemo全量ではなくproduction master seederだけを使う。これに伴い、classic demo dataの存在を前提にしていたusage testはCLIで作った最小fixture discussionを参照する。`go test ./internal/cli -count=1` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。
+## 実装ログ: custom harness fixture の production action 化（non-pull）（2026-12-10）
+
+`newExperimentServer` がfrozen classic storeをfixture convenienceとして返す形をやめ、`bootstrap.Database`を返す形へ変えた。auth/compat/validation redirect/issue detail SSE/discussion detail SSEのfixture投入はproduction actions/modelsへ移した。legacy storeはcomparison fallback constructionとlegacy session cookie rejectionのexplicit compatibility pathにだけ残る。`go test ./tests/feature -count=1` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。

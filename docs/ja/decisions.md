@@ -1516,3 +1516,9 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 
 - `zatu` local modeはproduction model/action backendなので、CLI testがfixture準備やtoken検証のために `store.Open` するとlegacy schema side effect（特にlegacy sessions table）とfrozen classic semanticsをテストへ持ち込む。fixtureはLaravel migrationを適用した同じSQLiteファイルへproduction action/master seederで投入する。
 - demo dataが不要なcategory fixtureは `EnsureDemoData` ではなく `EnsureMasterData` に限定する。usage/error testが既存discussionを必要とする場合はCLI自身で最小fixtureを作り、classic demo corpusの全量投入には依存しない。
+
+## custom harness testでもfixture投入は production action を使う（2026-12-10）
+
+- real network/comparisonのために残るcustom harnessでも、browser production behaviorのfixtureはfrozen classic storeで作らない。workspace/issue/discussion/thread/reply/userはproduction actions、category lookupはproduction model queryを使う。これによりschema side effectやlegacy write semanticsをproduction testへ持ち込まない。
+- legacy storeが残るのは、comparison fallbackをconstructするためのclassic implementation、およびlegacy session cookie rejectionを検証するためのexplicit compatibility pathだけである。storeをfixture convenienceとして返すshared helperは持たない。
+- pullのrepo-dependent custom harnessは別境界として扱う。この判断はnon-pull custom harnessに限定する。
