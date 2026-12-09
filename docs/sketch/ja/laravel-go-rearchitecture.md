@@ -1375,3 +1375,6 @@ discussion category badge linkを `routePath` へ移した。template surfaceを
 ## 実装ログ: shared comment action URL の named route 化（2026-12-10）
 
 issue/pull comment edit/hide/unhide/deleteリンクを `routePath` へ移した。template surfaceを触ったため `make test-storybook` を実行した。
+## 実装ログ: discussion post action URL の named route 化（2026-12-10）
+
+thread/reply edit/hide/unhide/deleteリンクを `routePath` へ移した。template surfaceを触ったため `make test-storybook` を実行した。

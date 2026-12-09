@@ -109,7 +109,7 @@
       {{end}}
     </form>
     {{end}}
-    {{template "discussion_post_actions" (dict "C" .C "Noun" "thread" "Base" (printf "/w/%s/discussions/%d/threads/%d" $.Workspace.Slug $.Discussion.ID .C.ID) "Target" (printf "#thread-%d" .C.ID))}}
+    {{template "discussion_post_actions" (dict "C" .C "Noun" "thread" "EditURL" (routePath "discussions.threads.edit" "workspace" $.Workspace.Slug "id" $.Discussion.ID "tid" .C.ID) "HideURL" (routePath "discussions.threads.hide" "workspace" $.Workspace.Slug "id" $.Discussion.ID "tid" .C.ID) "UnhideURL" (routePath "discussions.threads.unhide" "workspace" $.Workspace.Slug "id" $.Discussion.ID "tid" .C.ID) "DeleteURL" (routePath "discussions.threads.delete" "workspace" $.Workspace.Slug "id" $.Discussion.ID "tid" .C.ID) "Target" (printf "#thread-%d" .C.ID))}}
   </div>
   <ol class="comment-replies" role="list"{{if not .C.Comments}} hidden{{end}}>
     {{range .C.Comments}}{{template "discussion_reply" (dict "Discussion" $.Discussion "Workspace" $.Workspace "C" .)}}{{end}}
@@ -176,22 +176,22 @@
   <div class="comment-body markdown-body">{{markdownWS .Workspace .C.Body}}</div>
   {{end}}
   <div class="comment-actions">
-    {{template "discussion_post_actions" (dict "C" .C "Noun" "comment" "Base" (printf "/w/%s/discussions/%d/threads/%d/comments/%d" $.Workspace.Slug $.Discussion.ID .C.ThreadID .C.ID) "Target" (printf "#comment-%d" .C.ID))}}
+    {{template "discussion_post_actions" (dict "C" .C "Noun" "comment" "EditURL" (routePath "discussions.replies.edit" "workspace" $.Workspace.Slug "id" $.Discussion.ID "tid" .C.ThreadID "cid" .C.ID) "HideURL" (routePath "discussions.replies.hide" "workspace" $.Workspace.Slug "id" $.Discussion.ID "tid" .C.ThreadID "cid" .C.ID) "UnhideURL" (routePath "discussions.replies.unhide" "workspace" $.Workspace.Slug "id" $.Discussion.ID "tid" .C.ThreadID "cid" .C.ID) "DeleteURL" (routePath "discussions.replies.delete" "workspace" $.Workspace.Slug "id" $.Discussion.ID "tid" .C.ThreadID "cid" .C.ID) "Target" (printf "#comment-%d" .C.ID))}}
   </div>
 </li>
 {{end}}
 
 {{define "discussion_post_actions"}}
-<a class="comment-action" href="{{.Base}}/edit" aria-label="{{AriaEditNoun (noun .Noun) .C.ID}}">{{BtnEdit}}</a>
+<a class="comment-action" href="{{.EditURL}}" aria-label="{{AriaEditNoun (noun .Noun) .C.ID}}">{{BtnEdit}}</a>
 {{if .C.Hidden}}
-<form method="post" action="{{.Base}}/unhide" class="inline-form" data-partial data-partial-mode="replace" data-partial-target="{{.Target}}" data-partial-announce="{{AnnounceRestored (nounTitle .Noun)}}">
+<form method="post" action="{{.UnhideURL}}" class="inline-form" data-partial data-partial-mode="replace" data-partial-target="{{.Target}}" data-partial-announce="{{AnnounceRestored (nounTitle .Noun)}}">
   {{csrfField}}
   <button type="submit" class="comment-action" aria-label="{{AriaUnhideNoun (noun .Noun) .C.ID}}">{{ActUnhide}}</button>
 </form>
 {{else}}
 <details class="comment-hide">
   <summary class="comment-action" aria-label="{{AriaHideNoun (noun .Noun) .C.ID}}">{{ActHide}}</summary>
-  <form method="post" action="{{.Base}}/hide" class="hide-form" data-partial data-partial-mode="replace" data-partial-target="{{.Target}}" data-partial-announce="{{AnnounceHidden (nounTitle .Noun)}}">
+  <form method="post" action="{{.HideURL}}" class="hide-form" data-partial data-partial-mode="replace" data-partial-target="{{.Target}}" data-partial-announce="{{AnnounceHidden (nounTitle .Noun)}}">
     {{csrfField}}
     <label for="hide-reason-{{.Noun}}-{{.C.ID}}">{{HideReasonLabel}}</label>
     <select id="hide-reason-{{.Noun}}-{{.C.ID}}" name="reason" required>
@@ -202,7 +202,7 @@
   </form>
 </details>
 {{end}}
-<a class="comment-action comment-action-danger" href="{{.Base}}/delete" aria-label="{{AriaDeleteNoun (noun .Noun) .C.ID}}">{{BtnDelete}}</a>
+<a class="comment-action comment-action-danger" href="{{.DeleteURL}}" aria-label="{{AriaDeleteNoun (noun .Noun) .C.ID}}">{{BtnDelete}}</a>
 {{end}}
 
 {{define "discussion_reply_form"}}
