@@ -26,7 +26,7 @@ func (h *handler) listLabels(w http.ResponseWriter, r *http.Request, ws *store.W
 			writeError(w, http.StatusUnprocessableEntity, "Validation failed.", map[string]string{"kind": "Kind must be \"issue\" or \"discussion\"."})
 			return
 		}
-		labels, err := h.store.ListLabels(r.Context(), ws.ID, k)
+		labels, err := h.labelsRead(r, ws.ID, k)
 		if err != nil {
 			h.storeError(w, err)
 			return
@@ -71,12 +71,12 @@ func (h *handler) createLabel(w http.ResponseWriter, r *http.Request, ws *store.
 	if in.Shared {
 		wsID = 0
 	}
-	id, err := h.store.CreateLabel(r.Context(), wsID, kind, input)
+	id, err := h.createLabelWrite(r, wsID, kind, input)
 	if err != nil {
 		h.labelStoreError(w, err)
 		return
 	}
-	l, err := h.store.GetLabel(r.Context(), id)
+	l, err := h.labelByIDRead(r, id)
 	if err != nil {
 		h.storeError(w, err)
 		return
@@ -110,11 +110,11 @@ func (h *handler) updateLabel(w http.ResponseWriter, r *http.Request, ws *store.
 		writeError(w, http.StatusUnprocessableEntity, "Validation failed.", fields(fe))
 		return
 	}
-	if err := h.store.UpdateLabel(r.Context(), l.ID, input); err != nil {
+	if err := h.updateLabelWrite(r, l.ID, input); err != nil {
 		h.labelStoreError(w, err)
 		return
 	}
-	l, err := h.store.GetLabel(r.Context(), l.ID)
+	l, err := h.labelByIDRead(r, l.ID)
 	if err != nil {
 		h.storeError(w, err)
 		return
@@ -129,7 +129,7 @@ func (h *handler) deleteLabel(w http.ResponseWriter, r *http.Request, ws *store.
 	if !ok {
 		return
 	}
-	if err := h.store.ArchiveLabel(r.Context(), l.ID, true); err != nil {
+	if err := h.archiveLabelWrite(r, l.ID, true); err != nil {
 		h.storeError(w, err)
 		return
 	}
@@ -144,7 +144,7 @@ func (h *handler) labelInScope(w http.ResponseWriter, r *http.Request, ws *store
 	if !ok {
 		return nil, false
 	}
-	l, err := h.store.GetLabel(r.Context(), id)
+	l, err := h.labelByIDRead(r, id)
 	if err != nil {
 		h.storeError(w, err)
 		return nil, false

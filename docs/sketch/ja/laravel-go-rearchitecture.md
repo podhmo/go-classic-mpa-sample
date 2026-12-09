@@ -423,7 +423,7 @@ production APIはdatabase bindingがある限りlegacy issue/label readへ落ち
 
 issue create/patch/status/deleteとissue comment create/edit/delete/hide/unhideを、production APIとCLI local modeでも `actions` のtransactionへ寄せた。API patchだけはbrowserのfull updateと意味が違うため、`actions.PatchIssue` として `COALESCE` partial update、workspace scope、version predicate、label link置換、`changes` hintをlegacy contractどおり独立実装した。APIはdatabase bindingがある限りlegacy writeへ落ちないことをspy store testで固定し、CLI local modeもscope確認だけmodel readで行ってから同じactionを呼ぶ。
 
-これでissue/commentはbrowser/API/CLIの主要read/writeが Laravel model/action 境界へ揃った。残るlegacy store依存はlabel writeのAPI/CLI側、API token、legacy session、classic comparison corpusである。
+これでissue/commentはbrowser/API/CLIの主要read/writeが Laravel model/action 境界へ揃った。残るlegacy store依存はAPI token、legacy session、classic comparison corpusである。
 
 ## 実装ログ: discussion read/write の API/CLI 共有（2026-12-09）
 
@@ -440,3 +440,9 @@ write側は既存 `actions` を再利用し、discussion create/update/delete、
 API spy testでは実git repoを使い、database bindingがある限りlegacy pull methodsへfall backしないことをcreate/list/patch/comment moderation/close/reopen/merge/deleteまで通して固定した。この過程で、CLI local merge用の予約methodが `localBackend` の狭い `Backend` interface埋め込みではpromoteされず、type assertionへ届かない設計上の欠陥を確認した。予約・解放・mark-mergedを明示methodとして実装し、legacy store経由ではなくLaravel actionへ直接載せた。
 
 これでissue/discussion/pullの主要read/writeはbrowser/API/CLIで Laravel model/action 境界へ揃った。残るproduction persistenceのlegacy依存はlabel write、API token、legacy session、classic comparison corpusである。
+
+## 実装ログ: label write の API/CLI 共有（2026-12-09）
+
+production APIのlabel create/update/archiveとCLI local modeのcreate/archiveを既存 `actions/labels.go` へ寄せた。readは既に `support/labelload` 経由だったため、scope rule（shared masterは全workspace、workspace rowは自workspaceのみ）だけをAPI/CLIそれぞれのboundaryで保つ。API spy testでもlegacy label methodsへfall backしないことを固定した。
+
+これでworkspace/issue/discussion/pull/labelの主要read/writeはbrowser/API/CLIでmodel/action境界へ揃った。残るproduction persistenceのlegacy依存はAPI token、legacy session、classic comparison corpusである。

@@ -138,6 +138,31 @@ func (b localBackend) ListLabels(ctx context.Context, kind string) ([]*store.Lab
 	return labelload.Visible(b.conn.Context(ctx), b.wsID, kind, false)
 }
 
+func (b localBackend) CreateLabel(ctx context.Context, kind string, in store.LabelInput, master bool) (int64, error) {
+	wsID := b.wsID
+	if master {
+		wsID = 0
+	}
+	label, err := actions.CreateLabel(b.conn.Context(ctx), wsID, kind, in)
+	if err != nil {
+		return 0, err
+	}
+	return label.ID, nil
+}
+
+func (b localBackend) ArchiveLabel(ctx context.Context, id int64, archived bool) error {
+	if b.wsID != 0 {
+		label, err := labelload.ByID(b.conn.Context(ctx), id)
+		if err != nil {
+			return err
+		}
+		if label.WorkspaceID != 0 && label.WorkspaceID != b.wsID {
+			return store.ErrNotFound
+		}
+	}
+	return actions.ArchiveLabel(b.conn.Context(ctx), id, archived)
+}
+
 func (b localBackend) ListDiscussions(ctx context.Context, f store.DiscussionListFilter) ([]*store.Discussion, int, error) {
 	return discussionload.ListDiscussions(b.conn.Context(ctx), b.wsID, f)
 }

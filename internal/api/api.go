@@ -656,6 +656,38 @@ func (h *handler) markPullMergedWrite(ctx context.Context, id int64, info store.
 	return actions.MarkPullMergedWithReservation(h.database.Context(ctx), id, info, token)
 }
 
+func (h *handler) labelByIDRead(r *http.Request, id int64) (*store.Label, error) {
+	if h.database == nil {
+		return h.store.GetLabel(r.Context(), id)
+	}
+	return labelload.ByID(h.database.Context(r.Context()), id)
+}
+
+func (h *handler) createLabelWrite(r *http.Request, wsID int64, kind string, input store.LabelInput) (int64, error) {
+	if h.database == nil {
+		return h.store.CreateLabel(r.Context(), wsID, kind, input)
+	}
+	label, err := actions.CreateLabel(h.database.Context(r.Context()), wsID, kind, input)
+	if err != nil {
+		return 0, err
+	}
+	return label.ID, nil
+}
+
+func (h *handler) updateLabelWrite(r *http.Request, id int64, input store.LabelInput) error {
+	if h.database == nil {
+		return h.store.UpdateLabel(r.Context(), id, input)
+	}
+	return actions.UpdateLabel(h.database.Context(r.Context()), id, input)
+}
+
+func (h *handler) archiveLabelWrite(r *http.Request, id int64, archived bool) error {
+	if h.database == nil {
+		return h.store.ArchiveLabel(r.Context(), id, archived)
+	}
+	return actions.ArchiveLabel(h.database.Context(r.Context()), id, archived)
+}
+
 func (h *handler) issueCommentRead(r *http.Request, issueID, commentID int64) (*store.Comment, error) {
 	if h.database == nil {
 		return h.store.GetComment(r.Context(), issueID, commentID)

@@ -53,6 +53,19 @@ func (workspaceStoreSpy) ListLabels(context.Context, int64, string) ([]*store.La
 	return nil, errLegacyWorkspaceLookup
 }
 
+func (workspaceStoreSpy) GetLabel(context.Context, int64) (*store.Label, error) {
+	return nil, errLegacyWorkspaceLookup
+}
+func (workspaceStoreSpy) CreateLabel(context.Context, int64, string, store.LabelInput) (int64, error) {
+	return 0, errLegacyWorkspaceLookup
+}
+func (workspaceStoreSpy) UpdateLabel(context.Context, int64, store.LabelInput) error {
+	return errLegacyWorkspaceLookup
+}
+func (workspaceStoreSpy) ArchiveLabel(context.Context, int64, bool) error {
+	return errLegacyWorkspaceLookup
+}
+
 func (workspaceStoreSpy) CreateIssue(context.Context, int64, store.IssueInput, int64) (int64, error) {
 	return 0, errLegacyWorkspaceLookup
 }
@@ -292,6 +305,18 @@ func TestWorkspaceEndpointsUseLaravelModelsWhenDatabaseIsBound(t *testing.T) {
 		}
 		if code, _ := do(t, srv, "DELETE", issuePath, ""); code != http.StatusNoContent {
 			t.Fatalf("delete issue = %d, want 204", code)
+		}
+	}
+	if code, body := do(t, srv, "POST", "/api/v1/w/default/labels", `{"name":"api-write","color":"#00ff00","kind":"issue"}`); code != http.StatusCreated {
+		t.Fatalf("create label = %d %#v, want 201", code, body)
+	} else {
+		label := body["label"].(map[string]any)
+		labelPath := "/api/v1/w/default/labels/" + strconv.FormatInt(int64(label["id"].(float64)), 10)
+		if code, body := do(t, srv, "PATCH", labelPath, `{"color":"#0000ff"}`); code != http.StatusOK {
+			t.Fatalf("patch label = %d %#v, want 200", code, body)
+		}
+		if code, _ := do(t, srv, "DELETE", labelPath, ""); code != http.StatusNoContent {
+			t.Fatalf("archive label = %d, want 204", code)
 		}
 	}
 	if code, _ := do(t, srv, "GET", "/api/v1/discussion-categories", ""); code != http.StatusOK {
