@@ -3,6 +3,7 @@
 package pullload
 
 import (
+	"context"
 	"strconv"
 	"time"
 
@@ -107,9 +108,9 @@ func filteredPulls(f store.PRListFilter) *model.Builder[models.PullRequest] {
 }
 
 // ListPullRequests reads one browser list page plus the total before pagination.
-func ListPullRequests(r *lweb.Request, f store.PRListFilter) ([]*store.PullRequest, int, error) {
+func ListPullRequests(ctx context.Context, f store.PRListFilter) ([]*store.PullRequest, int, error) {
 	filtered := filteredPulls(f)
-	total, err := filtered.Count(r)
+	total, err := filtered.Count(ctx)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -129,7 +130,7 @@ func ListPullRequests(r *lweb.Request, f store.PRListFilter) ([]*store.PullReque
 	} else {
 		query = query.OrderByDesc("created_at").OrderByDesc("id")
 	}
-	pulls, err := query.Get(r)
+	pulls, err := query.Get(ctx)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -141,8 +142,8 @@ func ListPullRequests(r *lweb.Request, f store.PRListFilter) ([]*store.PullReque
 }
 
 // PullByID resolves a pull route model or the store's canonical not-found.
-func PullByID(r *lweb.Request, id int64) (*store.PullRequest, error) {
-	pull, err := pullQuery().WhereEq("id", id).First(r)
+func PullByID(ctx context.Context, id int64) (*store.PullRequest, error) {
+	pull, err := pullQuery().WhereEq("id", id).First(ctx)
 	if db.IsNotFound(err) {
 		return nil, store.ErrNotFound
 	}
@@ -157,11 +158,11 @@ func commentQuery() *model.Builder[models.PullComment] {
 }
 
 // ListComments reads a pull's conversation in display order.
-func ListComments(r *lweb.Request, prID int64) ([]*store.PRComment, error) {
+func ListComments(ctx context.Context, prID int64) ([]*store.PRComment, error) {
 	comments, err := commentQuery().
 		WhereEq("pr_id", prID).
 		OrderBy("created_at").OrderBy("id").
-		Get(r)
+		Get(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -173,11 +174,11 @@ func ListComments(r *lweb.Request, prID int64) ([]*store.PRComment, error) {
 }
 
 // CommentInPull resolves one comment scoped to its pull.
-func CommentInPull(r *lweb.Request, prID, commentID int64) (*store.PRComment, error) {
+func CommentInPull(ctx context.Context, prID, commentID int64) (*store.PRComment, error) {
 	comment, err := commentQuery().
 		WhereEq("pr_id", prID).
 		WhereEq("id", commentID).
-		First(r)
+		First(ctx)
 	if db.IsNotFound(err) {
 		return nil, store.ErrNotFound
 	}

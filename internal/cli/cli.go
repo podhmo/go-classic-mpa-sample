@@ -44,6 +44,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/support/discussionload"
 	"github.com/podhmo/go-classic-mpa-sample/support/issueload"
 	"github.com/podhmo/go-classic-mpa-sample/support/labelload"
+	"github.com/podhmo/go-classic-mpa-sample/support/pullload"
 	workspaceLookup "github.com/podhmo/go-classic-mpa-sample/support/workspace"
 )
 
@@ -306,6 +307,107 @@ func (b localBackend) SetDiscussionCommentHidden(ctx context.Context, discussion
 		return err
 	}
 	return actions.SetDiscussionReplyHidden(b.conn.Context(ctx), discussionID, threadID, commentID, reason)
+}
+
+func (b localBackend) ListPullRequests(ctx context.Context, f store.PRListFilter) ([]*store.PullRequest, int, error) {
+	return pullload.ListPullRequests(b.conn.Context(ctx), f)
+}
+
+func (b localBackend) GetPullRequest(ctx context.Context, id int64) (*store.PullRequest, error) {
+	return pullload.PullByID(b.conn.Context(ctx), id)
+}
+
+func (b localBackend) ListPRComments(ctx context.Context, prID int64) ([]*store.PRComment, error) {
+	if _, err := b.GetPullRequest(ctx, prID); err != nil {
+		return nil, err
+	}
+	return pullload.ListComments(b.conn.Context(ctx), prID)
+}
+
+func (b localBackend) CreatePullRequest(ctx context.Context, in store.PRInput, authorID int64, pin func(int64) error) (int64, error) {
+	return actions.CreatePull(b.conn.Context(ctx), in, authorID, pin)
+}
+
+func (b localBackend) UpdatePullRequest(ctx context.Context, id int64, in store.PRInput) error {
+	if _, err := b.GetPullRequest(ctx, id); err != nil {
+		return err
+	}
+	return actions.UpdatePull(b.conn.Context(ctx), id, in)
+}
+
+func (b localBackend) DeletePullRequest(ctx context.Context, id int64) error {
+	if _, err := b.GetPullRequest(ctx, id); err != nil {
+		return err
+	}
+	return actions.DeletePull(b.conn.Context(ctx), id)
+}
+
+func (b localBackend) ClosePullRequest(ctx context.Context, id int64, headSHA, mergeBaseSHA string) error {
+	if _, err := b.GetPullRequest(ctx, id); err != nil {
+		return err
+	}
+	return actions.ClosePullRecord(b.conn.Context(ctx), id, headSHA, mergeBaseSHA)
+}
+
+func (b localBackend) ReopenPullRequest(ctx context.Context, id int64) error {
+	if _, err := b.GetPullRequest(ctx, id); err != nil {
+		return err
+	}
+	return actions.ReopenPull(b.conn.Context(ctx), id)
+}
+
+func (b localBackend) MarkMerged(ctx context.Context, id int64, mi store.PRMergeInfo) error {
+	if _, err := b.GetPullRequest(ctx, id); err != nil {
+		return err
+	}
+	return actions.MarkMerged(b.conn.Context(ctx), id, mi)
+}
+
+func (b localBackend) ReserveMerge(ctx context.Context, id int64) (int64, error) {
+	if _, err := b.GetPullRequest(ctx, id); err != nil {
+		return 0, err
+	}
+	return actions.ReservePullMerge(b.conn.Context(ctx), id)
+}
+
+func (b localBackend) ReleaseMerge(ctx context.Context, id int64, token int64) error {
+	return actions.ReleasePullMerge(b.conn.Context(ctx), id, token)
+}
+
+func (b localBackend) MarkMergedWithReservation(ctx context.Context, id int64, mi store.PRMergeInfo, token int64) error {
+	return actions.MarkPullMergedWithReservation(b.conn.Context(ctx), id, mi, token)
+}
+
+func (b localBackend) CreatePRComment(ctx context.Context, prID int64, in store.PRCommentInput, authorID int64) (int64, error) {
+	if _, err := b.GetPullRequest(ctx, prID); err != nil {
+		return 0, err
+	}
+	comment, err := actions.CreatePRComment(b.conn.Context(ctx), prID, in, authorID)
+	if err != nil {
+		return 0, err
+	}
+	return comment.ID, nil
+}
+
+func (b localBackend) UpdatePRComment(ctx context.Context, prID, commentID int64, body string) error {
+	if _, err := b.GetPullRequest(ctx, prID); err != nil {
+		return err
+	}
+	return actions.UpdatePRComment(b.conn.Context(ctx), prID, commentID, body, 0)
+}
+
+func (b localBackend) DeletePRComment(ctx context.Context, prID, commentID int64) error {
+	if _, err := b.GetPullRequest(ctx, prID); err != nil {
+		return err
+	}
+	return actions.DeletePRComment(b.conn.Context(ctx), prID, commentID)
+}
+
+func (b localBackend) SetPRCommentHidden(ctx context.Context, prID, commentID int64, reason string) error {
+	if _, err := b.GetPullRequest(ctx, prID); err != nil {
+		return err
+	}
+	return actions.SetPRCommentHidden(b.conn.Context(ctx), prID, commentID, reason)
 }
 
 func (b localBackend) ListWorkspaces(ctx context.Context) ([]*store.Workspace, error) {

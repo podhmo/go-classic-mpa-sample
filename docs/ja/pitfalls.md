@@ -151,3 +151,5 @@
 - Laravel templateで単一checkboxのunchecked状態をredirect-back後も保つには、同じnameのhidden `value="0"` inputをcheckboxの前に置く。unchecked browserはcheckbox自体をsubmitしないため、hiddenなしだとold inputが存在せずdefault/checked側へ戻ることがある。old input優先の `checked` helperと組み合わせる。（2026-12-09）
 
 - browser/API/CLIで共有するLaravel model read helperは `*web.Request` ではなく `context.Context` を受け取る設計にする。Laravelの `*web.Request` はcontext interfaceを満たすためbrowser側はそのまま渡せ、kernel外のAPI/CLIでは `database.Context(ctx)` を渡せる。helperがconcrete request型を要求するとkernel外へreuseできない。（2026-12-09）
+
+- structへnarrow interfaceを埋め込むと、そのinterfaceに宣言されていないmethodはunderlying concrete typeに存在してもpromoteされない。移行用wrapperで `Backend` interfaceを埋め込みつつ、merge reservationのような拡張methodをtype assertionで探す設計は静かに失敗する。拡張methodもwrapperの明示methodとして実装するか、埋め込むinterface自体へ含める。（2026-12-09）

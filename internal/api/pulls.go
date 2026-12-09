@@ -94,7 +94,7 @@ func (h *handler) requirePull(w http.ResponseWriter, r *http.Request) (*store.Pu
 	if !ok {
 		return nil, false
 	}
-	pr, err := h.store.GetPullRequest(r.Context(), id)
+	pr, err := h.pullRead(r, id)
 	if err != nil {
 		h.prStoreError(w, err)
 		return nil, false
@@ -185,7 +185,7 @@ func (h *handler) listPulls(w http.ResponseWriter, r *http.Request) {
 		Page:    queryPage(r),
 		PerPage: min(queryInt(r, "per_page", defaultPerPage), maxPerPage),
 	}
-	pulls, total, err := h.store.ListPullRequests(r.Context(), f)
+	pulls, total, err := h.listPullsRead(r, f)
 	if err != nil {
 		h.prStoreError(w, err)
 		return
@@ -254,7 +254,7 @@ func (h *handler) createPull(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	headSHA := input.HeadSHA
-	id, err := h.store.CreatePullRequest(ctx, input, actorID(r), func(prID int64) error {
+	id, err := h.createPullWrite(r, input, actorID(r), func(prID int64) error {
 		return h.repo.PinHead(ctx, prID, headSHA)
 	})
 	if err != nil {
@@ -264,7 +264,7 @@ func (h *handler) createPull(w http.ResponseWriter, r *http.Request) {
 		}
 		log.Printf("api: pulls: pin #%d on create: %v", id, err)
 	}
-	pr, err := h.store.GetPullRequest(ctx, id)
+	pr, err := h.pullRead(r, id)
 	if err != nil {
 		h.prStoreError(w, err)
 		return
@@ -280,7 +280,7 @@ func (h *handler) getPull(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	comments, err := h.store.ListPRComments(ctx, pr.ID)
+	comments, err := h.pullCommentsRead(r, pr.ID)
 	if err != nil {
 		h.prStoreError(w, err)
 		return
@@ -360,11 +360,11 @@ func (h *handler) updatePull(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnprocessableEntity, "Validation failed.", fields(fe))
 		return
 	}
-	if err := h.store.UpdatePullRequest(r.Context(), pr.ID, input); err != nil {
+	if err := h.updatePullWrite(r, pr.ID, input); err != nil {
 		h.prStoreError(w, err)
 		return
 	}
-	pr, err := h.store.GetPullRequest(r.Context(), pr.ID)
+	pr, err := h.pullRead(r, pr.ID)
 	if err != nil {
 		h.prStoreError(w, err)
 		return
@@ -379,7 +379,7 @@ func (h *handler) deletePull(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := h.store.DeletePullRequest(r.Context(), pr.ID); err != nil {
+	if err := h.deletePullWrite(r, pr.ID); err != nil {
 		h.prStoreError(w, err)
 		return
 	}
@@ -395,7 +395,7 @@ func (h *handler) listPRComments(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	comments, err := h.store.ListPRComments(r.Context(), pr.ID)
+	comments, err := h.pullCommentsRead(r, pr.ID)
 	if err != nil {
 		h.prStoreError(w, err)
 		return
@@ -490,7 +490,7 @@ func (h *handler) createPRComment(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	id, err := h.store.CreatePRComment(ctx, pr.ID, input, actorID(r))
+	id, err := h.createPRCommentWrite(r, pr.ID, input, actorID(r))
 	if err != nil {
 		h.prStoreError(w, err)
 		return
@@ -503,7 +503,7 @@ func (h *handler) createPRComment(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *handler) findPRComment(w http.ResponseWriter, r *http.Request, prID, commentID int64) (*store.PRComment, bool) {
-	c, err := h.store.GetPRComment(r.Context(), prID, commentID)
+	c, err := h.pullCommentRead(r, prID, commentID)
 	if errors.Is(err, store.ErrNotFound) {
 		writeError(w, http.StatusNotFound, "Not found.", nil)
 		return nil, false
@@ -541,7 +541,7 @@ func (h *handler) updatePRComment(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := h.store.UpdatePRCommentVersion(r.Context(), pr.ID, c.ID, body, expected); err != nil {
+	if err := h.updatePRCommentWrite(r, pr.ID, c.ID, body, expected); err != nil {
 		h.prStoreError(w, err)
 		return
 	}
@@ -562,7 +562,7 @@ func (h *handler) deletePRComment(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := h.store.DeletePRComment(r.Context(), pr.ID, c.ID); err != nil {
+	if err := h.deletePRCommentWrite(r, pr.ID, c.ID); err != nil {
 		h.prStoreError(w, err)
 		return
 	}
@@ -595,7 +595,7 @@ func (h *handler) setPRCommentHidden(w http.ResponseWriter, r *http.Request, hid
 			return
 		}
 	}
-	if err := h.store.SetPRCommentHidden(r.Context(), pr.ID, c.ID, reason); err != nil {
+	if err := h.setPRCommentHiddenWrite(r, pr.ID, c.ID, reason); err != nil {
 		h.prStoreError(w, err)
 		return
 	}
@@ -621,30 +621,18 @@ func (h *handler) setPullStatus(w http.ResponseWriter, r *http.Request) {
 	if !decodeBody(w, r, &in) {
 		return
 	}
-	ctx := r.Context()
 	switch in.Status {
 	case "closed":
 		if !pr.Open() {
 			writeError(w, http.StatusConflict, "Only an open pull request can be closed.", nil)
 			return
 		}
-		headSHA, err := h.repo.RevParse(ctx, pr.HeadRef)
-		if err != nil {
-			headSHA = "" // head may be deleted already — close anyway
-		}
-		if headSHA != "" {
-			if err := h.repo.UpdatePin(ctx, pr.ID, headSHA); err != nil {
-				writeError(w, http.StatusInternalServerError, "Internal server error.", nil)
-				return
-			}
-		}
-		mergeBase, _ := h.repo.MergeBase(ctx, pr.BaseRef, pr.HeadRef)
-		if err := h.store.ClosePullRequest(ctx, pr.ID, headSHA, mergeBase); err != nil {
+		if err := h.closePullWrite(r, pr); err != nil {
 			h.prStoreError(w, err)
 			return
 		}
 	case "open":
-		if err := h.store.ReopenPullRequest(ctx, pr.ID); err != nil {
+		if err := h.reopenPullWrite(r, pr.ID); err != nil {
 			h.prStoreError(w, err)
 			return
 		}
@@ -653,7 +641,7 @@ func (h *handler) setPullStatus(w http.ResponseWriter, r *http.Request) {
 			map[string]string{"status": "Unknown status action."})
 		return
 	}
-	pr, err := h.store.GetPullRequest(ctx, pr.ID)
+	pr, err := h.pullRead(r, pr.ID)
 	if err != nil {
 		h.prStoreError(w, err)
 		return
@@ -746,7 +734,7 @@ func (h *handler) mergePull(w http.ResponseWriter, r *http.Request) {
 	if msg == "" && method == gitrepo.MethodSquash {
 		msg = fmt.Sprintf("%s (#%d)", pr.Title, pr.ID)
 	}
-	token, err := h.store.ReserveMerge(ctx, pr.ID)
+	token, err := h.reservePullMergeWrite(ctx, pr.ID)
 	if err != nil {
 		h.prStoreError(w, err)
 		return
@@ -754,7 +742,7 @@ func (h *handler) mergePull(w http.ResponseWriter, r *http.Request) {
 	defer func() {
 		releaseCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		if err := h.store.ReleaseMerge(releaseCtx, pr.ID, token); err != nil {
+		if err := h.releasePullMergeWrite(releaseCtx, pr.ID, token); err != nil {
 			log.Printf("api: pulls: release merge reservation #%d: %v", pr.ID, err)
 		}
 	}()
@@ -773,7 +761,7 @@ func (h *handler) mergePull(w http.ResponseWriter, r *http.Request) {
 	if err := h.repo.UpdatePin(ctx, pr.ID, res.HeadSHA); err != nil {
 		log.Printf("api: pulls: pin #%d on merge: %v", pr.ID, err)
 	}
-	if err := h.store.MarkMergedWithReservation(ctx, pr.ID, store.PRMergeInfo{
+	if err := h.markPullMergedWrite(ctx, pr.ID, store.PRMergeInfo{
 		MergeSHA:     res.MergeSHA,
 		MergeMethod:  string(res.Method),
 		HeadSHA:      res.HeadSHA,
@@ -782,7 +770,7 @@ func (h *handler) mergePull(w http.ResponseWriter, r *http.Request) {
 		h.prStoreError(w, err)
 		return
 	}
-	pr, err = h.store.GetPullRequest(ctx, pr.ID)
+	pr, err = h.pullRead(r, pr.ID)
 	if err != nil {
 		h.prStoreError(w, err)
 		return
@@ -820,7 +808,7 @@ func (h *handler) pullMarkdown(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	comments, err := h.store.ListPRComments(ctx, pr.ID)
+	comments, err := h.pullCommentsRead(r, pr.ID)
 	if err != nil {
 		h.prStoreError(w, err)
 		return

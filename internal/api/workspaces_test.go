@@ -130,6 +130,58 @@ func (workspaceStoreSpy) ListDiscussionCategories(context.Context) ([]*store.Dis
 	return nil, errLegacyWorkspaceLookup
 }
 
+func (workspaceStoreSpy) ListPullRequests(context.Context, store.PRListFilter) ([]*store.PullRequest, int, error) {
+	return nil, 0, errLegacyWorkspaceLookup
+}
+func (workspaceStoreSpy) GetPullRequest(context.Context, int64) (*store.PullRequest, error) {
+	return nil, errLegacyWorkspaceLookup
+}
+func (workspaceStoreSpy) CreatePullRequest(context.Context, store.PRInput, int64, func(int64) error) (int64, error) {
+	return 0, errLegacyWorkspaceLookup
+}
+func (workspaceStoreSpy) UpdatePullRequest(context.Context, int64, store.PRInput) error {
+	return errLegacyWorkspaceLookup
+}
+func (workspaceStoreSpy) DeletePullRequest(context.Context, int64) error {
+	return errLegacyWorkspaceLookup
+}
+func (workspaceStoreSpy) ClosePullRequest(context.Context, int64, string, string) error {
+	return errLegacyWorkspaceLookup
+}
+func (workspaceStoreSpy) ReopenPullRequest(context.Context, int64) error {
+	return errLegacyWorkspaceLookup
+}
+func (workspaceStoreSpy) MarkMerged(context.Context, int64, store.PRMergeInfo) error {
+	return errLegacyWorkspaceLookup
+}
+func (workspaceStoreSpy) ReserveMerge(context.Context, int64) (int64, error) {
+	return 0, errLegacyWorkspaceLookup
+}
+func (workspaceStoreSpy) ReleaseMerge(context.Context, int64, int64) error {
+	return errLegacyWorkspaceLookup
+}
+func (workspaceStoreSpy) MarkMergedWithReservation(context.Context, int64, store.PRMergeInfo, int64) error {
+	return errLegacyWorkspaceLookup
+}
+func (workspaceStoreSpy) ListPRComments(context.Context, int64) ([]*store.PRComment, error) {
+	return nil, errLegacyWorkspaceLookup
+}
+func (workspaceStoreSpy) GetPRComment(context.Context, int64, int64) (*store.PRComment, error) {
+	return nil, errLegacyWorkspaceLookup
+}
+func (workspaceStoreSpy) CreatePRComment(context.Context, int64, store.PRCommentInput, int64) (int64, error) {
+	return 0, errLegacyWorkspaceLookup
+}
+func (workspaceStoreSpy) UpdatePRCommentVersion(context.Context, int64, int64, string, int64) error {
+	return errLegacyWorkspaceLookup
+}
+func (workspaceStoreSpy) DeletePRComment(context.Context, int64, int64) error {
+	return errLegacyWorkspaceLookup
+}
+func (workspaceStoreSpy) SetPRCommentHidden(context.Context, int64, int64, string) error {
+	return errLegacyWorkspaceLookup
+}
+
 func TestWorkspaceEndpointsUseLaravelModelsWhenDatabaseIsBound(t *testing.T) {
 	database, err := db.Open(db.Config{URL: "sqlite:" + filepath.Join(t.TempDir(), "test.db")}, sqlite.Driver)
 	if err != nil {

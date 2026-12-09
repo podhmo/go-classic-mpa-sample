@@ -15,6 +15,7 @@
 
 | # | 重要度 | 状態 | 概要 | 詳細 |
 |---|--------|------|------|------|
+| 49 | minor | 修正済 | local `zatu pr merge` が merge reservation unsupported になりうる | `localBackend` が狭い `Backend` interfaceを埋め込んでいたため、underlying storeに存在する `ReserveMerge`/`ReleaseMerge`/`MarkMergedWithReservation` がpromoteされず、CLIのtype assertionへ届かなかった。対応: 予約・解放・mark-mergedを `localBackend` の明示methodとしてLaravel actionへ実装 |
 | 48 | nit | 修正済 | auth form の password input だけ name input より狭い | remember-me の実ブラウザ検証で発見。`input[type="password"]` が共通 input CSS（`width: 100%` など）の対象外で、ログイン/登録フォームの password 欄だけ固有幅になっていた。対応: 共通セレクタへ追加。現行差分以前からの既存表示差異 |
 | 44 | nit | 修正済 | workspace-independent helper の nav workspace は「default」というコメントながら slug 昇順の先頭を使う | legacy pulls の `navWorkspace` は `ListWorkspaces` の先頭を返していた。pulls browser cleanup で helper を `internal/web/workspaces.go` へ移し、default workspace を優先しつつ legacy DB 向けに先頭 fallback を残した。残る利用者は unscoped markdown preview。対応: default 優先の回帰テスト追加 |
 | 47 | nit | 修正済 | files page が rename 以外でも `path → path` と二重表示する | `gitrepo.ChangedFiles` は rename でなくても `OldPath`/`NewPath` へ同じ path を入れる一方、template は `OldPath` の有無だけで rename 表示していた。対応: `OldPath != NewPath` のときだけ arrow を出し、legacy/Laravel 両方の files template に適用 |

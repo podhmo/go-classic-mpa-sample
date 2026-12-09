@@ -423,7 +423,7 @@ production APIはdatabase bindingがある限りlegacy issue/label readへ落ち
 
 issue create/patch/status/deleteとissue comment create/edit/delete/hide/unhideを、production APIとCLI local modeでも `actions` のtransactionへ寄せた。API patchだけはbrowserのfull updateと意味が違うため、`actions.PatchIssue` として `COALESCE` partial update、workspace scope、version predicate、label link置換、`changes` hintをlegacy contractどおり独立実装した。APIはdatabase bindingがある限りlegacy writeへ落ちないことをspy store testで固定し、CLI local modeもscope確認だけmodel readで行ってから同じactionを呼ぶ。
 
-これでissue/commentはbrowser/API/CLIの主要read/writeが Laravel model/action 境界へ揃った。残るlegacy store依存はpull系、label writeのAPI/CLI側、API token、legacy session、classic comparison corpusである。
+これでissue/commentはbrowser/API/CLIの主要read/writeが Laravel model/action 境界へ揃った。残るlegacy store依存はlabel writeのAPI/CLI側、API token、legacy session、classic comparison corpusである。
 
 ## 実装ログ: discussion read/write の API/CLI 共有（2026-12-09）
 
@@ -432,3 +432,11 @@ issue create/patch/status/deleteとissue comment create/edit/delete/hide/unhide�
 write側は既存 `actions` を再利用し、discussion create/update/delete、thread/reply create/edit/delete/hide/unhide、answer mark/unmarkまでproduction APIとCLI local modeでLaravel transactionへ統一した。API spy testでdatabase bindingがある限りlegacy discussion methodsへ落ちないことを固定した。この過程でmoderation endpoint側に残っていた `GetDiscussion` の直接利用がspy testで検出できたので、scope解決もmodel read helperへ揃えた。
 
 なお bare schemaだけでは discussion_categories seed rowが入らないため、API model testではcategory fixtureを明示insertする。seed dataをschema初期化と混ぜない現行構造の制約であり、test fixture側で吸収する。
+
+## 実装ログ: pull read/write の API/CLI 共有（2026-12-09）
+
+`support/pullload` のlist/detail/comment read helperを `context.Context` 基盤へ揃え、production APIとCLI local modeもbrowserと同じmodel projectionへ寄せた。write側はpull create/update/delete、close/reopen、comment create/edit/delete/hide/unhideを既存 `actions` へ統一し、merge reservation/release/recordも公開action経由にした。git操作本体は従来どおりtransaction外の副作用で、DB上の予約と最終status writeだけをLaravel transactionへ載せる。
+
+API spy testでは実git repoを使い、database bindingがある限りlegacy pull methodsへfall backしないことをcreate/list/patch/comment moderation/close/reopen/merge/deleteまで通して固定した。この過程で、CLI local merge用の予約methodが `localBackend` の狭い `Backend` interface埋め込みではpromoteされず、type assertionへ届かない設計上の欠陥を確認した。予約・解放・mark-mergedを明示methodとして実装し、legacy store経由ではなくLaravel actionへ直接載せた。
+
+これでissue/discussion/pullの主要read/writeはbrowser/API/CLIで Laravel model/action 境界へ揃った。残るproduction persistenceのlegacy依存はlabel write、API token、legacy session、classic comparison corpusである。

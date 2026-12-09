@@ -28,6 +28,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/support/discussionload"
 	"github.com/podhmo/go-classic-mpa-sample/support/issueload"
 	"github.com/podhmo/go-classic-mpa-sample/support/labelload"
+	"github.com/podhmo/go-classic-mpa-sample/support/pullload"
 	workspaceLookup "github.com/podhmo/go-classic-mpa-sample/support/workspace"
 )
 
@@ -526,6 +527,133 @@ func (h *handler) setDiscussionReplyHiddenWrite(r *http.Request, discussionID, t
 		return h.store.SetDiscussionCommentHidden(r.Context(), discussionID, threadID, commentID, reason)
 	}
 	return actions.SetDiscussionReplyHidden(h.database.Context(r.Context()), discussionID, threadID, commentID, reason)
+}
+
+func (h *handler) listPullsRead(r *http.Request, f store.PRListFilter) ([]*store.PullRequest, int, error) {
+	if h.database == nil {
+		return h.store.ListPullRequests(r.Context(), f)
+	}
+	return pullload.ListPullRequests(h.database.Context(r.Context()), f)
+}
+
+func (h *handler) pullRead(r *http.Request, id int64) (*store.PullRequest, error) {
+	if h.database == nil {
+		return h.store.GetPullRequest(r.Context(), id)
+	}
+	return pullload.PullByID(h.database.Context(r.Context()), id)
+}
+
+func (h *handler) pullCommentsRead(r *http.Request, prID int64) ([]*store.PRComment, error) {
+	if h.database == nil {
+		return h.store.ListPRComments(r.Context(), prID)
+	}
+	return pullload.ListComments(h.database.Context(r.Context()), prID)
+}
+
+func (h *handler) pullCommentRead(r *http.Request, prID, commentID int64) (*store.PRComment, error) {
+	if h.database == nil {
+		return h.store.GetPRComment(r.Context(), prID, commentID)
+	}
+	return pullload.CommentInPull(h.database.Context(r.Context()), prID, commentID)
+}
+
+func (h *handler) createPullWrite(r *http.Request, input store.PRInput, authorID int64, pin func(int64) error) (int64, error) {
+	if h.database == nil {
+		return h.store.CreatePullRequest(r.Context(), input, authorID, pin)
+	}
+	return actions.CreatePull(h.database.Context(r.Context()), input, authorID, pin)
+}
+
+func (h *handler) updatePullWrite(r *http.Request, id int64, input store.PRInput) error {
+	if h.database == nil {
+		return h.store.UpdatePullRequest(r.Context(), id, input)
+	}
+	return actions.UpdatePull(h.database.Context(r.Context()), id, input)
+}
+
+func (h *handler) deletePullWrite(r *http.Request, id int64) error {
+	if h.database == nil {
+		return h.store.DeletePullRequest(r.Context(), id)
+	}
+	return actions.DeletePull(h.database.Context(r.Context()), id)
+}
+
+func (h *handler) closePullWrite(r *http.Request, pr *store.PullRequest) error {
+	if h.database == nil {
+		ctx := r.Context()
+		headSHA, err := h.repo.RevParse(ctx, pr.HeadRef)
+		if err != nil {
+			headSHA = ""
+		}
+		if headSHA != "" {
+			if err := h.repo.UpdatePin(ctx, pr.ID, headSHA); err != nil {
+				return err
+			}
+		}
+		mergeBase, _ := h.repo.MergeBase(ctx, pr.BaseRef, pr.HeadRef)
+		return h.store.ClosePullRequest(ctx, pr.ID, headSHA, mergeBase)
+	}
+	return actions.ClosePull(h.database.Context(r.Context()), h.repo, pr)
+}
+
+func (h *handler) reopenPullWrite(r *http.Request, id int64) error {
+	if h.database == nil {
+		return h.store.ReopenPullRequest(r.Context(), id)
+	}
+	return actions.ReopenPull(h.database.Context(r.Context()), id)
+}
+
+func (h *handler) createPRCommentWrite(r *http.Request, prID int64, input store.PRCommentInput, authorID int64) (int64, error) {
+	if h.database == nil {
+		return h.store.CreatePRComment(r.Context(), prID, input, authorID)
+	}
+	comment, err := actions.CreatePRComment(h.database.Context(r.Context()), prID, input, authorID)
+	if err != nil {
+		return 0, err
+	}
+	return comment.ID, nil
+}
+
+func (h *handler) updatePRCommentWrite(r *http.Request, prID, commentID int64, body string, expectedVersion int64) error {
+	if h.database == nil {
+		return h.store.UpdatePRCommentVersion(r.Context(), prID, commentID, body, expectedVersion)
+	}
+	return actions.UpdatePRComment(h.database.Context(r.Context()), prID, commentID, body, expectedVersion)
+}
+
+func (h *handler) deletePRCommentWrite(r *http.Request, prID, commentID int64) error {
+	if h.database == nil {
+		return h.store.DeletePRComment(r.Context(), prID, commentID)
+	}
+	return actions.DeletePRComment(h.database.Context(r.Context()), prID, commentID)
+}
+
+func (h *handler) setPRCommentHiddenWrite(r *http.Request, prID, commentID int64, reason string) error {
+	if h.database == nil {
+		return h.store.SetPRCommentHidden(r.Context(), prID, commentID, reason)
+	}
+	return actions.SetPRCommentHidden(h.database.Context(r.Context()), prID, commentID, reason)
+}
+
+func (h *handler) reservePullMergeWrite(ctx context.Context, id int64) (int64, error) {
+	if h.database == nil {
+		return h.store.ReserveMerge(ctx, id)
+	}
+	return actions.ReservePullMerge(h.database.Context(ctx), id)
+}
+
+func (h *handler) releasePullMergeWrite(ctx context.Context, id int64, token int64) error {
+	if h.database == nil {
+		return h.store.ReleaseMerge(ctx, id, token)
+	}
+	return actions.ReleasePullMerge(h.database.Context(ctx), id, token)
+}
+
+func (h *handler) markPullMergedWrite(ctx context.Context, id int64, info store.PRMergeInfo, token int64) error {
+	if h.database == nil {
+		return h.store.MarkMergedWithReservation(ctx, id, info, token)
+	}
+	return actions.MarkPullMergedWithReservation(h.database.Context(ctx), id, info, token)
 }
 
 func (h *handler) issueCommentRead(r *http.Request, issueID, commentID int64) (*store.Comment, error) {

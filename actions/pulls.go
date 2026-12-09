@@ -100,6 +100,41 @@ func UpdatePull(ctx context.Context, id int64, in store.PRInput) error {
 	})
 }
 
+// DeletePull removes a pull row only while no merge reservation is active,
+// recording detail/list invalidation hints atomically.
+func DeletePull(ctx context.Context, id int64) error {
+	return db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
+		now := time.Now().UTC()
+		result, err := db.Exec(ctx,
+			"DELETE FROM pull_requests WHERE id = ? AND (merge_expires_at IS NULL OR merge_expires_at <= ?)",
+			id, now)
+		if err != nil {
+			return err
+		}
+		affected, err := result.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if affected == 0 {
+			pull, err := model.Find[models.PullRequest](ctx, id)
+			if db.IsNotFound(err) {
+				return store.ErrNotFound
+			}
+			if err != nil {
+				return err
+			}
+			if pull.MergeExpiresAt != nil && pull.MergeExpiresAt.After(time.Now().UTC()) {
+				return store.ErrMergeInProgress
+			}
+			return store.ErrInvalidPRTransition
+		}
+		if err := RecordChange(ctx, events.Change{Topic: events.PullRequestTopic(id), Kind: events.KindDelete, Target: id}); err != nil {
+			return err
+		}
+		return RecordChange(ctx, events.Change{Topic: events.PullsTopic, Kind: events.KindDelete, Target: id})
+	})
+}
+
 var ErrPinUnrepairable = errors.New("pull pin is not repairable")
 
 func ClosePull(ctx context.Context, repo services.PullRepo, pr *store.PullRequest) error {
@@ -113,10 +148,11 @@ func ClosePull(ctx context.Context, repo services.PullRepo, pr *store.PullReques
 		}
 	}
 	mergeBase, _ := repo.MergeBase(ctx, pr.BaseRef, pr.HeadRef)
-	return closePullRecord(ctx, pr.ID, headSHA, mergeBase)
+	return ClosePullRecord(ctx, pr.ID, headSHA, mergeBase)
 }
 
-func closePullRecord(ctx context.Context, id int64, headSHA, mergeBaseSHA string) error {
+// ClosePullRecord records a close transition after the caller resolved the final head/merge-base.
+func ClosePullRecord(ctx context.Context, id int64, headSHA, mergeBaseSHA string) error {
 	return db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
 		now := time.Now().UTC()
 		result, err := db.Exec(ctx,
@@ -303,6 +339,29 @@ func markMergedWithReservation(ctx context.Context, id int64, info store.PRMerge
 		}
 		return RecordChange(ctx, events.Change{Topic: events.PullsTopic, Kind: events.KindStatus, Target: id})
 	})
+}
+
+// ReservePullMerge takes the short-lived merge reservation for a pull.
+func ReservePullMerge(ctx context.Context, id int64) (int64, error) {
+	return reserveMerge(ctx, id)
+}
+
+// ReleasePullMerge releases a reservation owned by token.
+func ReleasePullMerge(ctx context.Context, id int64, token int64) error {
+	return releaseMerge(ctx, id, token)
+}
+
+// MarkPullMergedWithReservation records a merge performed by the caller while
+// proving ownership of token.
+func MarkPullMergedWithReservation(ctx context.Context, id int64, info store.PRMergeInfo, token int64) error {
+	return markMergedWithReservation(ctx, id, info, token)
+}
+
+// MarkMerged records a merge performed by the caller without an active
+// reservation token. CLI local mode owns the git merge itself and uses this
+// compatibility boundary.
+func MarkMerged(ctx context.Context, id int64, info store.PRMergeInfo) error {
+	return markMergedWithReservation(ctx, id, info, 0)
 }
 
 func MergePull(ctx context.Context, repo services.PullRepo, pr *store.PullRequest, method gitrepo.MergeMethod, message string) (*gitrepo.MergeResult, error) {
