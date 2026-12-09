@@ -168,47 +168,33 @@ func TestIssueListLaravelFiltersPaginationAndLiveWiring(t *testing.T) {
 }
 
 func TestIssueDeleteUsesLaravelRoutes(t *testing.T) {
-	srv, st := newExperimentServer(t)
-	defer srv.Close()
-	client := experimentClient(t)
+	client := tests.New(t)
+	ws, err := model.Query[models.Workspace]().Where("slug", "=", "default").First(client.Context())
+	if err != nil {
+		t.Fatalf("default workspace: %v", err)
+	}
+	issue := client.Create(factories.Issue.For("workspace", ws), func(issue *models.Issue) {
+		issue.Title = "delete me"
+		issue.Body = "body"
+	})
+	deleteURL := fmt.Sprintf("/w/default/issues/%d/delete", issue.ID)
 
-	issueID, err := st.CreateIssue(t.Context(), 1, store.IssueInput{Title: "delete me", Body: "body"}, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	path := fmt.Sprintf("/w/default/issues/%d/delete", issueID)
-	res, err := client.Get(srv.URL + path)
-	if err != nil {
-		t.Fatalf("GET delete confirm: %v", err)
-	}
-	form := readBody(t, res)
-	if res.StatusCode != http.StatusOK || !strings.Contains(form, "Are you sure you want to delete") {
-		t.Fatalf("delete confirm status/body = %d/%.160q", res.StatusCode, form)
-	}
-	token := csrfToken(t, form)
-
-	res, err = client.PostForm(srv.URL+path, url.Values{"_token": {token}})
-	if err != nil {
-		t.Fatalf("POST delete: %v", err)
-	}
-	_ = readBody(t, res)
-	if res.StatusCode != http.StatusSeeOther {
-		t.Fatalf("delete status = %d, want 303", res.StatusCode)
-	}
-	if got := res.Header.Get("Location"); got != "/w/default/issues" {
-		t.Errorf("delete redirect = %q, want /w/default/issues", got)
-	}
-	if _, err := st.GetIssue(t.Context(), issueID); !errors.Is(err, store.ErrNotFound) {
-		t.Errorf("GetIssue after delete error = %v, want ErrNotFound", err)
+	client.Get(deleteURL).AssertOK().
+		AssertSee("Are you sure you want to delete")
+	client.WithoutRedirects().Post(deleteURL, url.Values{}).
+		AssertStatus(http.StatusSeeOther).
+		AssertRedirect("/w/default/issues")
+	if _, err := model.Find[models.Issue](client.Context(), issue.ID); !db.IsNotFound(err) {
+		t.Errorf("find issue after delete error = %v, want not found", err)
 	}
 
-	changes, err := st.ListChanges(t.Context(), 0)
+	changes, err := actions.ListChanges(client.Context(), 0)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var listDelete bool
 	for _, change := range changes {
-		if change.Topic == events.IssuesTopic && change.Kind == events.KindDelete && change.Target == issueID {
+		if change.Topic == events.IssuesTopic && change.Kind == events.KindDelete && change.Target == issue.ID {
 			listDelete = true
 		}
 	}

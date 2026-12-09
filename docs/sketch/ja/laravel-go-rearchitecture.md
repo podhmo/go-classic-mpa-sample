@@ -1009,3 +1009,7 @@ legacy contract owner抽出後、classic storybookはminigo interpret時に `[]s
 
 `TestIssueCreateUsesLaravelRoutesAndAuthenticatedAuthor` を `tests.New`、factory user/label、webtest login/form POSTへ移した。trim済みtitle、valid label filtering、authenticated author、draft cleanup cookie、production `actions.ListChanges` のissues/workspaces invalidation hintをmodel relation eager loadとaction queryで確認する。`go test ./tests/feature -run TestIssueCreateUsesLaravelRoutesAndAuthenticatedAuthor` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。
 
+## 実装ログ: issue delete route の laraveltest 移行（2026-12-09）
+
+`TestIssueDeleteUsesLaravelRoutes` をfactory issue、webtest confirm/post、`db.IsNotFound`、production `actions.ListChanges` によるissues delete invalidation assertionへ移した。`go test ./tests/feature -run TestIssueDeleteUsesLaravelRoutes` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。
+
