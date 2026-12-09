@@ -10,7 +10,6 @@ import (
 	"strings"
 	"time"
 
-	"go.laravel.com/date"
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
 	lweb "go.laravel.com/web"
@@ -21,14 +20,11 @@ import (
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
 	"github.com/podhmo/go-classic-mpa-sample/services"
 	"github.com/podhmo/go-classic-mpa-sample/support/apperror"
-	"github.com/podhmo/go-classic-mpa-sample/support/comments"
-	"github.com/podhmo/go-classic-mpa-sample/support/draft"
 	"github.com/podhmo/go-classic-mpa-sample/support/i18n"
 	"github.com/podhmo/go-classic-mpa-sample/support/issueload"
 	"github.com/podhmo/go-classic-mpa-sample/support/layout"
 	"github.com/podhmo/go-classic-mpa-sample/support/pager"
 	"github.com/podhmo/go-classic-mpa-sample/support/partial"
-	"github.com/podhmo/go-classic-mpa-sample/support/viewdata"
 	"github.com/podhmo/go-classic-mpa-sample/support/workspace"
 )
 
@@ -46,11 +42,6 @@ type Persistence interface {
 	UpdateIssue(context.Context, int64, store.IssueInput) error
 	DeleteIssue(context.Context, int64) error
 	ListComments(context.Context, int64) ([]*store.Comment, error)
-	GetComment(context.Context, int64, int64) (*store.Comment, error)
-	CreateComment(context.Context, int64, string, int64) (int64, error)
-	UpdateCommentVersion(context.Context, int64, int64, string, int64) error
-	DeleteComment(context.Context, int64, int64) error
-	SetCommentHidden(context.Context, int64, int64, string) error
 }
 
 type Handlers struct {
@@ -107,34 +98,6 @@ func CommentsFragment(r *lweb.Request) *lweb.Response {
 	return handlersFrom(r).CommentsFragment(r)
 }
 
-func StoreComment(r *lweb.Request) *lweb.Response {
-	return handlersFrom(r).StoreComment(r)
-}
-
-func EditComment(r *lweb.Request) *lweb.Response {
-	return handlersFrom(r).EditComment(r)
-}
-
-func UpdateComment(r *lweb.Request) *lweb.Response {
-	return handlersFrom(r).UpdateComment(r)
-}
-
-func DeleteComment(r *lweb.Request) *lweb.Response {
-	return handlersFrom(r).DeleteComment(r)
-}
-
-func DestroyComment(r *lweb.Request) *lweb.Response {
-	return handlersFrom(r).DestroyComment(r)
-}
-
-func HideComment(r *lweb.Request) *lweb.Response {
-	return handlersFrom(r).HideComment(r)
-}
-
-func UnhideComment(r *lweb.Request) *lweb.Response {
-	return handlersFrom(r).UnhideComment(r)
-}
-
 func Edit(r *lweb.Request) *lweb.Response {
 	return handlersFrom(r).Edit(r)
 }
@@ -188,12 +151,6 @@ type issueDetailPage struct {
 	Comments     []*store.Comment
 	Comment      *store.Comment
 	CommentDraft string
-}
-
-type issueCommentPage struct {
-	layout.Base
-	Issue   *store.Issue
-	Comment *store.Comment
 }
 
 type issueInput struct {
@@ -507,195 +464,6 @@ func (h *Handlers) CommentsFragment(r *lweb.Request) *lweb.Response {
 		page.Comments = comments
 	}
 	return lweb.View("issues.show", page).Fragment("issue_comments_update")
-}
-
-func (h *Handlers) StoreComment(r *lweb.Request) *lweb.Response {
-	page, err := h.detailPage(r)
-	if err != nil {
-		return workspace.Error(err)
-	}
-	form := comments.NewInput(i18n.StateFrom(r.Context()).Lang)
-	detailURL := fmt.Sprintf("/w/%s/issues/%d", page.Workspace.Slug, page.Issue.ID)
-	if err := r.ValidateInto(&form); err != nil {
-		if res := partial.InvalidForm(r, partial.ValidationInputError(err), map[string]any{"body": form.Body}, func() *lweb.Response {
-			page.CommentDraft = form.Body
-			return lweb.View("issues.show", page).Fragment("issue_comment_form")
-		}); res != nil {
-			return res
-		}
-		invalid := partial.ValidationInputError(err)
-		if invalid == nil {
-			return lweb.Fail(err)
-		}
-		return lweb.Redirect(detailURL + "#comments").WithErrors(invalid).WithInput()
-	}
-
-	var authorID int64
-	if page.User != nil {
-		authorID = page.User.ID
-	}
-	commentID, err := h.store.CreateComment(r, page.Issue.ID, form.Body, authorID)
-	if err != nil {
-		return workspace.Error(err)
-	}
-	if !partial.Wants(r) {
-		return lweb.Redirect(fmt.Sprintf("%s#comment-%d", detailURL, commentID)).WithStatus(http.StatusSeeOther)
-	}
-
-	issue, err := h.store.GetIssueInWorkspace(r, page.Workspace.ID, page.Issue.ID)
-	if err != nil {
-		return workspace.Error(err)
-	}
-	page.Issue = issue
-	page.Comment = &store.Comment{
-		ID:        commentID,
-		IssueID:   page.Issue.ID,
-		Body:      form.Body,
-		Author:    page.User,
-		CreatedAt: date.Now(r).UTC(),
-	}
-	return lweb.View("issues.show", page).Fragment("issue_comment_append")
-}
-
-func (h *Handlers) commentPage(r *lweb.Request) (issueCommentPage, error) {
-	base, err := h.workspacePage(r)
-	if err != nil {
-		return issueCommentPage{}, err
-	}
-	issueID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil || issueID <= 0 {
-		return issueCommentPage{}, store.ErrNotFound
-	}
-	commentID, err := strconv.ParseInt(r.PathValue("cid"), 10, 64)
-	if err != nil || commentID <= 0 {
-		return issueCommentPage{}, store.ErrNotFound
-	}
-	issue, err := h.store.GetIssueInWorkspace(r, base.Workspace.ID, issueID)
-	if err != nil {
-		return issueCommentPage{}, err
-	}
-	comment, err := h.store.GetComment(r, issue.ID, commentID)
-	if err != nil {
-		return issueCommentPage{}, err
-	}
-	return issueCommentPage{Base: base, Issue: issue, Comment: comment}, nil
-}
-
-func issueCommentEditModel(page issueCommentPage, lang string) comments.EditPage {
-	detailURL := fmt.Sprintf("/w/%s/issues/%d", page.Workspace.Slug, page.Issue.ID)
-	heading := fmt.Sprintf(legacyweb.MessageText(lang, "EditComment"), page.Comment.ID)
-	return comments.EditPage{
-		Base:      page.Base,
-		Heading:   heading,
-		Action:    fmt.Sprintf("%s/comments/%d/edit", detailURL, page.Comment.ID),
-		CancelURL: fmt.Sprintf("%s#comment-%d", detailURL, page.Comment.ID),
-		Body:      page.Comment.Body,
-		Version:   page.Comment.Version,
-	}
-}
-
-func (h *Handlers) EditComment(r *lweb.Request) *lweb.Response {
-	page, err := h.commentPage(r)
-	if err != nil {
-		return workspace.Error(err)
-	}
-	lang := i18n.StateFrom(r.Context()).Lang
-	return lweb.View("issues.comment_edit", issueCommentEditModel(page, lang))
-}
-
-func (h *Handlers) UpdateComment(r *lweb.Request) *lweb.Response {
-	page, err := h.commentPage(r)
-	if err != nil {
-		return workspace.Error(err)
-	}
-	lang := i18n.StateFrom(r.Context()).Lang
-	form := comments.NewEditInput(lang)
-	if err := r.ValidateInto(&form); err != nil {
-		if res := partial.MissingVersionConflict(form.Version); res != nil {
-			return res
-		}
-		return lweb.Fail(err)
-	}
-	if res := partial.MissingVersionConflict(form.Version); res != nil {
-		return res
-	}
-	if err := h.store.UpdateCommentVersion(r, page.Issue.ID, page.Comment.ID, form.Body, form.Version); err != nil {
-		if errors.Is(err, store.ErrVersionConflict) {
-			return lweb.Abort(http.StatusConflict)
-		}
-		return workspace.Error(err)
-	}
-	return draft.RedirectWithCleanup(issueCommentEditModel(page, lang).CancelURL, form.DraftKey)
-}
-
-func (h *Handlers) DeleteComment(r *lweb.Request) *lweb.Response {
-	page, err := h.commentPage(r)
-	if err != nil {
-		return workspace.Error(err)
-	}
-	lang := i18n.StateFrom(r.Context()).Lang
-	detailURL := fmt.Sprintf("/w/%s/issues/%d", page.Workspace.Slug, page.Issue.ID)
-	return lweb.View("issues.comment_delete", comments.DeletePage{
-		Base:      page.Base,
-		Heading:   fmt.Sprintf(legacyweb.MessageText(lang, "DeleteComment"), page.Comment.ID),
-		Preview:   comments.Excerpt(page.Comment.Body),
-		Action:    fmt.Sprintf("%s/comments/%d/delete", detailURL, page.Comment.ID),
-		CancelURL: fmt.Sprintf("%s#comment-%d", detailURL, page.Comment.ID),
-	})
-}
-
-func (h *Handlers) DestroyComment(r *lweb.Request) *lweb.Response {
-	page, err := h.commentPage(r)
-	if err != nil {
-		return workspace.Error(err)
-	}
-	if err := h.store.DeleteComment(r, page.Issue.ID, page.Comment.ID); err != nil {
-		return workspace.Error(err)
-	}
-	return lweb.Redirect(fmt.Sprintf("/w/%s/issues/%d", page.Workspace.Slug, page.Issue.ID)).WithStatus(http.StatusSeeOther)
-}
-
-func (h *Handlers) HideComment(r *lweb.Request) *lweb.Response {
-	return h.setCommentHidden(r, true)
-}
-
-func (h *Handlers) UnhideComment(r *lweb.Request) *lweb.Response {
-	return h.setCommentHidden(r, false)
-}
-
-func (h *Handlers) setCommentHidden(r *lweb.Request, hide bool) *lweb.Response {
-	page, err := h.commentPage(r)
-	if err != nil {
-		return workspace.Error(err)
-	}
-	reason := ""
-	if hide {
-		var form struct {
-			Reason string `json:"reason"`
-		}
-		if err := r.BindInto(&form); err != nil {
-			return lweb.Fail(err)
-		}
-		reason = form.Reason
-		if !store.ValidHideReason(reason) {
-			return apperror.Failure(http.StatusBadRequest, "ErrBadRequestH", "ErrHideReason", nil)
-		}
-	}
-	if err := h.store.SetCommentHidden(r, page.Issue.ID, page.Comment.ID, reason); err != nil {
-		if errors.Is(err, store.ErrInvalidHideReason) {
-			return apperror.Failure(http.StatusBadRequest, "ErrBadRequestH", "ErrHideReason", err)
-		}
-		return workspace.Error(err)
-	}
-	anchor := fmt.Sprintf("/w/%s/issues/%d#comment-%d", page.Workspace.Slug, page.Issue.ID, page.Comment.ID)
-	if !partial.Wants(r) {
-		return lweb.Redirect(anchor).WithStatus(http.StatusSeeOther)
-	}
-	comment, err := h.store.GetComment(r, page.Issue.ID, page.Comment.ID)
-	if err != nil {
-		return workspace.Error(err)
-	}
-	return lweb.View("issues.show", viewdata.Dict("C", comment, "Workspace", page.Workspace)).Fragment("issue_comment")
 }
 
 func (h *Handlers) formPage(r *lweb.Request, input store.IssueInput, heading, action, submitLabel, detailURL string) (issueFormPage, error) {

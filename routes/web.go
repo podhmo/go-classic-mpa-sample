@@ -12,6 +12,8 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/handlers/auth"
 	"github.com/podhmo/go-classic-mpa-sample/handlers/compatibility"
 	"github.com/podhmo/go-classic-mpa-sample/handlers/discussions"
+	"github.com/podhmo/go-classic-mpa-sample/handlers/issuecommenthides"
+	"github.com/podhmo/go-classic-mpa-sample/handlers/issuecomments"
 	"github.com/podhmo/go-classic-mpa-sample/handlers/issues"
 	"github.com/podhmo/go-classic-mpa-sample/handlers/issuestatus"
 	"github.com/podhmo/go-classic-mpa-sample/handlers/labelarchives"
@@ -65,13 +67,13 @@ func Web(compat *compatibility.Handlers, legacy http.Handler, pullsOn bool) func
 		i18n.Localized(route.Get("/w/{workspace}/issues/{id}/fragments/article", issues.ArticleFragment)).Name("issues.fragments.article")
 		i18n.Localized(route.Get("/w/{workspace}/issues/{id}/fragments/comments", issues.CommentsFragment)).Name("issues.fragments.comments")
 		i18n.Localized(route.Post("/w/{workspace}/issues/{id}/status", issuestatus.Store)).Name("issues.status.update")
-		i18n.Localized(route.Post("/w/{workspace}/issues/{id}/comments", issues.StoreComment)).Name("issues.comments.store")
-		i18n.Localized(route.Get("/w/{workspace}/issues/{id}/comments/{cid}/edit", issues.EditComment)).Name("issues.comments.edit")
-		i18n.Localized(route.Post("/w/{workspace}/issues/{id}/comments/{cid}/edit", issues.UpdateComment)).Name("issues.comments.update")
-		i18n.Localized(route.Get("/w/{workspace}/issues/{id}/comments/{cid}/delete", issues.DeleteComment)).Name("issues.comments.delete")
-		i18n.Localized(route.Post("/w/{workspace}/issues/{id}/comments/{cid}/delete", issues.DestroyComment)).Name("issues.comments.destroy")
-		i18n.Localized(route.Post("/w/{workspace}/issues/{id}/comments/{cid}/hide", issues.HideComment)).Name("issues.comments.hide")
-		i18n.Localized(route.Post("/w/{workspace}/issues/{id}/comments/{cid}/unhide", issues.UnhideComment)).Name("issues.comments.unhide")
+		i18n.Localized(route.Post("/w/{workspace}/issues/{id}/comments", issuecomments.Store)).Name("issues.comments.store")
+		i18n.Localized(route.Get("/w/{workspace}/issues/{id}/comments/{cid}/edit", issuecomments.Edit)).Name("issues.comments.edit")
+		i18n.Localized(route.Post("/w/{workspace}/issues/{id}/comments/{cid}/edit", issuecomments.Update)).Name("issues.comments.update")
+		i18n.Localized(route.Get("/w/{workspace}/issues/{id}/comments/{cid}/delete", issuecomments.Delete)).Name("issues.comments.delete")
+		i18n.Localized(route.Post("/w/{workspace}/issues/{id}/comments/{cid}/delete", issuecomments.Destroy)).Name("issues.comments.destroy")
+		i18n.Localized(route.Post("/w/{workspace}/issues/{id}/comments/{cid}/hide", issuecommenthides.Store)).Name("issues.comments.hide")
+		i18n.Localized(route.Post("/w/{workspace}/issues/{id}/comments/{cid}/unhide", issuecommenthides.Destroy)).Name("issues.comments.unhide")
 		i18n.Localized(route.Get("/w/{workspace}/issues/{id}/edit", issues.Edit)).Name("issues.edit")
 		i18n.Localized(route.Post("/w/{workspace}/issues/{id}/edit", issues.Update)).Name("issues.update")
 		i18n.Localized(route.Get("/w/{workspace}/issues/{id}/delete", issues.Delete)).Name("issues.delete")

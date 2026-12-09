@@ -21,6 +21,12 @@ type Store interface {
 	GetIssue(context.Context, int64) (*store.Issue, error)
 }
 
+type CommentStore interface {
+	Store
+	GetIssueInWorkspace(context.Context, int64, int64) (*store.Issue, error)
+	GetComment(context.Context, int64, int64) (*store.Comment, error)
+}
+
 type Detail struct {
 	layout.Base
 	Issue *store.Issue
@@ -57,4 +63,44 @@ func Load(r *lweb.Request, st Store) (Detail, error) {
 		return Detail{}, &workspace.CanonicalRedirect{Target: workspace.RebasePath(r, "/w/"+real.Slug)}
 	}
 	return Detail{Base: base, Issue: issue}, nil
+}
+
+type CommentDetail struct {
+	layout.Base
+	Issue   *store.Issue
+	Comment *store.Comment
+}
+
+// LoadComment resolves a comment inside the workspace-scoped issue. Unlike
+// Load, cross-workspace issue URLs are not canonicalized here because comment
+// mutation routes are not idempotent GETs.
+func LoadComment(r *lweb.Request, st CommentStore) (CommentDetail, error) {
+	base, err := layout.Resolve(r, st)
+	if err != nil {
+		return CommentDetail{}, err
+	}
+	ws, err := st.WorkspaceBySlug(r, r.PathValue("workspace"))
+	if err != nil {
+		return CommentDetail{}, err
+	}
+	base.Section = "issues"
+	base.Workspace = ws
+
+	issueID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || issueID <= 0 {
+		return CommentDetail{}, store.ErrNotFound
+	}
+	commentID, err := strconv.ParseInt(r.PathValue("cid"), 10, 64)
+	if err != nil || commentID <= 0 {
+		return CommentDetail{}, store.ErrNotFound
+	}
+	issue, err := st.GetIssueInWorkspace(r, ws.ID, issueID)
+	if err != nil {
+		return CommentDetail{}, err
+	}
+	comment, err := st.GetComment(r, issue.ID, commentID)
+	if err != nil {
+		return CommentDetail{}, err
+	}
+	return CommentDetail{Base: base, Issue: issue, Comment: comment}, nil
 }

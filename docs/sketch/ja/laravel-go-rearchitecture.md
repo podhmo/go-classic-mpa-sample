@@ -221,3 +221,10 @@ classic lane は `internal/web` の implementation と story が同居したま�
 `/w/{workspace}/issues/{id}/status` を `handlers/issuestatus.Store` へ移した。canonical workspace redirect を含む issue route model の解決は `support/issueload` に寄せ、`handlers/issues` の detail page と sub-resource で共有する。status update 自体は単一 store call のため action 抽出せず、HTTP validation と `X-Partial` response だけを handler に残す。
 
 `issue_article` fragment は comments/session user を参照しないため、partial response では detail page 全体ではなく issue/workspace だけの view data を渡す。共有 loader は HTML rendering model ではなく route model の owner であり、view model の肥大化を避ける意図がある。
+
+
+## 実装ログ: issue comments の sub-resource 化（2026-12-09）
+
+issue の flat comment create/edit/update/delete confirmation/delete を `handlers/issuecomments`、hide/unhide を `handlers/issuecommenthides` へ移した。hide は visibility sub-resource の `Store`、unhide は `Destroy` として扱い、legacy URL は変えない。comment route model は `support/issueload.LoadComment` に集約し、workspace 外 issue への mutation は canonical redirect ではなく 404 にする従来 contract を保つ。
+
+create の `X-Partial` invalid form は detail page の `issue_comment_form` fragment を返すため、sub-resource 側でも issue + comments を load する。これは domain operation が複雑だからではなく、SSR fragment を単一 template の partial として再利用するための HTTP rendering composition である。
