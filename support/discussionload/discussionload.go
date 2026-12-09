@@ -5,7 +5,6 @@ package discussionload
 import (
 	"context"
 	"database/sql"
-	"fmt"
 	"net/http"
 
 	"go.laravel.com/db"
@@ -176,10 +175,6 @@ type Detail struct {
 	Thread     *models.DiscussionThread
 	Comment    *models.DiscussionComment
 	Comments   []models.DiscussionComment
-}
-
-func URL(ws *models.Workspace, discussion *models.Discussion) string {
-	return fmt.Sprintf("/w/%s/discussions/%d", ws.Slug, discussion.ID)
 }
 
 func Load(r *lweb.Request) (Detail, error) {

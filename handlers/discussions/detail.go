@@ -22,10 +22,6 @@ import (
 
 type discussionDetailPage = discussionload.Detail
 
-func discussionDetailURL(ws *models.Workspace, discussion *models.Discussion) string {
-	return discussionload.URL(ws, discussion)
-}
-
 func detailPage(r *lweb.Request) (discussionDetailPage, error) {
 	return discussionload.Load(r)
 }

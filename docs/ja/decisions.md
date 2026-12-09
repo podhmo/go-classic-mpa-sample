@@ -1815,3 +1815,7 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 ## discussion post form actionも3層のnamed routeから生成する（2026-12-10）
 
 - discussion thread/reply edit/delete form actionはthreads.update/threads.destroy/replies.update/replies.destroy routeから生成する。detail routeと手工連結せず、workspace/discussion/thread/commentのroute parameter名をroute tableへ委ねる。
+
+## hardcoded detail URL helperは残さない（2026-12-10）
+
+- nested form/redirectのnamed route化が完了した時点で、support loaderのhardcoded detail URL helperは二重所有になる。callerが残っていないことを確認して削除し、canonical pathはroute table側だけを正にする。
