@@ -1249,3 +1249,6 @@ classic store/web専用のbcrypt helperを `internal/legacybcrypt` へ移し、`
 ## 実装ログ: label link attach の relationship 化（2026-12-10）
 
 検証済みlabel IDのpivot insertを `model.Attach` へ移した。archived-link retentionのためdelete側はcustom logicのままである。duplicate input toleranceとarchived link retentionのfeature testを確認し、backend-only変更のため `make test-storybook` は省略した。
+## 実装ログ: issue comment write の model builder 化（2026-12-10）
+
+comment update/delete/hideとparent issue touchをtable queryからtype-aware model builderへ移した。optimistic concurrencyとmoderation semanticsは変えない。backend-only変更のため `make test-storybook` は省略した。

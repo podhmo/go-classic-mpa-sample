@@ -27,7 +27,7 @@ func CreateComment(ctx context.Context, issueID int64, body string, authorID int
 		if err := model.Create(ctx, comment); err != nil {
 			return nil, err
 		}
-		if _, err := db.Table("issues").Where("id", "=", issueID).Update(ctx, db.Values{"updated_at": comment.CreatedAt}); err != nil {
+		if _, err := model.Query[models.Issue]().Where("id", "=", issueID).Update(ctx, db.Values{"updated_at": comment.CreatedAt}); err != nil {
 			return nil, err
 		}
 		if err := RecordChange(ctx, liveupdates.Change{Topic: liveupdates.IssueTopic(issueID), Kind: liveupdates.KindComment, Target: comment.ID}); err != nil {
@@ -41,7 +41,7 @@ func CreateComment(ctx context.Context, issueID int64, body string, authorID int
 // text changed, with legacy optimistic-concurrency semantics.
 func UpdateComment(ctx context.Context, issueID, commentID int64, body string, expectedVersion int64) error {
 	return db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
-		query := db.Table("comments").Where("id", "=", commentID).Where("issue_id", "=", issueID)
+		query := model.Query[models.Comment]().Where("id", "=", commentID).Where("issue_id", "=", issueID)
 		if expectedVersion > 0 {
 			query = query.Where("version", "=", expectedVersion)
 		}
@@ -54,7 +54,7 @@ func UpdateComment(ctx context.Context, issueID, commentID int64, body string, e
 			return err
 		}
 		if affected == 0 {
-			exists, err := db.Table("comments").Where("id", "=", commentID).Where("issue_id", "=", issueID).Count(ctx)
+			exists, err := model.Query[models.Comment]().Where("id", "=", commentID).Where("issue_id", "=", issueID).Count(ctx)
 			if err != nil {
 				return err
 			}
@@ -74,7 +74,7 @@ func UpdateComment(ctx context.Context, issueID, commentID int64, body string, e
 // the same transaction.
 func DeleteComment(ctx context.Context, issueID, commentID int64) error {
 	return db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
-		affected, err := db.Table("comments").Where("id", "=", commentID).Where("issue_id", "=", issueID).Delete(ctx)
+		affected, err := model.Query[models.Comment]().Where("id", "=", commentID).Where("issue_id", "=", issueID).Delete(ctx)
 		if err != nil {
 			return err
 		}
@@ -98,7 +98,7 @@ func SetCommentHidden(ctx context.Context, issueID, commentID int64, reason stri
 			values["hidden_at"] = time.Now().UTC()
 			values["hidden_reason"] = reason
 		}
-		affected, err := db.Table("comments").Where("id", "=", commentID).Where("issue_id", "=", issueID).Update(ctx, values)
+		affected, err := model.Query[models.Comment]().Where("id", "=", commentID).Where("issue_id", "=", issueID).Update(ctx, values)
 		if err != nil {
 			return err
 		}

@@ -1676,3 +1676,8 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 
 - valid label IDのpivot insertは `model.Attach` を使い、issue/discussion relationship metadataにownershipを置く。入力dedupeとkind/workspace/archived validationは従来どおり先に行うため、Attachにduplicate inputやinvalid IDは渡さない。
 - `model.Sync` は使わない。zatudanはarchived label linkをreplace時にも保持する特殊contractがあり、exact syncすると既存のarchived linkまで外れるため、delete側は従来のcustom quiet retention logicに残す。
+
+## comment write queryはtype-aware model builderに置く（2026-12-10）
+
+- issue comment update/delete/hideとparent issue touchはtable名文字列ではなく `model.Query[models.Comment]` / `model.Query[models.Issue]` を使う。optimistic version predicate、edited_atのchanged-only CASE、parent scoping、affected-row not-found semanticsは変えない。
+- raw query-builderが必要なのはversion incrementやconditional timestamp expressionだけで、table/column ownershipはmodelへ寄せる。
