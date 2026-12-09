@@ -7,14 +7,16 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
-	"go.laravel.com/date"
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
 	lweb "go.laravel.com/web"
 
+	"github.com/podhmo/go-classic-mpa-sample/actions"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
+	"github.com/podhmo/go-classic-mpa-sample/models"
 	"github.com/podhmo/go-classic-mpa-sample/services"
 	"github.com/podhmo/go-classic-mpa-sample/support/discussionload"
 	"github.com/podhmo/go-classic-mpa-sample/support/i18n"
@@ -127,10 +129,21 @@ func Store(r *lweb.Request) *lweb.Response {
 		authorID = page.User.ID
 	}
 	var postID int64
+	var createdAt time.Time
 	if threadID == 0 {
-		postID, err = st.CreateDiscussionThread(r, page.Discussion.ID, form.Body, authorID)
+		var thread *models.DiscussionThread
+		thread, err = actions.CreateDiscussionThread(r, page.Discussion.ID, form.Body, authorID)
+		if err == nil {
+			postID = thread.ID
+			createdAt = thread.CreatedAt
+		}
 	} else {
-		postID, err = st.CreateDiscussionComment(r, page.Discussion.ID, threadID, form.Body, authorID)
+		var reply *models.DiscussionComment
+		reply, err = actions.CreateDiscussionReply(r, page.Discussion.ID, threadID, form.Body, authorID)
+		if err == nil {
+			postID = reply.ID
+			createdAt = reply.CreatedAt
+		}
 	}
 	if errors.Is(err, store.ErrInvalidThread) {
 		invalid := retargetError(partial.InputError("body", legacyweb.MessageText(lang, "ErrThreadOnly")))
@@ -156,14 +169,13 @@ func Store(r *lweb.Request) *lweb.Response {
 		return workspace.Error(err)
 	}
 	page.Discussion = discussion
-	now := date.Now(r).UTC()
 	if threadID == 0 {
 		page.Thread = &store.DiscussionThread{
 			ID:           postID,
 			DiscussionID: page.Discussion.ID,
 			Body:         form.Body,
 			Author:       page.User,
-			CreatedAt:    now,
+			CreatedAt:    createdAt,
 		}
 		return lweb.View("discussions.show", page).Fragment("discussion_comment_append")
 	}
@@ -172,7 +184,7 @@ func Store(r *lweb.Request) *lweb.Response {
 		ThreadID:  threadID,
 		Body:      form.Body,
 		Author:    page.User,
-		CreatedAt: now,
+		CreatedAt: createdAt,
 	}
 	return lweb.View("discussions.show", page).Fragment("discussion_reply_append")
 }

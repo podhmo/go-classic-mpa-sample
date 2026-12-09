@@ -9,6 +9,7 @@ import (
 
 	lweb "go.laravel.com/web"
 
+	"github.com/podhmo/go-classic-mpa-sample/actions"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	"github.com/podhmo/go-classic-mpa-sample/services"
 	"github.com/podhmo/go-classic-mpa-sample/support/apperror"
@@ -50,7 +51,7 @@ func Store(r *lweb.Request) *lweb.Response {
 			}
 		}
 	}
-	if err := st.SetThreadAnswer(r, page.Discussion.ID, threadID, answer); err != nil {
+	if err := actions.SetThreadAnswer(r, page.Discussion.ID, threadID, answer); err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			return lweb.Abort(http.StatusNotFound)
 		}

@@ -377,3 +377,7 @@ browser issue list/detail/edit/delete/status/comment loadをLaravel model read�
 ## 実装ログ: discussion mutations（2026-12-09）
 
 discussion create/update/deleteを `actions` のtransactionへ移した。createはcategory存在確認、model insert、label link置換、list/workspace-count hintをatomicに行う。updateはversion predicateつきconditional updateで、qa以外へのcategory移動時にanswer markをclearし、必要ならdetail resync hintも同じtransactionへ入れる。deleteはdetail/list/workspace-count hintを記録し、threads/repliesはschema cascadeに任せる。browser discussion lifecycleのwrite側はmodel/action境界へ揃い、残るのはlist/detail/thread/reply/answer/moderationである。
+
+## 実装ログ: discussion posts/answer write（2026-12-09）
+
+discussion thread create、reply create、answer mark/unmarkを `actions` のtransactionへ移した。thread/reply作成はparent存在確認とdiscussion `updated_at` bump、detail hintをatomicに行う。replyのwrong-threadは `ErrInvalidThread` を保つ。answer markはqa category確認、前holderの読み取り、mark移動、discussion/list hintを一つのtransactionに入れる。partial responseのfragment DTOも `date.Now` ではなくmodelが返す `CreatedAt` を使うようにした。

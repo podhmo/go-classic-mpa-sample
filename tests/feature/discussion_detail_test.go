@@ -236,8 +236,20 @@ func TestDiscussionThreadAndReplyPostsUseLaravelContracts(t *testing.T) {
 	if res.StatusCode != http.StatusSeeOther {
 		t.Fatalf("top-level thread POST status = %d, want 303", res.StatusCode)
 	}
-	if location := res.Header.Get("Location"); !strings.HasPrefix(location, detailPath+"#thread-") {
+	location := res.Header.Get("Location")
+	if !strings.HasPrefix(location, detailPath+"#thread-") {
 		t.Fatalf("top-level thread redirect = %q, want thread anchor", location)
+	}
+	createdThreadID, err := strconv.ParseInt(strings.TrimPrefix(location, detailPath+"#thread-"), 10, 64)
+	if err != nil {
+		t.Fatalf("parse created thread id from %q: %v", location, err)
+	}
+	threads, err := st.ListDiscussionThreads(t.Context(), discussionID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := findDiscussionThread(threads, createdThreadID); got == nil || got.Version != 1 {
+		t.Fatalf("created thread = %+v, want initial version 1", got)
 	}
 	changes, err := st.ListChanges(t.Context(), before)
 	if err != nil {
