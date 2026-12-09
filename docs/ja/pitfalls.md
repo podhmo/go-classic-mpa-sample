@@ -119,3 +119,5 @@
 
 - **`auth.Login` へ渡す model は password column込みで読む**: Laravel sessionは password hashのfingerprintを持つ。store.Userなどから `Password` を持たない modelを手組みしてloginすると、次requestでDBから読んだ hashとfingerprintが一致せずsessionがinvalidateされる。custom verification後でも `model.Find` で実体を読み直す。
 - **CSRF exemption routeでは state-changing bridge middlewareを外す**: middleware group内の bridge は route固有の cross-origin checkより先に走る。tokenless logoutのような CSRF exemption routeで legacy session migrationを許すと、check前に session write/deleteが起きる。logoutでは bridgeを `Without` し、handler側で legacy token cleanupする。
+
+- **framework `auth.User` は guard未設定で panic する**: error rendererやstateless routeなど、auth middlewareが必ず走ったとは限らない場所では直接呼ばない。zatudanでは `models.CurrentUser` が先に `auth.ID`（guardなしなら空文字）を見てnilを返すapplication helperにしている。

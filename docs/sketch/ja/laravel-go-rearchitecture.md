@@ -317,3 +317,9 @@ login/register は legacy `CreateSession` を呼ばず、credential verification
 ここで重要なのは `auth.Login` に渡す userを store.Userから手組みしないことである。bcrypt済み userに nil passwordを持つ modelを渡すと password fingerprintが空になり、次requestでDBから読んだ modelと不一致になって sessionが即invalidateされる。必ず `model.Find` で `password` columnを含む実体を渡す。
 
 logout routeは tokenless same-origin form互換のため ValidateCSRFToken を外しているが、authbridgeは除外する。bridgeが cross-origin checkより先に legacy session migration writeを行うと、tokenless logoutの威胁模型を歪めるためである。永続keyについては server restart後も同じ `<db>.key` でcookieを復号し、DB内 `laravel_sessions` rowから userが見えることをfeature testで確認した。error rendererも Laravel `auth.ID` から userを引き、通常画面と同じ shell headerを保つ。
+
+## 実装ログ: author/layout/error の user resolution を Laravel auth へ寄せる（2026-12-09）
+
+login state を直接 Laravel session に移した後も、layout/error/pull create は legacy cookieを読み直していた。authbridgeが先に legacy sessionを Laravel sessionへ upgradeするため、通常のmigrated routeではこの fallbackは unreachableに近く、二重の認証経路になっていた。`models.CurrentUser` を guard未設定でも nil を返す application helperにし、layout/error renderer/pull create authorは Laravel authだけを見るようにした。
+
+これにより resource handlerの narrow store interfaceから `SessionUser` を外せる。legacy `sessions` を読む本番側の残りは、移行期間middlewareの `authbridge` と logout時 cleanupだけである。legacy tableはまだ読み捨て移行用に残すが、表示・author attributionのsystem of recordではなくなった。

@@ -14,7 +14,6 @@ import (
 )
 
 type Store interface {
-	layout.UserStore
 	WorkspaceRefBySlug(context.Context, string) (*store.Workspace, error)
 	ListWorkspaces(context.Context) ([]*store.Workspace, error)
 	GetPullRequest(context.Context, int64) (*store.PullRequest, error)
@@ -26,10 +25,7 @@ type Detail struct {
 }
 
 func Base(r *lweb.Request, st Store) (layout.Base, error) {
-	base, err := layout.Resolve(r, st)
-	if err != nil {
-		return layout.Base{}, err
-	}
+	base := layout.Resolve(r)
 	ws, err := workspace.LookupDefault(r, st)
 	if err != nil {
 		return layout.Base{}, err

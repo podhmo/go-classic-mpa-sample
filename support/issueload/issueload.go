@@ -15,7 +15,6 @@ import (
 )
 
 type Store interface {
-	layout.UserStore
 	WorkspaceBySlug(context.Context, string) (*store.Workspace, error)
 	WorkspaceByID(context.Context, int64) (*store.Workspace, error)
 	GetIssue(context.Context, int64) (*store.Issue, error)
@@ -33,10 +32,7 @@ type Detail struct {
 }
 
 func Load(r *lweb.Request, st Store) (Detail, error) {
-	base, err := layout.Resolve(r, st)
-	if err != nil {
-		return Detail{}, err
-	}
+	base := layout.Resolve(r)
 	ws, err := st.WorkspaceBySlug(r, r.PathValue("workspace"))
 	if err != nil {
 		return Detail{}, err
@@ -75,10 +71,7 @@ type CommentDetail struct {
 // Load, cross-workspace issue URLs are not canonicalized here because comment
 // mutation routes are not idempotent GETs.
 func LoadComment(r *lweb.Request, st CommentStore) (CommentDetail, error) {
-	base, err := layout.Resolve(r, st)
-	if err != nil {
-		return CommentDetail{}, err
-	}
+	base := layout.Resolve(r)
 	ws, err := st.WorkspaceBySlug(r, r.PathValue("workspace"))
 	if err != nil {
 		return CommentDetail{}, err

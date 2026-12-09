@@ -27,7 +27,6 @@ import (
 // Store is the read/write surface for the migrated discussion
 // list, detail, threaded posts, moderation, markdown export, and SSE slice.
 type Persistence interface {
-	layout.UserStore
 	WorkspaceBySlug(context.Context, string) (*store.Workspace, error)
 	WorkspaceByID(context.Context, int64) (*store.Workspace, error)
 	ListDiscussions(context.Context, int64, store.DiscussionListFilter) ([]*store.Discussion, int, error)
@@ -245,10 +244,7 @@ func discussionPageURL(ws *store.Workspace, f store.DiscussionListFilter, page i
 }
 
 func (h *dependencies) workspacePage(r *lweb.Request) (layout.Base, error) {
-	base, err := layout.Resolve(r, h.store)
-	if err != nil {
-		return layout.Base{}, err
-	}
+	base := layout.Resolve(r)
 	ws, err := h.store.WorkspaceBySlug(r, r.PathValue("workspace"))
 	if err != nil {
 		return layout.Base{}, err

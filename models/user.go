@@ -38,7 +38,11 @@ func (u User) AuthRememberToken() string {
 }
 
 // CurrentUser returns the user authenticated by Laravel auth, or nil for a
-// guest. Legacy session bridging installs the same user during migration.
+// guest or a context without authentication middleware. Legacy session
+// bridging installs the same user during migration.
 func CurrentUser(ctx context.Context) *User {
+	if auth.ID(ctx) == "" {
+		return nil
+	}
 	return auth.User[User](ctx)
 }

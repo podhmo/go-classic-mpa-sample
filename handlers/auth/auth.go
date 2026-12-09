@@ -29,7 +29,6 @@ import (
 // table is still store-owned while persistence migrates; browser session auth
 // itself is Laravel-owned, with legacy sessions only as a cleanup target.
 type Store interface {
-	layout.UserStore
 	AuthenticateUser(context.Context, string, string) (*store.User, error)
 	CreateUser(context.Context, string, string) (int64, error)
 	DeleteSession(context.Context, string) error
@@ -91,12 +90,8 @@ func (f *loginInput) Rules() validation.Rules {
 	)
 }
 
-func page(r *lweb.Request, st Store, next string) (authPage, error) {
-	base, err := layout.Resolve(r, st)
-	if err != nil {
-		return authPage{}, err
-	}
-	return authPage{Base: base, Next: legacyweb.SafeNext(next)}, nil
+func page(r *lweb.Request, next string) authPage {
+	return authPage{Base: layout.Resolve(r), Next: legacyweb.SafeNext(next)}
 }
 
 func findLaravelUser(r *lweb.Request, id int64) (*models.User, error) {
@@ -108,12 +103,8 @@ func findLaravelUser(r *lweb.Request, id int64) (*models.User, error) {
 }
 
 func RegisterForm(r *lweb.Request) *lweb.Response {
-	st := services.From(r).Store
 	next := legacyweb.SafeNext(r.URL.Query().Get("next"))
-	page, err := page(r, st, next)
-	if err != nil {
-		return lweb.Fail(err)
-	}
+	page := page(r, next)
 	if page.User != nil {
 		return lweb.Redirect(next).WithStatus(http.StatusSeeOther)
 	}
@@ -158,12 +149,8 @@ func Register(r *lweb.Request) *lweb.Response {
 }
 
 func LoginForm(r *lweb.Request) *lweb.Response {
-	st := services.From(r).Store
 	next := legacyweb.SafeNext(r.URL.Query().Get("next"))
-	page, err := page(r, st, next)
-	if err != nil {
-		return lweb.Fail(err)
-	}
+	page := page(r, next)
 	if page.User != nil {
 		return lweb.Redirect(next).WithStatus(http.StatusSeeOther)
 	}

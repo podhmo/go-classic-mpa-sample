@@ -242,7 +242,7 @@ func TestShellLocaleCookieAndRefererParity(t *testing.T) {
 	}
 }
 
-func TestWorkspaceLayoutShowsLegacySessionUser(t *testing.T) {
+func TestWorkspaceLayoutShowsMigratedLegacySessionUser(t *testing.T) {
 	srv, st := newExperimentServer(t)
 	defer srv.Close()
 	client := experimentClient(t)
@@ -271,10 +271,10 @@ func TestWorkspaceLayoutShowsLegacySessionUser(t *testing.T) {
 	}
 	body := readBody(t, res)
 	if !strings.Contains(body, "@alice") {
-		t.Errorf("workspace layout does not show the legacy session user")
+		t.Errorf("workspace layout does not show the migrated legacy session user")
 	}
 	if !strings.Contains(body, `action="/logout"`) {
-		t.Errorf("workspace layout does not link the legacy logout action")
+		t.Errorf("workspace layout does not link the logout action")
 	}
 }
 

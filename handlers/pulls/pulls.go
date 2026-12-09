@@ -18,6 +18,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
+	"github.com/podhmo/go-classic-mpa-sample/models"
 	"github.com/podhmo/go-classic-mpa-sample/services"
 	"github.com/podhmo/go-classic-mpa-sample/support/draft"
 	"github.com/podhmo/go-classic-mpa-sample/support/i18n"
@@ -29,7 +30,6 @@ import (
 )
 
 type Persistence interface {
-	layout.UserStore
 	ListWorkspaces(context.Context) ([]*store.Workspace, error)
 	ListPullRequests(context.Context, store.PRListFilter) ([]*store.PullRequest, int, error)
 	GetPullRequest(context.Context, int64) (*store.PullRequest, error)
@@ -200,10 +200,7 @@ func ShortRef(ref string) string {
 }
 
 func (h *dependencies) page(r *lweb.Request) (layout.Base, error) {
-	base, err := layout.Resolve(r, h.store)
-	if err != nil {
-		return layout.Base{}, err
-	}
+	base := layout.Resolve(r)
 	workspaces, err := h.store.ListWorkspaces(r)
 	if err != nil {
 		return layout.Base{}, err
@@ -385,10 +382,8 @@ func (h *dependencies) Store(r *lweb.Request) *lweb.Response {
 	}
 
 	var authorID int64
-	if user, err := legacyweb.ResolveSessionUser(r, h.store, r.Request); err == nil && user != nil {
+	if user := models.CurrentUser(r); user != nil {
 		authorID = user.ID
-	} else if err != nil {
-		return lweb.Fail(err)
 	}
 	headSHA := in.HeadSHA
 	id, err := h.store.CreatePullRequest(ctx, in, authorID, func(prID int64) error {

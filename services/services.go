@@ -24,7 +24,6 @@ type Store interface {
 	CreateWorkspace(context.Context, store.WorkspaceInput) (int64, error)
 	DeleteWorkspace(context.Context, string) error
 	SessionUser(context.Context, string, time.Duration) (*store.User, error)
-	UserByID(context.Context, int64) (*store.User, error)
 
 	AuthenticateUser(context.Context, string, string) (*store.User, error)
 	CreateUser(context.Context, string, string) (int64, error)

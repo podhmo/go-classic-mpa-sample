@@ -199,7 +199,7 @@ func Options(deps Dependencies) laravel.Options {
 		Configure: deps.Configure,
 		Logger:    deps.Logger,
 		Errors: lweb.Errors{
-			Render: apperror.Render(deps.Store),
+			Render: apperror.Render(),
 		},
 		Routes: laravel.Routes{
 			Web: routes.Web(compat, deps.Legacy, deps.Repo != nil),

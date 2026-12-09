@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"time"
 
 	"github.com/podhmo/go-classic-mpa-sample/services"
 	"github.com/podhmo/go-classic-mpa-sample/support/i18n"
@@ -27,7 +26,6 @@ type Persistence interface {
 	WorkspaceByID(context.Context, int64) (*store.Workspace, error)
 	CreateWorkspace(context.Context, store.WorkspaceInput) (int64, error)
 	DeleteWorkspace(context.Context, string) error
-	SessionUser(context.Context, string, time.Duration) (*store.User, error)
 }
 
 type workspacePage struct {
@@ -73,10 +71,7 @@ func (f *workspaceInput) Rules() validation.Rules {
 }
 
 func page(r *lweb.Request, st Persistence) (workspacePage, error) {
-	base, err := layout.Resolve(r, st)
-	if err != nil {
-		return workspacePage{}, err
-	}
+	base := layout.Resolve(r)
 
 	return workspacePage{Base: base}, nil
 }

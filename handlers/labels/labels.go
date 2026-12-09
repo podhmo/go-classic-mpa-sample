@@ -22,7 +22,6 @@ import (
 )
 
 type Persistence interface {
-	layout.UserStore
 	WorkspaceBySlug(context.Context, string) (*store.Workspace, error)
 	ListLabels(ctx context.Context, wsID int64, kind string) ([]*store.Label, error)
 	ListArchivedLabels(ctx context.Context, wsID int64, kind string) ([]*store.Label, error)
@@ -78,10 +77,7 @@ func (f *labelInput) Rules() validation.Rules {
 }
 
 func page(r *lweb.Request, st Persistence) (labelsPage, error) {
-	base, err := layout.Resolve(r, st)
-	if err != nil {
-		return labelsPage{}, err
-	}
+	base := layout.Resolve(r)
 	ws, err := st.WorkspaceBySlug(r, r.PathValue("workspace"))
 	if err != nil {
 		return labelsPage{}, err

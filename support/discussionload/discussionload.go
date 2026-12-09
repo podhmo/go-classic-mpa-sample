@@ -16,7 +16,6 @@ import (
 )
 
 type Store interface {
-	layout.UserStore
 	WorkspaceBySlug(context.Context, string) (*store.Workspace, error)
 	WorkspaceByID(context.Context, int64) (*store.Workspace, error)
 	GetDiscussion(context.Context, int64) (*store.Discussion, error)
@@ -37,10 +36,7 @@ func URL(ws *store.Workspace, discussion *store.Discussion) string {
 }
 
 func Load(r *lweb.Request, st Store) (Detail, error) {
-	base, err := layout.Resolve(r, st)
-	if err != nil {
-		return Detail{}, err
-	}
+	base := layout.Resolve(r)
 	ws, err := st.WorkspaceBySlug(r, r.PathValue("workspace"))
 	if err != nil {
 		return Detail{}, err
