@@ -361,7 +361,11 @@ func newRoot(st Store, fallbackOnly bool, opts ...Option) http.Handler {
 		// Method-scoped subtree patterns: a method-less "/api/v1/" would
 		// conflict with the catch-all "GET /" (more general path, fewer
 		// methods). Other verbs (PUT, OPTIONS, ...) keep the mux's 405.
-		apiHandler := api.NewClassic(st, cfg.apiToken, cfg.repo)
+		var apiRepo gitrepo.PullOperations
+		if cfg.repo != nil {
+			apiRepo = cfg.repo
+		}
+		apiHandler := api.NewClassic(st, cfg.apiToken, apiRepo)
 		for _, method := range []string{"GET", "POST", "PATCH", "DELETE"} {
 			mux.Handle(method+" /api/v1/", apiHandler)
 		}

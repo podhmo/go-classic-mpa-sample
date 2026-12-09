@@ -393,6 +393,10 @@ func (fixturePullRepo) PinHead(context.Context, int64, string) error {
 	return nil
 }
 
+func (fixturePullRepo) Unpin(context.Context, int64) error {
+	return nil
+}
+
 type appHandle interface {
 	ServeHTTP(http.ResponseWriter, *http.Request)
 	Close() error

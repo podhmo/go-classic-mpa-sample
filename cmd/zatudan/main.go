@@ -122,9 +122,13 @@ func main() {
 		log.Fatalf("read changes watermark: %v", err)
 	}
 
+	var pullRepo gitrepo.PullOperations
+	if repo != nil {
+		pullRepo = repo
+	}
 	server, err := bootstrap.NewServer(bootstrap.ServerDependencies{
 		Database: database,
-		Repo:     repo,
+		Repo:     pullRepo,
 		APIToken: *apiToken,
 	})
 	if err != nil {

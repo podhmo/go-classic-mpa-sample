@@ -122,7 +122,7 @@ const (
 // is the optional shared credential (constant-time compared; its requests are
 // anonymous); any other token is resolved through api_tokens and its requests
 // run as that user.
-func NewLaravel(envToken string, repo *gitrepo.Repo, database *db.DB) http.Handler {
+func NewLaravel(envToken string, repo gitrepo.PullOperations, database *db.DB) http.Handler {
 	if database == nil {
 		panic("api: NewLaravel requires a database")
 	}
@@ -132,14 +132,17 @@ func NewLaravel(envToken string, repo *gitrepo.Repo, database *db.DB) http.Handl
 // NewClassic returns the standalone classic /api/v1 handler backed by the
 // legacy store. It belongs to the comparison corpus and direct mounts, not to
 // production composition.
-func NewClassic(st Store, envToken string, repo *gitrepo.Repo) http.Handler {
+func NewClassic(st Store, envToken string, repo gitrepo.PullOperations) http.Handler {
 	if st == nil {
 		panic("api: NewClassic requires a store")
 	}
 	return newHandler(st, envToken, repo, nil)
 }
 
-func newHandler(st Store, envToken string, repo *gitrepo.Repo, database *db.DB) http.Handler {
+func newHandler(st Store, envToken string, repo gitrepo.PullOperations, database *db.DB) http.Handler {
+	if concrete, ok := repo.(*gitrepo.Repo); ok && concrete == nil {
+		repo = nil
+	}
 	h := &handler{store: st, repo: repo, database: database}
 	mux := http.NewServeMux()
 
@@ -318,7 +321,7 @@ func actorID(r *http.Request) int64 {
 
 type handler struct {
 	store    Store
-	repo     *gitrepo.Repo // nil → /api/v1/pulls* unmounted
+	repo     gitrepo.PullOperations // nil → /api/v1/pulls* unmounted
 	database *db.DB
 }
 

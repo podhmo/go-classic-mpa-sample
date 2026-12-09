@@ -1322,5 +1322,11 @@ store 側は create/delete だけでなく、list row に表示される title/c
 
 - `cmd/zatudan` はstartup input（database、resolved git repo、API token）だけを `bootstrap.ServerDependencies` として渡す。styled 404 fallback、`/api/v1` compatibility mount、`/static` exact-path mount、front controller compositionは `bootstrap.NewServer` の内部に寄せ、cmdは `internal/web` / `internal/api` / `handlers/compatibility` をimportしない。
 - API mount判定に必要な `api_tokens` 存在確認はoperator inputではなくdatabaseから導ける状態なのでcomposition内部で行う。tokenをserver running中に発行してもremountしない従来契約は維持する。
-- browser pull serviceは `gitrepo.PullOperations`、JSON compatibility APIはまだ `*gitrepo.Repo` を要求する。productionでは同じresolved concrete repoを両方へ渡すことを `NewServer` 内で明示し、この mismatch は後続のbootstrap/API interface整理で解消する。
+- このslice時点ではbrowser pull serviceが `gitrepo.PullOperations`、JSON compatibility APIが `*gitrepo.Repo` を要求する mismatch が残り、`NewServer` が同じresolved concrete repoをbridgeしていた。これは直後の「pull repository interface は API/browser で共有する」で解消した。
 - pull routeの通常feature testは `NewServer` 経由に寄せた。merge stubのようにbrowser serviceだけを差し替えるtestは低level constructorを残す。
+
+## pull repository interface は API/browser で共有する（2026-12-09）
+
+- `internal/api` が必要とする `Unpin` だけが `gitrepo.PullOperations` から欠けていたため、interfaceへ追加し、`api.NewLaravel` / `api.NewClassic` はconcrete `*gitrepo.Repo` ではなく `gitrepo.PullOperations` を受け取る。browser serviceとJSON compatibility APIは同じpull repository abstractionを共有し、`bootstrap.NewServer` はconcrete bridgeを持たない。
+- optional repoをinterface化するとtyped nilがnon-nil interfaceになるGoの罠がある。cmdとclassic web mountでは `repo != nil` のときだけinterface変数へ代入し、API constructor側でもconcrete `*gitrepo.Repo` のtyped nilをnilへ正規化する。
+- これにより `ServerDependencies.Repo` はstartup時にresolveされたrepository abstractionそのものになり、testはmerge stubのようなinterface implementationをproduction compositionへそのまま渡せる。低level manual compositionを残す必要はあるが、型の不整合を理由にはしない。

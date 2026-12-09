@@ -177,6 +177,7 @@ type PullOperations interface {
 	Snippet(context.Context, string, string, int, int) (string, int, error)
 	PinRepairState(context.Context, int64, string) (bool, string, error)
 	PinHead(context.Context, int64, string) error
+	Unpin(context.Context, int64) error
 }
 
 var _ PullOperations = (*Repo)(nil)

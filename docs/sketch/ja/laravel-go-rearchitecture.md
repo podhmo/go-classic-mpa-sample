@@ -695,4 +695,10 @@ temp dirへcopyしたviewを読むdisk reload testだけは `NewStorybookWithBas
 
 `bootstrap.NewServer` を追加し、production HTTP surfaceの組み立てをcmdからbootstrapへ移した。cmdは `ServerDependencies{Database, Repo, APIToken}` を渡すだけで、styled 404 fallback、`api.NewLaravel`、`MountAPI`、`MountStatic`、`FrontController` を個別にimport/configureしない。`api_tokens` 存在によるmount判定もdatabaseから導けるためcomposition内部へ移した。
 
-通常のfeature serverとpull feature serverも `NewServer` 経由に寄せ、production compositionを直接検証する。merge failure/concurrent update testのようにbrowser pull serviceだけをstubへ差し替えるものは、低levelな `NewWithDatabase` + manual adapter compositionを残す。JSON APIがconcrete `*gitrepo.Repo` を要求する mismatch はまだ残り、`NewServer` が同じrepoをAPIと `gitrepo.PullOperations` serviceへbridgingしている。
+通常のfeature serverとpull feature serverも `NewServer` 経由に寄せ、production compositionを直接検証する。merge failure/concurrent update testのようにbrowser pull serviceだけをstubへ差し替えるものは、低levelな `NewWithDatabase` + manual adapter compositionを残す。JSON APIがconcrete `*gitrepo.Repo` を要求する mismatch はこのslice時点では残り、`NewServer` が同じrepoをAPIと `gitrepo.PullOperations` serviceへbridgingしていた。
+
+## 実装ログ: pull repository interface の API/browser 統合（2026-12-09）
+
+`gitrepo.PullOperations` に `Unpin` を加え、`internal/api` constructorとhandlerをinterfaceベースへ替えた。これでbrowser serviceとJSON compatibility APIは同じabstractionを受け取り、`ServerDependencies.Repo` も `gitrepo.PullOperations` になった。`NewServer` 内のconcrete bridgeは削除した。
+
+typed nilを避けるため、cmdとclassic web mountではnilでないconcrete repoだけをinterface変数へ入れる。API constructorでも `*gitrepo.Repo` のtyped nilをnilへ正規化し、repo-less deploymentで `/api/v1/pulls*` が誤ってmountされないようにした。この罠は既存pitfall記録とも一致する。

@@ -20,7 +20,7 @@ import (
 // composition.
 type ServerDependencies struct {
 	Database *Database
-	Repo     *gitrepo.Repo
+	Repo     gitrepo.PullOperations
 	APIToken string
 }
 
@@ -50,11 +50,7 @@ func NewServer(deps ServerDependencies) (*Server, error) {
 		api.NewLaravel(deps.APIToken, deps.Repo, deps.Database.DB),
 		deps.APIToken != "" || hasAPITokens,
 	))
-	var pullRepo gitrepo.PullOperations
-	if deps.Repo != nil {
-		pullRepo = deps.Repo
-	}
-	app, err := NewWithDatabase(infrastructure, pullRepo, deps.Database)
+	app, err := NewWithDatabase(infrastructure, deps.Repo, deps.Database)
 	if err != nil {
 		return nil, err
 	}
