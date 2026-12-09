@@ -6,21 +6,23 @@ import (
 	"time"
 
 	"go.laravel.com/db"
+	"go.laravel.com/model"
 
 	"github.com/podhmo/go-classic-mpa-sample/liveupdates"
+	"github.com/podhmo/go-classic-mpa-sample/models"
 )
 
 // RecordChange writes one invalidation hint. Call it inside the same
 // transaction as the mutation it describes; watchers poll the changes table
 // after commit.
 func RecordChange(ctx context.Context, change liveupdates.Change) error {
-	return db.Table("changes").Insert(ctx, db.Values{
-		"topic":      change.Topic,
-		"kind":       change.Kind,
-		"target":     change.Target,
-		"parent":     change.Parent,
-		"created_at": time.Now().UTC(),
-	})
+	stored := models.Change{
+		Topic:  change.Topic,
+		Kind:   change.Kind,
+		Target: change.Target,
+		Parent: change.Parent,
+	}
+	return model.Create(ctx, &stored)
 }
 
 const (
@@ -35,36 +37,27 @@ func LatestChangeSeq(ctx context.Context) (int64, error) {
 	return db.Table("changes").SelectRaw("COALESCE(MAX(seq), 0)").First[int64](ctx)
 }
 
-type changeRow struct {
-	Seq    int64  `db:"seq"`
-	Topic  string `db:"topic"`
-	Kind   string `db:"kind"`
-	Target int64  `db:"target"`
-	Parent int64  `db:"parent"`
-}
-
 // ListChanges returns the recorded changes with seq > after, in seq order.
 // The returned Seq is the table's position, distinct from the hub's
 // in-process sequence assigned on publish.
 func ListChanges(ctx context.Context, after int64) ([]liveupdates.Change, error) {
-	rows, err := db.Table("changes").
-		Select("seq", "topic", "kind", "target", "parent").
+	rows, err := model.Query[models.Change]().
 		Where("seq", ">", after).
 		OrderBy("seq").
-		Get[changeRow](ctx)
+		Get(ctx)
 	if err != nil {
 		return nil, err
 	}
 	changes := make([]liveupdates.Change, len(rows))
 	for i, row := range rows {
-		changes[i] = liveupdates.Change{Seq: row.Seq, Topic: row.Topic, Kind: row.Kind, Target: row.Target, Parent: row.Parent}
+		changes[i] = liveupdates.Change{Seq: row.ID, Topic: row.Topic, Kind: row.Kind, Target: row.Target, Parent: row.Parent}
 	}
 	return changes, nil
 }
 
 // PurgeChanges deletes change rows recorded before before.
 func PurgeChanges(ctx context.Context, before time.Time) error {
-	_, err := db.Table("changes").Where("created_at", "<", before.UTC()).Delete(ctx)
+	_, err := model.Query[models.Change]().Where("created_at", "<", before.UTC()).Delete(ctx)
 	return err
 }
 

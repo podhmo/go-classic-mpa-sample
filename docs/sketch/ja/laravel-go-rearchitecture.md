@@ -1273,3 +1273,6 @@ demo seedのissue-label pivot insertを `model.Attach` へ移した。backend-on
 ## 実装ログ: timeline read の relationship 化（2026-12-10）
 
 issue/pull commentとdiscussion threadのread loaderを `model.Related` 経由へ移し、Issue comments relationshipを追加した。backend-only変更のため `make test-storybook` は省略した。
+## 実装ログ: change feed persistence の model 化（2026-12-10）
+
+changes tableのinsert/list/purgeを `models.Change` 経由へ移した。aggregate high-water markだけraw queryに残る。backend-only変更のため `make test-storybook` は省略した。

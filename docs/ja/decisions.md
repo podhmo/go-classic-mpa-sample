@@ -1713,3 +1713,8 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 
 - issue/pull commentとdiscussion threadのread loaderはparent foreign keyを手書きせず、parent placeholderから `model.Related` で始める。route bindingとdisplay order/eager loadは変えない。
 - write-sideのoptimistic concurrencyやdelete/update scopeはparent rowを読まないため、従来どおりforeign key predicateを持つtype-aware builderに残す。
+
+## change feed persistenceはmodelに置く（2026-12-10）
+
+- changes tableのinsert/list/purgeは `models.Change` とtype-aware model builderを使う。`seq`はentity keyではなくcross-process orderingなのでpublic eventでは従来どおりSeqと呼び、model側ではID fieldを `db:"seq"` に対応付ける。
+- high-water markの `COALESCE(MAX(seq), 0)` だけはaggregate readなのでraw queryに残す。SSE hubやretention/polling semanticsは変えない。
