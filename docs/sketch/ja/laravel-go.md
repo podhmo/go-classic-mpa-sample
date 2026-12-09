@@ -560,3 +560,12 @@ probe の結果:
 - users/sessions/password hash は既に legacy store ownership と決めている。認証を残したまま一部 table だけ model 化すると、ownership が増えるだけで framework convention にも近づかない。
 
 この判断は docs-only でコード変更なし。`docs/ja/decisions.md` には最終判断と将来再検討するときの入口を記録した。minigo/x/storybook 側の論点ではなく、新しい不足や迂回も出ていない。
+
+## 33. PR review 指摘の path trim / file anchor 修正（2026-12-09）
+
+Devin Review が pull files slice に2件の実害バグを見つけた。どちらも Laravel migration 固有ではあるが、framework bug ではなく input normalization と id encoding の使い方の問題だった。
+
+- `TrimStrings` は hidden field の `path` も trim する。git のファイル名は byte-exact なので、末尾空白を含む `space.txt ` への行コメントが `space.txt` として扱われ、同名の別ファイルへ付くか diff 外として 422 になる。framework docs 通り `TrimStrings{Except: []string{"path"}}` で field 単位に除外し、POST 経路の regression test を追加した。GET の open query は `r.URL.Query()` を直接読んでいたため影響しなかったが、body input は `ValidateInto` 経由で transform 済みだった。
+- file anchor は非英数字を全部 `-` へ潰していたため、`docs-api.md` と `docs/api.md` のような別 path が同じ HTML id になった。非英数字 byte を `-xx` hex escape し、`-` 自身も escape する injective encoding に変えた。結果として `a.txt` の anchor は `f-a-2etxt` のように readable ではなくなるが、リンクの一意性を優先する。
+
+この修正で気づいた framework 側の不足や storybook/minigo 側の迂回はない。`Except` API が用意されていたため、raw body を読み直す必要はなかった。

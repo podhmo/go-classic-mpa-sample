@@ -434,14 +434,21 @@ func annotateDiffLines(lines []diffLine, prID int64, ch gitrepo.FileChange, comm
 }
 
 func fileAnchor(path string) string {
+	const hex = "0123456789abcdef"
 	var b strings.Builder
-	for _, r := range path {
-		switch {
-		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9':
-			b.WriteRune(r)
-		default:
-			b.WriteByte('-')
+	b.Grow(len(path)*2 + 2)
+	b.WriteString("f-")
+	for i := 0; i < len(path); i++ {
+		c := path[i]
+		if c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' {
+			b.WriteByte(c)
+			continue
 		}
+		// Escape every non-alphanumeric byte, including '-' itself. Raw hyphens
+		// therefore occur only as escape markers, making the encoding injective.
+		b.WriteByte('-')
+		b.WriteByte(hex[c>>4])
+		b.WriteByte(hex[c&0x0f])
 	}
-	return "f-" + b.String()
+	return b.String()
 }

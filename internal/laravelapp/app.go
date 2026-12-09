@@ -268,6 +268,10 @@ func newWithConfigure(st appStore, legacy http.Handler, repo PullRepo, hub *even
 			// the fallback API's security posture.
 			m.Global.Remove(lmiddleware.SecurityHeaders{}, lmiddleware.HandleCORS{}, lmiddleware.SpoofMethods{})
 			m.Replace(lmiddleware.EncryptCookies{Except: []string{"session", "lang", "zatudan_draft_posted"}})
+			// Diff paths are exact git bytes, not prose input. Trimming a hidden
+			// path field can retarget or reject comments on filenames with edge
+			// whitespace.
+			m.Replace(lmiddleware.TrimStrings{Except: []string{"path"}})
 			m.Global.Prepend(lweb.MiddlewareFunc(securityHeaders))
 		},
 	})

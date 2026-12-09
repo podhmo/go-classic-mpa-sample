@@ -785,6 +785,20 @@ func TestLegacyPullCommentCreateAcceptsLaravelDetailForm(t *testing.T) {
 	}
 }
 
+func TestFileAnchorEncodingIsCollisionFree(t *testing.T) {
+	left := fileAnchor("docs-api.md")
+	right := fileAnchor("docs/api.md")
+	if left == right {
+		t.Fatalf("fileAnchor collision: %q", left)
+	}
+	if got, want := fileAnchor("a.txt"), "f-a-2etxt"; got != want {
+		t.Fatalf("fileAnchor(a.txt) = %q, want %q", got, want)
+	}
+	if got, want := fileAnchor("space.txt "), "f-space-2etxt-20"; got != want {
+		t.Fatalf("fileAnchor(space.txt ) = %q, want %q", got, want)
+	}
+}
+
 func TestPullFilesShowsDiffAndOpenLineCommentForm(t *testing.T) {
 	srv, st, repo := newPullExperimentServer(t)
 	pr := seedOpenPull(t, st, repo)
@@ -803,8 +817,8 @@ func TestPullFilesShowsDiffAndOpenLineCommentForm(t *testing.T) {
 		"b.txt",
 		"diff-add",
 		"diff-del",
-		`id="f-a-txt-L1-left"`,
-		`#f-a-txt-L1-left`,
+		`id="f-a-2etxt-L1-left"`,
+		`#f-a-2etxt-L1-left`,
 		"one changed",
 		"two",
 	} {
@@ -825,7 +839,7 @@ func TestPullFilesShowsDiffAndOpenLineCommentForm(t *testing.T) {
 		t.Fatalf("open files status/body = %d/%.200q", res.StatusCode, body)
 	}
 	if strings.Count(body, `class="line-comment-form`) != 1 {
-		pos := strings.Index(body, `id="f-a-txt-L1-left"`)
+		pos := strings.Index(body, `id="f-a-2etxt-L1-left"`)
 		if pos < 0 {
 			pos = 0
 		}
@@ -980,6 +994,52 @@ func TestPullCommentCreateAnchoredValidationAndSnippet(t *testing.T) {
 	}
 	if right.Path != "b.txt" || right.Side != "right" || right.AnchorSHA != headSHA || !strings.Contains(right.DiffSnippet, "two") {
 		t.Fatalf("right anchor = %+v, head %q", right, headSHA)
+	}
+}
+
+func TestPullLineCommentPreservesPathEdgeWhitespace(t *testing.T) {
+	srv, st, repo := newPullExperimentServer(t)
+	path := "space.txt "
+	runPullGit(t, repo, "checkout", "-qb", "whitespace", "main")
+	if err := os.WriteFile(filepath.Join(repo.Dir, path), []byte("edge whitespace\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	runPullGit(t, repo, "add", path)
+	runPullGit(t, repo, "commit", "-qm", "add edge whitespace path")
+	runPullGit(t, repo, "checkout", "-q", "main")
+	pr := seedOpenPullRefs(t, st, repo, "refs/heads/whitespace", "whitespace path pull")
+	client := experimentClient(t)
+
+	q := url.Values{"path": {path}, "line": {"1"}, "side": {"right"}}
+	res, err := client.Get(fmt.Sprintf("%s/pulls/%d/files?%s", srv.URL, pr.ID, q.Encode()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := readBody(t, res)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("edge whitespace files status/body = %d/%.200q", res.StatusCode, body)
+	}
+	if !strings.Contains(body, `name="path" value="space.txt "`) {
+		t.Fatalf("open line form does not preserve exact path: %.1000q", body)
+	}
+	token := csrfToken(t, body)
+
+	res = pullPost(t, client, srv.URL+fmt.Sprintf("/pulls/%d/comments", pr.ID), pullFormValues(token, map[string]string{
+		"body": "edge whitespace anchor",
+		"path": path,
+		"line": "1",
+		"side": "right",
+	}))
+	res.Body.Close()
+	if res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("edge whitespace anchor status = %d, want 303", res.StatusCode)
+	}
+	comments, err := st.ListPRComments(t.Context(), pr.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(comments) != 1 || comments[0].Path != path {
+		t.Fatalf("edge whitespace comments = %+v", comments)
 	}
 }
 
