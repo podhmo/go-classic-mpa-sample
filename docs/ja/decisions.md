@@ -1585,3 +1585,7 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 ## pull routesはfeature middleware groupの内側でprefix group化する（2026-12-10）
 
 - pull availability middlewareはroute group全体のconcern、`/pulls` path prefixはその内側のrouting concernとして分ける。route name、method、URL、middleware適用順は変えない。classical form contractが変わらない範囲では、この種のprefix group化だけを行い、upstream `Resource` へは寄せない。
+
+## workspace resource routesもnested prefix groupで登録する（2026-12-10）
+
+- workspace scopeの内側ではissues/discussions/labelsがそれぞれ独立したpath prefixを持つ。route tableは `scoped.Prefix` のnested groupでこの構造を表し、各登録はresource-local pathだけを書く。route name、method、URL、middleware、handler ownershipは変えない。

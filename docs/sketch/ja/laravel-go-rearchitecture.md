@@ -1189,3 +1189,6 @@ issue/discussion/pull detailのmanual path parameter parseをbuilder `FromRoute`
 ## 実装ログ: pull route table の nested prefix group 化（2026-12-10）
 
 pull feature middleware group内に `pull := route.Prefix("/pulls")` を入れ、list/create/store/detail/files/comments/status/merge/edit/moderation registrationの `/pulls` repetitionを除去した。route name/method/middleware contractは変更していない。`go test ./tests/feature -run 'TestPull' -count=1` を通した。route table構成を変えたため `make test-storybook` も最終確認で実行する。
+## 実装ログ: workspace resource route table の nested prefix group 化（2026-12-10）
+
+workspace scoped groupの内側に `issueRoutes` / `discussionRoutes` / `labelRoutes` を作り、issues/discussions/labelsのcollection rootとnested path repetitionをnested prefixへ集約した。route name/URL/handler contractは変更していない。`go test ./tests/feature -run 'TestIssue|TestDiscussion|TestLabel' -count=1` を通した。route table構成を変えたため `make test-storybook` も最終確認で実行する。
