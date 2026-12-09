@@ -50,7 +50,7 @@ func CreateDiscussion(ctx context.Context, wsID int64, input DiscussionInput, au
 		if err := model.Create(ctx, discussion); err != nil {
 			return nil, err
 		}
-		if err := replaceLabelLinks(ctx, "discussion_labels", "discussion_id", discussion.ID, wsID, models.LabelKindDiscussion, input.LabelIDs); err != nil {
+		if err := replaceDiscussionLabelLinks(ctx, discussion.ID, wsID, input.LabelIDs); err != nil {
 			return nil, err
 		}
 		if err := RecordChange(ctx, liveupdates.Change{Topic: liveupdates.DiscussionsTopic, Kind: liveupdates.KindNew, Target: discussion.ID}); err != nil {
@@ -104,7 +104,7 @@ func UpdateDiscussion(ctx context.Context, id int64, input DiscussionInput) erro
 		if err != nil {
 			return err
 		}
-		if err := replaceLabelLinks(ctx, "discussion_labels", "discussion_id", discussion.ID, discussion.WorkspaceID, models.LabelKindDiscussion, input.LabelIDs); err != nil {
+		if err := replaceDiscussionLabelLinks(ctx, discussion.ID, discussion.WorkspaceID, input.LabelIDs); err != nil {
 			return err
 		}
 		if err := RecordChange(ctx, liveupdates.Change{Topic: liveupdates.DiscussionTopic(discussion.ID), Kind: liveupdates.KindEdit, Target: discussion.ID}); err != nil {

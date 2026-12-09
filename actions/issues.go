@@ -45,7 +45,7 @@ func CreateIssue(ctx context.Context, wsID int64, input IssueInput, authorID int
 		if err := model.Create(ctx, issue); err != nil {
 			return nil, err
 		}
-		if err := replaceLabelLinks(ctx, "issue_labels", "issue_id", issue.ID, wsID, models.LabelKindIssue, input.LabelIDs); err != nil {
+		if err := replaceIssueLabelLinks(ctx, issue.ID, wsID, input.LabelIDs); err != nil {
 			return nil, err
 		}
 		if err := RecordChange(ctx, liveupdates.Change{Topic: liveupdates.IssuesTopic, Kind: liveupdates.KindNew, Target: issue.ID}); err != nil {
@@ -93,7 +93,7 @@ func UpdateIssue(ctx context.Context, id int64, input IssueInput) error {
 		if err != nil {
 			return err
 		}
-		if err := replaceLabelLinks(ctx, "issue_labels", "issue_id", issue.ID, issue.WorkspaceID, models.LabelKindIssue, input.LabelIDs); err != nil {
+		if err := replaceIssueLabelLinks(ctx, issue.ID, issue.WorkspaceID, input.LabelIDs); err != nil {
 			return err
 		}
 		if err := RecordChange(ctx, liveupdates.Change{Topic: liveupdates.IssueTopic(issue.ID), Kind: liveupdates.KindEdit, Target: issue.ID}); err != nil {
@@ -139,7 +139,7 @@ func PatchIssue(ctx context.Context, wsID, id int64, patch IssuePatch) error {
 			return sql.ErrNoRows
 		}
 		if patch.SetLabels {
-			if err := replaceLabelLinks(ctx, "issue_labels", "issue_id", id, wsID, models.LabelKindIssue, patch.LabelIDs); err != nil {
+			if err := replaceIssueLabelLinks(ctx, id, wsID, patch.LabelIDs); err != nil {
 				return err
 			}
 		}

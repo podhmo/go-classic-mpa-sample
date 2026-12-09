@@ -1408,3 +1408,6 @@ merge reservation acquire/releaseをtype-aware model builderへ移し、`updated
 ## 実装ログ: canonical workspace redirect の current route generation 化（2026-12-10）
 
 cross-workspace redirectをpath prefix連結からmatched named route生成へ移した。issue/discussion detail/markdown/fragmentのcanonical redirect testを確認し、backend-only変更のため `make test-storybook` は省略した。
+## 実装ログ: label link replacement の relationship sync 化（2026-12-10）
+
+issue/discussion label replacementをdynamic pivot deleteからrelationship read/detach/attachへ移した。archived link retentionとduplicate/invalid input filteringのfeature testを確認し、backend-only変更のため `make test-storybook` は省略した。

@@ -1900,3 +1900,7 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 ## canonical workspace redirectはmatched named routeから再生成する（2026-12-10）
 
 - cross-workspace canonical redirectは `/w/{correct}` と残りpathを文字列連結するのではなく、matched routeのname/parameterからworkspaceだけ差し替えて生成する。raw queryはURL encoding contractなのでroute generationへ通さず、従来通りbyte-for-byteで末尾へ保持する。
+
+## label link replacementもrelationship read/detach/attachで構成する（2026-12-10）
+
+- pivot rowをdynamic table deleteで一旦消すのではなく、ownerの `labels` relationshipから現在linkを読み、archived linkだけ保留しつつ不要なactive linkを `Detach`、未linkのvalid inputだけ `Attach` する。quiet filteringとduplicate input toleranceはaction側の入力集合正規化で保ち、`INSERT OR IGNORE` へ依存しない。
