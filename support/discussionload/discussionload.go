@@ -217,13 +217,17 @@ func load(r *lweb.Request, detailed bool) (Detail, error) {
 	return Detail{Base: base, Discussion: &discussionModel, Threads: discussionModel.Threads}, nil
 }
 
-// ThreadInDiscussion resolves one opening post with its replies and authors.
-func ThreadInDiscussion(ctx context.Context, discussionID, threadID int64) (*models.DiscussionThread, error) {
-	thread, err := model.Related[models.DiscussionThread](&models.Discussion{ID: discussionID}, "threads").
+func threadWithRepliesQuery(discussionID int64) *model.Builder[models.DiscussionThread] {
+	return model.Related[models.DiscussionThread](&models.Discussion{ID: discussionID}, "threads").
 		With("author").
 		WithQuery("comments", func(q *model.Builder[models.DiscussionComment]) *model.Builder[models.DiscussionComment] {
 			return q.OrderBy("created_at").OrderBy("id").With("author")
-		}).
+		})
+}
+
+// ThreadInDiscussion resolves one opening post with its replies and authors.
+func ThreadInDiscussion(ctx context.Context, discussionID, threadID int64) (*models.DiscussionThread, error) {
+	thread, err := threadWithRepliesQuery(discussionID).
 		Where("id", "=", threadID).
 		First(ctx)
 	if db.IsNotFound(err) {
@@ -274,15 +278,14 @@ func LoadThread(r *lweb.Request) (Detail, error) {
 	if err != nil {
 		return page, err
 	}
-	threadID, err := r.PathInt("tid")
-	if err != nil || threadID <= 0 {
+	thread, err := threadWithRepliesQuery(page.Discussion.ID).FromRoute(r, "tid")
+	if db.IsNotFound(err) {
 		return page, sql.ErrNoRows
 	}
-	thread, err := ThreadInDiscussion(r, page.Discussion.ID, threadID)
 	if err != nil {
 		return page, err
 	}
-	page.Thread = thread
+	page.Thread = &thread
 	return page, nil
 }
 
@@ -291,13 +294,15 @@ func LoadReply(r *lweb.Request) (Detail, error) {
 	if err != nil {
 		return page, err
 	}
-	commentID, err := r.PathInt("cid")
-	if err != nil || commentID <= 0 {
+	comment, err := model.Related[models.DiscussionComment](page.Thread, "comments").
+		With("author").
+		FromRoute(r, "cid")
+	if db.IsNotFound(err) {
 		return page, sql.ErrNoRows
 	}
-	page.Comment = FindReply(page.Thread, commentID)
-	if page.Comment == nil {
-		return page, sql.ErrNoRows
+	if err != nil {
+		return page, err
 	}
+	page.Comment = &comment
 	return page, nil
 }

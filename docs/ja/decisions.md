@@ -1989,3 +1989,7 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 ## label archive inputもrequest binding owner（2026-12-10）
 
 - archive/restoreの `archived` enumはhidden inputなのでpartial form error表示を持たない。そのためinvalid inputはframeworkの通常error bagへ進めず、従来通りstable localized 400へ写像する。binding自体は `ValidateInto` に寄せ、manual `FormValue` + direct `validation.Validate` の二段構えを残さない。
+
+## discussion nested resourcesもrelationship route binding（2026-12-10）
+
+- discussion thread/replyの編集・moderation系はrouting constraintで数値を絞ったうえで、`model.Related(...).FromRoute` が親子scopeとpath parameterの型変換を所有する。in-memoryの `FindReply` はloaded graphを再利用するだけのhelperとして残し、canonical routeの存在確認はframework bindingに寄せる。

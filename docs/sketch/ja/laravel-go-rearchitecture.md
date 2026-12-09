@@ -1498,3 +1498,6 @@ pull filesのopen-line queryを `QueryInto` / declarative rulesへ移し、inval
 ## 実装ログ: label archive input の framework binding 化（2026-12-10）
 
 label archive inputを `ValidateInto` へ移し、invalid enumがlabelを変更せず400になるregression testを追加した。テンプレート/CSSの変更はないため `make test-storybook` は省略した。
+## 実装ログ: discussion nested route model binding（2026-12-10）
+
+thread/reply編集系の `{tid}`/`{cid}` 抽出をrelationship `FromRoute` へ移し、existing nested route regression testsを確認した。テンプレート/CSSの変更はないため `make test-storybook` は省略した。
