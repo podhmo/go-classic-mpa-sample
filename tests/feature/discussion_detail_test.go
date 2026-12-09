@@ -17,10 +17,10 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/actions"
 	"github.com/podhmo/go-classic-mpa-sample/bootstrap"
 	"github.com/podhmo/go-classic-mpa-sample/database/factories"
-	"github.com/podhmo/go-classic-mpa-sample/internal/store"
-	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
+	"github.com/podhmo/go-classic-mpa-sample/database/seeders"
 	"github.com/podhmo/go-classic-mpa-sample/liveupdates"
 	"github.com/podhmo/go-classic-mpa-sample/models"
+	"github.com/podhmo/go-classic-mpa-sample/support/fallback"
 	"github.com/podhmo/go-classic-mpa-sample/support/inputlimits"
 	"github.com/podhmo/go-classic-mpa-sample/support/moderation"
 	"github.com/podhmo/go-classic-mpa-sample/tests"
@@ -436,14 +436,10 @@ func TestDiscussionDetailEventsUseLaravelEventStream(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer database.Close()
-	st, err := store.FromMigratedDB(database.DB.Pool())
-	if err != nil {
-		t.Fatalf("store.FromMigratedDB: %v", err)
-	}
-	if err := st.SeedMasterData(t.Context()); err != nil {
+	if err := seeders.EnsureMasterData(database.DB.Context(t.Context())); err != nil {
 		t.Fatal(err)
 	}
-	legacy := legacyweb.New(st)
+	legacy := fallback.NotFound()
 	app, err := bootstrap.NewComparisonWithDatabase(legacy, nil, database)
 	if err != nil {
 		t.Fatal(err)

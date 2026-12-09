@@ -1532,3 +1532,8 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 
 - repo-dependent pull testsはSSE/pin/git subprocess/stub repo境界のためcustom harnessに残すが、fixture persistenceまでfrozen classic storeで用意する必要はない。pull/comment/merge reservationのwriteとassertion readはproduction actions/models/pullloadを使う。
 - test-only `pullFixture` は呼び出し形を小さく保つadapterであり、新しいdomain ownerではない。harness構造やgit repo依存は変えず、legacy storeへの依存だけを除去する。
+
+## fallbackを観測しないSSE harnessはclassic fallbackをconstructしない（2026-12-10）
+
+- SSE incremental readのため残るcustom harnessでも、テスト対象はLaravel routeのevent streamでありclassic fallbackではない。fallbackを実際に観測しない限り `internal/web` / `internal/store` をconstructせず、production styled fallbackを渡す。
+- classic implementationをconstructしてよいのは、comparison fallbackそのものやlegacy session rejectionのようにfrozen behaviorを対象にするtestだけである。

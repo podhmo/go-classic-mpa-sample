@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -17,11 +16,10 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/actions"
 	"github.com/podhmo/go-classic-mpa-sample/bootstrap"
 	"github.com/podhmo/go-classic-mpa-sample/database/factories"
-	"github.com/podhmo/go-classic-mpa-sample/internal/store"
-	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
 	"github.com/podhmo/go-classic-mpa-sample/liveupdates"
 	"github.com/podhmo/go-classic-mpa-sample/models"
 	"github.com/podhmo/go-classic-mpa-sample/resources"
+	"github.com/podhmo/go-classic-mpa-sample/support/fallback"
 	"github.com/podhmo/go-classic-mpa-sample/support/inputlimits"
 	"github.com/podhmo/go-classic-mpa-sample/tests"
 )
@@ -413,15 +411,7 @@ func TestWorkspaceListFragmentAndLiveWiring(t *testing.T) {
 }
 
 func TestWorkspaceEventsUsesLaravelEventStream(t *testing.T) {
-	st, err := store.Open(filepath.Join(t.TempDir(), "test.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer st.Close()
-	if err := st.SeedMasterData(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	legacy := legacyweb.New(st)
+	legacy := fallback.NotFound()
 	app, err := bootstrap.NewComparison(legacy, nil)
 	if err != nil {
 		t.Fatal(err)

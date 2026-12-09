@@ -1153,3 +1153,6 @@ READMEのarchitecture/test/account/stack記述を現行ownershipへ合わせた�
 ## 実装ログ: pull custom harness fixture の production action/model 化（2026-12-10）
 
 repo-dependent pull custom harnessからfrozen classic store fixtureを除去した。test-only `pullFixture` がproduction actions/models/pullloadへ委譲し、pull create/close/comment/list/merge reservationとassertion readをカバーする。harness自体はgit repo、pin、SSE incremental read、stub repo timeoutを検証するためcustomのまま残し、laraveltestへは無理に移さない。`go test ./tests/feature -run TestPull -count=1` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。
+## 実装ログ: SSE custom harness fallback の production fallback 化（2026-12-10）
+
+issue/discussion/workspace list SSEとissue/discussion detail SSEのcustom harnessからclassic `internal/web`/`internal/store` constructionを外し、production styled fallbackへ切り替えた。shared databaseを使うdetail SSEではmaster dataをproduction seederで用意する。これによりfeature tests内のfrozen store依存はauth legacy-session rejectionとfallback comparison testsだけになった。`go test ./tests/feature -run 'TestIssueEventsUsesLaravelEventStream|TestIssueDetailEventsUseLaravelEventStream|TestDiscussionEvents|TestDiscussionDetailEventsUseLaravelEventStream|TestWorkspaceEventsUsesLaravelEventStream' -count=1 -v` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。

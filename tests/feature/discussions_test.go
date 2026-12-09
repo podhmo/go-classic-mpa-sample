@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -18,10 +17,9 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/actions"
 	"github.com/podhmo/go-classic-mpa-sample/bootstrap"
 	"github.com/podhmo/go-classic-mpa-sample/database/factories"
-	"github.com/podhmo/go-classic-mpa-sample/internal/store"
-	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
 	"github.com/podhmo/go-classic-mpa-sample/liveupdates"
 	"github.com/podhmo/go-classic-mpa-sample/models"
+	"github.com/podhmo/go-classic-mpa-sample/support/fallback"
 	"github.com/podhmo/go-classic-mpa-sample/tests"
 )
 
@@ -57,15 +55,7 @@ func discussionWithRelations(t *testing.T, ctx context.Context, id int64) models
 }
 
 func TestDiscussionEventsOutliveServerWriteTimeout(t *testing.T) {
-	st, err := store.Open(filepath.Join(t.TempDir(), "test.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer st.Close()
-	if err := st.SeedMasterData(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	legacy := legacyweb.New(st)
+	legacy := fallback.NotFound()
 	app, err := bootstrap.NewComparison(legacy, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -493,15 +483,7 @@ func TestDiscussionDeleteUsesLaravelRoutes(t *testing.T) {
 }
 
 func TestDiscussionEventsUsesLaravelEventStream(t *testing.T) {
-	st, err := store.Open(filepath.Join(t.TempDir(), "test.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer st.Close()
-	if err := st.SeedMasterData(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	legacy := legacyweb.New(st)
+	legacy := fallback.NotFound()
 	app, err := bootstrap.NewComparison(legacy, nil)
 	if err != nil {
 		t.Fatal(err)
