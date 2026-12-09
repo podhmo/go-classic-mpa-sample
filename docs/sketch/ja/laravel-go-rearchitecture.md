@@ -1029,3 +1029,7 @@ legacy contract owner抽出後、classic storybookはminigo interpret時に `[]s
 
 `TestIssueCommentPartialPostUsesAppendAndValidationFragments` をfactory issue、`inputlimits.MaxBodyRunes`、`WithHeader("X-Partial", "1")`、model comment queryへ移した。422 comment form fragment、old input非残留、append fragment先頭swap node、anonymous comment persistenceをwebtest/model assertionで確認する。`go test ./tests/feature -run TestIssueCommentPartialPostUsesAppendAndValidationFragments` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。
 
+## 実装ログ: issue detail fragments/comment validation の laraveltest 移行（2026-12-09）
+
+`TestIssueDetailFragmentsUseLaravelRenderers` をfactory issueとproduction `actions.CreateComment` へ移し、article/comments fragment shape、requested id filtering、invalid ids 400をwebtest assertionで確認する。`TestIssueCommentValidationRedirectsBackWithOldInput` もfactory issueと `inputlimits.MaxBodyRunes` へ移した。comment validation redirectは `#comments` fragmentを持つため、bare Refererとexact比較する `AssertRedirectBackWithErrors` ではなく `AssertRedirect(detail+"#comments").AssertInvalid("body")` を使う。`go test ./tests/feature -run 'TestIssue(DetailFragmentsUseLaravelRenderers|CommentValidationRedirectsBackWithOldInput)'` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。
+

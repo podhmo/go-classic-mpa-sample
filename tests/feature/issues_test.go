@@ -733,123 +733,67 @@ func TestIssueCommentPartialPostUsesAppendAndValidationFragments(t *testing.T) {
 }
 
 func TestIssueDetailFragmentsUseLaravelRenderers(t *testing.T) {
-	srv, st := newExperimentServer(t)
-	defer srv.Close()
-	client := experimentClient(t)
-
-	issueID, err := st.CreateIssue(t.Context(), 1, store.IssueInput{Title: "fragment target", Body: "fragment **body**"}, 0)
+	client := tests.New(t)
+	ws, err := model.Query[models.Workspace]().Where("slug", "=", "default").First(client.Context())
+	if err != nil {
+		t.Fatalf("default workspace: %v", err)
+	}
+	issue := client.Create(factories.Issue.For("workspace", ws), func(issue *models.Issue) {
+		issue.Title = "fragment target"
+		issue.Body = "fragment **body**"
+	})
+	commentA, err := actions.CreateComment(client.Context(), issue.ID, "comment A", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	commentA, err := st.CreateComment(t.Context(), issueID, "comment A", 0)
+	commentB, err := actions.CreateComment(client.Context(), issue.ID, "comment B", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	commentB, err := st.CreateComment(t.Context(), issueID, "comment B", 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	detailPath := fmt.Sprintf("/w/default/issues/%d", issueID)
+	detailURL := fmt.Sprintf("/w/default/issues/%d", issue.ID)
 
-	res, err := client.Get(srv.URL + detailPath + "/fragments/article")
-	if err != nil {
-		t.Fatalf("GET article fragment: %v", err)
-	}
-	article := readBody(t, res)
-	if res.StatusCode != http.StatusOK {
-		t.Fatalf("article fragment status = %d, want 200", res.StatusCode)
-	}
-	if !strings.HasPrefix(strings.TrimSpace(article), `<article class="card issue-detail" id="issue-article">`) {
-		t.Fatalf("article fragment has unexpected shape: %.160q", article)
-	}
-	for _, want := range []string{`name="_token"`, `fragment <strong>body</strong>`, `id="delete-dialog"`} {
-		if !strings.Contains(article, want) {
-			t.Errorf("article fragment missing %q", want)
-		}
-	}
-	if strings.Contains(article, "<!DOCTYPE") || strings.Contains(article, "site-header") {
-		t.Errorf("article fragment includes the page layout")
+	res := client.Get(detailURL + "/fragments/article").AssertOK().
+		AssertSee(`name="_token"`).
+		AssertSee(`fragment <strong>body</strong>`).
+		AssertSee(`id="delete-dialog"`).
+		AssertDontSee("<!DOCTYPE").
+		AssertDontSee("site-header")
+	if !strings.HasPrefix(strings.TrimSpace(res.Body), `<article class="card issue-detail" id="issue-article">`) {
+		t.Fatalf("article fragment has unexpected shape: %.160q", res.Body)
 	}
 
-	res, err = client.Get(srv.URL + detailPath + "/fragments/comments?ids=" + strconv.FormatInt(commentB, 10))
-	if err != nil {
-		t.Fatalf("GET comments fragment: %v", err)
-	}
-	comments := readBody(t, res)
-	if res.StatusCode != http.StatusOK {
-		t.Fatalf("comments fragment status = %d, want 200", res.StatusCode)
-	}
-	if !strings.HasPrefix(strings.TrimSpace(comments), `<p class="issue-meta" id="issue-meta" data-swap>`) {
-		t.Fatalf("comments fragment does not start with meta swap node: %.160q", comments)
-	}
-	if strings.Contains(comments, fmt.Sprintf(`id="comment-%d"`, commentA)) {
-		t.Errorf("comments fragment included unrequested comment %d", commentA)
-	}
-	if !strings.Contains(comments, fmt.Sprintf(`id="comment-%d"`, commentB)) || !strings.Contains(comments, "comment B") {
-		t.Errorf("comments fragment missing requested comment %d", commentB)
+	res = client.Get(detailURL + "/fragments/comments?ids=" + strconv.FormatInt(commentB.ID, 10)).AssertOK().
+		AssertSee(fmt.Sprintf(`id="comment-%d"`, commentB.ID)).
+		AssertSee("comment B").
+		AssertDontSee(fmt.Sprintf(`id="comment-%d"`, commentA.ID))
+	if !strings.HasPrefix(strings.TrimSpace(res.Body), `<p class="issue-meta" id="issue-meta" data-swap>`) {
+		t.Fatalf("comments fragment does not start with meta swap node: %.160q", res.Body)
 	}
 
-	res, err = client.Get(srv.URL + detailPath + "/fragments/comments?ids=bogus")
-	if err != nil {
-		t.Fatalf("GET invalid comments fragment: %v", err)
-	}
-	_ = readBody(t, res)
-	if res.StatusCode != http.StatusBadRequest {
-		t.Fatalf("invalid ids status = %d, want 400", res.StatusCode)
-	}
+	client.Get(detailURL + "/fragments/comments?ids=bogus").AssertStatus(http.StatusBadRequest)
 }
 
 func TestIssueCommentValidationRedirectsBackWithOldInput(t *testing.T) {
-	srv, st := newExperimentServer(t)
-	defer srv.Close()
-	client := experimentClient(t)
-
-	issueID, err := st.CreateIssue(t.Context(), 1, store.IssueInput{Title: "comment validation target", Body: "body"}, 0)
+	client := tests.New(t)
+	ws, err := model.Query[models.Workspace]().Where("slug", "=", "default").First(client.Context())
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("default workspace: %v", err)
 	}
-	detailPath := fmt.Sprintf("/w/default/issues/%d", issueID)
-	res, err := client.Get(srv.URL + detailPath)
-	if err != nil {
-		t.Fatalf("GET detail: %v", err)
-	}
-	token := csrfToken(t, readBody(t, res))
-
-	tooLong := strings.Repeat("x", store.MaxBodyRunes+1)
-	res, err = client.PostForm(srv.URL+detailPath+"/comments", url.Values{
-		"_token": {token},
-		"body":   {tooLong},
+	issue := client.Create(factories.Issue.For("workspace", ws), func(issue *models.Issue) {
+		issue.Title = "comment validation target"
+		issue.Body = "body"
 	})
-	if err != nil {
-		t.Fatalf("POST invalid comment: %v", err)
-	}
-	_ = readBody(t, res)
-	if res.StatusCode != http.StatusFound {
-		t.Fatalf("invalid comment status = %d, want redirect-back 302", res.StatusCode)
-	}
-	location := res.Header.Get("Location")
-	if u, err := url.Parse(location); err != nil || u.Path != detailPath {
-		t.Fatalf("redirect-back Location = %q, want %s", location, detailPath)
-	}
+	detailURL := fmt.Sprintf("/w/default/issues/%d", issue.ID)
+	client.Get(detailURL).AssertOK()
 
-	backURL := location
-	if strings.HasPrefix(backURL, "/") {
-		backURL = srv.URL + backURL
-	}
-	res, err = client.Get(backURL)
-	if err != nil {
-		t.Fatalf("GET redirect-back: %v", err)
-	}
-	body := readBody(t, res)
-	for _, want := range []string{
-		"Body must be",
-		`aria-invalid="true"`,
-		strings.Repeat("x", 80),
-	} {
-		if !strings.Contains(body, want) {
-			t.Errorf("validation re-render missing %q", want)
-		}
-	}
+	tooLong := strings.Repeat("x", inputlimits.MaxBodyRunes+1)
+	client.WithoutRedirects().From(detailURL).Post(detailURL+"/comments", url.Values{"body": {tooLong}}).
+		AssertRedirect(detailURL + "#comments").AssertInvalid("body")
+
+	client.Get(detailURL).AssertOK().
+		AssertSee("Body must be").
+		AssertSee(`aria-invalid="true"`).
+		AssertSee(strings.Repeat("x", 80))
 }
 
 func TestIssueCommentEditUsesLaravelRouteWithValidationConflictAndDraftCleanup(t *testing.T) {
