@@ -1,10 +1,12 @@
 // Package api implements the JSON Web API under /api/v1
 // (docs/sketch/ja/cli-and-web-api.md, Phase 2). It is a thin machine-facing
-// surface over the same store the HTML app uses: DTOs are wire types kept
-// separate from the store's domain types, and authentication is Bearer
-// tokens mounted fail-closed (no usable token, no /api/v1). Two credential
-// kinds are accepted: a single shared env token (writes stay anonymous)
-// and per-user api_tokens rows (writes carry the user's author_id).
+// compatibility surface: production reads and writes through Laravel's
+// database/actions, while the standalone classic comparison implementation
+// uses the legacy store. DTOs are wire types kept separate from the store's
+// domain types, and authentication is Bearer tokens mounted fail-closed (no
+// usable token, no /api/v1). Two credential kinds are accepted: a single
+// shared env token (writes stay anonymous) and per-user api_tokens rows
+// (writes carry the user's author_id).
 package api
 
 import (
@@ -32,8 +34,9 @@ import (
 	workspaceLookup "github.com/podhmo/go-classic-mpa-sample/support/workspace"
 )
 
-// Store is the consumer-side persistence contract the API needs.
-// *store.Store satisfies it automatically; tests may substitute a fake.
+// Store is the consumer-side persistence contract the classic standalone API
+// needs. *store.Store satisfies it automatically; the production Laravel mount
+// does not use it.
 type Store interface {
 	ListIssues(ctx context.Context, wsID int64, f store.ListFilter) ([]*store.Issue, int, error)
 	GetIssue(ctx context.Context, id int64) (*store.Issue, error)
@@ -111,14 +114,29 @@ const (
 	maxPerPage     = 100
 )
 
-// New returns the /api/v1 handler; every request must carry
-// "Authorization: Bearer <token>". envToken is the optional shared
-// credential (constant-time compared; its requests are anonymous); any
-// other token is resolved through the store's api_tokens table and its
-// requests run as that user. database binds workspace persistence to the
-// Laravel model layer; nil keeps the standalone classic fallback on the legacy
-// store.
-func New(st Store, envToken string, repo *gitrepo.Repo, database *db.DB) http.Handler {
+// NewLaravel returns the production /api/v1 handler bound to Laravel's
+// database. Every request must carry "Authorization: Bearer <token>". envToken
+// is the optional shared credential (constant-time compared; its requests are
+// anonymous); any other token is resolved through api_tokens and its requests
+// run as that user.
+func NewLaravel(envToken string, repo *gitrepo.Repo, database *db.DB) http.Handler {
+	if database == nil {
+		panic("api: NewLaravel requires a database")
+	}
+	return newHandler(nil, envToken, repo, database)
+}
+
+// NewClassic returns the standalone classic /api/v1 handler backed by the
+// legacy store. It belongs to the comparison corpus and direct mounts, not to
+// production composition.
+func NewClassic(st Store, envToken string, repo *gitrepo.Repo) http.Handler {
+	if st == nil {
+		panic("api: NewClassic requires a store")
+	}
+	return newHandler(st, envToken, repo, nil)
+}
+
+func newHandler(st Store, envToken string, repo *gitrepo.Repo, database *db.DB) http.Handler {
 	h := &handler{store: st, repo: repo, database: database}
 	mux := http.NewServeMux()
 

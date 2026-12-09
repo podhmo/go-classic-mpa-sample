@@ -18,8 +18,6 @@ import (
 	"strconv"
 	"time"
 
-	"go.laravel.com/db"
-
 	"github.com/podhmo/go-classic-mpa-sample/internal/api"
 	"github.com/podhmo/go-classic-mpa-sample/internal/events"
 	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
@@ -137,7 +135,6 @@ type config struct {
 	hub        *events.Hub
 	repo       *gitrepo.Repo
 	clock      func() time.Time
-	database   *db.DB
 }
 
 // WithAPIToken mounts the JSON API (docs/sketch/ja/cli-and-web-api.md)
@@ -160,13 +157,6 @@ func WithAPIToken(token string) Option {
 // while the server runs does not remount the API.
 func WithAPIEnabled(on bool) Option {
 	return func(c *config) { c.apiEnabled = on }
-}
-
-// WithDatabase binds API workspace lookups to the Laravel database pool when
-// the legacy fallback runs outside the Laravel kernel (notably trailing-slash
-// compatibility and direct mounts).
-func WithDatabase(database *db.DB) Option {
-	return func(c *config) { c.database = database }
 }
 
 // WithHub supplies the change hub the /{issues,discussions}/{id}/events
@@ -363,7 +353,7 @@ func newRoot(st Store, fallbackOnly bool, opts ...Option) http.Handler {
 		// Method-scoped subtree patterns: a method-less "/api/v1/" would
 		// conflict with the catch-all "GET /" (more general path, fewer
 		// methods). Other verbs (PUT, OPTIONS, ...) keep the mux's 405.
-		apiHandler := api.New(st, cfg.apiToken, cfg.repo, cfg.database)
+		apiHandler := api.NewClassic(st, cfg.apiToken, cfg.repo)
 		for _, method := range []string{"GET", "POST", "PATCH", "DELETE"} {
 			mux.Handle(method+" /api/v1/", apiHandler)
 		}

@@ -142,7 +142,7 @@ func main() {
 	go actions.WatchChanges(database.DB.Context(ctx), watermark, hub.Publish)
 
 	legacyHandler := web.NewFallback(st)
-	infrastructure := bootstrap.MountStatic(bootstrap.MountAPI(legacyHandler, api.New(st, *apiToken, repo, database.DB), *apiToken != "" || hasAPITokens))
+	infrastructure := bootstrap.MountStatic(bootstrap.MountAPI(legacyHandler, api.NewLaravel(*apiToken, repo, database.DB), *apiToken != "" || hasAPITokens))
 	var pullRepo services.PullRepo
 	if repo != nil {
 		pullRepo = repo

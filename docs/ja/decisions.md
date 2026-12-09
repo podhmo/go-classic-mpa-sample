@@ -1189,3 +1189,8 @@ store 側は create/delete だけでなく、list row に表示される title/c
 
 - upstream skeletonの `database/factories` を採用し、User/Workspace/Issue/Discussion/thread/reply/label/pull/pull commentのfactoryを置く。factoryの親子関係はmodelの `belongs_to` relationshipを正にし、必要なchild modelには対応するrelationship fieldを持たせる。
 - factoryは主にtestと将来の柔軟なfixture生成の既定である。deterministicなmaster data、fixed timestampを持つopt-in demo corpus、classic comparison corpusのlegacy contract fixtureまで一律に置き換えない。新規のLaravel側testでは生SQLやlegacy `Store` helperよりfactoryを優先する。
+
+## production JSON API の constructor は Laravel database 専用にする（2026-12-09）
+
+- `/api/v1` は引き続き `internal/api` のmachine-facing compatibility surfaceだが、production compositionでは `api.NewLaravel` を使い、legacy `Store` をconstructorへ渡さない。API内部のmodel/action/query-builder分岐はdatabase bound経路だけがproductionで使われる。
+- classic standalone/direct mount向けには `api.NewClassic` を残す。これはcomparison corpusであり、productionの正ではない。transitionalだった `internal/web.WithDatabase` bridgeは利用箇所がなく、classic appをproduction persistenceへ半分接続するだけの中途半端な境界なので撤去する。

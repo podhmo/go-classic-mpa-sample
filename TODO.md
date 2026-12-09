@@ -12,6 +12,7 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
 
 ## To Be Implemented
 
+- [x] **production API composition の store 非依存化**: `/api/v1` compatibility本体は `internal/api` に残すが、production mountは `api.NewLaravel` でlegacy storeをconstructorへ渡さない。classic standalone向けのstore fallbackは `api.NewClassic` へ明示的に分け、未使用になった `web.WithDatabase` bridgeとlegacy-store spyを撤去する。
 - [x] **database factories/testing fixture の自然化**: upstream Laravel Go skeleton にある `database/factories/` を追加し、User/Workspace/Issue/Discussion/PullRequest と post/reply graph を framework factory で作れるようにした。seeder testでの利用を開始し、今後の新規Laravel側testでは生SQLやlegacy store fixtureよりfactoryを優先する。
 - [x] **Laravel Go らしいリアーキテクチャ**: PR #158 で導入済みの strangler migration を土台に、Laravel Go で最初から書いた場合に近い skeleton layout / resource handler / services/actions 構成へ寄せる。固定軸は古典的 SSR とモダンブラウザ機能の利用で、Inertia/React 化は目的にしない。計画の正は `docs/sketch/ja/laravel-go-rearchitecture.md`。
   - [x] **リアーキテクチャ計画の記録**: upstream `laravel/go` v0.3.0 skeleton、同梱 skills、version-matched framework docs を再確認し、現行構成との差分・再検討する decisions・段階計画を `docs/sketch/ja/laravel-go-rearchitecture.md` と `docs/ja/decisions.md` に記録する。

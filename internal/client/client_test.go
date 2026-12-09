@@ -29,7 +29,7 @@ func newFixture(t *testing.T, token string) (*Client, *store.Store) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := httptest.NewServer(api.New(st, token, nil, database))
+	srv := httptest.NewServer(api.NewLaravel(token, nil, database))
 	t.Cleanup(srv.Close)
 	return New(srv.URL, token).In("default"), st
 }

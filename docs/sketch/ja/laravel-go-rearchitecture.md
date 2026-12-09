@@ -542,3 +542,9 @@ upstream skeletonに合わせて `database/factories` を追加し、User/Worksp
 factory testはworkspace/author/category/thread/pullの親graphが作られること、DB defaultのversionとtimestampが埋まることを確認する。zatudanはframeworkの `laraveltest` harnessではなくhttptest/bootstrap harnessを使っているため、direct test helperでは `factory.WithFaker` と `hash.MinRounds` でbcrypt costを落としたshared fakerをcontextへ入れる。seeder testの既存workspace作成もfactory経由へ変え、今後のLaravel側testでは生SQL/legacy store fixtureよりfactoryを優先する。
 
 fixed demo corpusはfactory化しない。demo dataは読み合わせたいnested fixtureと固定相対timestampを持つため、前回判断通り `database/demoseed` の明示SQLを正にする。factoriesはtestや将来の柔軟なfixture生成の既定であり、deterministic seed/master dataの置き換えではない。
+
+## 実装ログ: production API composition の store 非依存化（2026-12-09）
+
+`internal/api` のconstructorを `NewLaravel` / `NewClassic` に分けた。production serverとfeature helperは `NewLaravel` を使い、legacy storeをAPIへ渡さない。`NewLaravel` はdatabase必須でstoreをnilにするため、model/action分岐をすり抜けてlegacy storeを呼ぶ事故はtestでpanicとして検出できる。database bound testにあった巨大なlegacy-store spyはcompile-time/constructor境界へ置き換わったため削除した。
+
+classic standalone側は `NewClassic` を使う。full classic comparison corpus (`internal/web.New`) もこのconstructorへ寄せ、transitionalな `web.WithDatabase` を撤去した。これにより `/api/v1` のwire compatibilityは変えず、production compositionからlegacy store依存を1つ外せた。`internal/api` 自体はmachine-facing compatibility layerとして残る。

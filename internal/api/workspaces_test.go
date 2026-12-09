@@ -1,8 +1,6 @@
 package api
 
 import (
-	"context"
-	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -16,188 +14,6 @@ import (
 
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 )
-
-var errLegacyWorkspaceLookup = errors.New("legacy workspace store used")
-
-type workspaceStoreSpy struct{ *store.Store }
-
-func (workspaceStoreSpy) ListWorkspaces(context.Context) ([]*store.Workspace, error) {
-	return nil, errLegacyWorkspaceLookup
-}
-func (workspaceStoreSpy) WorkspaceRefBySlug(context.Context, string) (*store.Workspace, error) {
-	return nil, errLegacyWorkspaceLookup
-}
-func (workspaceStoreSpy) WorkspaceBySlug(context.Context, string) (*store.Workspace, error) {
-	return nil, errLegacyWorkspaceLookup
-}
-func (workspaceStoreSpy) CreateWorkspace(context.Context, store.WorkspaceInput) (int64, error) {
-	return 0, errLegacyWorkspaceLookup
-}
-func (workspaceStoreSpy) DeleteWorkspace(context.Context, string) error {
-	return errLegacyWorkspaceLookup
-}
-
-func (workspaceStoreSpy) APITokenUser(context.Context, string) (*store.User, error) {
-	return nil, errLegacyWorkspaceLookup
-}
-
-func (workspaceStoreSpy) ListIssues(context.Context, int64, store.ListFilter) ([]*store.Issue, int, error) {
-	return nil, 0, errLegacyWorkspaceLookup
-}
-func (workspaceStoreSpy) GetIssue(context.Context, int64) (*store.Issue, error) {
-	return nil, errLegacyWorkspaceLookup
-}
-func (workspaceStoreSpy) ListComments(context.Context, int64) ([]*store.Comment, error) {
-	return nil, errLegacyWorkspaceLookup
-}
-func (workspaceStoreSpy) LabelByName(context.Context, int64, string, string) (*store.Label, error) {
-	return nil, errLegacyWorkspaceLookup
-}
-func (workspaceStoreSpy) ListLabels(context.Context, int64, string) ([]*store.Label, error) {
-	return nil, errLegacyWorkspaceLookup
-}
-
-func (workspaceStoreSpy) GetLabel(context.Context, int64) (*store.Label, error) {
-	return nil, errLegacyWorkspaceLookup
-}
-func (workspaceStoreSpy) CreateLabel(context.Context, int64, string, store.LabelInput) (int64, error) {
-	return 0, errLegacyWorkspaceLookup
-}
-func (workspaceStoreSpy) UpdateLabel(context.Context, int64, store.LabelInput) error {
-	return errLegacyWorkspaceLookup
-}
-func (workspaceStoreSpy) ArchiveLabel(context.Context, int64, bool) error {
-	return errLegacyWorkspaceLookup
-}
-
-func (workspaceStoreSpy) CreateIssue(context.Context, int64, store.IssueInput, int64) (int64, error) {
-	return 0, errLegacyWorkspaceLookup
-}
-func (workspaceStoreSpy) PatchIssueInWorkspace(context.Context, int64, int64, store.IssuePatch) error {
-	return errLegacyWorkspaceLookup
-}
-func (workspaceStoreSpy) SetIssueStatus(context.Context, int64, string) error {
-	return errLegacyWorkspaceLookup
-}
-func (workspaceStoreSpy) DeleteIssue(context.Context, int64) error {
-	return errLegacyWorkspaceLookup
-}
-func (workspaceStoreSpy) GetComment(context.Context, int64, int64) (*store.Comment, error) {
-	return nil, errLegacyWorkspaceLookup
-}
-func (workspaceStoreSpy) CreateComment(context.Context, int64, string, int64) (int64, error) {
-	return 0, errLegacyWorkspaceLookup
-}
-func (workspaceStoreSpy) UpdateCommentVersion(context.Context, int64, int64, string, int64) error {
-	return errLegacyWorkspaceLookup
-}
-func (workspaceStoreSpy) DeleteComment(context.Context, int64, int64) error {
-	return errLegacyWorkspaceLookup
-}
-func (workspaceStoreSpy) SetCommentHidden(context.Context, int64, int64, string) error {
-	return errLegacyWorkspaceLookup
-}
-
-func (workspaceStoreSpy) ListDiscussions(context.Context, int64, store.DiscussionListFilter) ([]*store.Discussion, int, error) {
-	return nil, 0, errLegacyWorkspaceLookup
-}
-func (workspaceStoreSpy) GetDiscussion(context.Context, int64) (*store.Discussion, error) {
-	return nil, errLegacyWorkspaceLookup
-}
-func (workspaceStoreSpy) CreateDiscussion(context.Context, int64, store.DiscussionInput, int64) (int64, error) {
-	return 0, errLegacyWorkspaceLookup
-}
-func (workspaceStoreSpy) UpdateDiscussion(context.Context, int64, store.DiscussionInput) error {
-	return errLegacyWorkspaceLookup
-}
-func (workspaceStoreSpy) DeleteDiscussion(context.Context, int64) error {
-	return errLegacyWorkspaceLookup
-}
-func (workspaceStoreSpy) ListDiscussionThreads(context.Context, int64) ([]*store.DiscussionThread, error) {
-	return nil, errLegacyWorkspaceLookup
-}
-func (workspaceStoreSpy) CreateDiscussionThread(context.Context, int64, string, int64) (int64, error) {
-	return 0, errLegacyWorkspaceLookup
-}
-func (workspaceStoreSpy) CreateDiscussionComment(context.Context, int64, int64, string, int64) (int64, error) {
-	return 0, errLegacyWorkspaceLookup
-}
-func (workspaceStoreSpy) SetThreadAnswer(context.Context, int64, int64, bool) error {
-	return errLegacyWorkspaceLookup
-}
-func (workspaceStoreSpy) UpdateDiscussionThreadVersion(context.Context, int64, int64, string, int64) error {
-	return errLegacyWorkspaceLookup
-}
-func (workspaceStoreSpy) DeleteDiscussionThread(context.Context, int64, int64) error {
-	return errLegacyWorkspaceLookup
-}
-func (workspaceStoreSpy) SetDiscussionThreadHidden(context.Context, int64, int64, string) error {
-	return errLegacyWorkspaceLookup
-}
-func (workspaceStoreSpy) UpdateDiscussionCommentVersion(context.Context, int64, int64, int64, string, int64) error {
-	return errLegacyWorkspaceLookup
-}
-func (workspaceStoreSpy) DeleteDiscussionComment(context.Context, int64, int64, int64) error {
-	return errLegacyWorkspaceLookup
-}
-func (workspaceStoreSpy) SetDiscussionCommentHidden(context.Context, int64, int64, int64, string) error {
-	return errLegacyWorkspaceLookup
-}
-func (workspaceStoreSpy) ListDiscussionCategories(context.Context) ([]*store.DiscussionCategory, error) {
-	return nil, errLegacyWorkspaceLookup
-}
-
-func (workspaceStoreSpy) ListPullRequests(context.Context, store.PRListFilter) ([]*store.PullRequest, int, error) {
-	return nil, 0, errLegacyWorkspaceLookup
-}
-func (workspaceStoreSpy) GetPullRequest(context.Context, int64) (*store.PullRequest, error) {
-	return nil, errLegacyWorkspaceLookup
-}
-func (workspaceStoreSpy) CreatePullRequest(context.Context, store.PRInput, int64, func(int64) error) (int64, error) {
-	return 0, errLegacyWorkspaceLookup
-}
-func (workspaceStoreSpy) UpdatePullRequest(context.Context, int64, store.PRInput) error {
-	return errLegacyWorkspaceLookup
-}
-func (workspaceStoreSpy) DeletePullRequest(context.Context, int64) error {
-	return errLegacyWorkspaceLookup
-}
-func (workspaceStoreSpy) ClosePullRequest(context.Context, int64, string, string) error {
-	return errLegacyWorkspaceLookup
-}
-func (workspaceStoreSpy) ReopenPullRequest(context.Context, int64) error {
-	return errLegacyWorkspaceLookup
-}
-func (workspaceStoreSpy) MarkMerged(context.Context, int64, store.PRMergeInfo) error {
-	return errLegacyWorkspaceLookup
-}
-func (workspaceStoreSpy) ReserveMerge(context.Context, int64) (int64, error) {
-	return 0, errLegacyWorkspaceLookup
-}
-func (workspaceStoreSpy) ReleaseMerge(context.Context, int64, int64) error {
-	return errLegacyWorkspaceLookup
-}
-func (workspaceStoreSpy) MarkMergedWithReservation(context.Context, int64, store.PRMergeInfo, int64) error {
-	return errLegacyWorkspaceLookup
-}
-func (workspaceStoreSpy) ListPRComments(context.Context, int64) ([]*store.PRComment, error) {
-	return nil, errLegacyWorkspaceLookup
-}
-func (workspaceStoreSpy) GetPRComment(context.Context, int64, int64) (*store.PRComment, error) {
-	return nil, errLegacyWorkspaceLookup
-}
-func (workspaceStoreSpy) CreatePRComment(context.Context, int64, store.PRCommentInput, int64) (int64, error) {
-	return 0, errLegacyWorkspaceLookup
-}
-func (workspaceStoreSpy) UpdatePRCommentVersion(context.Context, int64, int64, string, int64) error {
-	return errLegacyWorkspaceLookup
-}
-func (workspaceStoreSpy) DeletePRComment(context.Context, int64, int64) error {
-	return errLegacyWorkspaceLookup
-}
-func (workspaceStoreSpy) SetPRCommentHidden(context.Context, int64, int64, string) error {
-	return errLegacyWorkspaceLookup
-}
 
 func TestWorkspaceEndpointsUseLaravelModelsWhenDatabaseIsBound(t *testing.T) {
 	database, err := db.Open(db.Config{URL: "sqlite:" + filepath.Join(t.TempDir(), "test.db")}, sqlite.Driver)
@@ -247,7 +63,7 @@ func TestWorkspaceEndpointsUseLaravelModelsWhenDatabaseIsBound(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateAPIToken: %v", err)
 	}
-	srv := httptest.NewServer(New(workspaceStoreSpy{st}, testToken, nil, database))
+	srv := httptest.NewServer(NewLaravel(testToken, nil, database))
 	t.Cleanup(srv.Close)
 
 	if code, _ := do(t, srv, "GET", "/api/v1/workspaces", ""); code != http.StatusOK {

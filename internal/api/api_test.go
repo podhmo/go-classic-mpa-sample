@@ -36,7 +36,7 @@ func newServer(t *testing.T) (*httptest.Server, *store.Store) {
 	if err != nil {
 		t.Fatalf("store.FromDB: %v", err)
 	}
-	srv := httptest.NewServer(New(st, testToken, nil, database))
+	srv := httptest.NewServer(NewLaravel(testToken, nil, database))
 	t.Cleanup(srv.Close)
 	return srv, st
 }

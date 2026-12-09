@@ -68,7 +68,7 @@ func newPullServer(t *testing.T) (*httptest.Server, *store.Store, *gitrepo.Repo)
 		t.Fatalf("store.Open: %v", err)
 	}
 	t.Cleanup(func() { st.Close() })
-	srv := httptest.NewServer(New(st, testToken, repo, nil))
+	srv := httptest.NewServer(NewClassic(st, testToken, repo))
 	t.Cleanup(srv.Close)
 	return srv, st, repo
 }
@@ -80,11 +80,10 @@ func TestPullsAPIUseLaravelModelsWhenDatabaseIsBound(t *testing.T) {
 		t.Fatalf("db.Open: %v", err)
 	}
 	t.Cleanup(func() { database.Close() })
-	st, err := store.FromDB(database.Pool())
-	if err != nil {
+	if _, err := store.FromDB(database.Pool()); err != nil {
 		t.Fatalf("store.FromDB: %v", err)
 	}
-	srv := httptest.NewServer(New(workspaceStoreSpy{st}, testToken, repo, database))
+	srv := httptest.NewServer(NewLaravel(testToken, repo, database))
 	t.Cleanup(srv.Close)
 
 	status, body := do(t, srv, "POST", "/api/v1/pulls", `{"base":"main","head":"feat/x","title":"model pull","body":"before"}`)
