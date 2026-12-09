@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"path/filepath"
 	"testing"
@@ -359,7 +360,7 @@ func TestMergeReservationAcrossConnections(t *testing.T) {
 	if err := s2.MarkMerged(ctx, id, info); !errors.Is(err, ErrMergeInProgress) {
 		t.Fatalf("tokenless mark during active lease err = %v", err)
 	}
-	if _, err := s1.db.ExecContext(ctx, "UPDATE pull_requests SET merging_at = ? WHERE id = ?", time.Now().Add(-mergeLease-time.Second).UnixNano(), id); err != nil {
+	if _, err := s1.db.ExecContext(ctx, "UPDATE pull_requests SET merge_token = ?, merge_expires_at = ? WHERE id = ?", int64(1), formatSQLiteTime(time.Now().Add(-time.Second)), id); err != nil {
 		t.Fatal(err)
 	}
 	if err := s2.MarkMerged(ctx, id, info); err != nil {
@@ -377,10 +378,46 @@ func TestMergeReservationAcrossConnections(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s1.db.ExecContext(ctx, "UPDATE pull_requests SET merging_at = ? WHERE id = ?", time.Now().Add(-mergeLease-time.Second).UnixNano(), id2); err != nil {
+	if _, err := s1.db.ExecContext(ctx, "UPDATE pull_requests SET merge_token = ?, merge_expires_at = ? WHERE id = ?", int64(1), formatSQLiteTime(time.Now().Add(-time.Second)), id2); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s2.ReserveMerge(ctx, id2); err != nil {
 		t.Fatalf("expired lease takeover: %v", err)
+	}
+}
+
+func TestMigrateV8SplitsMergeReservationTokenAndExpiry(t *testing.T) {
+	ctx := context.Background()
+	db, err := sql.Open("sqlite", ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	start := time.Unix(1700000000, 0).UTC()
+	if _, err := db.ExecContext(ctx, `CREATE TABLE pull_requests (id INTEGER PRIMARY KEY, merging_at INTEGER);
+		INSERT INTO pull_requests(id, merging_at) VALUES (1, ?)`, start.UnixNano()); err != nil {
+		t.Fatal(err)
+	}
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := migrateV8(ctx, tx); err != nil {
+		tx.Rollback()
+		t.Fatal(err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	var token int64
+	var expires nullSQLiteTime
+	if err := db.QueryRowContext(ctx, "SELECT merge_token, merge_expires_at FROM pull_requests WHERE id = 1").Scan(&token, &expires); err != nil {
+		t.Fatal(err)
+	}
+	if token != start.UnixNano() {
+		t.Fatalf("token = %d, want legacy merging_at %d", token, start.UnixNano())
+	}
+	if want := start.Add(mergeLease); !expires.Valid || !expires.Time.Equal(want) {
+		t.Fatalf("expires = %v (valid %v), want %v", expires.Time, expires.Valid, want)
 	}
 }

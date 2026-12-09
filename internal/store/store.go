@@ -213,6 +213,7 @@ var migrations = []func(ctx context.Context, tx *sql.Tx) error{
 	migrateV5, // pull_requests + pr_comments
 	migrateV6, // optimistic-concurrency version columns
 	migrateV7, // pull-request merge reservations
+	migrateV8, // merge reservation token/expiry split
 }
 
 // schemaVersion is the user_version a fully migrated database reports.
@@ -386,7 +387,8 @@ CREATE TABLE IF NOT EXISTS pull_requests (
 	merge_base_sha TEXT,                   -- merge-base at close/merge time
 	merge_sha TEXT,                        -- merged only: result commit
 	merge_method TEXT,                     -- merged only: merge|squash|rebase
-	merging_at INTEGER,                    -- merge-reservation lease token (Unix nano)
+	merge_token INTEGER,                   -- merge-reservation ownership token
+	merge_expires_at DATETIME,            -- merge-reservation expiry in UTC
 	created_at INTEGER NOT NULL,
 	updated_at INTEGER NOT NULL,
 	closed_at INTEGER
@@ -477,7 +479,51 @@ func migrateV7(ctx context.Context, tx *sql.Tx) error {
 	if n > 0 {
 		return nil
 	}
+	// Fresh schemas already carry the v8 token/expiry representation. They
+	// still pass through this migration because the schema is squashed into v1.
+	var split int
+	if err := tx.QueryRowContext(ctx,
+		"SELECT COUNT(*) FROM pragma_table_info('pull_requests') WHERE name = 'merge_token'").Scan(&split); err != nil {
+		return err
+	}
+	if split > 0 {
+		return nil
+	}
 	_, err := tx.ExecContext(ctx, "ALTER TABLE pull_requests ADD COLUMN merging_at INTEGER")
+	return err
+}
+
+// migrateV8 separates merge-reservation ownership from its expiry. The
+// legacy merging_at integer was both a token and a Unix-nano start time;
+// keeping token equality independent of timestamp precision makes the
+// representation safe to move to Laravel's datetime text encoding.
+func migrateV8(ctx context.Context, tx *sql.Tx) error {
+	var exists int
+	if err := tx.QueryRowContext(ctx,
+		"SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'pull_requests'").Scan(&exists); err != nil {
+		return err
+	}
+	if exists == 0 {
+		return nil
+	}
+	var n int
+	if err := tx.QueryRowContext(ctx,
+		"SELECT COUNT(*) FROM pragma_table_info('pull_requests') WHERE name = 'merge_token'").Scan(&n); err != nil {
+		return err
+	}
+	if n > 0 {
+		return nil
+	}
+	if _, err := tx.ExecContext(ctx, "ALTER TABLE pull_requests ADD COLUMN merge_token INTEGER"); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, "ALTER TABLE pull_requests ADD COLUMN merge_expires_at DATETIME"); err != nil {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, `UPDATE pull_requests
+		SET merge_token = merging_at,
+			merge_expires_at = datetime((merging_at / 1000000000.0) + 300, 'unixepoch')
+		WHERE merging_at IS NOT NULL`)
 	return err
 }
 

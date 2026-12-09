@@ -38,7 +38,7 @@ Laravel Go で最初から書いた形に寄せるため、persistence/auth は�
 | `discussion_threads.created_at/edited_at/hidden_at` | integer unix seconds / nullable | wall clock / moderation time | nullable datetime text | NULL を保って変換 |
 | `discussion_comments.created_at/edited_at/hidden_at` | integer unix seconds / nullable | wall clock / moderation time | nullable datetime text | NULL を保って変換 |
 | `pull_requests.created_at/updated_at/closed_at` | integer unix seconds / nullable | wall clock | nullable datetime text | NULL を保って変換 |
-| `pull_requests.merging_at` | integer unix nano | merge reservation lease token 兼時刻 | datetime + 独立 token | timestamp にそのまま写さない。`merge_token` と `merge_expires_at` に分離する |
+| `pull_requests.merging_at` | integer unix nano | merge reservation lease token 兼時刻 | `merge_token` + `merge_expires_at` datetime | **implemented**。timestamp にそのまま写さず token/expiryへ分離した |
 | `pr_comments.created_at/edited_at/hidden_at` | integer unix seconds / nullable | wall clock / moderation time | nullable datetime text | NULL を保って変換 |
 | `changes.created_at` | integer unix seconds | purge 用 wall clock | datetime text | ordering 自体は `seq` を使う。datetime化してよい |
 

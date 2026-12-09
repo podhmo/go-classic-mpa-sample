@@ -271,3 +271,9 @@ pull comment作成の diff anchor validation/snippet snapshot を `actions.Build
 ## 実装ログ: feature test の resource 分割（2026-12-09）
 
 4000行あった `tests/feature/app_test.go` を resource 単位の `shell_workspaces_labels_test.go`、`auth_test.go`、`issues_test.go`、`discussions_test.go`、`stale_validation_test.go` へ分け、共通の server/client/CSRF helper は `helpers_test.go` に残した。Goのtestは同一package内でhelperを共有できるため、移動だけで済み import は goimportsで再解決した。`pulls_test.go` や `discussion_detail_test.go` は既に分かれていたので触らない。
+
+## 実装ログ: merge reservation token/expiry 分離（2026-12-09）
+
+persistence/auth設計の最初の実装 slice として、pull merge reservationを legacy schema v8 で `merge_token` + `merge_expires_at DATETIME` へ分けた。tokenは random int64で、expiryはUTC SQLite datetime textである。既存 `merging_at` は後方互換のため残るが、新しい読み書きは参照しない。active lease判定は start time基準の nanosecond比較ではなく expiry基準になり、ownership equalityはdatetime precisionの影響を受けない。
+
+この過程で、modernc.org/sqliteが `DATETIME` 宣言列を `time.Time` で返し、`sql.NullString` scanでは Laravel/SQLite形式と異なる文字列化になることを確認した。`internal/store/nullSQLiteTime` は time.Time/string/[]byte を正規化する小さい scannerで、今後の timestamp migrationでも使う基盤になる。pitfallは `docs/ja/pitfalls.md` に記録した。

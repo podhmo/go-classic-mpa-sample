@@ -8,8 +8,10 @@ package store
 
 import (
 	"context"
+	"crypto/rand"
 	"database/sql"
 	"errors"
+	"math/big"
 	"strings"
 	"time"
 
@@ -283,9 +285,9 @@ func (s *Store) DeletePullRequest(ctx context.Context, id int64) error {
 		return err
 	}
 	defer tx.Rollback()
-	expiredBefore := time.Now().UTC().Add(-mergeLease).UnixNano()
+	now := formatSQLiteTime(time.Now().UTC())
 	res, err := tx.ExecContext(ctx,
-		"DELETE FROM pull_requests WHERE id = ? AND (merging_at IS NULL OR merging_at <= ?)", id, expiredBefore)
+		"DELETE FROM pull_requests WHERE id = ? AND (merge_expires_at IS NULL OR merge_expires_at <= ?)", id, now)
 	if err != nil {
 		return err
 	}
@@ -294,16 +296,16 @@ func (s *Store) DeletePullRequest(ctx context.Context, id int64) error {
 		return err
 	}
 	if n == 0 {
-		var merging sql.NullInt64
+		var expires nullSQLiteTime
 		err := tx.QueryRowContext(ctx,
-			"SELECT merging_at FROM pull_requests WHERE id = ?", id).Scan(&merging)
+			"SELECT merge_expires_at FROM pull_requests WHERE id = ?", id).Scan(&expires)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrNotFound
 		}
 		if err != nil {
 			return err
 		}
-		if merging.Valid && merging.Int64 > expiredBefore {
+		if expires.Valid && expires.Time.After(time.Now().UTC()) {
 			return ErrMergeInProgress
 		}
 		return ErrInvalidPRTransition
@@ -323,12 +325,12 @@ func (s *Store) ClosePullRequest(ctx context.Context, id int64, headSHA, mergeBa
 		return err
 	}
 	defer tx.Rollback()
-	expiredBefore := time.Now().UTC().Add(-mergeLease).UnixNano()
+	nowText := formatSQLiteTime(time.Now().UTC())
 	res, err := tx.ExecContext(ctx,
 		`UPDATE pull_requests SET status = 'closed', head_sha = ?, merge_base_sha = ?,
 			updated_at = ?, closed_at = ? WHERE id = ? AND status = 'open'
-			AND (merging_at IS NULL OR merging_at <= ?)`,
-		headSHA, mergeBaseSHA, time.Now().UTC().Unix(), time.Now().UTC().Unix(), id, expiredBefore)
+			AND (merge_expires_at IS NULL OR merge_expires_at <= ?)`,
+		headSHA, mergeBaseSHA, time.Now().UTC().Unix(), time.Now().UTC().Unix(), id, nowText)
 	if err != nil {
 		return err
 	}
@@ -340,16 +342,16 @@ func (s *Store) ClosePullRequest(ctx context.Context, id int64, headSHA, mergeBa
 		// Existence must be probed through the tx: :memory: pins a
 		// single connection, so s.db queries would deadlock here.
 		var status string
-		var merging sql.NullInt64
+		var expires nullSQLiteTime
 		err := tx.QueryRowContext(ctx,
-			"SELECT status, merging_at FROM pull_requests WHERE id = ?", id).Scan(&status, &merging)
+			"SELECT status, merge_expires_at FROM pull_requests WHERE id = ?", id).Scan(&status, &expires)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrNotFound
 		}
 		if err != nil {
 			return err
 		}
-		if status == PRStatusOpen && merging.Valid && merging.Int64 > expiredBefore {
+		if status == PRStatusOpen && expires.Valid && expires.Time.After(time.Now().UTC()) {
 			return ErrMergeInProgress
 		}
 		return ErrInvalidPRTransition
@@ -411,17 +413,21 @@ const (
 )
 
 // ReserveMerge takes the cross-process merge reservation for an open pull
-// request and returns its ownership token. The token is the reservation's
-// Unix-nano start time; collision with a prior reservation is practically
-// impossible and harmless because ownership is exercised serially.
+// request and returns its ownership token. The token is random and independent of the
+// reservation expiry, so datetime precision never affects ownership equality.
 func (s *Store) ReserveMerge(ctx context.Context, id int64) (int64, error) {
 	now := time.Now().UTC()
-	token := now.UnixNano()
-	expiredBefore := now.Add(-mergeLease).UnixNano()
+	tokenN, err := rand.Int(rand.Reader, big.NewInt(1<<62))
+	if err != nil {
+		return 0, err
+	}
+	token := tokenN.Int64() + 1
+	expires := formatSQLiteTime(now.Add(mergeLease))
+	nowText := formatSQLiteTime(now)
 	res, err := s.db.ExecContext(ctx,
-		`UPDATE pull_requests SET merging_at = ?
-			WHERE id = ? AND status = 'open' AND (merging_at IS NULL OR merging_at <= ?)`,
-		token, id, expiredBefore)
+		`UPDATE pull_requests SET merge_token = ?, merge_expires_at = ?
+			WHERE id = ? AND status = 'open' AND (merge_expires_at IS NULL OR merge_expires_at <= ?)`,
+		token, expires, id, nowText)
 	if err != nil {
 		return 0, err
 	}
@@ -433,9 +439,8 @@ func (s *Store) ReserveMerge(ctx context.Context, id int64) (int64, error) {
 		return token, nil
 	}
 	var status string
-	var merging sql.NullInt64
 	err = s.db.QueryRowContext(ctx,
-		"SELECT status, merging_at FROM pull_requests WHERE id = ?", id).Scan(&status, &merging)
+		"SELECT status FROM pull_requests WHERE id = ?", id).Scan(&status)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, ErrNotFound
 	}
@@ -452,7 +457,7 @@ func (s *Store) ReserveMerge(ctx context.Context, id int64) (int64, error) {
 // no longer owns the row, so a stale owner cannot clear a newer lease.
 func (s *Store) ReleaseMerge(ctx context.Context, id int64, token int64) error {
 	_, err := s.db.ExecContext(ctx,
-		"UPDATE pull_requests SET merging_at = NULL WHERE id = ? AND merging_at = ?",
+		"UPDATE pull_requests SET merge_token = NULL, merge_expires_at = NULL WHERE id = ? AND merge_token = ?",
 		id, token)
 	return err
 }
@@ -483,17 +488,17 @@ func (s *Store) MarkMergedWithReservation(ctx context.Context, id int64, info PR
 	defer tx.Rollback()
 	now := time.Now().UTC().Unix()
 	query := `UPDATE pull_requests SET status = 'merged', merge_sha = ?, merge_method = ?,
-		head_sha = ?, merge_base_sha = ?, merging_at = NULL, updated_at = ?, closed_at = ?
+		head_sha = ?, merge_base_sha = ?, merge_token = NULL, merge_expires_at = NULL, updated_at = ?, closed_at = ?
 		WHERE id = ? AND status = 'open'`
 	if token == 0 {
-		query += " AND (merging_at IS NULL OR merging_at <= ?)"
+		query += " AND (merge_expires_at IS NULL OR merge_expires_at <= ?)"
 	}
 	args := []any{info.MergeSHA, info.MergeMethod, info.HeadSHA, info.MergeBaseSHA, now, now, id}
 	if token > 0 {
-		query += " AND merging_at = ?"
+		query += " AND merge_token = ?"
 		args = append(args, token)
 	} else {
-		args = append(args, time.Now().UTC().Add(-mergeLease).UnixNano())
+		args = append(args, formatSQLiteTime(time.Now().UTC()))
 	}
 	res, err := tx.ExecContext(ctx, query, args...)
 	if err != nil {
@@ -507,9 +512,10 @@ func (s *Store) MarkMergedWithReservation(ctx context.Context, id int64, info PR
 		// Existence must be probed through the tx: :memory: pins a
 		// single connection, so s.db queries would deadlock here.
 		var status string
-		var merging sql.NullInt64
+		var mergeToken sql.NullInt64
+		var expires nullSQLiteTime
 		err := tx.QueryRowContext(ctx,
-			"SELECT status, merging_at FROM pull_requests WHERE id = ?", id).Scan(&status, &merging)
+			"SELECT status, merge_token, merge_expires_at FROM pull_requests WHERE id = ?", id).Scan(&status, &mergeToken, &expires)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrNotFound
 		}
@@ -519,7 +525,7 @@ func (s *Store) MarkMergedWithReservation(ctx context.Context, id int64, info PR
 		if status != PRStatusOpen {
 			return ErrInvalidPRTransition
 		}
-		if (token > 0 && (!merging.Valid || merging.Int64 != token)) || (token == 0 && merging.Valid && merging.Int64 > time.Now().UTC().Add(-mergeLease).UnixNano()) {
+		if (token > 0 && (!mergeToken.Valid || mergeToken.Int64 != token)) || (token == 0 && expires.Valid && expires.Time.After(time.Now().UTC())) {
 			return ErrMergeInProgress
 		}
 		return ErrInvalidPRTransition

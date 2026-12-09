@@ -105,5 +105,6 @@
 - Laravel Go v0.3.0 の custom `Errors.Render` は validation `InputError` の redirect-back handling より先に呼ばれる。何でも styled error view にすると必須フォームまで 422 page になるため、`InputError` は必ず nil を返して framework default へ戻す。
 - Laravel Go v0.3.0 で custom `Errors.Render` が response を返すと、default rendererが行う `web.Error.Header` の copy を通らない。CSRF mismatch の `X-CSRF-Error` などを落とさないよう、custom render response へ明示的に引き継ぐ。
 - Laravel Go model の `time.Time` column は SQLite では text datetime を期待し、Unix seconds INTEGER は scan error になる。SQLite の型宣言が INTEGER でも `model.Create` は text datetime を書き込むため、未変換 DB に一部だけ model create すると integer/text mixed data になる。
+- modernc.org/sqlite は列宣言が `DATETIME` だと stored text を `time.Time` として返す。`sql.NullString` に scan すると `2006-01-02T15:04:05Z` 風の文字列化になり、Laravel/SQLite へ書く `2006-01-02 15:04:05` 形式との文字列比較を壊す。datetime column を読む側は `time.Time`/string/[]byte を受ける専用 scannerで `time.Time` へ正規化する。
 - Laravel Go の `TrimStrings` は query/body input の文字列を一律 trim する。git path のような byte-exact な machine value を hidden field で受ける場合は `TrimStrings{Except: []string{"path"}}` のように field 単位で除外しないと、前後空白を含む正当なファイル名が別物へ変わる。
 - HTML id 用に path の記号を全部 `-` へ潰す sanitize は injective ではない。`docs-api.md` と `docs/api.md` が同じ id になるので、escape 自体も encoded byte へ逃がす可逆な encoding（非英数字を `-xx` hex）か十分な collision resistance を持つ表現にする。
