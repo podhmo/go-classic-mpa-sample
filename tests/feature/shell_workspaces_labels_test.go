@@ -247,7 +247,7 @@ func TestWorkspaceLayoutShowsLegacySessionUser(t *testing.T) {
 	defer srv.Close()
 	client := experimentClient(t)
 
-	hash, err := auth.HashPassword("password")
+	hash, err := auth.HashBcryptPassword("password")
 	if err != nil {
 		t.Fatalf("HashPassword: %v", err)
 	}

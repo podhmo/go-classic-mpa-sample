@@ -155,14 +155,14 @@ func (s *Store) SeedDemoData(ctx context.Context) error {
 	}
 
 	// The demo account lets people try the login flow out of the box. The
-	// argon2id hash is computed at runtime; no credential literal is stored
+	// bcrypt hash is computed at runtime; no credential literal is stored
 	// in the source.
-	demoHash, err := auth.HashPassword("demo")
+	demoHash, err := auth.HashBcryptPassword("demo")
 	if err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx,
-		`INSERT INTO users(name, password_hash, created_at)
+		`INSERT INTO users(name, password, created_at)
 			SELECT 'demo', ?, ?
 			WHERE NOT EXISTS (SELECT 1 FROM users WHERE name = 'demo')`,
 		demoHash, sqliteNow()); err != nil {

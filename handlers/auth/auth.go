@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"go.laravel.com/hash"
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
 	lweb "go.laravel.com/web"
@@ -59,7 +60,7 @@ func (f *registerInput) Rules() validation.Rules {
 			rule.Bail,
 			rule.Required.Message(legacyweb.MessageText(f.lang, "PasswordRequired")),
 			rule.Min(legacyweb.MinAuthPasswordRunes).Message(fmt.Sprintf(legacyweb.MessageText(f.lang, "AuthPasswordShort"), legacyweb.MinAuthPasswordRunes)),
-			rule.Max(legacyweb.MaxAuthPasswordRunes).Message(fmt.Sprintf(legacyweb.MessageText(f.lang, "AuthPasswordTooLong"), legacyweb.MaxAuthPasswordRunes)),
+			hash.Password.Message(legacyweb.MessageText(f.lang, "AuthPasswordTooLong")),
 		),
 	)
 }
@@ -122,7 +123,7 @@ func Register(r *lweb.Request) *lweb.Response {
 	}
 	next := legacyweb.SafeNext(form.Next)
 
-	hash, err := passwordauth.HashPassword(form.Password)
+	hash, err := passwordauth.HashBcryptPassword(form.Password)
 	if err != nil {
 		return lweb.Fail(err)
 	}

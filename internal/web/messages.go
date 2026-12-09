@@ -292,7 +292,7 @@ type messages struct {
 	AuthOtherRegister   string
 	AuthNameTooLong     string // args: limit
 	AuthPasswordShort   string // args: limit
-	AuthPasswordTooLong string // args: limit
+	AuthPasswordTooLong string
 	AuthNameTaken       string
 	AuthLoginFailed     string
 

@@ -110,3 +110,7 @@
 - modernc.org/sqlite は列宣言が `DATETIME` だと stored text を `time.Time` として返す。`sql.NullString` に scan すると `2006-01-02T15:04:05Z` 風の文字列化になり、Laravel/SQLite へ書く `2006-01-02 15:04:05` 形式との文字列比較を壊す。datetime column を読む側は `time.Time`/string/[]byte を受ける専用 scannerで `time.Time` へ正規化する。
 - Laravel Go の `TrimStrings` は query/body input の文字列を一律 trim する。git path のような byte-exact な machine value を hidden field で受ける場合は `TrimStrings{Except: []string{"path"}}` のように field 単位で除外しないと、前後空白を含む正当なファイル名が別物へ変わる。
 - HTML id 用に path の記号を全部 `-` へ潰す sanitize は injective ではない。`docs-api.md` と `docs/api.md` が同じ id になるので、escape 自体も encoded byte へ逃がす可逆な encoding（非英数字を `-xx` hex）か十分な collision resistance を持つ表現にする。
+
+## Laravel auth/password
+
+- **bcryptの72バイト制限は文字数ではない**: Laravel validationの `rule.Max(72)` は Unicode character数を数えるため、multi-byte passwordは72文字未満でも72バイトを超えて `hash.Make` が失敗する。password fieldには `hash.Password` 相当の byte-length ruleを使う。既存の長い Argon2id passwordはbcryptへ移せないので、login-time migrationでは変換をskipしてlegacy hashを残す必要がある。

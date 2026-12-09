@@ -31,12 +31,14 @@ type User struct {
 	CreatedAt time.Time
 }
 
-// CreateUser inserts a user with a pre-computed PHC password hash (see
-// internal/auth.HashPassword). Returns ErrDuplicateName when the name is
-// already taken.
+const maxBcryptPasswordBytes = 72
+
+// CreateUser inserts a user with a pre-computed bcrypt password hash (see
+// internal/auth.HashBcryptPassword). Returns ErrDuplicateName when the name
+// is already taken.
 func (s *Store) CreateUser(ctx context.Context, name, passwordHash string) (int64, error) {
 	res, err := s.db.ExecContext(ctx,
-		"INSERT INTO users(name, password_hash, created_at) VALUES(?, ?, ?)",
+		"INSERT INTO users(name, password, created_at) VALUES(?, ?, ?)",
 		name, passwordHash, sqliteNow())
 	if err != nil {
 		var sqliteErr *sqliteDriver.Error
@@ -87,11 +89,11 @@ func (s *Store) UserByID(ctx context.Context, id int64) (*User, error) {
 // ErrInvalidCredentials for both failure modes.
 func (s *Store) AuthenticateUser(ctx context.Context, name, password string) (*User, error) {
 	var u User
-	var hash string
+	var legacyHash, bcryptHash sql.NullString
 	var created nullSQLiteTime
 	err := s.db.QueryRowContext(ctx,
-		"SELECT id, name, password_hash, created_at FROM users WHERE name = ?", name).
-		Scan(&u.ID, &u.Name, &hash, &created)
+		"SELECT id, name, password_hash, password, created_at FROM users WHERE name = ?", name).
+		Scan(&u.ID, &u.Name, &legacyHash, &bcryptHash, &created)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrInvalidCredentials
 	}
@@ -99,8 +101,28 @@ func (s *Store) AuthenticateUser(ctx context.Context, name, password string) (*U
 		return nil, err
 	}
 	u.CreatedAt = created.Time
-	if !auth.VerifyPassword(password, hash) {
+	if bcryptHash.Valid && bcryptHash.String != "" {
+		if !auth.VerifyBcryptPassword(password, bcryptHash.String) {
+			return nil, ErrInvalidCredentials
+		}
+		return &u, nil
+	}
+	if !legacyHash.Valid || !auth.VerifyPassword(password, legacyHash.String) {
 		return nil, ErrInvalidCredentials
+	}
+	// Bcrypt cannot represent passwords longer than 72 bytes. Legacy Argon2id
+	// users above that limit keep their old hash until they change password;
+	// new registrations reject them at validation time.
+	if len(password) > maxBcryptPasswordBytes {
+		return &u, nil
+	}
+	migrated, err := auth.HashBcryptPassword(password)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := s.db.ExecContext(ctx,
+		"UPDATE users SET password = ?, password_hash = NULL WHERE id = ?", migrated, u.ID); err != nil {
+		return nil, err
 	}
 	return &u, nil
 }

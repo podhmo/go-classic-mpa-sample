@@ -64,7 +64,7 @@ func TestLaravelRegisterFlowIssuesLegacySession(t *testing.T) {
 		`autocomplete="new-password"`,
 		`autocomplete="username"`,
 		`minlength="8"`,
-		`maxlength="256"`,
+		`maxlength="72"`,
 		`href="/login?next=%2Fw%2Fdefault%2Fissues%2F3"`,
 	} {
 		if !strings.Contains(form, want) {
@@ -76,7 +76,7 @@ func TestLaravelRegisterFlowIssuesLegacySession(t *testing.T) {
 	res, err = client.PostForm(srv.URL+"/register", url.Values{
 		"_token":   {token},
 		"name":     {"  alice  "},
-		"password": {strings.Repeat("ぱ", 256)},
+		"password": {strings.Repeat("ぱ", 24)},
 		"next":     {"/w/default/issues/3"},
 	})
 	if err != nil {
@@ -163,7 +163,7 @@ func TestLaravelRegisterValidationContract(t *testing.T) {
 	defer srv.Close()
 	client := experimentClient(t)
 
-	hash, err := auth.HashPassword("password123")
+	hash, err := auth.HashBcryptPassword("password123")
 	if err != nil {
 		t.Fatalf("HashPassword: %v", err)
 	}
@@ -198,9 +198,9 @@ func TestLaravelRegisterValidationContract(t *testing.T) {
 		},
 		{
 			name:     "long password",
-			form:     url.Values{"name": {"bob"}, "password": {strings.Repeat("ぱ", 257)}, "next": {"/w/default/issues"}},
-			want:     "Password must be 256 characters or fewer.",
-			password: strings.Repeat("ぱ", 257),
+			form:     url.Values{"name": {"bob"}, "password": {strings.Repeat("ぱ", 25)}, "next": {"/w/default/issues"}},
+			want:     "Password must be 72 bytes or fewer.",
+			password: strings.Repeat("ぱ", 25),
 		},
 		{
 			name:    "long unicode name",
@@ -243,7 +243,7 @@ func TestLaravelLoginIssuesLegacySession(t *testing.T) {
 	defer srv.Close()
 	client := experimentClient(t)
 
-	hash, err := auth.HashPassword("password")
+	hash, err := auth.HashBcryptPassword("password")
 	if err != nil {
 		t.Fatalf("HashPassword: %v", err)
 	}
@@ -310,7 +310,7 @@ func TestLaravelLoginValidationAndFailureUseRedirectBack(t *testing.T) {
 	defer srv.Close()
 	client := experimentClient(t)
 
-	hash, err := auth.HashPassword("password")
+	hash, err := auth.HashBcryptPassword("password")
 	if err != nil {
 		t.Fatalf("HashPassword: %v", err)
 	}
@@ -361,7 +361,7 @@ func TestLaravelLogoutDeletesLegacySession(t *testing.T) {
 	defer srv.Close()
 	client := experimentClient(t)
 
-	hash, err := auth.HashPassword("password")
+	hash, err := auth.HashBcryptPassword("password")
 	if err != nil {
 		t.Fatalf("HashPassword: %v", err)
 	}
@@ -419,7 +419,7 @@ func TestLaravelLogoutKeepsLegacyTokenlessSameOriginContract(t *testing.T) {
 	defer srv.Close()
 	client := experimentClient(t)
 
-	hash, err := auth.HashPassword("password")
+	hash, err := auth.HashBcryptPassword("password")
 	if err != nil {
 		t.Fatalf("HashPassword: %v", err)
 	}

@@ -947,7 +947,7 @@ func (f *fakeStore) userByName(name string) *fakeUser {
 // addUser is a test helper that registers a user with a real password.
 func (f *fakeStore) addUser(t *testing.T, name, password string) *store.User {
 	t.Helper()
-	hash, err := auth.HashPassword(password)
+	hash, err := auth.HashBcryptPassword(password)
 	if err != nil {
 		t.Fatalf("auth.HashPassword: %v", err)
 	}
@@ -1051,7 +1051,7 @@ func (f *fakeStore) AuthenticateUser(_ context.Context, name, password string) (
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	fu := f.userByName(name)
-	if fu == nil || !auth.VerifyPassword(password, fu.passwordHash) {
+	if fu == nil || !auth.VerifyBcryptPassword(password, fu.passwordHash) {
 		return nil, store.ErrInvalidCredentials
 	}
 	u := fu.user

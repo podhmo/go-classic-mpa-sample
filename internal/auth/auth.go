@@ -19,6 +19,7 @@ import (
 	"strings"
 
 	"golang.org/x/crypto/argon2"
+	"golang.org/x/crypto/bcrypt"
 )
 
 // Argon2id parameters for new hashes, per current OWASP guidance.
@@ -70,6 +71,25 @@ func VerifyPassword(password, encoded string) bool {
 	}
 	got := argon2.IDKey([]byte(password), salt, uint32(time), uint32(memory), uint8(threads), uint32(len(want)))
 	return subtle.ConstantTimeCompare(got, want) == 1
+}
+
+// HashBcryptPassword returns a bcrypt hash in Laravel's $2y$ form. Go's
+// bcrypt implementation writes $2a$; the hash body is compatible.
+func HashBcryptPassword(password string) (string, error) {
+	hashed, err := bcrypt.GenerateFromPassword([]byte(password), 12)
+	if err != nil {
+		return "", err
+	}
+	return "$2y$" + strings.TrimPrefix(string(hashed), "$2a$"), nil
+}
+
+// VerifyBcryptPassword reports whether password matches a $2y$/$2a$ bcrypt
+// hash. Laravel auth accepts the same representation.
+func VerifyBcryptPassword(password, encoded string) bool {
+	if strings.HasPrefix(encoded, "$2y$") {
+		encoded = "$2a$" + encoded[4:]
+	}
+	return bcrypt.CompareHashAndPassword([]byte(encoded), []byte(password)) == nil
 }
 
 // NewToken returns a new opaque session token: 32 bytes of crypto/rand

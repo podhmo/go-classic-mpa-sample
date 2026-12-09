@@ -2,7 +2,9 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -13,7 +15,7 @@ func TestCreateUserAndAuthenticate(t *testing.T) {
 	s := newTestStore(t)
 	ctx := context.Background()
 
-	hash, err := auth.HashPassword("correct horse")
+	hash, err := auth.HashBcryptPassword("correct horse")
 	if err != nil {
 		t.Fatalf("HashPassword: %v", err)
 	}
@@ -56,7 +58,7 @@ func TestCreateUserAndAuthenticate(t *testing.T) {
 func TestCreateUserDuplicateName(t *testing.T) {
 	s := newTestStore(t)
 	ctx := context.Background()
-	hash, _ := auth.HashPassword("pw")
+	hash, _ := auth.HashBcryptPassword("pw")
 
 	if _, err := s.CreateUser(ctx, "Bob", hash); err != nil {
 		t.Fatalf("CreateUser: %v", err)
@@ -71,7 +73,7 @@ func TestCreateUserDuplicateName(t *testing.T) {
 func TestSessionLifecycle(t *testing.T) {
 	s := newTestStore(t)
 	ctx := context.Background()
-	hash, _ := auth.HashPassword("pw")
+	hash, _ := auth.HashBcryptPassword("pw")
 	uid, err := s.CreateUser(ctx, "carol", hash)
 	if err != nil {
 		t.Fatalf("CreateUser: %v", err)
@@ -120,7 +122,7 @@ func TestSessionLifecycle(t *testing.T) {
 func TestSessionExpiryAndRenewal(t *testing.T) {
 	s := newTestStore(t)
 	ctx := context.Background()
-	hash, _ := auth.HashPassword("pw")
+	hash, _ := auth.HashBcryptPassword("pw")
 	uid, _ := s.CreateUser(ctx, "dave", hash)
 	insert := func(token string, createdAt, expiresAt time.Time) {
 		t.Helper()
@@ -195,7 +197,7 @@ func TestSessionExpiryAndRenewal(t *testing.T) {
 func TestUserByName(t *testing.T) {
 	s := newTestStore(t)
 	ctx := context.Background()
-	hash, _ := auth.HashPassword("pw")
+	hash, _ := auth.HashBcryptPassword("pw")
 	if _, err := s.CreateUser(ctx, "dave", hash); err != nil {
 		t.Fatalf("CreateUser: %v", err)
 	}
@@ -218,7 +220,7 @@ func TestUserByName(t *testing.T) {
 func TestAPITokenLifecycle(t *testing.T) {
 	s := newTestStore(t)
 	ctx := context.Background()
-	hash, _ := auth.HashPassword("pw")
+	hash, _ := auth.HashBcryptPassword("pw")
 	uid, err := s.CreateUser(ctx, "erin", hash)
 	if err != nil {
 		t.Fatalf("CreateUser: %v", err)
@@ -277,7 +279,7 @@ func TestAPITokenLifecycle(t *testing.T) {
 func TestListAndDeleteAPITokenByID(t *testing.T) {
 	s := newTestStore(t)
 	ctx := context.Background()
-	hash, _ := auth.HashPassword("pw")
+	hash, _ := auth.HashBcryptPassword("pw")
 	uid, err := s.CreateUser(ctx, "frank", hash)
 	if err != nil {
 		t.Fatalf("CreateUser: %v", err)
@@ -322,5 +324,173 @@ func TestListAndDeleteAPITokenByID(t *testing.T) {
 	}
 	if err := s.DeleteAPITokenByID(ctx, "not-a-real-hash"); !errors.Is(err, ErrNotFound) {
 		t.Errorf("DeleteAPITokenByID unknown: err = %v, want ErrNotFound", err)
+	}
+}
+
+func TestAuthenticateMigratesLegacyArgonPassword(t *testing.T) {
+	s := newTestStore(t)
+	ctx := context.Background()
+	legacy, err := auth.HashPassword("correct horse")
+	if err != nil {
+		t.Fatalf("legacy HashPassword: %v", err)
+	}
+	res, err := s.db.ExecContext(ctx,
+		"INSERT INTO users(name, password_hash, created_at) VALUES('legacy', ?, ?)", legacy, sqliteNow())
+	if err != nil {
+		t.Fatalf("insert legacy user: %v", err)
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := s.AuthenticateUser(ctx, "legacy", "wrong"); !errors.Is(err, ErrInvalidCredentials) {
+		t.Fatalf("wrong legacy password err = %v", err)
+	}
+	u, err := s.AuthenticateUser(ctx, "legacy", "correct horse")
+	if err != nil {
+		t.Fatalf("legacy login: %v", err)
+	}
+	if u.ID != id {
+		t.Fatalf("legacy login id = %d, want %d", u.ID, id)
+	}
+	var migrated, old sql.NullString
+	if err := s.db.QueryRowContext(ctx, "SELECT password, password_hash FROM users WHERE id = ?", id).Scan(&migrated, &old); err != nil {
+		t.Fatal(err)
+	}
+	if !migrated.Valid || !auth.VerifyBcryptPassword("correct horse", migrated.String) {
+		t.Fatalf("migrated bcrypt password = %q", migrated.String)
+	}
+	if old.Valid {
+		t.Fatalf("legacy hash remains after migration: %q", old.String)
+	}
+	if _, err := s.AuthenticateUser(ctx, "legacy", "correct horse"); err != nil {
+		t.Fatalf("bcrypt login after migration: %v", err)
+	}
+}
+
+func TestAuthenticateLegacyPasswordLongerThanBcryptLimitDoesNotMigrate(t *testing.T) {
+	s := newTestStore(t)
+	ctx := context.Background()
+	password := strings.Repeat("x", maxBcryptPasswordBytes+1)
+	legacy, err := auth.HashPassword(password)
+	if err != nil {
+		t.Fatalf("legacy HashPassword: %v", err)
+	}
+	if _, err := s.db.ExecContext(ctx,
+		"INSERT INTO users(name, password_hash, created_at) VALUES('long-legacy', ?, ?)", legacy, sqliteNow()); err != nil {
+		t.Fatalf("insert legacy user: %v", err)
+	}
+
+	if _, err := s.AuthenticateUser(ctx, "long-legacy", password); err != nil {
+		t.Fatalf("long legacy password login: %v", err)
+	}
+	var migrated, old sql.NullString
+	if err := s.db.QueryRowContext(ctx,
+		"SELECT password, password_hash FROM users WHERE name = 'long-legacy'").Scan(&migrated, &old); err != nil {
+		t.Fatal(err)
+	}
+	if migrated.Valid {
+		t.Fatalf("overlong legacy password was migrated to bcrypt: %q", migrated.String)
+	}
+	if !old.Valid {
+		t.Fatal("overlong legacy password lost its Argon2id hash")
+	}
+}
+
+func TestMigrateV10UsersPasswordColumnsAreNullable(t *testing.T) {
+	ctx := context.Background()
+	db, err := sql.Open("sqlite", ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.ExecContext(ctx, `CREATE TABLE users (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+		password_hash TEXT NOT NULL,
+		created_at DATETIME NOT NULL
+	);
+	INSERT INTO users(name, password_hash, created_at) VALUES ('legacy', 'argon', '2026-01-01 00:00:00')`); err != nil {
+		t.Fatal(err)
+	}
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := migrateV10(ctx, tx); err != nil {
+		tx.Rollback()
+		t.Fatal(err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx,
+		"INSERT INTO users(name, password_hash, password, created_at) VALUES ('new', NULL, NULL, '2026-01-01 00:00:00')"); err != nil {
+		t.Fatalf("nullable password columns: %v", err)
+	}
+	var legacyHash, password sql.NullString
+	if err := db.QueryRowContext(ctx, "SELECT password_hash, password FROM users WHERE name = 'legacy'").Scan(&legacyHash, &password); err != nil {
+		t.Fatal(err)
+	}
+	if !legacyHash.Valid || legacyHash.String != "argon" || password.Valid {
+		t.Fatalf("legacy row after rebuild: hash=%v password=%v", legacyHash, password)
+	}
+
+	// AUTOINCREMENT history survives even when the copied table is empty.
+	if _, err := db.ExecContext(ctx, "DELETE FROM users"); err != nil {
+		t.Fatal(err)
+	}
+	tx, err = db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := migrateV10(ctx, tx); err != nil {
+		tx.Rollback()
+		t.Fatal(err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestMigrateV10PreservesAutoincrementWhenUsersEmpty(t *testing.T) {
+	ctx := context.Background()
+	db, err := sql.Open("sqlite", ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.ExecContext(ctx, `CREATE TABLE users (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+		password_hash TEXT NOT NULL,
+		created_at DATETIME NOT NULL
+	);
+	INSERT INTO users(name, password_hash, created_at) VALUES ('gone', 'argon', '2026-01-01 00:00:00');
+	DELETE FROM users`); err != nil {
+		t.Fatal(err)
+	}
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := migrateV10(ctx, tx); err != nil {
+		tx.Rollback()
+		t.Fatal(err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	res, err := db.ExecContext(ctx, "INSERT INTO users(name, created_at) VALUES ('next', '2026-01-01 00:00:00')")
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if id != 2 {
+		t.Fatalf("next id = %d, want 2 (AUTOINCREMENT history preserved)", id)
 	}
 }

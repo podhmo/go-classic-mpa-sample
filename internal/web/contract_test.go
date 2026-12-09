@@ -26,7 +26,7 @@ func TestIssueContractFakeStore(t *testing.T) {
 			},
 			SeedUser: func(tb testing.TB, name string) int64 {
 				tb.Helper()
-				hash, err := auth.HashPassword("password123")
+				hash, err := auth.HashBcryptPassword("password123")
 				if err != nil {
 					tb.Fatalf("HashPassword: %v", err)
 				}

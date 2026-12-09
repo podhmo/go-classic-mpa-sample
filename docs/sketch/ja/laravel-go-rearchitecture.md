@@ -293,3 +293,11 @@ Laravel側の sqlite driverを初めて applicationへ配線し、`zatudan -db` 
 upstreamでは migrationは `migrate` commandが実行するもので、server startupの自動実行ではない。一方 zatudanは `store.Open` 以来 database初期化を自動化しているため、bootstrap構築直後に `db.Migrator` を走らせ、`zatudan init` も同じ migrationを通すことにした。これにより init reportに `laravel_sessions` と Laravelの `migrations` tableが現れる。`session.CreateTable` が `cfg.Session.Table` を app-scoped configから読む点はpitfallとして記録した。
 
 feature testの既定 serverは file DB + Laravel database sessionを使う構成へ寄せ、validation redirect-back後に `laravel_sessions` rowが残ることを直接確認するtestを追加した。large markdown flashを cookieへ入れないという以前の判断は維持しつつ、memory-onlyではなく SQLiteへ永続化する土台ができた。なお Laravel cookie encryption keyはまだ bootごとの random keyなので、login sessionを Laravel authへ移す前に persistent key設計が必要である。
+
+## 実装ログ: password hash の login-time migration 準備（2026-12-09）
+
+legacy schema v10 として `users` tableを rebuildし、`password_hash`（legacy Argon2id PHC、nullable）と `password`（Laravel compatible bcrypt、nullable）を分けた。SQLiteでは既存列の `NOT NULL` を緩められないため table rebuildになり、`users` を参照する child table があるので `PRAGMA foreign_keys=OFF` の dedicated connection migrationを使う。`AUTOINCREMENT` の `sqlite_sequence` もコピーし、全 row を削除した users tableでも id再利用を防ぐ。
+
+新規 user は cost 12の `$2y$` bcryptで `password` に入る。login は `password` があればbcrypt、なければlegacy Argon2idで検証し、成功時にbcryptへ書き換えてlegacy hashを消す。bcryptは72バイトまでしか表現できないため、72バイトを超える既存 password は loginを通すが migrationしない。新規 register validation は従来の256 rune上限を撤回し、Laravelの `hash.Password` と同じく72バイト上限に寄せた。`rule.Max(72)` は Unicode character数を数えるだけで不十分な点に注意が必要である。
+
+このsliceはまだ Laravel `auth.Session` へ login stateを載せていない。browser loginは legacy opaque token cookie/session tableのままで、次は persistent key設計と Laravel auth session への橋渡しである。

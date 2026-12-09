@@ -19,7 +19,7 @@
 
   <div class="field">
     <label for="f-password">{{AuthPassword}} <span class="req" aria-hidden="true">*</span></label>
-    <input type="password" id="f-password" name="password" required autocomplete="{{if .NewPassword}}new-password{{else}}current-password{{end}}"{{if .NewPassword}} minlength="8"{{end}}{{if .PasswordError}} aria-invalid="true" aria-describedby="f-password-error"{{if not .NameError}} autofocus{{end}}{{else}} aria-invalid="false"{{end}}>
+    <input type="password" id="f-password" name="password" required autocomplete="{{if .NewPassword}}new-password{{else}}current-password{{end}}"{{if .NewPassword}} minlength="8" maxlength="72"{{end}}{{if .PasswordError}} aria-invalid="true" aria-describedby="f-password-error"{{if not .NameError}} autofocus{{end}}{{else}} aria-invalid="false"{{end}}>
     <p class="field-error{{if not .PasswordError}} field-error-pending{{end}}" id="f-password-error">{{or .PasswordError (PasswordRequired)}}</p>
     {{if .NewPassword}}<p class="field-hint" id="f-password-hint">{{AuthPasswordHint}}</p>{{end}}
   </div>

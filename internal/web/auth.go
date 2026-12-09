@@ -23,8 +23,9 @@ const (
 	// minPasswordRunes is the only password complexity rule — a local app
 	// needs no more (docs/sketch/ja/accounts.md).
 	minPasswordRunes = 8
-	// maxPasswordRunes bounds the input argon2 hashes server-side.
-	maxPasswordRunes = 256
+	// maxPasswordBytes is bcrypt's input limit. rule.Max counts characters,
+	// so this byte limit is checked separately.
+	maxPasswordBytes = 72
 	// failedLoginDelay slows online brute-forcing and reduces the timing
 	// gap between "no such user" and "wrong password". A real rate limit
 	// is out of scope.
@@ -36,8 +37,8 @@ const (
 	MaxAuthNameRunes = maxNameRunes
 	// MinAuthPasswordRunes is the minimum password length in both auth implementations.
 	MinAuthPasswordRunes = minPasswordRunes
-	// MaxAuthPasswordRunes is the maximum password length in both auth implementations.
-	MaxAuthPasswordRunes = maxPasswordRunes
+	// MaxAuthPasswordBytes is the maximum password size in both auth implementations.
+	MaxAuthPasswordBytes = maxPasswordBytes
 )
 
 // authFormPage is the shared view model for the register and login forms.
@@ -165,15 +166,15 @@ func (h *handler) register(w http.ResponseWriter, r *http.Request) {
 		page.PasswordError = msgFor(r).PasswordRequired
 	case utf8.RuneCountInString(password) < minPasswordRunes:
 		page.PasswordError = fmt.Sprintf(msgFor(r).AuthPasswordShort, minPasswordRunes)
-	case utf8.RuneCountInString(password) > maxPasswordRunes:
-		page.PasswordError = fmt.Sprintf(msgFor(r).AuthPasswordTooLong, maxPasswordRunes)
+	case len(password) > maxPasswordBytes:
+		page.PasswordError = msgFor(r).AuthPasswordTooLong
 	}
 	if page.anyError() {
 		h.r.renderAuthForm(w, http.StatusUnprocessableEntity, page, localeFromContext(r.Context()))
 		return
 	}
 
-	hash, err := auth.HashPassword(password)
+	hash, err := auth.HashBcryptPassword(password)
 	if err != nil {
 		h.internalError(w, r, err)
 		return

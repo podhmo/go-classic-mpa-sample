@@ -50,7 +50,8 @@ INSERT INTO workspaces(slug, name, description, created_at)
 CREATE TABLE IF NOT EXISTS users (
 	id INTEGER PRIMARY KEY AUTOINCREMENT,
 	name TEXT NOT NULL UNIQUE COLLATE NOCASE,
-	password_hash TEXT NOT NULL,
+	password_hash TEXT,                    -- legacy argon2id PHC hash, cleared after login-time migration
+	password TEXT,                         -- Laravel-compatible bcrypt hash
 	created_at DATETIME NOT NULL
 );
 CREATE TABLE IF NOT EXISTS sessions (
@@ -207,15 +208,16 @@ INSERT INTO labels(workspace_id, kind, name, color)
 // migrations is the ordered list of schema upgrades: migrations[i] moves a
 // database from PRAGMA user_version i to i+1.
 var migrations = []func(ctx context.Context, tx *sql.Tx) error{
-	migrateV1, // current schema in one shot
-	migrateV2, // changes table — reaches databases already stamped v1
-	migrateV3, // labels gain workspace_id/kind/archived + discussion_labels
-	migrateV4, // comment-moderation columns on the three post tables
-	migrateV5, // pull_requests + pr_comments
-	migrateV6, // optimistic-concurrency version columns
-	migrateV7, // pull-request merge reservations
-	migrateV8, // merge reservation token/expiry split
-	migrateV9, // business timestamps become UTC datetime text
+	migrateV1,  // current schema in one shot
+	migrateV2,  // changes table — reaches databases already stamped v1
+	migrateV3,  // labels gain workspace_id/kind/archived + discussion_labels
+	migrateV4,  // comment-moderation columns on the three post tables
+	migrateV5,  // pull_requests + pr_comments
+	migrateV6,  // optimistic-concurrency version columns
+	migrateV7,  // pull-request merge reservations
+	migrateV8,  // merge reservation token/expiry split
+	migrateV9,  // business timestamps become UTC datetime text
+	migrateV10, // users gain Laravel-compatible nullable bcrypt password
 }
 
 // schemaVersion is the user_version a fully migrated database reports.
@@ -301,7 +303,7 @@ func migrate(ctx context.Context, db *sql.DB) error {
 // pragma must be OFF around the rebuild, and PRAGMA foreign_keys is a
 // no-op inside a transaction — so migrate() toggles it on the dedicated
 // connection before BeginTx.
-var rebuildNeedsFKOff = map[int]bool{2: true} // migrations[2] = migrateV3
+var rebuildNeedsFKOff = map[int]bool{2: true, 9: true} // migrations[2] = migrateV3, migrations[9] = migrateV10
 
 func migrateV3(ctx context.Context, tx *sql.Tx) error {
 	_, err := tx.ExecContext(ctx, `
@@ -572,6 +574,48 @@ func migrateV9(ctx context.Context, tx *sql.Tx) error {
 		}
 	}
 	return nil
+}
+
+// migrateV10 rebuilds users so password_hash can become nullable legacy
+// data and password can hold the Laravel-compatible bcrypt hash. SQLite
+// cannot relax NOT NULL with ALTER TABLE, so the table is rebuilt with FKs
+// disabled; child rows keep their user ids.
+func migrateV10(ctx context.Context, tx *sql.Tx) error {
+	var exists int
+	if err := tx.QueryRowContext(ctx,
+		"SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'users'").Scan(&exists); err != nil {
+		return err
+	}
+	if exists == 0 {
+		return nil
+	}
+	var hasPassword int
+	if err := tx.QueryRowContext(ctx,
+		"SELECT COUNT(*) FROM pragma_table_info('users') WHERE name = 'password'").Scan(&hasPassword); err != nil {
+		return err
+	}
+	if hasPassword > 0 {
+		return nil
+	}
+	_, err := tx.ExecContext(ctx, `
+CREATE TABLE users_new (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+	password_hash TEXT,
+	password TEXT,
+	created_at DATETIME NOT NULL
+);
+INSERT INTO users_new(id, name, password_hash, password, created_at)
+	SELECT id, name, password_hash, NULL, created_at FROM users;
+INSERT INTO sqlite_sequence(name, seq)
+	SELECT 'users_new', seq FROM sqlite_sequence
+	WHERE name='users' AND NOT EXISTS (SELECT 1 FROM sqlite_sequence WHERE name='users_new');
+UPDATE sqlite_sequence SET seq = MAX(seq, IFNULL((SELECT seq FROM sqlite_sequence WHERE name='users'), 0))
+	WHERE name='users_new';
+DROP TABLE users;
+ALTER TABLE users_new RENAME TO users;
+`)
+	return err
 }
 
 // migrateWithFKOff runs one migration on a dedicated connection with

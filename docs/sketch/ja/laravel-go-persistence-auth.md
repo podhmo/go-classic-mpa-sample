@@ -77,11 +77,12 @@ integer timestamp と datetime text が混ざると SQLite の type ordering と
 
 現行 `users.password_hash` は argon2id PHC stringで、Laravel auth は bcryptを使う。argon2id -> bcrypt は平文なしに変換できないため、次の段階移行にする。
 
-1. `users.password` nullable bcrypt column を追加する。legacy `password_hash` は残す。
-2. 新規 register は bcryptで `password` を作る。
-3. login は移行期間だけ custom flow にする。
+1. `users.password` nullable bcrypt column を追加する。legacy `password_hash` は残す。**implemented (legacy schema v10)**
+2. 新規 register は bcryptで `password` を作る。**implemented**。入力上限は旧来の256 runeではなく bcrypt の72バイト制限に寄せる。
+3. login は移行期間だけ custom flow にする。**custom verification implemented。Laravel `auth.Login` への接続は未実装**
    - `password` がある場合は `hash.Check` または `auth.Validate` 相当で bcrypt を検証する。
    - ない場合は legacy argon2id verifierで `password_hash` を検証し、成功時だけ平文から bcryptを作って `password` に保存する。
+   - 72バイトを超える legacy password は bcryptへ変換できないため、login は通すが migration せず Argon2id hash を残す。password change/reset導入時に解消する。
    - bcrypt保存後に `auth.Login` する。
 4. 長期的に legacy `password_hash` を残すかは運用判断。全員の再ログインを待てないなら残りアカウントは password reset対象にする。zatudan は local self-hosted appなので、強制再設定より login-time migration を優先する。
 
