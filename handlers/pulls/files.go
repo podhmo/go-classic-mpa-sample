@@ -21,6 +21,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/support/i18n"
 	"github.com/podhmo/go-classic-mpa-sample/support/layout"
 	"github.com/podhmo/go-classic-mpa-sample/support/partial"
+	"github.com/podhmo/go-classic-mpa-sample/support/pullerror"
 )
 
 type pullFilesPage struct {
@@ -94,15 +95,15 @@ func (h *Handlers) filesRange(r *lweb.Request, pr *store.PullRequest) (from, to 
 func (h *Handlers) Files(r *lweb.Request) *lweb.Response {
 	base, err := h.page(r)
 	if err != nil {
-		return pullError(err)
+		return pullerror.Error(err)
 	}
 	pr, err := h.requirePull(r)
 	if err != nil {
-		return pullError(err)
+		return pullerror.Error(err)
 	}
 	comments, err := h.store.ListPRComments(r, pr.ID)
 	if err != nil {
-		return pullError(err)
+		return pullerror.Error(err)
 	}
 	byPath := map[string][]*store.PRComment{}
 	for _, comment := range comments {
@@ -176,7 +177,7 @@ func (h *Handlers) Files(r *lweb.Request) *lweb.Response {
 func (h *Handlers) StoreComment(r *lweb.Request) *lweb.Response {
 	page, err := h.detailPage(r)
 	if err != nil {
-		return pullError(err)
+		return pullerror.Error(err)
 	}
 	form := pullCommentInput{lang: i18n.StateFrom(r.Context()).Lang}
 	detailURL := fmt.Sprintf("/pulls/%d", page.PR.ID)
@@ -252,7 +253,7 @@ func (h *Handlers) StoreComment(r *lweb.Request) *lweb.Response {
 		if errors.Is(err, store.ErrInvalidAnchor) {
 			return apperror.Failure(http.StatusBadRequest, "ErrBadRequestH", "ErrAnchorInvalid", err)
 		}
-		return pullError(err)
+		return pullerror.Error(err)
 	}
 	if !partial.Wants(r) {
 		if in.Path != "" || form.Back == "files" {
@@ -263,7 +264,7 @@ func (h *Handlers) StoreComment(r *lweb.Request) *lweb.Response {
 
 	comments, err := h.store.ListPRComments(r, page.PR.ID)
 	if err != nil {
-		return pullError(err)
+		return pullerror.Error(err)
 	}
 	for _, comment := range comments {
 		if comment.ID == commentID {
@@ -272,7 +273,7 @@ func (h *Handlers) StoreComment(r *lweb.Request) *lweb.Response {
 		}
 	}
 	if page.Comment == nil {
-		return pullError(store.ErrNotFound)
+		return pullerror.Error(store.ErrNotFound)
 	}
 	if pr, err := h.store.GetPullRequest(r, page.PR.ID); err == nil {
 		page.PR = pr

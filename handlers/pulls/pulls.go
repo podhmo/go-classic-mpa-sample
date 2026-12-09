@@ -19,12 +19,12 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
 	"github.com/podhmo/go-classic-mpa-sample/services"
-	"github.com/podhmo/go-classic-mpa-sample/support/apperror"
 	"github.com/podhmo/go-classic-mpa-sample/support/draft"
 	"github.com/podhmo/go-classic-mpa-sample/support/i18n"
 	"github.com/podhmo/go-classic-mpa-sample/support/layout"
 	"github.com/podhmo/go-classic-mpa-sample/support/pager"
 	"github.com/podhmo/go-classic-mpa-sample/support/partial"
+	"github.com/podhmo/go-classic-mpa-sample/support/pullerror"
 	"github.com/podhmo/go-classic-mpa-sample/support/workspace"
 )
 
@@ -116,22 +116,6 @@ func Files(r *lweb.Request) *lweb.Response {
 
 func StoreComment(r *lweb.Request) *lweb.Response {
 	return handlersFrom(r).StoreComment(r)
-}
-
-func UpdateStatus(r *lweb.Request) *lweb.Response {
-	return handlersFrom(r).UpdateStatus(r)
-}
-
-func RepairPin(r *lweb.Request) *lweb.Response {
-	return handlersFrom(r).RepairPin(r)
-}
-
-func MergeForm(r *lweb.Request) *lweb.Response {
-	return handlersFrom(r).MergeForm(r)
-}
-
-func Merge(r *lweb.Request) *lweb.Response {
-	return handlersFrom(r).Merge(r)
 }
 
 func Edit(r *lweb.Request) *lweb.Response {
@@ -470,7 +454,7 @@ func (h *Handlers) Store(r *lweb.Request) *lweb.Response {
 	})
 	if err != nil {
 		if id == 0 || !errors.Is(err, store.ErrPinFailed) {
-			return pullError(err)
+			return pullerror.Error(err)
 		}
 		log.Printf("laravelapp: pulls: pin #%d on create: %v", id, err)
 	}
@@ -527,7 +511,7 @@ func (h *Handlers) editPage(r *lweb.Request) (pullFormPage, *store.PullRequest, 
 func (h *Handlers) Edit(r *lweb.Request) *lweb.Response {
 	page, _, err := h.editPage(r)
 	if err != nil {
-		return pullError(err)
+		return pullerror.Error(err)
 	}
 	return lweb.View("pulls.form", page)
 }
@@ -545,7 +529,7 @@ func (h *Handlers) editFormInvalid(r *lweb.Request, invalid *lweb.InputError, fo
 func (h *Handlers) Update(r *lweb.Request) *lweb.Response {
 	page, pr, err := h.editPage(r)
 	if err != nil {
-		return pullError(err)
+		return pullerror.Error(err)
 	}
 	form := pullInput{lang: i18n.StateFrom(r.Context()).Lang}
 	if err := r.ValidateInto(&form); err != nil {
@@ -569,7 +553,7 @@ func (h *Handlers) Update(r *lweb.Request) *lweb.Response {
 		ExpectedVersion: form.Version,
 	}
 	if err := h.store.UpdatePullRequest(r, pr.ID, input); err != nil {
-		return pullError(err)
+		return pullerror.Error(err)
 	}
 
 	var res *lweb.Response
@@ -583,23 +567,4 @@ func (h *Handlers) Update(r *lweb.Request) *lweb.Response {
 		res = lweb.Redirect(page.CancelURL).WithStatus(http.StatusSeeOther)
 	}
 	return draft.WithCookie(res, form.DraftKey)
-}
-
-func pullError(err error) *lweb.Response {
-	switch {
-	case errors.Is(err, store.ErrNotFound):
-		return lweb.Abort(http.StatusNotFound)
-	case errors.Is(err, store.ErrVersionConflict):
-		return apperror.Failure(http.StatusConflict, "ErrVersionConflictH", "ErrVersionConflictM", err)
-	case errors.Is(err, store.ErrInvalidPRTransition):
-		return apperror.Failure(http.StatusConflict, "ErrPRTransitionH", "ErrPRTransitionM", err)
-	case errors.Is(err, store.ErrMergeInProgress):
-		return apperror.Failure(http.StatusConflict, "ErrNotMergeableH", "ErrMergeInProgress", err)
-	case errors.Is(err, store.ErrDuplicatePR):
-		return apperror.Failure(http.StatusConflict, "ErrDupPRH", "ErrDupPRM", err)
-	case errors.Is(err, store.ErrSameRef):
-		return apperror.Failure(http.StatusUnprocessableEntity, "ErrSameRefH", "ErrSameRefM", err)
-	default:
-		return lweb.Fail(err)
-	}
 }

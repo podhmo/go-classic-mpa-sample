@@ -12,9 +12,13 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/handlers/auth"
 	"github.com/podhmo/go-classic-mpa-sample/handlers/discussions"
 	"github.com/podhmo/go-classic-mpa-sample/handlers/issues"
+	"github.com/podhmo/go-classic-mpa-sample/handlers/labelarchives"
 	"github.com/podhmo/go-classic-mpa-sample/handlers/labels"
 	"github.com/podhmo/go-classic-mpa-sample/handlers/preview"
+	"github.com/podhmo/go-classic-mpa-sample/handlers/pullmerges"
+	"github.com/podhmo/go-classic-mpa-sample/handlers/pullpinrepairs"
 	"github.com/podhmo/go-classic-mpa-sample/handlers/pulls"
+	"github.com/podhmo/go-classic-mpa-sample/handlers/pullstatus"
 	"github.com/podhmo/go-classic-mpa-sample/handlers/shell"
 	"github.com/podhmo/go-classic-mpa-sample/handlers/workspaces"
 	"github.com/podhmo/go-classic-mpa-sample/internal/laravelapp"
@@ -105,7 +109,7 @@ func Web(h laravelapp.Handlers, legacy http.Handler) func(*routing.Router, *conf
 		i18n.Localized(route.Post("/w/{workspace}/labels", labels.Store)).Name("labels.store")
 		i18n.Localized(route.Get("/w/{workspace}/labels/{id}/edit", labels.Edit)).Name("labels.edit")
 		i18n.Localized(route.Post("/w/{workspace}/labels/{id}/edit", labels.Update)).Name("labels.update")
-		i18n.Localized(route.Post("/w/{workspace}/labels/{id}/archive", labels.Archive)).Name("labels.archive")
+		i18n.Localized(route.Post("/w/{workspace}/labels/{id}/archive", labelarchives.Store)).Name("labels.archive")
 
 		if h.PullsOn {
 			i18n.Localized(route.Get("/pulls", pulls.Index)).Name("pulls.index")
@@ -117,10 +121,10 @@ func Web(h laravelapp.Handlers, legacy http.Handler) func(*routing.Router, *conf
 			i18n.Localized(route.Get("/pulls/{id}/fragments/comments", pulls.CommentsFragment)).Name("pulls.fragments.comments")
 			i18n.Localized(route.Get("/pulls/{id}/files", pulls.Files)).Name("pulls.files")
 			i18n.Localized(route.Post("/pulls/{id}/comments", pulls.StoreComment)).Name("pulls.comments.store")
-			i18n.Localized(route.Post("/pulls/{id}/status", pulls.UpdateStatus)).Name("pulls.status")
-			i18n.Localized(route.Post("/pulls/{id}/repair-pin", pulls.RepairPin)).Name("pulls.repair-pin")
-			i18n.Localized(route.Get("/pulls/{id}/merge", pulls.MergeForm)).Name("pulls.merge")
-			i18n.Localized(route.Post("/pulls/{id}/merge", pulls.Merge)).Name("pulls.merge.store")
+			i18n.Localized(route.Post("/pulls/{id}/status", pullstatus.Store)).Name("pulls.status")
+			i18n.Localized(route.Post("/pulls/{id}/repair-pin", pullpinrepairs.Store)).Name("pulls.repair-pin")
+			i18n.Localized(route.Get("/pulls/{id}/merge", pullmerges.Create)).Name("pulls.merge")
+			i18n.Localized(route.Post("/pulls/{id}/merge", pullmerges.Store)).Name("pulls.merge.store")
 			i18n.Localized(route.Get("/pulls/{id}/edit", pulls.Edit)).Name("pulls.edit")
 			i18n.Localized(route.Post("/pulls/{id}/edit", pulls.Update)).Name("pulls.update")
 			i18n.Localized(route.Get("/pulls/{id}/comments/{cid}/edit", pulls.EditComment)).Name("pulls.comments.edit")

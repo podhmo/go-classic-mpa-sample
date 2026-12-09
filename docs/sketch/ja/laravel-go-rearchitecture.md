@@ -176,3 +176,9 @@ routes は workspaces/auth/shell/preview/labels/issues/discussions/pulls につ�
 pull close/repair-pin/merge の git + DB reservation + pin 更新を `actions/pulls.go` へ移した。handler は HTTP input、localized error mapping、confirmation page の再描画だけを持ち、domain operation は `services.From(r)` で得た store/repo を action へ渡す形になった。reopen は単一 store call のため handler に残す。
 
 ここで重要な pitfall として、merge のエラーは git merge failure だけでなく reservation/MarkMerged の store error も返る。action 抽出で error path をまとめると、従来 `pullError` で localized conflict page へ写像していた `ErrMergeInProgress` などを framework default の 500 に落としやすい。HTTP 写像は action へ移さず、handler 側で store error と git conflict/dirty/concurrent update を分けて扱う必要がある。また repair-pin は open PR の `RevParse` 失敗を 500 ではなく「修復不能」の conflict として扱う legacy contract だった。
+
+## 実装ログ: pull/label mutation の sub-resource 化（2026-12-09）
+
+`POST /pulls/{id}/status`、`/repair-pin`、`/merge` を `handlers/pullstatus`、`handlers/pullpinrepairs`、`handlers/pullmerges` の CRUD action へ移し、`handlers/pulls` から custom verb の `UpdateStatus` / `RepairPin` / `Merge` を外した。merge confirmation は resource 的には merge の作成フォームなので `pullmerges.Create`、merge 実行は `pullmerges.Store` とした。label archive/restore も wire contract は維持したまま `handlers/labelarchives.Store` へ移した。
+
+この分割で pull 固有の localized error mapping が複数 package から必要になったため、`support/pullerror` に置いた。`support` が増えすぎないかは注意点だが、これは shared value object/helper ではなく pull domain の error presentation contract なので upstream の support 配置に沿う。pull merge page は workspace-scoped ではないため、workspace nav だけ `workspace.LookupDefault` で解決する。従来の pull list/detail も同じ helper に寄せられると重複を減らせる。

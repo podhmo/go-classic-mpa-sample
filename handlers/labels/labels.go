@@ -15,7 +15,6 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
 	"github.com/podhmo/go-classic-mpa-sample/services"
-	"github.com/podhmo/go-classic-mpa-sample/support/apperror"
 	"github.com/podhmo/go-classic-mpa-sample/support/i18n"
 	"github.com/podhmo/go-classic-mpa-sample/support/layout"
 	"github.com/podhmo/go-classic-mpa-sample/support/partial"
@@ -60,10 +59,6 @@ func Edit(r *lweb.Request) *lweb.Response {
 
 func Update(r *lweb.Request) *lweb.Response {
 	return handlersFrom(r).Update(r)
-}
-
-func Archive(r *lweb.Request) *lweb.Response {
-	return handlersFrom(r).Archive(r)
 }
 
 type labelsPage struct {
@@ -285,26 +280,6 @@ func (h *Handlers) Update(r *lweb.Request) *lweb.Response {
 	case errors.Is(err, store.ErrVersionConflict):
 		return lweb.Abort(http.StatusConflict)
 	case err != nil:
-		return workspace.Error(err)
-	}
-	return lweb.Redirect("/w/" + page.Workspace.Slug + "/labels").WithStatus(http.StatusSeeOther)
-}
-
-func (h *Handlers) Archive(r *lweb.Request) *lweb.Response {
-	page, err := h.editPage(r)
-	if err != nil {
-		return workspace.Error(err)
-	}
-	archivedValue := r.FormValue("archived")
-	var archived bool
-	switch archivedValue {
-	case "1":
-		archived = true
-	case "0":
-	default:
-		return apperror.Failure(http.StatusBadRequest, "ErrBadRequestH", "ErrArchivedValue", nil)
-	}
-	if err := h.store.ArchiveLabel(r, page.Label.ID, archived); err != nil {
 		return workspace.Error(err)
 	}
 	return lweb.Redirect("/w/" + page.Workspace.Slug + "/labels").WithStatus(http.StatusSeeOther)

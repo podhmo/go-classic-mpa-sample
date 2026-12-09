@@ -21,6 +21,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/support/i18n"
 	"github.com/podhmo/go-classic-mpa-sample/support/layout"
 	"github.com/podhmo/go-classic-mpa-sample/support/partial"
+	"github.com/podhmo/go-classic-mpa-sample/support/pullerror"
 )
 
 type pullDetailPage struct {
@@ -141,7 +142,7 @@ func (h *Handlers) detailPage(r *lweb.Request) (pullDetailPage, error) {
 func (h *Handlers) Show(r *lweb.Request) *lweb.Response {
 	page, err := h.detailPage(r)
 	if err != nil {
-		return pullError(err)
+		return pullerror.Error(err)
 	}
 	return lweb.View("pulls.show", page)
 }
@@ -149,7 +150,7 @@ func (h *Handlers) Show(r *lweb.Request) *lweb.Response {
 func (h *Handlers) ArticleFragment(r *lweb.Request) *lweb.Response {
 	page, err := h.detailPage(r)
 	if err != nil {
-		return pullError(err)
+		return pullerror.Error(err)
 	}
 	return lweb.View("pulls.show", page).Fragment("pr_article")
 }
@@ -189,7 +190,7 @@ func filterPRComments(comments []*store.PRComment, ids map[int64]bool) []*store.
 func (h *Handlers) CommentsFragment(r *lweb.Request) *lweb.Response {
 	pr, err := h.requirePull(r)
 	if err != nil {
-		return pullError(err)
+		return pullerror.Error(err)
 	}
 	ids, err := parsePullCommentIDs(r)
 	if err != nil {
@@ -197,11 +198,11 @@ func (h *Handlers) CommentsFragment(r *lweb.Request) *lweb.Response {
 	}
 	comments, err := h.store.ListPRComments(r, pr.ID)
 	if err != nil {
-		return pullError(err)
+		return pullerror.Error(err)
 	}
 	base, err := h.page(r)
 	if err != nil {
-		return pullError(err)
+		return pullerror.Error(err)
 	}
 	return lweb.View("pulls.show", pullDetailPage{
 		Base:     base,
@@ -216,7 +217,7 @@ func (h *Handlers) DetailEvents(r *lweb.Request) *lweb.Response {
 	}
 	pr, err := h.requirePull(r)
 	if err != nil {
-		return pullError(err)
+		return pullerror.Error(err)
 	}
 	ch, unsub := h.hub.Subscribe(events.PullRequestTopic(pr.ID))
 	return lweb.EventStream{
@@ -278,7 +279,7 @@ func pullCommentEditModel(page pullCommentPage, lang string) comments.EditPage {
 func (h *Handlers) EditComment(r *lweb.Request) *lweb.Response {
 	page, err := h.commentPage(r)
 	if err != nil {
-		return pullError(err)
+		return pullerror.Error(err)
 	}
 	lang := i18n.StateFrom(r.Context()).Lang
 	return lweb.View("issues.comment_edit", pullCommentEditModel(page, lang))
@@ -287,7 +288,7 @@ func (h *Handlers) EditComment(r *lweb.Request) *lweb.Response {
 func (h *Handlers) UpdateComment(r *lweb.Request) *lweb.Response {
 	page, err := h.commentPage(r)
 	if err != nil {
-		return pullError(err)
+		return pullerror.Error(err)
 	}
 	lang := i18n.StateFrom(r.Context()).Lang
 	form := comments.NewEditInput(lang)
@@ -301,7 +302,7 @@ func (h *Handlers) UpdateComment(r *lweb.Request) *lweb.Response {
 		return res
 	}
 	if err := h.store.UpdatePRCommentVersion(r, page.PR.ID, page.Comment.ID, form.Body, form.Version); err != nil {
-		return pullError(err)
+		return pullerror.Error(err)
 	}
 	return draft.RedirectWithCleanup(pullCommentEditModel(page, lang).CancelURL, form.DraftKey)
 }
@@ -309,7 +310,7 @@ func (h *Handlers) UpdateComment(r *lweb.Request) *lweb.Response {
 func (h *Handlers) DeleteComment(r *lweb.Request) *lweb.Response {
 	page, err := h.commentPage(r)
 	if err != nil {
-		return pullError(err)
+		return pullerror.Error(err)
 	}
 	lang := i18n.StateFrom(r.Context()).Lang
 	detailURL := fmt.Sprintf("/pulls/%d", page.PR.ID)
@@ -325,10 +326,10 @@ func (h *Handlers) DeleteComment(r *lweb.Request) *lweb.Response {
 func (h *Handlers) DestroyComment(r *lweb.Request) *lweb.Response {
 	page, err := h.commentPage(r)
 	if err != nil {
-		return pullError(err)
+		return pullerror.Error(err)
 	}
 	if err := h.store.DeletePRComment(r, page.PR.ID, page.Comment.ID); err != nil {
-		return pullError(err)
+		return pullerror.Error(err)
 	}
 	return lweb.Redirect(fmt.Sprintf("/pulls/%d", page.PR.ID)).WithStatus(http.StatusSeeOther)
 }
@@ -344,7 +345,7 @@ func (h *Handlers) UnhideComment(r *lweb.Request) *lweb.Response {
 func (h *Handlers) setCommentHidden(r *lweb.Request, hide bool) *lweb.Response {
 	page, err := h.commentPage(r)
 	if err != nil {
-		return pullError(err)
+		return pullerror.Error(err)
 	}
 	reason := ""
 	if hide {
@@ -363,7 +364,7 @@ func (h *Handlers) setCommentHidden(r *lweb.Request, hide bool) *lweb.Response {
 		if errors.Is(err, store.ErrInvalidHideReason) {
 			return apperror.Failure(http.StatusBadRequest, "ErrBadRequestH", "ErrHideReason", err)
 		}
-		return pullError(err)
+		return pullerror.Error(err)
 	}
 	anchor := fmt.Sprintf("/pulls/%d#comment-%d", page.PR.ID, page.Comment.ID)
 	if !partial.Wants(r) {
@@ -371,7 +372,7 @@ func (h *Handlers) setCommentHidden(r *lweb.Request, hide bool) *lweb.Response {
 	}
 	comments, err := h.store.ListPRComments(r, page.PR.ID)
 	if err != nil {
-		return pullError(err)
+		return pullerror.Error(err)
 	}
 	for _, comment := range comments {
 		if comment.ID == page.Comment.ID {
@@ -382,5 +383,5 @@ func (h *Handlers) setCommentHidden(r *lweb.Request, hide bool) *lweb.Response {
 			}).Fragment("pr_comment")
 		}
 	}
-	return pullError(store.ErrNotFound)
+	return pullerror.Error(store.ErrNotFound)
 }
