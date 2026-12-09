@@ -1426,3 +1426,6 @@ live fragment endpointの `ids` 解析を `support/partial.IDSet` へ集約し�
 ## 実装ログ: markdown preview URL の route 生成化（2026-12-10）
 
 markdown preview endpointをlocale middlewareでnamed routeから生成し、layoutの `data-preview-url` 経由で `markdown-editor.js` へ渡した。workspace-scoped/workspace-less pageのfeature assertions、preview endpoint tests、`node --check`、`make test-storybook` を確認した。
+## 実装ログ: markdown preview 入力境界の確認（2026-12-10）
+
+preview入力をframework bindingへ寄せるsliceを試し、global `TrimStrings` がroute `Without` で外せずmarkdown leading whitespaceが失われることを確認したためraw form再読へ戻した。whitespace preservation regression testを追加し、backend-only確認のため `make test-storybook` は省略した。

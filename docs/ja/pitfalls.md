@@ -216,3 +216,7 @@ legacy store DTOはworkspace共有labelを `WorkspaceID=0`、review anchorを空
 ## resources/views/layout.html にtemplate funcを足すときはfallback error rendererにもstubが要る
 
 production fallbackはLaravelのview rendererではなく `support/fallback` が `layout.html` + `errors/error.html` を直接parseする。layoutへ新しいfunctionを足すとproduction pageは通ってもstyled 404だけ `function ... not defined` で500になる。fallback専用の値がないfunctionは空値stubを登録し、layout側でも空値ならattributeを出力しない形にするとwire差分を避けられる。
+
+## global input transformはroute Withoutでは外せない
+
+Laravel Go v0.3.0の `TrimStrings` / `ConvertEmptyStrings` はglobal middlewareとしてrouting前に構成される。routeやgroupの `Without` はweb/route middlewareには効くが、global transformをroute単位で除去できない。whitespace sensitiveなendpointだけ例外にしたいとき、安易にframework bindingへ寄せると入力がtrimされてcontractが変わる。

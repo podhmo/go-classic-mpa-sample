@@ -1925,3 +1925,7 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 ## markdown preview endpointはworkspace-scoped routeからserver-rendered URLで受け取る（2026-12-10）
 
 - `markdown-editor.js` は `location.pathname` から `/w/{slug}` を再解釈せず、layoutがrenderした `data-preview-url` を使う。locale middlewareがmatched routeの `workspace` path parameter有無で `preview.workspace.store` / `preview.store` を選ぶため、workspaces indexのようなdefault workspaceを表示するだけのworkspace-less pageは従来どおりglobal previewを使う。legacy storybook/fallbackだけdata attributeがない場合のregex fallbackに残す。
+
+## markdown previewはframework bindingへ移さずraw form再読を残す（2026-12-10）
+
+- `TrimStrings` はglobal middlewareでroute単位の `Without` 対象外なので、preview routeだけ外してframework bindingへ寄せることはできない。`body` をglobal exceptionへ入れるとpersisted create/edit formのtrim semanticsまで変わる。markdown whitespace保持がwire contractなので、previewだけraw form再読を残し、leading-space regression testで固定する。

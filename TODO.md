@@ -385,6 +385,8 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
 
 - [x] **markdown preview URLのroute生成化**: markdown-editor.jsのlocation path推測をserver-rendered named route URLへ置き換える。
 
+- [x] **markdown preview入力境界の確認**: global TrimStringsによりframework bindingへ移せないことを確認し、whitespace regression testで固定する。
+
 - [x] **zatu local backend の legacy store embedding 除去**: localBackendが全Backend methodをproduction load/actionでimplement済みかを確認し、embedded fallbackとschema ownership残差を小さく外す。
 - [x] **zatu local CLI testsのproduction backend化**: localOptionsがclassic store seamへ寄っている既存testを default localBackend へ段階移行し、frozen output/error contractの差分を分類する。
 - [x] **classic comparison API constructor boundary の分離判断**: `internal/api` に残る `NewClassic` / classic合成adapterと `NewLaravel` production adapterのpackage boundaryを inventory し、移せる最小単位だけ分ける。

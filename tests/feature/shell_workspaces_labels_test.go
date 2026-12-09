@@ -257,6 +257,13 @@ func TestMarkdownPreviewUsesLaravelRouteWithoutSessionCSRF(t *testing.T) {
 	}
 }
 
+func TestMarkdownPreviewPreservesLeadingMarkdownWhitespace(t *testing.T) {
+	client := tests.New(t)
+
+	client.Post("/preview", url.Values{"body": {"    indented code"}}).AssertOK().
+		AssertSee(`<pre><code>indented code`)
+}
+
 func TestMarkdownPreviewKeepsCrossOriginProtectionAndBodyLimit(t *testing.T) {
 	client := tests.New(t)
 
