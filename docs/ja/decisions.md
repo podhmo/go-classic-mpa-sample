@@ -1997,3 +1997,7 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 ## answer endpointの `{cid}` はwire名だけを残す（2026-12-10）
 
 - `/comments/{cid}/answer` の `{cid}` は歴史的なwire名だが実体はdiscussion threadである。parameter名を変えるとroute generationの呼び出し面だけが広く変わるため、wire名は維持し、解決だけ `model.Related(discussion,"threads").FromRoute` に寄せる。別discussionのthread idはactionへ進む前に404になる。
+
+## locale endpoint identityはcaller supplied booleanのみ（2026-12-10）
+
+- `uimessages.ResolveLocale` のpath-derived convenience wrapperはproduction supportに残さない。production error rendererはmatched route名、frozen fallback/internal webはそれぞれのstdlib boundaryでpath-derived booleanを作り、shared uimessagesには `ResolveLocaleForRoute` だけを残す。

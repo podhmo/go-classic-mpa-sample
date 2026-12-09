@@ -321,14 +321,6 @@ type LocaleResolution struct {
 	RedirectTarget string
 }
 
-// ResolveLocale resolves the display language for r without writing a
-// response. An explicit ?lang=<code> wins and redirects after persisting the
-// choice; otherwise the cookie wins, then Accept-Language, then the default
-// locale.
-func ResolveLocale(r *http.Request) LocaleResolution {
-	return ResolveLocaleForRoute(r, r.URL.Path == "/locale")
-}
-
 // ResolveLocaleForRoute resolves the display language when the caller knows
 // whether the current endpoint itself owns locale switching. The frozen
 // compatibility path passes a path-derived boolean; named Laravel routes pass

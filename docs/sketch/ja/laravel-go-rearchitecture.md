@@ -1504,3 +1504,6 @@ thread/reply編集系の `{tid}`/`{cid}` 抽出をrelationship `FromRoute` へ�
 ## 実装ログ: discussion answer target の relationship route binding 化（2026-12-10）
 
 answer endpointのmanual `PathInt` を削除し、対象threadをdiscussion relationship経由でroute bindingした。別discussionのthread idが404になるregression testを追加した。テンプレート/CSSの変更はないため `make test-storybook` は省略した。
+## 実装ログ: path-derived ResolveLocale wrapper の退役（2026-12-10）
+
+production error rendererを `RouteIs("locale")` 版へ寄せ、fallback/internal webは各boundaryでexplicit booleanを渡すようにした。shared `ResolveLocale` wrapperを削除し、localized error/classic locale/fallback feature testsを確認した。テンプレート/CSSの変更はないため `make test-storybook` は省略した。

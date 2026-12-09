@@ -60,7 +60,7 @@ func Render() func(*lweb.Request, error) *lweb.Response {
 		}
 
 		status := lweb.StatusOf(err)
-		lang := uimessages.ResolveLocale(r.Request).Lang
+		lang := uimessages.ResolveLocaleForRoute(r.Request, r.RouteIs("locale")).Lang
 		headingKey, messageKey := errorKeys(r, status)
 		var localized *localizedError
 		if errors.As(err, &localized) {

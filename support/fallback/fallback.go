@@ -52,7 +52,7 @@ func NotFoundHandler(pullsOn bool) http.Handler {
 
 func notFoundHandler(pullsOn func(*http.Request) bool, routePath func(*http.Request) func(string, ...any) (string, error)) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		resolution := uimessages.ResolveLocale(r)
+		resolution := uimessages.ResolveLocaleForRoute(r, r.URL.Path == "/locale")
 		if resolution.RedirectTarget != "" {
 			http.SetCookie(w, uimessages.LangCookie(resolution.Lang))
 			http.Redirect(w, r, resolution.RedirectTarget, http.StatusSeeOther)

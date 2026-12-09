@@ -78,9 +78,11 @@ func authorNameFor(lang string, u *store.User) string {
 
 type LocaleResolution = uimessages.LocaleResolution
 
-func ResolveLocale(r *http.Request) LocaleResolution { return uimessages.ResolveLocale(r) }
-func LangCookie(lang string) *http.Cookie            { return uimessages.LangCookie(lang) }
-func NormalizeLang(lang string) string               { return uimessages.NormalizeLang(lang) }
+func ResolveLocale(r *http.Request) LocaleResolution {
+	return uimessages.ResolveLocaleForRoute(r, r.URL.Path == "/locale")
+}
+func LangCookie(lang string) *http.Cookie { return uimessages.LangCookie(lang) }
+func NormalizeLang(lang string) string    { return uimessages.NormalizeLang(lang) }
 
 type localeContextKey struct{}
 
