@@ -16,6 +16,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/support/issueload"
 	"github.com/podhmo/go-classic-mpa-sample/support/layout"
 	"github.com/podhmo/go-classic-mpa-sample/support/partial"
+	"github.com/podhmo/go-classic-mpa-sample/support/routepath"
 	"github.com/podhmo/go-classic-mpa-sample/support/uimessages"
 	"github.com/podhmo/go-classic-mpa-sample/support/workspace"
 )
@@ -46,7 +47,10 @@ func Store(r *lweb.Request) *lweb.Response {
 		return workspace.Error(err)
 	}
 	form := comments.NewInput(i18n.StateFrom(r.Context()).Lang)
-	detailURL := fmt.Sprintf("/w/%s/issues/%d", page.Workspace.Slug, page.Issue.ID)
+	detailURL, err := routepath.Path(r, "issues.show", "workspace", page.Workspace.Slug, "id", page.Issue.ID)
+	if err != nil {
+		return lweb.Fail(err)
+	}
 	if err := r.ValidateInto(&form); err != nil {
 		if res := partial.InvalidForm(r, partial.ValidationInputError(err), map[string]any{"body": form.Body}, func() *lweb.Response {
 			page.CommentDraft = form.Body
@@ -155,5 +159,9 @@ func Destroy(r *lweb.Request) *lweb.Response {
 	if err := actions.DeleteComment(r, page.Issue.ID, page.Comment.ID); err != nil {
 		return workspace.Error(err)
 	}
-	return lweb.Redirect(fmt.Sprintf("/w/%s/issues/%d", page.Workspace.Slug, page.Issue.ID)).WithStatus(http.StatusSeeOther)
+	detailURL, err := routepath.Path(r, "issues.show", "workspace", page.Workspace.Slug, "id", page.Issue.ID)
+	if err != nil {
+		return lweb.Fail(err)
+	}
+	return lweb.Redirect(detailURL).WithStatus(http.StatusSeeOther)
 }

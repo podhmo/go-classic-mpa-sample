@@ -13,6 +13,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/support/issueload"
 	"github.com/podhmo/go-classic-mpa-sample/support/moderation"
 	"github.com/podhmo/go-classic-mpa-sample/support/partial"
+	"github.com/podhmo/go-classic-mpa-sample/support/routepath"
 	"github.com/podhmo/go-classic-mpa-sample/support/viewdata"
 	"github.com/podhmo/go-classic-mpa-sample/support/workspace"
 )
@@ -49,7 +50,11 @@ func setHidden(r *lweb.Request, hide bool) *lweb.Response {
 		}
 		return workspace.Error(err)
 	}
-	anchor := fmt.Sprintf("/w/%s/issues/%d#comment-%d", page.Workspace.Slug, page.Issue.ID, page.Comment.ID)
+	detailURL, err := routepath.Path(r, "issues.show", "workspace", page.Workspace.Slug, "id", page.Issue.ID)
+	if err != nil {
+		return lweb.Fail(err)
+	}
+	anchor := fmt.Sprintf("%s#comment-%d", detailURL, page.Comment.ID)
 	if !partial.Wants(r) {
 		return lweb.Redirect(anchor).WithStatus(http.StatusSeeOther)
 	}

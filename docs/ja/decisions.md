@@ -1779,3 +1779,7 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 ## pull viewもnamed routeから生成する（2026-12-10）
 
 - pull collection/show/create/files/events/edit/merge/status/repair/comment pathは `routePath` へ寄せる。shared comment action base、`data-live-fragments` prefix、login `next` query、filter/pager query URLはcross-resourceまたはquery ordering contractなのでこのsliceでは残す。
+
+## mutation redirectもserver-sideでnamed routeから生成する（2026-12-10）
+
+- templateだけでなくPRG redirectもcanonical route tableへ寄せる。issue comment create/delete/hideのようにroute paramがhandlerのmodelへ既に載っている箇所から `support/routepath` を使う。edit/delete formのactionやshared baseはmodel compositionと一緒に別sliceで扱う。
