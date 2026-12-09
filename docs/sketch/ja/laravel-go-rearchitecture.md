@@ -182,3 +182,9 @@ pull close/repair-pin/merge の git + DB reservation + pin 更新を `actions/pu
 `POST /pulls/{id}/status`、`/repair-pin`、`/merge` を `handlers/pullstatus`、`handlers/pullpinrepairs`、`handlers/pullmerges` の CRUD action へ移し、`handlers/pulls` から custom verb の `UpdateStatus` / `RepairPin` / `Merge` を外した。merge confirmation は resource 的には merge の作成フォームなので `pullmerges.Create`、merge 実行は `pullmerges.Store` とした。label archive/restore も wire contract は維持したまま `handlers/labelarchives.Store` へ移した。
 
 この分割で pull 固有の localized error mapping が複数 package から必要になったため、`support/pullerror` に置いた。`support` が増えすぎないかは注意点だが、これは shared value object/helper ではなく pull domain の error presentation contract なので upstream の support 配置に沿う。pull merge page は workspace-scoped ではないため、workspace nav だけ `workspace.LookupDefault` で解決する。従来の pull list/detail も同じ helper に寄せられると重複を減らせる。
+
+## 実装ログ: composition boundary の整理（2026-12-09）
+
+`internal/laravelapp` に残っていた transitional composition (`Handlers`, `AppStore`, `PullRepo` alias) を外した。workspace-less compatibility redirect は `handlers/compatibility`、template funcs は `support/viewfuncs` に移し、`bootstrap` は `services.Store` / `services.PullRepo` を直接受け取る。`handlers/pulls.PullRepo` も重複定義ではなく `services.PullRepo` の alias にした。
+
+これにより `internal/laravelapp` の production code は storybook source-interpretation 用の `story_pages.go` だけになり、browser app の route handler は root `handlers/`、wiring は `bootstrap/`、application services は `services/` という upstream skeleton に近い依存方向になった。`story_pages.go` は minigo/x/storybook の compiled host boundary の都合で残っているため、storybook 整理 Phase で移動可否を再評価する。

@@ -36,9 +36,9 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/bootstrap"
 	"github.com/podhmo/go-classic-mpa-sample/internal/events"
 	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
-	"github.com/podhmo/go-classic-mpa-sample/internal/laravelapp"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	"github.com/podhmo/go-classic-mpa-sample/internal/web"
+	"github.com/podhmo/go-classic-mpa-sample/services"
 )
 
 func main() {
@@ -139,7 +139,7 @@ func main() {
 	go st.WatchChanges(ctx, watermark, hub.Publish)
 
 	legacyHandler := web.New(st, web.WithAPIToken(*apiToken), web.WithAPIEnabled(*apiToken != "" || hasAPITokens), web.WithHub(hub), web.WithRepo(repo))
-	var pullRepo laravelapp.PullRepo
+	var pullRepo services.PullRepo
 	if repo != nil {
 		pullRepo = repo
 	}

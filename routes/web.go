@@ -10,6 +10,7 @@ import (
 	lweb "go.laravel.com/web"
 
 	"github.com/podhmo/go-classic-mpa-sample/handlers/auth"
+	"github.com/podhmo/go-classic-mpa-sample/handlers/compatibility"
 	"github.com/podhmo/go-classic-mpa-sample/handlers/discussions"
 	"github.com/podhmo/go-classic-mpa-sample/handlers/issues"
 	"github.com/podhmo/go-classic-mpa-sample/handlers/labelarchives"
@@ -21,17 +22,15 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/handlers/pullstatus"
 	"github.com/podhmo/go-classic-mpa-sample/handlers/shell"
 	"github.com/podhmo/go-classic-mpa-sample/handlers/workspaces"
-	"github.com/podhmo/go-classic-mpa-sample/internal/laravelapp"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
 	"github.com/podhmo/go-classic-mpa-sample/support/crossorigin"
 	"github.com/podhmo/go-classic-mpa-sample/support/i18n"
 )
 
-// Web returns the web route registration callback. The handlers are still
-// composed in internal/laravelapp during the package-splitting migration.
-func Web(h laravelapp.Handlers, legacy http.Handler) func(*routing.Router, *config.Config) {
+// Web returns the web route registration callback. Compatibility handlers and
+// the legacy fallback are explicit while the strangler migration remains.
+func Web(compat *compatibility.Handlers, legacy http.Handler, pullsOn bool) func(*routing.Router, *config.Config) {
 	return func(route *routing.Router, cfg *config.Config) {
-		compat := h.Compat
 
 		i18n.Localized(route.Get("/", shell.Home)).Without(lmiddleware.StartSession{}, lmiddleware.ValidateCSRFToken{}).Name("home")
 		i18n.Localized(route.Get("/locale", shell.Locale)).Without(lmiddleware.StartSession{}, lmiddleware.ValidateCSRFToken{}).Name("locale")
@@ -111,7 +110,7 @@ func Web(h laravelapp.Handlers, legacy http.Handler) func(*routing.Router, *conf
 		i18n.Localized(route.Post("/w/{workspace}/labels/{id}/edit", labels.Update)).Name("labels.update")
 		i18n.Localized(route.Post("/w/{workspace}/labels/{id}/archive", labelarchives.Store)).Name("labels.archive")
 
-		if h.PullsOn {
+		if pullsOn {
 			i18n.Localized(route.Get("/pulls", pulls.Index)).Name("pulls.index")
 			i18n.Localized(route.Get("/pulls/new", pulls.Create)).Name("pulls.create")
 			i18n.Localized(route.Post("/pulls", pulls.Store)).Name("pulls.store")

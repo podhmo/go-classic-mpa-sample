@@ -1,4 +1,4 @@
-package laravelapp
+package viewfuncs
 
 import (
 	"context"
@@ -13,7 +13,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/support/viewdata"
 )
 
-func ViewFuncs(ctx context.Context, pullsOn bool) template.FuncMap {
+func New(ctx context.Context, pullsOn bool) template.FuncMap {
 	lang := func() string { return i18n.StateFrom(ctx).Lang }
 	funcs := template.FuncMap{
 		"lang":           lang,

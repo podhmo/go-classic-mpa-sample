@@ -17,9 +17,9 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/bootstrap"
 	"github.com/podhmo/go-classic-mpa-sample/internal/events"
 	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
-	"github.com/podhmo/go-classic-mpa-sample/internal/laravelapp"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
+	"github.com/podhmo/go-classic-mpa-sample/services"
 )
 
 func initPullTestRepo(t *testing.T) *gitrepo.Repo {
@@ -76,7 +76,7 @@ func newPullExperimentServerWithHub(t *testing.T) (*httptest.Server, *store.Stor
 	return newPullExperimentServerForRepo(t, repo, repo)
 }
 
-func newPullExperimentServerForRepo(t *testing.T, repo *gitrepo.Repo, pullRepo laravelapp.PullRepo) (*httptest.Server, *store.Store, *gitrepo.Repo, *events.Hub) {
+func newPullExperimentServerForRepo(t *testing.T, repo *gitrepo.Repo, pullRepo services.PullRepo) (*httptest.Server, *store.Store, *gitrepo.Repo, *events.Hub) {
 	t.Helper()
 	st, err := store.Open(filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {

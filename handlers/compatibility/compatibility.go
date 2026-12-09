@@ -1,4 +1,4 @@
-package laravelapp
+package compatibility
 
 import (
 	"context"
@@ -10,7 +10,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/support/workspace"
 )
 
-type compatStore interface {
+type Store interface {
 	WorkspaceRefBySlug(context.Context, string) (*store.Workspace, error)
 	ListWorkspaces(context.Context) ([]*store.Workspace, error)
 	WorkspaceByID(context.Context, int64) (*store.Workspace, error)
@@ -18,16 +18,20 @@ type compatStore interface {
 	GetDiscussion(context.Context, int64) (*store.Discussion, error)
 }
 
-// LegacyCompat owns the workspace-less compatibility redirects inside the
+func New(store Store, legacy http.Handler) *Handlers {
+	return &Handlers{store: store, legacy: legacy}
+}
+
+// Handlers owns the workspace-less compatibility redirects inside the
 // Laravel router. It uses standard handlers because these routes forward the
 // original method and body without inspecting them; normal Laravel handlers
 // parse input before running.
-type LegacyCompat struct {
-	store  compatStore
+type Handlers struct {
+	store  Store
 	legacy http.Handler
 }
 
-func (h *LegacyCompat) Collection(kind string) http.Handler {
+func (h *Handlers) Collection(kind string) http.Handler {
 	return http.NewCrossOriginProtection().Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ws, err := h.defaultWorkspace(r)
 		if err != nil || ws == nil {
@@ -38,7 +42,7 @@ func (h *LegacyCompat) Collection(kind string) http.Handler {
 	}))
 }
 
-func (h *LegacyCompat) Sub(kind string) http.Handler {
+func (h *Handlers) Sub(kind string) http.Handler {
 	return http.NewCrossOriginProtection().Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		rest := r.PathValue("rest")
 		first, _, _ := strings.Cut(rest, "/")
@@ -69,11 +73,11 @@ func (h *LegacyCompat) Sub(kind string) http.Handler {
 	}))
 }
 
-func (h *LegacyCompat) defaultWorkspace(r *http.Request) (*store.Workspace, error) {
+func (h *Handlers) defaultWorkspace(r *http.Request) (*store.Workspace, error) {
 	return workspace.LookupDefault(r.Context(), h.store)
 }
 
-func (h *LegacyCompat) resourceWorkspace(r *http.Request, kind string, id int64) (*store.Workspace, error) {
+func (h *Handlers) resourceWorkspace(r *http.Request, kind string, id int64) (*store.Workspace, error) {
 	var wsID int64
 	if kind == "issues" {
 		issue, err := h.store.GetIssue(r.Context(), id)
@@ -91,7 +95,7 @@ func (h *LegacyCompat) resourceWorkspace(r *http.Request, kind string, id int64)
 	return h.store.WorkspaceByID(r.Context(), wsID)
 }
 
-func (h *LegacyCompat) redirect(w http.ResponseWriter, r *http.Request, target string) {
+func (h *Handlers) redirect(w http.ResponseWriter, r *http.Request, target string) {
 	if r.URL.RawQuery != "" {
 		target += "?" + r.URL.RawQuery
 	}

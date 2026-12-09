@@ -13,42 +13,43 @@ import (
 	lmiddleware "go.laravel.com/middleware"
 	lweb "go.laravel.com/web"
 
+	"github.com/podhmo/go-classic-mpa-sample/handlers/compatibility"
 	"github.com/podhmo/go-classic-mpa-sample/internal/events"
-	"github.com/podhmo/go-classic-mpa-sample/internal/laravelapp"
 	"github.com/podhmo/go-classic-mpa-sample/resources"
 	"github.com/podhmo/go-classic-mpa-sample/routes"
 	"github.com/podhmo/go-classic-mpa-sample/services"
 	"github.com/podhmo/go-classic-mpa-sample/support/apperror"
+	"github.com/podhmo/go-classic-mpa-sample/support/viewfuncs"
 )
 
 // Dependencies are the application services and compatibility adapters that
 // bootstrap wires into the Laravel application. They remain injected while
 // persistence, git, and the legacy API/static adapter move behind services.
 type Dependencies struct {
-	Store     laravelapp.AppStore
+	Store     services.Store
 	Legacy    http.Handler
-	Repo      laravelapp.PullRepo
+	Repo      services.PullRepo
 	Hub       *events.Hub
 	Logger    *slog.Logger
 	Configure func(*config.Config, *config.Env)
 }
 
-func New(st laravelapp.AppStore, legacy http.Handler, repo laravelapp.PullRepo, hub *events.Hub) (*laravel.App, error) {
+func New(st services.Store, legacy http.Handler, repo services.PullRepo, hub *events.Hub) (*laravel.App, error) {
 	return NewWithLogger(st, legacy, repo, hub, nil)
 }
 
-func NewWithLogger(st laravelapp.AppStore, legacy http.Handler, repo laravelapp.PullRepo, hub *events.Hub, logger *slog.Logger) (*laravel.App, error) {
+func NewWithLogger(st services.Store, legacy http.Handler, repo services.PullRepo, hub *events.Hub, logger *slog.Logger) (*laravel.App, error) {
 	return newWithConfigure(st, legacy, repo, hub, logger, nil)
 }
 
-func NewStorybook(st laravelapp.AppStore, legacy http.Handler, repo laravelapp.PullRepo, hub *events.Hub, logger *slog.Logger, basePath string) (*laravel.App, error) {
+func NewStorybook(st services.Store, legacy http.Handler, repo services.PullRepo, hub *events.Hub, logger *slog.Logger, basePath string) (*laravel.App, error) {
 	return newWithConfigure(st, legacy, repo, hub, logger, func(cfg *config.Config, _ *config.Env) {
 		cfg.App.Debug = true
 		cfg.App.BasePath = basePath
 	})
 }
 
-func newWithConfigure(st laravelapp.AppStore, legacy http.Handler, repo laravelapp.PullRepo, hub *events.Hub, logger *slog.Logger, configure func(*config.Config, *config.Env)) (*laravel.App, error) {
+func newWithConfigure(st services.Store, legacy http.Handler, repo services.PullRepo, hub *events.Hub, logger *slog.Logger, configure func(*config.Config, *config.Env)) (*laravel.App, error) {
 	return laravel.New(Options(Dependencies{
 		Store:     st,
 		Legacy:    legacy,
@@ -79,7 +80,7 @@ func Options(deps Dependencies) laravel.Options {
 	// flashed markdown bodies into a browser cookie.
 	cfg.Session.Driver = "memory"
 
-	handlers := laravelapp.NewHandlers(deps.Store, deps.Legacy, deps.Repo, deps.Hub)
+	compat := compatibility.New(deps.Store, deps.Legacy)
 
 	return laravel.Options{
 		Config:    cfg,
@@ -89,11 +90,11 @@ func Options(deps Dependencies) laravel.Options {
 			Render: apperror.Render(deps.Store),
 		},
 		Routes: laravel.Routes{
-			Web: routes.Web(handlers, deps.Legacy),
+			Web: routes.Web(compat, deps.Legacy, deps.Repo != nil),
 		},
 		Views: resources.Views,
 		ViewFuncs: func(ctx context.Context) template.FuncMap {
-			return laravelapp.ViewFuncs(ctx, deps.Repo != nil)
+			return viewfuncs.New(ctx, deps.Repo != nil)
 		},
 		Services: laravel.BuildServices(func(env *config.Env, app *laravel.App) services.Services {
 			return services.New(env, app, services.Dependencies{

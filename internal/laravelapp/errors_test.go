@@ -12,9 +12,9 @@ import (
 
 	"github.com/podhmo/go-classic-mpa-sample/bootstrap"
 	"github.com/podhmo/go-classic-mpa-sample/internal/events"
-	"github.com/podhmo/go-classic-mpa-sample/internal/laravelapp"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
+	"github.com/podhmo/go-classic-mpa-sample/services"
 )
 
 func TestMigratedNotFoundUsesStyledLocalizedErrorPage(t *testing.T) {
@@ -59,7 +59,7 @@ func TestMigratedNotFoundUsesStyledLocalizedErrorPage(t *testing.T) {
 }
 
 type failingWorkspaceListStore struct {
-	laravelapp.AppStore
+	services.Store
 }
 
 func (failingWorkspaceListStore) ListWorkspaces(context.Context) ([]*store.Workspace, error) {
@@ -77,7 +77,7 @@ func TestMigratedServerErrorUsesStyledGenericPage(t *testing.T) {
 	}
 
 	legacy := legacyweb.New(base, legacyweb.WithAPIToken("test-token"))
-	st := failingWorkspaceListStore{AppStore: base}
+	st := failingWorkspaceListStore{Store: base}
 	app, err := bootstrap.New(st, legacy, nil, events.NewHub())
 	if err != nil {
 		t.Fatalf("New: %v", err)
