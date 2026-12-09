@@ -5,14 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"strconv"
-	"strings"
 
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
 	lweb "go.laravel.com/web"
 
-	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
+	"github.com/podhmo/go-classic-mpa-sample/actions"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
 	"github.com/podhmo/go-classic-mpa-sample/services"
@@ -22,7 +20,6 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/support/i18n"
 	"github.com/podhmo/go-classic-mpa-sample/support/partial"
 	"github.com/podhmo/go-classic-mpa-sample/support/pullerror"
-	"github.com/podhmo/go-classic-mpa-sample/support/pullgit"
 	"github.com/podhmo/go-classic-mpa-sample/support/pullload"
 )
 
@@ -162,53 +159,15 @@ func Store(r *lweb.Request) *lweb.Response {
 		return lweb.Redirect(detailURL + "#comments").WithErrors(invalid).WithInput()
 	}
 
-	in := store.PRCommentInput{Body: strings.TrimSpace(form.Body)}
-	if form.Path != "" {
-		lineNo, _ := strconv.Atoi(form.Line)
-		if err := gitrepo.ValidatePath(form.Path); err != nil || lineNo < 1 ||
-			(form.Side != "" && form.Side != "right" && form.Side != "left") {
-			return apperror.Failure(http.StatusBadRequest, "ErrBadRequestH", "ErrAnchorInvalid", nil)
-		}
-		side := form.Side
-		if side == "" {
-			side = "right"
-		}
-		from, to := pullgit.FilesRange(r.Context(), svc.Pulls, page.PR)
-		changes, cherr := svc.Pulls.ChangedFiles(r.Context(), from, to)
-		inDiff := false
-		if cherr == nil {
-			for _, change := range changes {
-				if change.NewPath == form.Path || change.OldPath == form.Path {
-					inDiff = true
-					break
-				}
-			}
-		}
-		if cherr != nil || !inDiff {
-			return apperror.Failure(http.StatusUnprocessableEntity, "ErrUnprocessableH", "ErrAnchorPath", nil)
-		}
-		in.Path, in.Line, in.Side = form.Path, lineNo, side
-		anchorSHA := page.PR.HeadSHA
-		if page.PR.Open() {
-			if sha, err := svc.Pulls.RevParse(r.Context(), page.PR.HeadRef); err == nil {
-				anchorSHA = sha
-			}
-		}
-		in.AnchorSHA = anchorSHA
-		snippetSHA := anchorSHA
-		if side == "left" {
-			snippetSHA = page.PR.MergeBaseSHA
-			if page.PR.Open() {
-				if mb, err := svc.Pulls.MergeBase(r.Context(), page.PR.BaseRef, page.PR.HeadRef); err == nil {
-					snippetSHA = mb
-				}
-			}
-		}
-		if snippetSHA != "" {
-			if snippet, _, err := svc.Pulls.Snippet(r.Context(), snippetSHA, form.Path, lineNo, 2); err == nil {
-				in.DiffSnippet = snippet
-			}
-		}
+	in, anchorErr := actions.BuildPRComment(r.Context(), svc.Pulls, page.PR, form.Body, form.Path, form.Line, form.Side)
+	if errors.Is(anchorErr, store.ErrInvalidAnchor) {
+		return apperror.Failure(http.StatusBadRequest, "ErrBadRequestH", "ErrAnchorInvalid", nil)
+	}
+	if errors.Is(anchorErr, actions.ErrAnchorPath) {
+		return apperror.Failure(http.StatusUnprocessableEntity, "ErrUnprocessableH", "ErrAnchorPath", nil)
+	}
+	if anchorErr != nil {
+		return lweb.Fail(anchorErr)
 	}
 
 	var authorID int64

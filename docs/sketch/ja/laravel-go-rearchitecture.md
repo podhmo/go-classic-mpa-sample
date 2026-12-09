@@ -261,3 +261,9 @@ answer endpointは既存wire contractが `/comments/{cid}/answer` で、`cid` �
 ## 実装ログ: 大きい resource の constructor 除去（2026-12-09）
 
 issues/discussions/pulls の custom verb整理が終わったため、handler package化のTODOは完了とした。あわせて外部から使われていない exported constructor を外し、request時に `services.From` から組み立てる内部 dependencies は private typeにした。core CRUD/fragments/eventsのメソッド分割自体はまだ残るが、routesから見える形は upstream と同じ package-level CRUD action に揃っている。
+
+## 実装ログ: pull comment anchor action と services/actions 境界（2026-12-09）
+
+pull comment作成の diff anchor validation/snippet snapshot を `actions.BuildPRComment` へ移した。ここは git revision解決、changed-files validation、left/right側の snapshot SHA選択、snippet取得が絡む noisy multi-step operationなので upstreamの action guidanceに合う。一方、comment edit/delete/hide や discussion post lifecycle は現行store内で atomicに完結する single persistence mutationであり、handlerから薄い action へ移すだけの層は作らない。
+
+`cmd/zatudan` 起動処理も見直し、現段階では SQLite store/git repo/hub の construction を cmd に残す判断にした。これらは Laravel servicesというより strangler期間の infrastructure composition rootで、API/static fallbackや seed/watch 起動にも必要である。persistence/model移行後に legacy storeが消えれば自然に縮小する。以上をもって services/actions導入TODOは完了とし、残りの abstraction整理は persistence/auth再設計側で扱う。
