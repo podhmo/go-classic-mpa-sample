@@ -11,10 +11,17 @@ import (
 	"testing"
 	"time"
 
+	"go.laravel.com/model"
+
+	"github.com/podhmo/go-classic-mpa-sample/actions"
 	"github.com/podhmo/go-classic-mpa-sample/bootstrap"
+	"github.com/podhmo/go-classic-mpa-sample/database/factories"
 	"github.com/podhmo/go-classic-mpa-sample/internal/events"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
+	"github.com/podhmo/go-classic-mpa-sample/models"
+	"github.com/podhmo/go-classic-mpa-sample/support/inputlimits"
+	"github.com/podhmo/go-classic-mpa-sample/tests"
 )
 
 func discussionCategoryID(t *testing.T, st *store.Store, format string) int64 {
@@ -33,276 +40,176 @@ func discussionCategoryID(t *testing.T, st *store.Store, format string) int64 {
 }
 
 func TestDiscussionDetailAndFragmentsUseLaravelRenderers(t *testing.T) {
-	srv, st := newExperimentServer(t)
-	defer srv.Close()
-	client := experimentClient(t)
-
-	qaID := discussionCategoryID(t, st, store.CategoryFormatQA)
-	discussionID, err := st.CreateDiscussion(t.Context(), 1, store.DiscussionInput{
-		Title:      "detail **question**",
-		Body:       "question **body**",
-		CategoryID: qaID,
-	}, 0)
+	client := tests.New(t)
+	ws := workspaceBySlug(t, client.Context(), "default")
+	qa := discussionCategoryBySlug(t, client.Context(), "qa")
+	discussion := client.Create(factories.Discussion.For("workspace", ws).For("category", qa), func(discussion *models.Discussion) {
+		discussion.Title = "detail **question**"
+		discussion.Body = "question **body**"
+	})
+	threadA, err := actions.CreateDiscussionThread(client.Context(), discussion.ID, "first **thread**", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	threadA, err := st.CreateDiscussionThread(t.Context(), discussionID, "first **thread**", 0)
+	reply, err := actions.CreateDiscussionReply(client.Context(), discussion.ID, threadA.ID, "nested **reply**", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	replyID, err := st.CreateDiscussionComment(t.Context(), discussionID, threadA, "nested **reply**", 0)
+	threadB, err := actions.CreateDiscussionThread(client.Context(), discussion.ID, "accepted **answer**", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	threadB, err := st.CreateDiscussionThread(t.Context(), discussionID, "accepted **answer**", 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := st.SetThreadAnswer(t.Context(), discussionID, threadB, true); err != nil {
+	if err := actions.SetThreadAnswer(client.Context(), discussion.ID, threadB.ID, true); err != nil {
 		t.Fatal(err)
 	}
 
-	detailPath := fmt.Sprintf("/w/default/discussions/%d", discussionID)
-	res, err := client.Get(srv.URL + detailPath)
-	if err != nil {
-		t.Fatalf("GET discussion detail: %v", err)
-	}
-	body := readBody(t, res)
-	if res.StatusCode != http.StatusOK {
-		t.Fatalf("GET discussion detail status = %d, want 200: %.200q", res.StatusCode, body)
-	}
-	for _, want := range []string{
-		`page-detail.js`,
-		`<article class="card issue-detail" id="discussion-article">`,
-		`question <strong>body</strong>`,
-		fmt.Sprintf(`data-live-events="/w/default/discussions/%d/events"`, discussionID),
-		fmt.Sprintf(`data-live-fragments="/w/default/discussions/%d/fragments"`, discussionID),
-		fmt.Sprintf(`action="/w/default/discussions/%d/comments"`, discussionID),
-		fmt.Sprintf(`id="thread-%d"`, threadA),
-		fmt.Sprintf(`id="thread-%d"`, threadB),
-		fmt.Sprintf(`id="comment-%d"`, replyID),
-		`first <strong>thread</strong>`,
-		`nested <strong>reply</strong>`,
-		`badge badge-answer`,
-		`name="_token"`,
-		fmt.Sprintf(`data-url="/w/default/discussions/%d/markdown"`, discussionID),
-	} {
-		if !strings.Contains(body, want) {
-			t.Errorf("discussion detail missing %q", want)
-		}
+	detailURL := fmt.Sprintf("/w/default/discussions/%d", discussion.ID)
+	client.Get(detailURL).AssertOK().
+		AssertSee(`page-detail.js`).
+		AssertSee(`<article class="card issue-detail" id="discussion-article">`).
+		AssertSee(`question <strong>body</strong>`).
+		AssertSee(fmt.Sprintf(`data-live-events="/w/default/discussions/%d/events"`, discussion.ID)).
+		AssertSee(fmt.Sprintf(`data-live-fragments="/w/default/discussions/%d/fragments"`, discussion.ID)).
+		AssertSee(fmt.Sprintf(`action="/w/default/discussions/%d/comments"`, discussion.ID)).
+		AssertSee(fmt.Sprintf(`id="thread-%d"`, threadA.ID)).
+		AssertSee(fmt.Sprintf(`id="thread-%d"`, threadB.ID)).
+		AssertSee(fmt.Sprintf(`id="comment-%d"`, reply.ID)).
+		AssertSee(`first <strong>thread</strong>`).
+		AssertSee(`nested <strong>reply</strong>`).
+		AssertSee(`badge badge-answer`).
+		AssertSee(`name="_token"`).
+		AssertSee(fmt.Sprintf(`data-url="/w/default/discussions/%d/markdown"`, discussion.ID))
+
+	res := client.Get(detailURL + "/fragments/article").AssertOK().
+		AssertSee(`name="_token"`).
+		AssertDontSee("<!DOCTYPE")
+	if !strings.HasPrefix(strings.TrimSpace(res.Body), `<article class="card issue-detail" id="discussion-article">`) {
+		t.Fatalf("article fragment has unexpected shape: %.160q", res.Body)
 	}
 
-	res, err = client.Get(srv.URL + detailPath + "/fragments/article")
-	if err != nil {
-		t.Fatalf("GET article fragment: %v", err)
-	}
-	article := readBody(t, res)
-	if !strings.HasPrefix(strings.TrimSpace(article), `<article class="card issue-detail" id="discussion-article">`) {
-		t.Fatalf("article fragment has unexpected shape: %.160q", article)
-	}
-	if strings.Contains(article, "<!DOCTYPE") || !strings.Contains(article, `name="_token"`) {
-		t.Errorf("article fragment layout/CSRF contract is wrong")
+	res = client.Get(detailURL + "/fragments/threads?ids=" + strconv.FormatInt(threadB.ID, 10)).AssertOK().
+		AssertSee(fmt.Sprintf(`id="thread-%d"`, threadB.ID)).
+		AssertSee("accepted <strong>answer</strong>").
+		AssertDontSee(fmt.Sprintf(`id="thread-%d"`, threadA.ID))
+	if !strings.HasPrefix(strings.TrimSpace(res.Body), `<p class="issue-meta" id="discussion-meta" data-swap>`) {
+		t.Fatalf("threads fragment does not start with meta swap node: %.160q", res.Body)
 	}
 
-	res, err = client.Get(srv.URL + detailPath + "/fragments/threads?ids=" + strconv.FormatInt(threadB, 10))
-	if err != nil {
-		t.Fatalf("GET threads fragment: %v", err)
-	}
-	threads := readBody(t, res)
-	if !strings.HasPrefix(strings.TrimSpace(threads), `<p class="issue-meta" id="discussion-meta" data-swap>`) {
-		t.Fatalf("threads fragment does not start with meta swap node: %.160q", threads)
-	}
-	if strings.Contains(threads, fmt.Sprintf(`id="thread-%d"`, threadA)) {
-		t.Errorf("threads fragment included unrequested thread %d", threadA)
-	}
-	if !strings.Contains(threads, fmt.Sprintf(`id="thread-%d"`, threadB)) || !strings.Contains(threads, "accepted <strong>answer</strong>") {
-		t.Errorf("threads fragment missing requested thread %d", threadB)
+	res = client.Get(detailURL + "/fragments/replies?thread=" + strconv.FormatInt(threadA.ID, 10) + "&ids=" + strconv.FormatInt(reply.ID, 10)).AssertOK().
+		AssertSee(fmt.Sprintf(`id="comment-%d"`, reply.ID)).
+		AssertSee("nested <strong>reply</strong>")
+	if !strings.HasPrefix(strings.TrimSpace(res.Body), `<p class="issue-meta" id="discussion-meta" data-swap>`) {
+		t.Fatalf("replies fragment does not start with meta swap node: %.160q", res.Body)
 	}
 
-	res, err = client.Get(srv.URL + detailPath + "/fragments/replies?thread=" + strconv.FormatInt(threadA, 10) + "&ids=" + strconv.FormatInt(replyID, 10))
-	if err != nil {
-		t.Fatalf("GET replies fragment: %v", err)
-	}
-	replies := readBody(t, res)
-	if !strings.HasPrefix(strings.TrimSpace(replies), `<p class="issue-meta" id="discussion-meta" data-swap>`) {
-		t.Fatalf("replies fragment does not start with meta swap node: %.160q", replies)
-	}
-	if !strings.Contains(replies, fmt.Sprintf(`id="comment-%d"`, replyID)) || !strings.Contains(replies, "nested <strong>reply</strong>") {
-		t.Errorf("replies fragment missing requested reply %d", replyID)
-	}
-
-	res, err = client.Get(srv.URL + detailPath + "/fragments/threads?ids=bogus")
-	if err != nil {
-		t.Fatalf("GET invalid threads fragment: %v", err)
-	}
-	_ = readBody(t, res)
-	if res.StatusCode != http.StatusBadRequest {
-		t.Fatalf("invalid thread ids status = %d, want 400", res.StatusCode)
-	}
-
-	res, err = client.Get(srv.URL + fmt.Sprintf("/w/default/discussions/%d", discussionID+999))
-	if err != nil {
-		t.Fatalf("GET missing discussion detail: %v", err)
-	}
-	_ = readBody(t, res)
-	if res.StatusCode != http.StatusNotFound {
-		t.Fatalf("missing discussion status = %d, want 404", res.StatusCode)
-	}
+	client.Get(detailURL + "/fragments/threads?ids=bogus").AssertStatus(http.StatusBadRequest)
+	client.Get(fmt.Sprintf("/w/default/discussions/%d", discussion.ID+999)).AssertNotFound()
 }
 
 func TestDiscussionThreadAndReplyPostsUseLaravelContracts(t *testing.T) {
-	srv, st := newExperimentServer(t)
-	defer srv.Close()
-	client := experimentClient(t)
-
-	generalID := discussionCategoryID(t, st, store.CategoryFormatOpen)
-	discussionID, err := st.CreateDiscussion(t.Context(), 1, store.DiscussionInput{Title: "post target", Body: "body", CategoryID: generalID}, 0)
+	client := tests.New(t)
+	ws := workspaceBySlug(t, client.Context(), "default")
+	general := discussionCategoryBySlug(t, client.Context(), "general")
+	discussion := client.Create(factories.Discussion.For("workspace", ws).For("category", general), func(discussion *models.Discussion) {
+		discussion.Title = "post target"
+		discussion.Body = "body"
+	})
+	thread, err := actions.CreateDiscussionThread(client.Context(), discussion.ID, "parent thread", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	threadID, err := st.CreateDiscussionThread(t.Context(), discussionID, "parent thread", 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	detailPath := fmt.Sprintf("/w/default/discussions/%d", discussionID)
-	res, err := client.Get(srv.URL + detailPath)
-	if err != nil {
-		t.Fatalf("GET detail: %v", err)
-	}
-	token := csrfToken(t, readBody(t, res))
+	detailURL := fmt.Sprintf("/w/default/discussions/%d", discussion.ID)
+	client.Get(detailURL).AssertOK()
+	partialClient := client.WithHeader("X-Partial", "1")
 
-	tooLong := strings.Repeat("x", store.MaxBodyRunes+1)
-	replyBag := fmt.Sprintf("reply-%d", threadID)
-	res = postPartialForm(t, client, srv.URL+detailPath+"/comments", url.Values{
-		"_token":    {token},
+	tooLong := strings.Repeat("x", inputlimits.MaxBodyRunes+1)
+	replyBag := fmt.Sprintf("reply-%d", thread.ID)
+	res := partialClient.Post(detailURL+"/comments", url.Values{
 		"_form":     {replyBag},
-		"thread_id": {strconv.FormatInt(threadID, 10)},
+		"thread_id": {strconv.FormatInt(thread.ID, 10)},
 		"body":      {tooLong},
 	})
-	invalid := readBody(t, res)
-	if res.StatusCode != http.StatusUnprocessableEntity {
-		t.Fatalf("invalid partial reply status = %d, want 422", res.StatusCode)
-	}
-	if !strings.HasPrefix(strings.TrimSpace(invalid), `<form method="post"`) {
-		t.Fatalf("422 partial response must start with the reply form: %.160q", invalid)
-	}
-	for _, want := range []string{"Body must be", `aria-invalid="true"`, strings.Repeat("x", 80), `name="_token"`} {
-		if !strings.Contains(invalid, want) {
-			t.Errorf("422 partial reply form missing %q", want)
-		}
+	res.AssertStatus(http.StatusUnprocessableEntity).
+		AssertSee("Body must be").
+		AssertSee(`aria-invalid="true"`).
+		AssertSee(strings.Repeat("x", 80)).
+		AssertSee(`name="_token"`)
+	if !strings.HasPrefix(strings.TrimSpace(res.Body), `<form method="post"`) {
+		t.Fatalf("422 partial response must start with the reply form: %.160q", res.Body)
 	}
 
-	res, err = client.Get(srv.URL + detailPath)
-	if err != nil {
-		t.Fatalf("GET detail after partial validation: %v", err)
-	}
-	body := readBody(t, res)
-	if strings.Contains(body, strings.Repeat("x", 80)) {
-		t.Errorf("partial validation input leaked into the next full-page GET")
-	}
+	client.Get(detailURL).AssertOK().
+		AssertDontSee(strings.Repeat("x", 80))
 
-	res = postPartialForm(t, client, srv.URL+detailPath+"/comments", url.Values{
-		"_token":    {token},
+	res = partialClient.Post(detailURL+"/comments", url.Values{
 		"_form":     {replyBag},
-		"thread_id": {strconv.FormatInt(threadID, 10)},
+		"thread_id": {strconv.FormatInt(thread.ID, 10)},
 		"body":      {"  partial **reply**  "},
 	})
-	fragment := readBody(t, res)
-	if res.StatusCode != http.StatusOK {
-		t.Fatalf("successful partial reply status = %d, want 200: %.200q", res.StatusCode, fragment)
-	}
-	if !strings.HasPrefix(strings.TrimSpace(fragment), `<p class="issue-meta" id="discussion-meta" data-swap>`) {
-		t.Fatalf("partial reply append does not start with meta swap node: %.160q", fragment)
-	}
-	for _, want := range []string{`<li class="card comment comment-reply"`, `partial <strong>reply</strong>`, `name="_token"`} {
-		if !strings.Contains(fragment, want) {
-			t.Errorf("partial reply append missing %q", want)
-		}
+	res.AssertOK().
+		AssertSee(`<li class="card comment comment-reply"`).
+		AssertSee(`partial <strong>reply</strong>`).
+		AssertSee(`name="_token"`)
+	if !strings.HasPrefix(strings.TrimSpace(res.Body), `<p class="issue-meta" id="discussion-meta" data-swap>`) {
+		t.Fatalf("partial reply append does not start with meta swap node: %.160q", res.Body)
 	}
 
-	before, err := st.LatestChangeSeq(t.Context())
+	before, err := actions.LatestChangeSeq(client.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
-	res, err = client.PostForm(srv.URL+detailPath+"/comments", url.Values{
-		"_token": {token},
-		"_form":  {"thread"},
-		"body":   {"  top-level **thread**  "},
+	res = client.WithoutRedirects().Post(detailURL+"/comments", url.Values{
+		"_form": {"thread"},
+		"body":  {"  top-level **thread**  "},
 	})
-	if err != nil {
-		t.Fatalf("POST top-level thread: %v", err)
-	}
-	_ = readBody(t, res)
-	if res.StatusCode != http.StatusSeeOther {
-		t.Fatalf("top-level thread POST status = %d, want 303", res.StatusCode)
-	}
+	res.AssertStatus(http.StatusSeeOther)
 	location := res.Header.Get("Location")
-	if !strings.HasPrefix(location, detailPath+"#thread-") {
+	if !strings.HasPrefix(location, detailURL+"#thread-") {
 		t.Fatalf("top-level thread redirect = %q, want thread anchor", location)
 	}
-	createdThreadID, err := strconv.ParseInt(strings.TrimPrefix(location, detailPath+"#thread-"), 10, 64)
+	createdThreadID, err := strconv.ParseInt(strings.TrimPrefix(location, detailURL+"#thread-"), 10, 64)
 	if err != nil {
 		t.Fatalf("parse created thread id from %q: %v", location, err)
 	}
-	threads, err := st.ListDiscussionThreads(t.Context(), discussionID)
+	createdThread, err := model.Find[models.DiscussionThread](client.Context(), createdThreadID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := findDiscussionThread(threads, createdThreadID); got == nil || got.Version != 1 {
-		t.Fatalf("created thread = %+v, want initial version 1", got)
+	if createdThread.Version != 1 || createdThread.Body != "top-level **thread**" {
+		t.Fatalf("created thread = %+v, want trimmed body at initial version 1", createdThread)
 	}
-	changes, err := st.ListChanges(t.Context(), before)
+	changes, err := actions.ListChanges(client.Context(), before)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(changes) != 1 || changes[0].Topic != events.DiscussionTopic(discussionID) || changes[0].Kind != events.KindThread {
+	if len(changes) != 1 || changes[0].Topic != events.DiscussionTopic(discussion.ID) || changes[0].Kind != events.KindThread {
 		t.Errorf("changes = %+v, want one discussion thread hint", changes)
 	}
 
-	res = postPartialForm(t, client, srv.URL+detailPath+"/comments", url.Values{
-		"_token":    {token},
+	res = partialClient.Post(detailURL+"/comments", url.Values{
 		"_form":     {replyBag},
 		"thread_id": {"bogus"},
 		"body":      {"valid body"},
 	})
-	invalid = readBody(t, res)
-	if res.StatusCode != http.StatusUnprocessableEntity {
-		t.Fatalf("malformed thread_id partial status = %d, want 422", res.StatusCode)
-	}
-	if !strings.Contains(invalid, `id="comment-body"`) || strings.Contains(invalid, `id="reply-body-`) || !strings.Contains(invalid, "Invalid reply target.") {
-		t.Fatalf("malformed thread_id partial did not fall back to the bottom thread form: %.200q", invalid)
-	}
+	res.AssertStatus(http.StatusUnprocessableEntity).
+		AssertSee(`id="comment-body"`).
+		AssertSee("Invalid reply target.").
+		AssertDontSee(`id="reply-body-`)
 
-	res, err = client.PostForm(srv.URL+detailPath+"/comments", url.Values{
-		"_token":    {token},
+	client.WithoutRedirects().Post(detailURL+"/comments", url.Values{
 		"_form":     {replyBag},
-		"thread_id": {strconv.FormatInt(threadID, 10)},
+		"thread_id": {strconv.FormatInt(thread.ID, 10)},
 		"body":      {tooLong},
-	})
-	if err != nil {
-		t.Fatalf("POST invalid reply: %v", err)
-	}
-	_ = readBody(t, res)
-	if res.StatusCode != http.StatusFound {
-		t.Fatalf("invalid reply status = %d, want redirect-back 302", res.StatusCode)
-	}
-	res, err = client.Get(getRedirectBack(t, srv.URL, res))
-	if err != nil {
-		t.Fatalf("GET redirect-back: %v", err)
-	}
-	body = readBody(t, res)
-	for _, want := range []string{`<details class="reply-details" open>`, "Body must be", strings.Repeat("x", 80)} {
-		if !strings.Contains(body, want) {
-			t.Errorf("redirect-back reply validation re-render missing %q", want)
-		}
-	}
+	}).AssertRedirect(fmt.Sprintf("%s#thread-%d", detailURL, thread.ID)).
+		AssertInvalidIn(replyBag, "body")
+	client.Get(detailURL).AssertOK().
+		AssertSee(`<details class="reply-details" open>`).
+		AssertSee("Body must be").
+		AssertSee(strings.Repeat("x", 80))
 
-	res, err = client.PostForm(srv.URL+detailPath+"/comments", url.Values{"body": {"csrfless"}})
-	if err != nil {
-		t.Fatalf("POST comment without CSRF: %v", err)
-	}
-	_ = readBody(t, res)
-	assertCSRFMismatch(t, res)
+	client.WithHeader("Sec-Fetch-Site", "cross-site").Post(detailURL+"/comments", url.Values{"body": {"csrfless"}}).
+		AssertStatus(http.StatusForbidden).
+		AssertHeader("X-CSRF-Error", "token-mismatch")
 }
 
 func TestDiscussionAnswerMarkUsesLaravelPartialSwap(t *testing.T) {
