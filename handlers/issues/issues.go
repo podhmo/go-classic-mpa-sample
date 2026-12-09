@@ -207,11 +207,7 @@ func listPage(r *lweb.Request) (issueListPage, error) {
 		page.RangeStart = (f.Page-1)*perPage + 1
 		page.RangeEnd = min(f.Page*perPage, total)
 	}
-	fragmentQuery := ""
-	if idx := strings.Index(issueload.ListURL(r, ws, f, page.StatusExplicit), "?"); idx >= 0 {
-		fragmentQuery = issueload.ListURL(r, ws, f, page.StatusExplicit)[idx:]
-	}
-	page.FragmentURL = routepath.MustPath(r, "issues.fragments.list", "workspace", ws.Slug) + fragmentQuery
+	page.FragmentURL = routepath.MustPath(r, "issues.fragments.list", issueload.ListParams(ws, f, page.StatusExplicit))
 	return page, nil
 }
 

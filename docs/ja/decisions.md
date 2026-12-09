@@ -1957,3 +1957,7 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 ## pull unknown statusだけはbinding後のraw presenceで404へ戻す（2026-12-10）
 
 - pull listのinvalid statusはissue/discussionと違いlegacy 404である。`QueryInto` はinvalid optional valueをzeroへ落とすため、raw queryにstatusが存在しbinding後zeroならunknown statusとして従来通りnot-foundへ写像する。`sort` のcanonical default `newest` はaccepted explicit vocabularyに入れず、validation後にzeroから復元する。
+
+## list fragment URLはindex query文字列を切らず同じparamsを別routeへ渡す（2026-12-10）
+
+- list filterのquery vocabularyはindexとlive fragmentで同じだが、生成先routeだけが違う。canonical route生成後の文字列から `?` 以降を切り出して連結すると、query ownershipがroute helperからhandlerへ漏れる。filter→`urls.Params`変換を共有し、index/fragmentそれぞれのnamed routeへ同じparamsを渡す。route path parameterとquery化される残りの区別は `urls.Route` に任せる。

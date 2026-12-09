@@ -27,7 +27,10 @@ func issueQuery() *model.Builder[models.Issue] {
 		})
 }
 
-func ListURL(ctx context.Context, ws *models.Workspace, f ListFilter, explicitOpen bool) string {
+// ListParams owns the browser-visible issue list query vocabulary. It can be
+// passed either to the index route or to the list fragment route; non-route
+// entries become query parameters through urls.Route.
+func ListParams(ws *models.Workspace, f ListFilter, explicitOpen bool) urls.Params {
 	params := urls.Params{"workspace": ws.Slug}
 	if f.Status != "" && (f.Status != models.IssueStatusOpen || explicitOpen) {
 		params["status"] = f.Status
@@ -44,7 +47,11 @@ func ListURL(ctx context.Context, ws *models.Workspace, f ListFilter, explicitOp
 	if f.Page > 1 {
 		params["page"] = f.Page
 	}
-	return routepath.MustPath(ctx, "issues.index", params)
+	return params
+}
+
+func ListURL(ctx context.Context, ws *models.Workspace, f ListFilter, explicitOpen bool) string {
+	return routepath.MustPath(ctx, "issues.index", ListParams(ws, f, explicitOpen))
 }
 
 func PageURL(ctx context.Context, ws *models.Workspace, f ListFilter, page int) string {

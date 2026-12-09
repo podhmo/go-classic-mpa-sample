@@ -147,7 +147,7 @@ func parseDiscussionListFilter(r *lweb.Request) (discussionload.ListFilter, erro
 	}, nil
 }
 
-func discussionListURL(ctx context.Context, ws *models.Workspace, f discussionload.ListFilter) string {
+func discussionListParams(ws *models.Workspace, f discussionload.ListFilter) urls.Params {
 	params := urls.Params{"workspace": ws.Slug}
 	if f.CategorySlug != "" {
 		params["category"] = f.CategorySlug
@@ -164,7 +164,11 @@ func discussionListURL(ctx context.Context, ws *models.Workspace, f discussionlo
 	if f.Page > 1 {
 		params["page"] = f.Page
 	}
-	return routepath.MustPath(ctx, "discussions.index", params)
+	return params
+}
+
+func discussionListURL(ctx context.Context, ws *models.Workspace, f discussionload.ListFilter) string {
+	return routepath.MustPath(ctx, "discussions.index", discussionListParams(ws, f))
 }
 
 func discussionPageURL(ctx context.Context, ws *models.Workspace, f discussionload.ListFilter, page int) string {
@@ -227,11 +231,7 @@ func listPage(r *lweb.Request) (discussionListPage, error) {
 		page.RangeStart = (f.Page-1)*perPage + 1
 		page.RangeEnd = min(f.Page*perPage, total)
 	}
-	fragmentQuery := ""
-	if idx := strings.Index(discussionListURL(r, ws, f), "?"); idx >= 0 {
-		fragmentQuery = discussionListURL(r, ws, f)[idx:]
-	}
-	page.FragmentURL = routepath.MustPath(r, "discussions.fragments.list", "workspace", ws.Slug) + fragmentQuery
+	page.FragmentURL = routepath.MustPath(r, "discussions.fragments.list", discussionListParams(ws, f))
 	return page, nil
 }
 
