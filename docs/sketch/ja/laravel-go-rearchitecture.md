@@ -472,3 +472,9 @@ server startupと `zatudan init` が毎回保証するdefault workspace/discussi
 production browser authから `support/authbridge` を削除した。legacy `session` cookieをLaravel sessionへ自動昇格する設計はstrangler期間の利用者保護として入れたが、zatudanは未リリースのlocal appで、greenfieldでLaravel Goを使っていたら存在しない互換層である。userの「以前のdecisionsを撤回しても構いません」「自然にこうなるであろうコードに寄せて構いません」に従い、この決定を撤回した。legacy cookieは無効化せず単に認証へ使わず、logoutもlegacy rowを掃除しない。
 
 feature testはlegacy sessionを作ってauthorを注入するのではなく、bcrypt userをseedして実際の `/login` formを通る形へ寄せた。新たな互換契約は `TestLegacySessionCookieDoesNotAuthenticate` で固定する。legacy `sessions` tableそのものはclassic comparison corpusとschema owner移行が残るためまだ削除しない。
+
+## 実装ログ: legacy Store service の削除（2026-12-09）
+
+browser handlersのpersistenceがmodel/action/query-builderへ移った結果、`services.From(r).Store` を読むproduction handlerがなくなった。そこでapplication service boundaryから legacy Store union interface自体を削除し、`services` はpull git repositoryとSSE hubだけを持つ形へ寄せた。bootstrap constructorもstoreを受け取らず、legacy fallback/APIがstoreを必要とする場合はinfrastructure composition側で直接captureする。
+
+これはupstream skeletonの `services.New` に近い。serviceはframeworkへ登録する共有subsystemだけを持ち、persistenceはrequest contextのDB connectionとmodels/actionsが担う。server error page testもservice fakeでworkspaces listを失敗させる形をやめ、Laravel databaseを閉じた実際のpersistence failureで500 renderingを確認するようにした。storybookの大型fixtureStoreはSQL fixture移行後の残骸として残っているため、次のcleanup対象にする。

@@ -30,7 +30,7 @@ func TestDiscussionEventsOutliveServerWriteTimeout(t *testing.T) {
 	}
 	hub := events.NewHub()
 	legacy := legacyweb.New(st)
-	app, err := bootstrap.New(st, legacy, nil, hub)
+	app, err := bootstrap.New(legacy, nil, hub)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -708,7 +708,7 @@ func TestDiscussionEventsUsesLaravelEventStream(t *testing.T) {
 	}
 	hub := events.NewHub()
 	legacy := legacyweb.New(st)
-	app, err := bootstrap.New(st, legacy, nil, hub)
+	app, err := bootstrap.New(legacy, nil, hub)
 	if err != nil {
 		t.Fatal(err)
 	}

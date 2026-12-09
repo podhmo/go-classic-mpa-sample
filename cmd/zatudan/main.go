@@ -145,7 +145,7 @@ func main() {
 	if repo != nil {
 		pullRepo = repo
 	}
-	laravelApp, err := bootstrap.NewWithDatabase(st, legacyHandler, pullRepo, hub, database)
+	laravelApp, err := bootstrap.NewWithDatabase(legacyHandler, pullRepo, hub, database)
 	if err != nil {
 		log.Fatalf("build Laravel Go experiment: %v", err)
 	}
@@ -235,7 +235,7 @@ func initDB(path string, seed bool) {
 			log.Fatalf("seed demo data in %q: %v", path, err)
 		}
 	}
-	laravelApp, err := bootstrap.NewWithDatabase(st, http.NotFoundHandler(), nil, events.NewHub(), database)
+	laravelApp, err := bootstrap.NewWithDatabase(http.NotFoundHandler(), nil, events.NewHub(), database)
 	if err != nil {
 		database.Close()
 		log.Fatalf("migrate Laravel tables in %q: %v", path, err)

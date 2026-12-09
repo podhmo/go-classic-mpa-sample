@@ -221,7 +221,7 @@ func TestIssueEventsUsesLaravelEventStream(t *testing.T) {
 	}
 	hub := events.NewHub()
 	legacy := legacyweb.New(st)
-	app, err := bootstrap.New(st, legacy, nil, hub)
+	app, err := bootstrap.New(legacy, nil, hub)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1465,7 +1465,7 @@ func TestIssueMarkdownAndDetailEventsUseLaravelRoutes(t *testing.T) {
 	}
 	hub := events.NewHub()
 	legacy := legacyweb.New(st)
-	app, err := bootstrap.NewWithDatabase(st, legacy, nil, hub, database)
+	app, err := bootstrap.NewWithDatabase(legacy, nil, hub, database)
 	if err != nil {
 		t.Fatal(err)
 	}

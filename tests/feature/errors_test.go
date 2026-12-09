@@ -1,20 +1,15 @@
 package feature_test
 
 import (
-	"context"
-	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/podhmo/go-classic-mpa-sample/bootstrap"
 	"github.com/podhmo/go-classic-mpa-sample/internal/events"
-	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
-	"github.com/podhmo/go-classic-mpa-sample/services"
 )
 
 func TestMigratedNotFoundUsesStyledLocalizedErrorPage(t *testing.T) {
@@ -58,35 +53,25 @@ func TestMigratedNotFoundUsesStyledLocalizedErrorPage(t *testing.T) {
 	}
 }
 
-type failingWorkspaceListStore struct {
-	services.Store
-}
-
-func (failingWorkspaceListStore) ListWorkspaces(context.Context) ([]*store.Workspace, error) {
-	return nil, errors.New("database exploded")
-}
-
 func TestMigratedServerErrorUsesStyledGenericPage(t *testing.T) {
-	base, err := store.Open(filepath.Join(t.TempDir(), "test.db"))
+	database, err := bootstrap.OpenDatabase("sqlite::memory:")
 	if err != nil {
-		t.Fatalf("store.Open: %v", err)
-	}
-	t.Cleanup(func() { base.Close() })
-	if err := base.SeedMasterData(t.Context()); err != nil {
-		t.Fatalf("SeedMasterData: %v", err)
+		t.Fatalf("OpenDatabase: %v", err)
 	}
 
-	legacy := legacyweb.New(base, legacyweb.WithAPIToken("test-token"))
-	st := failingWorkspaceListStore{Store: base}
-	app, err := bootstrap.New(st, legacy, nil, events.NewHub())
+	legacy := legacyweb.New(database.Store, legacyweb.WithAPIToken("test-token"))
+	app, err := bootstrap.NewWithDatabase(legacy, nil, events.NewHub(), database)
 	if err != nil {
-		t.Fatalf("New: %v", err)
+		t.Fatalf("NewWithDatabase: %v", err)
 	}
 	t.Cleanup(func() {
 		if err := app.Close(); err != nil {
 			t.Errorf("app.Close: %v", err)
 		}
 	})
+	if err := database.Close(); err != nil {
+		t.Fatalf("database.Close: %v", err)
+	}
 	srv := httptest.NewServer(bootstrap.FrontController(app, legacy))
 	defer srv.Close()
 
@@ -108,7 +93,7 @@ func TestMigratedServerErrorUsesStyledGenericPage(t *testing.T) {
 			t.Errorf("500 body missing %q", want)
 		}
 	}
-	if strings.Contains(body, "database exploded") {
+	if strings.Contains(body, "database is closed") {
 		t.Error("500 page exposed the underlying error")
 	}
 }

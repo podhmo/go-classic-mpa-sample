@@ -37,7 +37,6 @@ import (
 // bootstrap wires into the Laravel application. They remain injected while
 // persistence, git, and the legacy API/static adapter move behind services.
 type Dependencies struct {
-	Store       services.Store
 	Legacy      http.Handler
 	Repo        services.PullRepo
 	Hub         *events.Hub
@@ -77,39 +76,38 @@ func (d *Database) Close() error {
 	return d.DB.Close()
 }
 
-func New(st services.Store, legacy http.Handler, repo services.PullRepo, hub *events.Hub) (*laravel.App, error) {
-	return NewWithLogger(st, legacy, repo, hub, nil)
+func New(legacy http.Handler, repo services.PullRepo, hub *events.Hub) (*laravel.App, error) {
+	return NewWithLogger(legacy, repo, hub, nil)
 }
 
-func NewWithLogger(st services.Store, legacy http.Handler, repo services.PullRepo, hub *events.Hub, logger *slog.Logger) (*laravel.App, error) {
-	return newWithConfigure(st, legacy, repo, hub, logger, "", nil, "", nil)
+func NewWithLogger(legacy http.Handler, repo services.PullRepo, hub *events.Hub, logger *slog.Logger) (*laravel.App, error) {
+	return newWithConfigure(legacy, repo, hub, logger, "", nil, "", nil)
 }
 
 // NewWithDatabase is New with Laravel's database connection set to the same
 // pool already used by the legacy store. The session store uses it during the
 // persistence migration; models move onto it resource by resource.
-func NewWithDatabase(st services.Store, legacy http.Handler, repo services.PullRepo, hub *events.Hub, database *Database) (*laravel.App, error) {
+func NewWithDatabase(legacy http.Handler, repo services.PullRepo, hub *events.Hub, database *Database) (*laravel.App, error) {
 	key, err := persistentAppKey(database.URL)
 	if err != nil {
 		return nil, err
 	}
-	return newWithConfigure(st, legacy, repo, hub, nil, database.URL, database.DB, key, nil)
+	return newWithConfigure(legacy, repo, hub, nil, database.URL, database.DB, key, nil)
 }
 
-func NewStorybook(st services.Store, legacy http.Handler, repo services.PullRepo, hub *events.Hub, logger *slog.Logger, database *Database, basePath string) (*laravel.App, error) {
+func NewStorybook(legacy http.Handler, repo services.PullRepo, hub *events.Hub, logger *slog.Logger, database *Database, basePath string) (*laravel.App, error) {
 	key, err := persistentAppKey(database.URL)
 	if err != nil {
 		return nil, err
 	}
-	return newWithConfigure(st, legacy, repo, hub, logger, database.URL, database.DB, key, func(cfg *config.Config, _ *config.Env) {
+	return newWithConfigure(legacy, repo, hub, logger, database.URL, database.DB, key, func(cfg *config.Config, _ *config.Env) {
 		cfg.App.Debug = true
 		cfg.App.BasePath = basePath
 	})
 }
 
-func newWithConfigure(st services.Store, legacy http.Handler, repo services.PullRepo, hub *events.Hub, logger *slog.Logger, databaseURL string, database *db.DB, appKey string, configure func(*config.Config, *config.Env)) (*laravel.App, error) {
+func newWithConfigure(legacy http.Handler, repo services.PullRepo, hub *events.Hub, logger *slog.Logger, databaseURL string, database *db.DB, appKey string, configure func(*config.Config, *config.Env)) (*laravel.App, error) {
 	app, err := laravel.New(Options(Dependencies{
-		Store:       st,
 		Legacy:      legacy,
 		Repo:        repo,
 		Hub:         hub,
@@ -246,7 +244,6 @@ func Options(deps Dependencies) laravel.Options {
 		},
 		Services: laravel.BuildServices(func(env *config.Env, app *laravel.App) services.Services {
 			return services.New(env, app, services.Dependencies{
-				Store: deps.Store,
 				Pulls: deps.Repo,
 				Hub:   deps.Hub,
 			})
