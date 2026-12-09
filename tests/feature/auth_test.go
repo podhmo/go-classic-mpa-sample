@@ -8,9 +8,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/podhmo/go-classic-mpa-sample/database/factories"
 	"github.com/podhmo/go-classic-mpa-sample/internal/auth"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
+	"github.com/podhmo/go-classic-mpa-sample/models"
+	"github.com/podhmo/go-classic-mpa-sample/tests"
 )
 
 func TestLaravelValidationSessionUsesDatabaseTable(t *testing.T) {
@@ -130,31 +133,14 @@ func TestLaravelRegisterFlowIssuesLaravelSession(t *testing.T) {
 }
 
 func TestLaravelRegisterRejectsUnsafeNext(t *testing.T) {
-	srv, _ := newExperimentServer(t)
-	defer srv.Close()
-	client := experimentClient(t)
+	client := tests.New(t)
+	client.Get("/register").AssertOK()
 
-	res, err := client.Get(srv.URL + "/register")
-	if err != nil {
-		t.Fatalf("GET register: %v", err)
-	}
-	token := csrfToken(t, readBody(t, res))
-	res, err = client.PostForm(srv.URL+"/register", url.Values{
-		"_token":   {token},
+	client.WithoutRedirects().Post("/register", url.Values{
 		"name":     {"mallory"},
 		"password": {"ぱ1234567"},
 		"next":     {"https://evil.example/"},
-	})
-	if err != nil {
-		t.Fatalf("POST register: %v", err)
-	}
-	_ = readBody(t, res)
-	if res.StatusCode != http.StatusSeeOther {
-		t.Fatalf("POST register status = %d, want 303", res.StatusCode)
-	}
-	if got := res.Header.Get("Location"); got != "/issues" {
-		t.Errorf("unsafe next redirect = %q, want /issues", got)
-	}
+	}).AssertRedirect("/issues")
 }
 
 func TestLaravelRegisterValidationContract(t *testing.T) {
@@ -362,58 +348,21 @@ func TestLaravelLoginRememberMeReauthenticatesAfterSessionEnds(t *testing.T) {
 }
 
 func TestLaravelLoginValidationAndFailureUseRedirectBack(t *testing.T) {
-	srv, st := newExperimentServer(t)
-	defer srv.Close()
-	client := experimentClient(t)
+	client := tests.New(t)
+	client.Create(factories.User, func(user *models.User) { user.Name = "alice" })
+	client.Get("/login").AssertOK()
 
-	hash, err := auth.HashBcryptPassword("password")
-	if err != nil {
-		t.Fatalf("HashPassword: %v", err)
-	}
-	if _, err := st.CreateUser(t.Context(), "alice", hash); err != nil {
-		t.Fatalf("CreateUser: %v", err)
-	}
-
-	res, err := client.Get(srv.URL + "/login")
-	if err != nil {
-		t.Fatalf("GET login: %v", err)
-	}
-	token := csrfToken(t, readBody(t, res))
-	res, err = client.PostForm(srv.URL+"/login", url.Values{
-		"_token":   {token},
+	client.From("/login").Post("/login", url.Values{
 		"name":     {"alice"},
 		"password": {"wrong"},
 		"next":     {"https://evil.example/"},
 		"remember": {"1"},
-	})
-	if err != nil {
-		t.Fatalf("POST bad login: %v", err)
-	}
-	_ = readBody(t, res)
-	if res.StatusCode != http.StatusFound {
-		t.Fatalf("bad login status = %d, want redirect-back 302", res.StatusCode)
-	}
-
-	res, err = client.Get(res.Header.Get("Location"))
-	if err != nil {
-		t.Fatalf("GET redirect-back login: %v", err)
-	}
-	body := readBody(t, res)
-	if !strings.Contains(body, "Name or password is incorrect.") {
-		t.Errorf("redirect-back login does not include credential error")
-	}
-	if !strings.Contains(body, `value="alice"`) {
-		t.Errorf("redirect-back login does not preserve old name input")
-	}
-	if !strings.Contains(body, `value="1" checked`) {
-		t.Errorf("redirect-back login does not preserve remember-me checkbox input")
-	}
-	if strings.Contains(body, `value="wrong"`) {
-		t.Errorf("password input was flashed back into the form")
-	}
-	if !strings.Contains(body, `name="next" value="/issues"`) {
-		t.Errorf("unsafe next value was not sanitized to /issues")
-	}
+	}).AssertRedirectBack().
+		AssertSee("Name or password is incorrect.").
+		AssertSee(`value="alice"`).
+		AssertSee(`value="1" checked`).
+		AssertDontSee(`value="wrong"`).
+		AssertSee(`name="next" value="/issues"`)
 }
 
 func TestLaravelLogoutEndsLaravelSession(t *testing.T) {

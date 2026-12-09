@@ -921,3 +921,9 @@ inventory結果は次の通り。workspace/label/issue/discussion/pullのcanonic
 
 `go test ./tests/feature -run TestWorkspaceStoreValidationRedirectsBackWithErrorsAndOldInput` を通した。UI surfaceは触っていないため `make test-storybook` はこのsliceでは省略した。
 
+## 実装ログ: login/register form flow の初回 laraveltest 移行（2026-12-09）
+
+`TestLaravelLoginValidationAndFailureUseRedirectBack` と `TestLaravelRegisterRejectsUnsafeNext` を `tests.New` へ移した。既存userは `client.Create(factories.User, ...)` で作り、factoryの低cost hash前提により平文passwordは `password` のまま使う。form POSTでは `_token` scrapingをやめ、webtestのbrowser-like `Sec-Fetch-Site: same-origin` に任せる。
+
+login failureはredirect追跡後のbodyからcredential error、old input、remember checkbox、password非flash、sanitized nextを確認する。register successはwebtestがredirectを自動追跡するため、最初の303 Locationだけを見る `WithoutRedirects()` clientでunsafe nextの `/issues` 化を確認した。restart/persistent file DBやlegacy cookie互換はこのsliceの対象外である。`go test ./tests/feature -run 'TestLaravel(RegisterRejectsUnsafeNext|LoginValidationAndFailureUseRedirectBack)'` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。
+
