@@ -2,7 +2,6 @@ package feature_test
 
 import (
 	"database/sql"
-	"errors"
 	"net/http"
 	"net/url"
 	"path/filepath"
@@ -10,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/podhmo/go-classic-mpa-sample/internal/auth"
-	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
 )
 
@@ -529,7 +527,7 @@ func loginLaravel(t *testing.T, client *http.Client, baseURL, name, password str
 	}
 }
 
-func TestLegacySessionMigratesToLaravelSession(t *testing.T) {
+func TestLegacySessionCookieDoesNotAuthenticate(t *testing.T) {
 	srv, st := newExperimentServer(t)
 	defer srv.Close()
 	client := experimentClient(t)
@@ -554,46 +552,14 @@ func TestLegacySessionMigratesToLaravelSession(t *testing.T) {
 	req.AddCookie(&http.Cookie{Name: "session", Value: legacyToken})
 	res, err := client.Do(req)
 	if err != nil {
-		t.Fatalf("GET workspaces with legacy session: %v", err)
+		t.Fatalf("GET workspaces with legacy session cookie: %v", err)
 	}
-	_ = readBody(t, res)
+	body := readBody(t, res)
 	if res.StatusCode != http.StatusOK {
 		t.Fatalf("GET workspaces status = %d, want 200", res.StatusCode)
 	}
-
-	var laravelCookie *http.Cookie
-	var expiredLegacy bool
-	for _, cookie := range res.Cookies() {
-		if cookie.Name == "zatudan_laravel_session" && cookie.Value != "" {
-			copy := *cookie
-			laravelCookie = &copy
-		}
-		if cookie.Name == "session" && cookie.Value == "" {
-			expiredLegacy = true
-		}
-	}
-	if laravelCookie == nil {
-		t.Fatal("migration response did not issue zatudan_laravel_session")
-	}
-	if !expiredLegacy {
-		t.Fatal("migration response did not expire the legacy session cookie")
-	}
-	if _, err := st.SessionUser(t.Context(), legacyToken, legacyweb.SessionTTL); !errors.Is(err, store.ErrNotFound) {
-		t.Fatalf("legacy session after migration err = %v, want ErrNotFound", err)
-	}
-
-	req, err = http.NewRequest(http.MethodGet, srv.URL+"/workspaces", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	req.AddCookie(laravelCookie)
-	res, err = client.Do(req)
-	if err != nil {
-		t.Fatalf("GET workspaces with Laravel session: %v", err)
-	}
-	body := readBody(t, res)
-	if !strings.Contains(body, "@alice") {
-		t.Error("Laravel session does not resolve the migrated user")
+	if strings.Contains(body, "@alice") || strings.Contains(body, `action="/logout"`) {
+		t.Fatal("legacy session cookie authenticated the browser request")
 	}
 }
 

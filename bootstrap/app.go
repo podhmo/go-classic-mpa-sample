@@ -30,7 +30,6 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/routes"
 	"github.com/podhmo/go-classic-mpa-sample/services"
 	"github.com/podhmo/go-classic-mpa-sample/support/apperror"
-	"github.com/podhmo/go-classic-mpa-sample/support/authbridge"
 	"github.com/podhmo/go-classic-mpa-sample/support/viewfuncs"
 )
 
@@ -254,13 +253,12 @@ func Options(deps Dependencies) laravel.Options {
 		}),
 		Middleware: func(m *laravel.Middleware, cfg *config.Config) {
 			m.Web.Append(laravelauth.Session[models.User]{Username: "name"})
-			m.Web.Append(authbridge.LegacySession{Store: deps.Store})
 			// The legacy application has no method spoofing or browser CORS
 			// surface. Laravel's zero-value CORS middleware opens /api/* to
 			// every origin, so keeping framework defaults here would change
 			// the fallback API's security posture.
 			m.Global.Remove(lmiddleware.SecurityHeaders{}, lmiddleware.HandleCORS{}, lmiddleware.SpoofMethods{})
-			m.Replace(lmiddleware.EncryptCookies{Except: []string{"session", "lang", "zatudan_draft_posted"}})
+			m.Replace(lmiddleware.EncryptCookies{Except: []string{"lang", "zatudan_draft_posted"}})
 			// Diff paths are exact git bytes, not prose input. Trimming a hidden
 			// path field can retarget or reject comments on filenames with edge
 			// whitespace.

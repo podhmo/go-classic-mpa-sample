@@ -466,3 +466,9 @@ watcherはresource CRUDではないのでmodelにせず、seq orderingとvolatil
 server startupと `zatudan init` が毎回保証するdefault workspace/discussion categoriesを、legacy `Store.SeedMasterData` から root `database/seeders` の `EnsureMasterData` へ移した。upstream skeletonではseederが `database/seeders` に住むので、reference dataのownerとしてはactionsよりこちらが自然である。demo dataはmock dataでありopt-in `-seed`専用なので、まだlegacy store側に残す。
 
 現状のlegacy schema DDL自体がinitial default workspaceを挿入するため、fresh DBではseederのworkspace insertは通常no-opである。seederの役割は「全workspaceを削除したあとでも他workspaceがない場合だけdefaultを復活させる」既存互換と、schema migrationが将来Laravel ownedへ移ったときのreference data ownerである。category seedingはtableが空のときだけ行う既存语义を保つ。
+
+## 実装ログ: legacy session upgrade bridge の撤去（2026-12-09）
+
+production browser authから `support/authbridge` を削除した。legacy `session` cookieをLaravel sessionへ自動昇格する設計はstrangler期間の利用者保護として入れたが、zatudanは未リリースのlocal appで、greenfieldでLaravel Goを使っていたら存在しない互換層である。userの「以前のdecisionsを撤回しても構いません」「自然にこうなるであろうコードに寄せて構いません」に従い、この決定を撤回した。legacy cookieは無効化せず単に認証へ使わず、logoutもlegacy rowを掃除しない。
+
+feature testはlegacy sessionを作ってauthorを注入するのではなく、bcrypt userをseedして実際の `/login` formを通る形へ寄せた。新たな互換契約は `TestLegacySessionCookieDoesNotAuthenticate` で固定する。legacy `sessions` tableそのものはclassic comparison corpusとschema owner移行が残るためまだ削除しない。

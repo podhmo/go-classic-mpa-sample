@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/podhmo/go-classic-mpa-sample/bootstrap"
+	"github.com/podhmo/go-classic-mpa-sample/internal/auth"
 	"github.com/podhmo/go-classic-mpa-sample/internal/events"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
@@ -266,24 +267,20 @@ func TestIssueEventsUsesLaravelEventStream(t *testing.T) {
 	}
 }
 
-func TestIssueCreateUsesLaravelRoutesAndLegacyAuthorSession(t *testing.T) {
+func TestIssueCreateUsesLaravelRoutesAndAuthenticatedAuthor(t *testing.T) {
 	srv, st := newExperimentServer(t)
 	defer srv.Close()
 	client := experimentClient(t)
 
-	userID, err := st.CreateUser(t.Context(), "alice", "hash")
+	hash, err := auth.HashBcryptPassword("password")
+	if err != nil {
+		t.Fatalf("HashBcryptPassword: %v", err)
+	}
+	userID, err := st.CreateUser(t.Context(), "alice", hash)
 	if err != nil {
 		t.Fatalf("CreateUser: %v", err)
 	}
-	sessionToken, err := st.CreateSession(t.Context(), userID, 30*24*time.Hour)
-	if err != nil {
-		t.Fatalf("CreateSession: %v", err)
-	}
-	serverURL, err := url.Parse(srv.URL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	client.Jar.SetCookies(serverURL, []*http.Cookie{{Name: "session", Value: sessionToken}})
+	loginLaravel(t, client, srv.URL, "alice", "password")
 
 	labelA, err := st.CreateLabel(t.Context(), 1, store.KindLabelIssue, store.LabelInput{Name: "create-issue-a", Color: "#123456"})
 	if err != nil {
@@ -922,24 +919,20 @@ func TestIssueStatusUsesLaravelRouteWithCSRFAndPartialArticle(t *testing.T) {
 	}
 }
 
-func TestIssueCommentCreateUsesLaravelRouteAndLegacyAuthorSession(t *testing.T) {
+func TestIssueCommentCreateUsesLaravelRouteAndAuthenticatedAuthor(t *testing.T) {
 	srv, st := newExperimentServer(t)
 	defer srv.Close()
 	client := experimentClient(t)
 
-	userID, err := st.CreateUser(t.Context(), "commenter", "hash")
+	hash, err := auth.HashBcryptPassword("password")
 	if err != nil {
 		t.Fatal(err)
 	}
-	sessionToken, err := st.CreateSession(t.Context(), userID, 30*24*time.Hour)
+	userID, err := st.CreateUser(t.Context(), "commenter", hash)
 	if err != nil {
 		t.Fatal(err)
 	}
-	serverURL, err := url.Parse(srv.URL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	client.Jar.SetCookies(serverURL, []*http.Cookie{{Name: "session", Value: sessionToken}})
+	loginLaravel(t, client, srv.URL, "commenter", "password")
 
 	issueID, err := st.CreateIssue(t.Context(), 1, store.IssueInput{Title: "comment target", Body: "body"}, 0)
 	if err != nil {
@@ -952,7 +945,7 @@ func TestIssueCommentCreateUsesLaravelRouteAndLegacyAuthorSession(t *testing.T) 
 	}
 	formHTML := readBody(t, res)
 	if !strings.Contains(formHTML, "Posting as") {
-		t.Errorf("detail comment form does not show the legacy session author")
+		t.Errorf("detail comment form does not show the authenticated author")
 	}
 	token := csrfToken(t, formHTML)
 
@@ -988,7 +981,7 @@ func TestIssueCommentCreateUsesLaravelRouteAndLegacyAuthorSession(t *testing.T) 
 		t.Errorf("comment body/version = %q/%d, want trimmed body and initial version", comment.Body, comment.Version)
 	}
 	if comment.Author == nil || comment.Author.ID != userID || comment.Author.Name != "commenter" {
-		t.Errorf("comment author = %+v, want legacy session user", comment.Author)
+		t.Errorf("comment author = %+v, want authenticated user", comment.Author)
 	}
 
 	changes, err := st.ListChanges(t.Context(), before)

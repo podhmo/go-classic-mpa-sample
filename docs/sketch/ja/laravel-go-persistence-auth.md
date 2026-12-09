@@ -106,8 +106,8 @@ live updateの `changes` tableはresource modelではなく volatile invalidatio
 1. ~~Laravel session driverを `database` にし、table は `laravel_sessions` にする。legacy `sessions` と衝突させない。~~ **done**。
 2. ~~`models.User` に `AuthIdentifier`/`AuthPassword`/`AuthRememberToken` を実装する。`Password`/`RememberToken` は `json:"-"`。~~ **done**。`password` は login-time migration期間中 nullableなので model fieldは `*string`。
 3. ~~`bootstrap` の web middlewareに `auth.Session[models.User]{Username: "name"}` を追加する。~~ **done**。session lifetimeは legacy parityで30日、cookieは browser-session cookie (`ExpireOnClose=true`) にする。
-4. ~~移行期間だけ、Laravel sessionに userがいなくて legacy cookieが有効なら legacy storeで userを引き、`auth.Login` へ橋渡しする middlewareを入れる。成功後はlegacy cookie/sessionを失効させる。~~ **done** (`support/authbridge`)。
-5. ~~logout は `auth.Logout` に移し、legacy tokenless logout contractは移行期間 middlewareだけが担う。~~ **done**。login/register も credential verification/user creation後に直接 `auth.Login` し、legacy session rowを新規発行しない。logoutは tokenless same-origin formを許すため CSRF exemptionを残すが、bridgeは除外して cross-origin check前に legacy session migration writeを起こさないようにする。
+4. ~~移行期間だけ、Laravel sessionに userがいなくて legacy cookieが有効なら legacy storeで userを引き、`auth.Login` へ橋渡しする middlewareを入れる。成功後はlegacy cookie/sessionを失効させる。~~ **withdrawn**。greenfieldのLaravel Go appに存在しない互換層なので `support/authbridge` は削除し、legacy `session` cookieは認証しない。
+5. ~~logout は `auth.Logout` に移す。~~ **done**。login/register も credential verification/user creation後に直接 `auth.Login` し、legacy session rowを新規発行しない。logoutは tokenless same-origin formを許すため CSRF exemptionを残すが、legacy session row/cookieのcleanupはしない。
 6. ~~remember-me login~~ **done**。login formの `remember` checkboxを `auth.Login` へ渡し、framework標準の400日 `remember_web` cookieでsession失効後の再認証を行う。register後の即時loginはrememberしない。uncheckedがredirect-backでcheckedへ戻らないよう、templateにはhidden `remember=0` を前置する。
 
 ### API token

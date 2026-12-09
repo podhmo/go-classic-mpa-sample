@@ -276,7 +276,7 @@ func TestShellLocaleCookieAndRefererParity(t *testing.T) {
 	}
 }
 
-func TestWorkspaceLayoutShowsMigratedLegacySessionUser(t *testing.T) {
+func TestWorkspaceLayoutShowsAuthenticatedUser(t *testing.T) {
 	srv, st := newExperimentServer(t)
 	defer srv.Close()
 	client := experimentClient(t)
@@ -285,27 +285,18 @@ func TestWorkspaceLayoutShowsMigratedLegacySessionUser(t *testing.T) {
 	if err != nil {
 		t.Fatalf("HashPassword: %v", err)
 	}
-	userID, err := st.CreateUser(t.Context(), "alice", hash)
-	if err != nil {
+	if _, err := st.CreateUser(t.Context(), "alice", hash); err != nil {
 		t.Fatalf("CreateUser: %v", err)
 	}
-	token, err := st.CreateSession(t.Context(), userID, 30*24*time.Hour)
-	if err != nil {
-		t.Fatalf("CreateSession: %v", err)
-	}
+	loginLaravel(t, client, srv.URL, "alice", "password")
 
-	req, err := http.NewRequest(http.MethodGet, srv.URL+"/workspaces", nil)
-	if err != nil {
-		t.Fatalf("NewRequest: %v", err)
-	}
-	req.AddCookie(&http.Cookie{Name: "session", Value: token})
-	res, err := client.Do(req)
+	res, err := client.Get(srv.URL + "/workspaces")
 	if err != nil {
 		t.Fatalf("GET workspaces: %v", err)
 	}
 	body := readBody(t, res)
 	if !strings.Contains(body, "@alice") {
-		t.Errorf("workspace layout does not show the migrated legacy session user")
+		t.Errorf("workspace layout does not show the authenticated user")
 	}
 	if !strings.Contains(body, `action="/logout"`) {
 		t.Errorf("workspace layout does not link the logout action")

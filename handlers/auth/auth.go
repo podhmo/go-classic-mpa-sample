@@ -1,7 +1,6 @@
 package auth
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -18,18 +17,10 @@ import (
 	passwordauth "github.com/podhmo/go-classic-mpa-sample/internal/auth"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
-	"github.com/podhmo/go-classic-mpa-sample/services"
 	"github.com/podhmo/go-classic-mpa-sample/support/i18n"
 	"github.com/podhmo/go-classic-mpa-sample/support/layout"
 	"github.com/podhmo/go-classic-mpa-sample/support/partial"
 )
-
-// Store is the legacy-session cleanup surface consumed by logout. Browser
-// account reads/writes are Laravel model actions; legacy sessions are only a
-// migration cleanup target.
-type Store interface {
-	DeleteSession(context.Context, string) error
-}
 
 type authPage struct {
 	layout.Base
@@ -167,17 +158,9 @@ func Login(r *lweb.Request) *lweb.Response {
 }
 
 func Logout(r *lweb.Request) *lweb.Response {
-	st := services.From(r).Store
-	if c, err := r.Cookie("session"); err == nil {
-		if err := st.DeleteSession(r, c.Value); err != nil && !errors.Is(err, store.ErrNotFound) {
-			return lweb.Fail(err)
-		}
-	}
 	if err := laravelauth.Logout(r); err != nil {
 		return lweb.Fail(err)
 	}
 
-	return lweb.Redirect("/issues").
-		WithStatus(http.StatusSeeOther).
-		WithCookie(legacyweb.ExpiredSessionCookie())
+	return lweb.Redirect("/issues").WithStatus(http.StatusSeeOther)
 }
