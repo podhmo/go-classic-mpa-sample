@@ -1,6 +1,7 @@
 package discussions
 
 import (
+	"database/sql"
 	"errors"
 	"fmt"
 	"net/http"
@@ -436,7 +437,7 @@ func (h *dependencies) editPage(r *lweb.Request) (discussionFormPage, *store.Dis
 	}
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil || id <= 0 {
-		return discussionFormPage{}, nil, store.ErrNotFound
+		return discussionFormPage{}, nil, sql.ErrNoRows
 	}
 	discussion, err := discussionload.DiscussionInWorkspace(r, base.Workspace.ID, id)
 	if err != nil {
@@ -544,7 +545,7 @@ func (h *dependencies) deletePage(r *lweb.Request) (discussionDeletePage, error)
 	}
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil || id <= 0 {
-		return discussionDeletePage{}, store.ErrNotFound
+		return discussionDeletePage{}, sql.ErrNoRows
 	}
 	discussion, err := discussionload.DiscussionInWorkspace(r, base.Workspace.ID, id)
 	if err != nil {

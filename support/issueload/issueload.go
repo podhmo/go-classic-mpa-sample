@@ -4,6 +4,7 @@ package issueload
 
 import (
 	"context"
+	"database/sql"
 	"net/http"
 	"strconv"
 
@@ -91,7 +92,7 @@ func LegacyComment(comment *models.Comment) *store.Comment {
 func issueByID(ctx context.Context, id int64) (*models.Issue, error) {
 	issue, err := issueQuery().Where("id", "=", id).First(ctx)
 	if db.IsNotFound(err) {
-		return nil, store.ErrNotFound
+		return nil, sql.ErrNoRows
 	}
 	if err != nil {
 		return nil, err
@@ -187,7 +188,7 @@ func IssueInWorkspace(ctx context.Context, wsID, issueID int64) (*store.Issue, e
 	}
 	issue := LegacyIssue(issueModel)
 	if issue.WorkspaceID != wsID {
-		return nil, store.ErrNotFound
+		return nil, sql.ErrNoRows
 	}
 	return issue, nil
 }
@@ -218,7 +219,7 @@ func commentByID(ctx context.Context, issueID, commentID int64) (*models.Comment
 		Where("issue_id", "=", issueID).
 		First(ctx)
 	if db.IsNotFound(err) {
-		return nil, store.ErrNotFound
+		return nil, sql.ErrNoRows
 	}
 	if err != nil {
 		return nil, err
@@ -251,7 +252,7 @@ func Load(r *lweb.Request) (Detail, error) {
 
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil || id <= 0 {
-		return Detail{}, store.ErrNotFound
+		return Detail{}, sql.ErrNoRows
 	}
 	issueModel, err := issueByID(r, id)
 	if err != nil {
@@ -260,7 +261,7 @@ func Load(r *lweb.Request) (Detail, error) {
 	issue := LegacyIssue(issueModel)
 	if issue.WorkspaceID != ws.ID {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
-			return Detail{}, store.ErrNotFound
+			return Detail{}, sql.ErrNoRows
 		}
 		real, err := workspace.ByID(r, issue.WorkspaceID)
 		if err != nil {
@@ -291,11 +292,11 @@ func LoadComment(r *lweb.Request) (CommentDetail, error) {
 
 	issueID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil || issueID <= 0 {
-		return CommentDetail{}, store.ErrNotFound
+		return CommentDetail{}, sql.ErrNoRows
 	}
 	commentID, err := strconv.ParseInt(r.PathValue("cid"), 10, 64)
 	if err != nil || commentID <= 0 {
-		return CommentDetail{}, store.ErrNotFound
+		return CommentDetail{}, sql.ErrNoRows
 	}
 	issueModel, err := issueByID(r, issueID)
 	if err != nil {
@@ -303,7 +304,7 @@ func LoadComment(r *lweb.Request) (CommentDetail, error) {
 	}
 	issue := LegacyIssue(issueModel)
 	if issue.WorkspaceID != ws.ID {
-		return CommentDetail{}, store.ErrNotFound
+		return CommentDetail{}, sql.ErrNoRows
 	}
 	commentModel, err := commentByID(r, issue.ID, commentID)
 	if err != nil {

@@ -83,7 +83,7 @@ func CreatePRComment(ctx context.Context, prID int64, in store.PRCommentInput, a
 	}
 	return db.TransactionValueWithAttempts(ctx, 3, func(ctx context.Context) (*models.PullComment, error) {
 		if _, err := model.Find[models.PullRequest](ctx, prID); db.IsNotFound(err) {
-			return nil, store.ErrNotFound
+			return nil, sql.ErrNoRows
 		} else if err != nil {
 			return nil, err
 		}
@@ -147,12 +147,12 @@ func UpdatePRComment(ctx context.Context, prID, commentID int64, body string, ex
 				return err
 			}
 			if exists == 0 {
-				return store.ErrNotFound
+				return sql.ErrNoRows
 			}
 			if expectedVersion > 0 {
 				return store.ErrVersionConflict
 			}
-			return store.ErrNotFound
+			return sql.ErrNoRows
 		}
 		return RecordChange(ctx, events.Change{Topic: events.PullRequestTopic(prID), Kind: events.KindComment, Target: commentID})
 	})
@@ -170,7 +170,7 @@ func DeletePRComment(ctx context.Context, prID, commentID int64) error {
 			return err
 		}
 		if affected == 0 {
-			return store.ErrNotFound
+			return sql.ErrNoRows
 		}
 		return RecordChange(ctx, events.Change{Topic: events.PullRequestTopic(prID), Kind: events.KindRemove, Target: commentID})
 	})
@@ -202,7 +202,7 @@ func SetPRCommentHidden(ctx context.Context, prID, commentID int64, reason strin
 			return err
 		}
 		if affected == 0 {
-			return store.ErrNotFound
+			return sql.ErrNoRows
 		}
 		return RecordChange(ctx, events.Change{Topic: events.PullRequestTopic(prID), Kind: events.KindComment, Target: commentID})
 	})

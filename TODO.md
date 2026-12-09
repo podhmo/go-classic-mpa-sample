@@ -12,6 +12,7 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
 
 ## To Be Implemented
 
+- [x] **production not-found error の Laravel 自然化**: production actions/support/handlers は legacy `store.ErrNotFound` ではなく `sql.ErrNoRows` を返し、API compatibilityだけはclassic store errorと両方を受けるadapterに留める。これを足場にdomain sentinel errorを段階的にlegacy storeから切り離す。
 - [x] **production bootstrap/legacy fallback の store 非依存化**: `bootstrap.OpenDatabase` と `cmd/zatudan` が legacy `Store` を組み立てない形へ寄せる。styled 404 fallback は Laravel auth user を使い、legacy session lookupをproductionで行わない。DB inspect/analyzeはstore methodではなくroot側のmaintenance actionから呼ぶ。
 - [x] **production API composition の store 非依存化**: `/api/v1` compatibility本体は `internal/api` に残すが、production mountは `api.NewLaravel` でlegacy storeをconstructorへ渡さない。classic standalone向けのstore fallbackは `api.NewClassic` へ明示的に分け、未使用になった `web.WithDatabase` bridgeとlegacy-store spyを撤去する。
 - [x] **database factories/testing fixture の自然化**: upstream Laravel Go skeleton にある `database/factories/` を追加し、User/Workspace/Issue/Discussion/PullRequest と post/reply graph を framework factory で作れるようにした。seeder testでの利用を開始し、今後の新規Laravel側testでは生SQLやlegacy store fixtureよりfactoryを優先する。

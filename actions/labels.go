@@ -2,6 +2,7 @@ package actions
 
 import (
 	"context"
+	"database/sql"
 
 	"go.laravel.com/db"
 	"go.laravel.com/model"
@@ -84,7 +85,7 @@ func UpdateLabel(ctx context.Context, id int64, input store.LabelInput) error {
 
 		_, err = model.Find[models.Label](ctx, id)
 		if db.IsNotFound(err) {
-			return store.ErrNotFound
+			return sql.ErrNoRows
 		}
 		if err != nil {
 			return err
@@ -92,7 +93,7 @@ func UpdateLabel(ctx context.Context, id int64, input store.LabelInput) error {
 		if input.ExpectedVersion > 0 {
 			return store.ErrVersionConflict
 		}
-		return store.ErrNotFound
+		return sql.ErrNoRows
 	})
 }
 
@@ -101,7 +102,7 @@ func UpdateLabel(ctx context.Context, id int64, input store.LabelInput) error {
 func ArchiveLabel(ctx context.Context, id int64, archived bool) error {
 	label, err := model.Find[models.Label](ctx, id)
 	if db.IsNotFound(err) {
-		return store.ErrNotFound
+		return sql.ErrNoRows
 	}
 	if err != nil {
 		return err
@@ -111,7 +112,7 @@ func ArchiveLabel(ctx context.Context, id int64, archived bool) error {
 			return store.ErrDuplicateLabel
 		}
 		if db.IsNotFound(err) {
-			return store.ErrNotFound
+			return sql.ErrNoRows
 		}
 		return err
 	}

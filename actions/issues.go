@@ -2,6 +2,7 @@ package actions
 
 import (
 	"context"
+	"database/sql"
 	"time"
 
 	"go.laravel.com/db"
@@ -59,7 +60,7 @@ func UpdateIssue(ctx context.Context, id int64, input store.IssueInput) error {
 		if affected == 0 {
 			_, findErr := model.Find[models.Issue](ctx, id)
 			if db.IsNotFound(findErr) {
-				return store.ErrNotFound
+				return sql.ErrNoRows
 			}
 			if findErr != nil {
 				return findErr
@@ -67,7 +68,7 @@ func UpdateIssue(ctx context.Context, id int64, input store.IssueInput) error {
 			if input.ExpectedVersion > 0 {
 				return store.ErrVersionConflict
 			}
-			return store.ErrNotFound
+			return sql.ErrNoRows
 		}
 
 		issue, err := model.Find[models.Issue](ctx, id)
@@ -117,12 +118,12 @@ func PatchIssue(ctx context.Context, wsID, id int64, patch store.IssuePatch) err
 				return err
 			}
 			if exists == 0 {
-				return store.ErrNotFound
+				return sql.ErrNoRows
 			}
 			if patch.ExpectedVersion > 0 {
 				return store.ErrVersionConflict
 			}
-			return store.ErrNotFound
+			return sql.ErrNoRows
 		}
 		if patch.SetLabels {
 			if err := replaceIssueLabels(ctx, id, wsID, patch.LabelIDs); err != nil {
@@ -143,7 +144,7 @@ func DeleteIssue(ctx context.Context, id int64) error {
 	return db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
 		issue, err := model.Find[models.Issue](ctx, id)
 		if db.IsNotFound(err) {
-			return store.ErrNotFound
+			return sql.ErrNoRows
 		}
 		if err != nil {
 			return err
@@ -176,7 +177,7 @@ func SetIssueStatus(ctx context.Context, id int64, status string) error {
 			return err
 		}
 		if affected == 0 {
-			return store.ErrNotFound
+			return sql.ErrNoRows
 		}
 		if err := RecordChange(ctx, events.Change{Topic: events.IssueTopic(id), Kind: events.KindStatus, Target: id}); err != nil {
 			return err

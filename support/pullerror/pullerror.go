@@ -3,6 +3,7 @@
 package pullerror
 
 import (
+	"database/sql"
 	"errors"
 	"net/http"
 
@@ -14,7 +15,7 @@ import (
 
 func Error(err error) *lweb.Response {
 	switch {
-	case errors.Is(err, store.ErrNotFound):
+	case errors.Is(err, sql.ErrNoRows):
 		return lweb.Abort(http.StatusNotFound)
 	case errors.Is(err, store.ErrVersionConflict):
 		return apperror.Failure(http.StatusConflict, "ErrVersionConflictH", "ErrVersionConflictM", err)

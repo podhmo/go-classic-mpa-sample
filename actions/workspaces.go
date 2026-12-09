@@ -2,6 +2,7 @@ package actions
 
 import (
 	"context"
+	"database/sql"
 
 	"go.laravel.com/db"
 	"go.laravel.com/model"
@@ -39,7 +40,7 @@ func DeleteWorkspace(ctx context.Context, slug string) error {
 	return db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
 		workspace, err := model.Query[models.Workspace]().Where("slug", "=", slug).First(ctx)
 		if db.IsNotFound(err) {
-			return store.ErrNotFound
+			return sql.ErrNoRows
 		}
 		if err != nil {
 			return err

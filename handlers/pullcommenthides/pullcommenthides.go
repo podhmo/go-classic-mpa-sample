@@ -2,6 +2,7 @@
 package pullcommenthides
 
 import (
+	"database/sql"
 	"errors"
 	"fmt"
 	"net/http"
@@ -71,5 +72,5 @@ func setHidden(r *lweb.Request, hide bool) *lweb.Response {
 			}).Fragment("pr_comment")
 		}
 	}
-	return pullerror.Error(store.ErrNotFound)
+	return pullerror.Error(sql.ErrNoRows)
 }

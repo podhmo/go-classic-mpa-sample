@@ -4,6 +4,7 @@ package pullload
 
 import (
 	"context"
+	"database/sql"
 	"strconv"
 	"time"
 
@@ -145,7 +146,7 @@ func ListPullRequests(ctx context.Context, f store.PRListFilter) ([]*store.PullR
 func PullByID(ctx context.Context, id int64) (*store.PullRequest, error) {
 	pull, err := pullQuery().WhereEq("id", id).First(ctx)
 	if db.IsNotFound(err) {
-		return nil, store.ErrNotFound
+		return nil, sql.ErrNoRows
 	}
 	if err != nil {
 		return nil, err
@@ -180,7 +181,7 @@ func CommentInPull(ctx context.Context, prID, commentID int64) (*store.PRComment
 		WhereEq("id", commentID).
 		First(ctx)
 	if db.IsNotFound(err) {
-		return nil, store.ErrNotFound
+		return nil, sql.ErrNoRows
 	}
 	if err != nil {
 		return nil, err
@@ -211,7 +212,7 @@ func Load(r *lweb.Request) (Detail, error) {
 	}
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil || id <= 0 {
-		return Detail{}, store.ErrNotFound
+		return Detail{}, sql.ErrNoRows
 	}
 	pr, err := PullByID(r, id)
 	if err != nil {
@@ -233,7 +234,7 @@ func LoadComment(r *lweb.Request) (CommentDetail, error) {
 	}
 	commentID, err := strconv.ParseInt(r.PathValue("cid"), 10, 64)
 	if err != nil || commentID <= 0 {
-		return CommentDetail{}, store.ErrNotFound
+		return CommentDetail{}, sql.ErrNoRows
 	}
 	comment, err := CommentInPull(r, detail.PR.ID, commentID)
 	if err != nil {

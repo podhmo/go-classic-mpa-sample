@@ -1200,3 +1200,8 @@ store 側は create/delete だけでなく、list row に表示される title/c
 - `bootstrap.OpenDatabase` は Laravel database handleとbaseline migrationだけを返し、legacy `*store.Store` をfieldに持たない。production server/API/seed/authは既にstoreを必要としないため、testやclassic comparison corpusが必要な場合だけ `store.FromMigratedDB` / `store.FromDB` で明示的にadapterを作る。
 - styled fallback 404ではlegacy session lookupを行わない。Laravel front controller経由のfallbackはsession/auth middlewareを通し、`handlers/compatibility.CurrentUser` を `web.WithUserResolver` で注入する。legacy `session` cookieを持つrequestは無視されるが、table不存在で500にはならない。full classic appだけが従来通りlegacy sessionを解決する。
 - `zatudan init` の `ANALYZE` とschema object listingはstore methodではなくroot `actions` のdatabase maintenance functionから呼ぶ。`Store.Analyze`/`SchemaObjects` はclassic comparisonとschema parity test用に残す。
+
+## production not-found error は sql.ErrNoRows に寄せる（2026-12-09）
+
+- Laravel Goの `db.NotFoundError` は `sql.ErrNoRows` にmatchするため、production actions/support/handlersではmissing row/resourceのcanonical errorをlegacy `store.ErrNotFound` ではなく `sql.ErrNoRows` にする。Laravel model/queryのnot foundとも自然に統合できる。
+- `/api/v1` compatibilityはclassic standaloneとproductionの両方を抱えるため、error mappingだけは `sql.ErrNoRows` とlegacy `store.ErrNotFound` の両方を受けるadapterに留める。classic branch内でscope mismatchを表すために返すsentinelはlegacy側だけに残す。

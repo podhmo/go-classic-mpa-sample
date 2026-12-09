@@ -2,6 +2,7 @@ package actions
 
 import (
 	"context"
+	"database/sql"
 	"time"
 
 	"go.laravel.com/db"
@@ -33,14 +34,14 @@ func CreateAPIToken(ctx context.Context, userID int64) (string, error) {
 func APITokenUser(ctx context.Context, token string) (*store.User, error) {
 	userID, err := db.SelectOne[int64](ctx, "SELECT user_id FROM api_tokens WHERE id = ?", passwordauth.HashToken(token))
 	if db.IsNotFound(err) {
-		return nil, store.ErrNotFound
+		return nil, sql.ErrNoRows
 	}
 	if err != nil {
 		return nil, err
 	}
 	user, err := model.Find[models.User](ctx, userID)
 	if db.IsNotFound(err) {
-		return nil, store.ErrNotFound
+		return nil, sql.ErrNoRows
 	}
 	if err != nil {
 		return nil, err
@@ -94,7 +95,7 @@ func DeleteAPITokenByID(ctx context.Context, hash string) error {
 		return err
 	}
 	if affected == 0 {
-		return store.ErrNotFound
+		return sql.ErrNoRows
 	}
 	return nil
 }
@@ -109,7 +110,7 @@ func HasAPITokens(ctx context.Context) (bool, error) {
 func UserByName(ctx context.Context, name string) (*store.User, error) {
 	user, err := model.Query[models.User]().Where("name", "=", name).First(ctx)
 	if db.IsNotFound(err) {
-		return nil, store.ErrNotFound
+		return nil, sql.ErrNoRows
 	}
 	if err != nil {
 		return nil, err

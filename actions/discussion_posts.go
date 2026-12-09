@@ -2,6 +2,7 @@ package actions
 
 import (
 	"context"
+	"database/sql"
 	"time"
 
 	"go.laravel.com/db"
@@ -17,7 +18,7 @@ import (
 func CreateDiscussionThread(ctx context.Context, discussionID int64, body string, authorID int64) (*models.DiscussionThread, error) {
 	return db.TransactionValueWithAttempts(ctx, 3, func(ctx context.Context) (*models.DiscussionThread, error) {
 		if _, err := model.Find[models.Discussion](ctx, discussionID); db.IsNotFound(err) {
-			return nil, store.ErrNotFound
+			return nil, sql.ErrNoRows
 		} else if err != nil {
 			return nil, err
 		}
@@ -40,7 +41,7 @@ func CreateDiscussionThread(ctx context.Context, discussionID int64, body string
 func CreateDiscussionReply(ctx context.Context, discussionID, threadID int64, body string, authorID int64) (*models.DiscussionComment, error) {
 	return db.TransactionValueWithAttempts(ctx, 3, func(ctx context.Context) (*models.DiscussionComment, error) {
 		if _, err := model.Find[models.Discussion](ctx, discussionID); db.IsNotFound(err) {
-			return nil, store.ErrNotFound
+			return nil, sql.ErrNoRows
 		} else if err != nil {
 			return nil, err
 		}
@@ -74,7 +75,7 @@ func SetThreadAnswer(ctx context.Context, discussionID, threadID int64, answer b
 	return db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
 		discussion, err := model.Query[models.Discussion]().Where("id", "=", discussionID).First(ctx)
 		if db.IsNotFound(err) {
-			return store.ErrNotFound
+			return sql.ErrNoRows
 		}
 		if err != nil {
 			return err
@@ -87,7 +88,7 @@ func SetThreadAnswer(ctx context.Context, discussionID, threadID int64, answer b
 			Where("id", "=", threadID).
 			Where("discussion_id", "=", discussionID).
 			First(ctx); db.IsNotFound(err) {
-			return store.ErrNotFound
+			return sql.ErrNoRows
 		} else if err != nil {
 			return err
 		}

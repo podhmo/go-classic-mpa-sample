@@ -18,7 +18,7 @@ import (
 func CreateComment(ctx context.Context, issueID int64, body string, authorID int64) (*models.Comment, error) {
 	return db.TransactionValueWithAttempts(ctx, 3, func(ctx context.Context) (*models.Comment, error) {
 		if _, err := model.Find[models.Issue](ctx, issueID); db.IsNotFound(err) {
-			return nil, store.ErrNotFound
+			return nil, sql.ErrNoRows
 		} else if err != nil {
 			return nil, err
 		}
@@ -59,12 +59,12 @@ func UpdateComment(ctx context.Context, issueID, commentID int64, body string, e
 				return err
 			}
 			if exists == 0 {
-				return store.ErrNotFound
+				return sql.ErrNoRows
 			}
 			if expectedVersion > 0 {
 				return store.ErrVersionConflict
 			}
-			return store.ErrNotFound
+			return sql.ErrNoRows
 		}
 		return RecordChange(ctx, events.Change{Topic: events.IssueTopic(issueID), Kind: events.KindComment, Target: commentID})
 	})
@@ -83,7 +83,7 @@ func DeleteComment(ctx context.Context, issueID, commentID int64) error {
 			return err
 		}
 		if affected == 0 {
-			return store.ErrNotFound
+			return sql.ErrNoRows
 		}
 		return RecordChange(ctx, events.Change{Topic: events.IssueTopic(issueID), Kind: events.KindRemove, Target: commentID})
 	})
@@ -116,7 +116,7 @@ func SetCommentHidden(ctx context.Context, issueID, commentID int64, reason stri
 			return err
 		}
 		if affected == 0 {
-			return store.ErrNotFound
+			return sql.ErrNoRows
 		}
 		return RecordChange(ctx, events.Change{Topic: events.IssueTopic(issueID), Kind: events.KindComment, Target: commentID})
 	})

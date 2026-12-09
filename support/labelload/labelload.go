@@ -4,6 +4,7 @@ package labelload
 
 import (
 	"context"
+	"database/sql"
 
 	"go.laravel.com/db"
 	"go.laravel.com/model"
@@ -55,7 +56,7 @@ func Visible(ctx context.Context, wsID int64, kind string, archived bool) ([]*st
 func ByID(ctx context.Context, id int64) (*store.Label, error) {
 	label, err := model.Find[models.Label](ctx, id)
 	if db.IsNotFound(err) {
-		return nil, store.ErrNotFound
+		return nil, sql.ErrNoRows
 	}
 	if err != nil {
 		return nil, err
@@ -76,7 +77,7 @@ func ByName(ctx context.Context, wsID int64, kind, name string) (*store.Label, e
 		OrderByRaw("(workspace_id IS NULL), id").
 		First(ctx)
 	if db.IsNotFound(err) {
-		return nil, store.ErrNotFound
+		return nil, sql.ErrNoRows
 	}
 	if err != nil {
 		return nil, err

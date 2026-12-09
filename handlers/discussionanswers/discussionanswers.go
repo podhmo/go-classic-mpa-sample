@@ -2,6 +2,7 @@
 package discussionanswers
 
 import (
+	"database/sql"
 	"errors"
 	"fmt"
 	"net/http"
@@ -50,7 +51,7 @@ func Store(r *lweb.Request) *lweb.Response {
 		}
 	}
 	if err := actions.SetThreadAnswer(r, page.Discussion.ID, threadID, answer); err != nil {
-		if errors.Is(err, store.ErrNotFound) {
+		if errors.Is(err, sql.ErrNoRows) {
 			return lweb.Abort(http.StatusNotFound)
 		}
 		if errors.Is(err, store.ErrNotAnswerable) {

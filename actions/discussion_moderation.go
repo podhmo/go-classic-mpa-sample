@@ -35,12 +35,12 @@ func UpdateDiscussionThread(ctx context.Context, discussionID, threadID int64, b
 				return err
 			}
 			if exists == 0 {
-				return store.ErrNotFound
+				return sql.ErrNoRows
 			}
 			if expectedVersion > 0 {
 				return store.ErrVersionConflict
 			}
-			return store.ErrNotFound
+			return sql.ErrNoRows
 		}
 		return RecordChange(ctx, events.Change{Topic: events.DiscussionTopic(discussionID), Kind: events.KindThread, Target: threadID})
 	})
@@ -55,7 +55,7 @@ func DeleteDiscussionThread(ctx context.Context, discussionID, threadID int64) e
 			Where("discussion_id", "=", discussionID).
 			First(ctx)
 		if db.IsNotFound(err) {
-			return store.ErrNotFound
+			return sql.ErrNoRows
 		}
 		if err != nil {
 			return err
@@ -99,7 +99,7 @@ func SetDiscussionThreadHidden(ctx context.Context, discussionID, threadID int64
 			return err
 		}
 		if affected == 0 {
-			return store.ErrNotFound
+			return sql.ErrNoRows
 		}
 		return RecordChange(ctx, events.Change{Topic: events.DiscussionTopic(discussionID), Kind: events.KindThread, Target: threadID})
 	})
@@ -138,12 +138,12 @@ func UpdateDiscussionReply(ctx context.Context, discussionID, threadID, commentI
 				return err
 			}
 			if exists == 0 {
-				return store.ErrNotFound
+				return sql.ErrNoRows
 			}
 			if expectedVersion > 0 {
 				return store.ErrVersionConflict
 			}
-			return store.ErrNotFound
+			return sql.ErrNoRows
 		}
 		return RecordChange(ctx, events.Change{Topic: events.DiscussionTopic(discussionID), Kind: events.KindReply, Target: commentID, Parent: threadID})
 	})
@@ -165,7 +165,7 @@ func DeleteDiscussionReply(ctx context.Context, discussionID, threadID, commentI
 			return err
 		}
 		if affected == 0 {
-			return store.ErrNotFound
+			return sql.ErrNoRows
 		}
 		return RecordChange(ctx, events.Change{Topic: events.DiscussionTopic(discussionID), Kind: events.KindRemove, Target: commentID, Parent: threadID})
 	})
@@ -199,7 +199,7 @@ func SetDiscussionReplyHidden(ctx context.Context, discussionID, threadID, comme
 			return err
 		}
 		if affected == 0 {
-			return store.ErrNotFound
+			return sql.ErrNoRows
 		}
 		return RecordChange(ctx, events.Change{Topic: events.DiscussionTopic(discussionID), Kind: events.KindReply, Target: commentID, Parent: threadID})
 	})

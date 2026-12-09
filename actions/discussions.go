@@ -2,6 +2,7 @@ package actions
 
 import (
 	"context"
+	"database/sql"
 	"time"
 
 	"go.laravel.com/db"
@@ -82,12 +83,12 @@ func UpdateDiscussion(ctx context.Context, id int64, input store.DiscussionInput
 				return err
 			}
 			if exists == 0 {
-				return store.ErrNotFound
+				return sql.ErrNoRows
 			}
 			if input.ExpectedVersion > 0 {
 				return store.ErrVersionConflict
 			}
-			return store.ErrNotFound
+			return sql.ErrNoRows
 		}
 
 		discussion, err := model.Find[models.Discussion](ctx, id)
@@ -131,7 +132,7 @@ func DeleteDiscussion(ctx context.Context, id int64) error {
 	return db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
 		discussion, err := model.Find[models.Discussion](ctx, id)
 		if db.IsNotFound(err) {
-			return store.ErrNotFound
+			return sql.ErrNoRows
 		}
 		if err != nil {
 			return err

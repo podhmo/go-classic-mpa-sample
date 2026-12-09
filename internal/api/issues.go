@@ -28,7 +28,7 @@ func (h *handler) listIssues(w http.ResponseWriter, r *http.Request, ws *store.W
 		f.LabelID = int64(queryInt(r, "label_id", 0))
 	} else if name := q.Get("label"); name != "" {
 		label, err := h.labelByNameRead(r, ws.ID, store.KindLabelIssue, name)
-		if err == store.ErrNotFound {
+		if isNotFound(err) {
 			writeError(w, http.StatusUnprocessableEntity, "Validation failed.", map[string]string{"label": "Unknown label: " + name})
 			return
 		}
@@ -368,7 +368,7 @@ func (h *handler) resolveLabelIDs(r *http.Request, ws *store.Workspace, kind str
 	}
 	if len(unique) == 1 {
 		label, err := h.labelByNameRead(r, ws.ID, kind, unique[0])
-		if err == store.ErrNotFound {
+		if isNotFound(err) {
 			return nil, map[string]string{"labels": fmt.Sprintf("Unknown label: %s", unique[0])}, nil
 		}
 		if err != nil {

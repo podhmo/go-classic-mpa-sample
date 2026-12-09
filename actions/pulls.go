@@ -3,6 +3,7 @@ package actions
 import (
 	"context"
 	"crypto/rand"
+	"database/sql"
 	"errors"
 	"log"
 	"math/big"
@@ -89,12 +90,12 @@ func UpdatePull(ctx context.Context, id int64, in store.PRInput) error {
 				return err
 			}
 			if exists == 0 {
-				return store.ErrNotFound
+				return sql.ErrNoRows
 			}
 			if in.ExpectedVersion > 0 {
 				return store.ErrVersionConflict
 			}
-			return store.ErrNotFound
+			return sql.ErrNoRows
 		}
 		return RecordChange(ctx, events.Change{Topic: events.PullRequestTopic(id), Kind: events.KindEdit, Target: id})
 	})
@@ -118,7 +119,7 @@ func DeletePull(ctx context.Context, id int64) error {
 		if affected == 0 {
 			pull, err := model.Find[models.PullRequest](ctx, id)
 			if db.IsNotFound(err) {
-				return store.ErrNotFound
+				return sql.ErrNoRows
 			}
 			if err != nil {
 				return err
@@ -170,7 +171,7 @@ func ClosePullRecord(ctx context.Context, id int64, headSHA, mergeBaseSHA string
 		if affected == 0 {
 			pull, err := model.Find[models.PullRequest](ctx, id)
 			if db.IsNotFound(err) {
-				return store.ErrNotFound
+				return sql.ErrNoRows
 			}
 			if err != nil {
 				return err
@@ -207,7 +208,7 @@ func ReopenPull(ctx context.Context, id int64) error {
 		}
 		if affected == 0 {
 			if _, err := model.Find[models.PullRequest](ctx, id); db.IsNotFound(err) {
-				return store.ErrNotFound
+				return sql.ErrNoRows
 			} else if err != nil {
 				return err
 			}
@@ -276,7 +277,7 @@ func reserveMerge(ctx context.Context, id int64) (int64, error) {
 	}
 	pull, err := model.Find[models.PullRequest](ctx, id)
 	if db.IsNotFound(err) {
-		return 0, store.ErrNotFound
+		return 0, sql.ErrNoRows
 	}
 	if err != nil {
 		return 0, err
@@ -320,7 +321,7 @@ func markMergedWithReservation(ctx context.Context, id int64, info store.PRMerge
 		if affected == 0 {
 			pull, err := model.Find[models.PullRequest](ctx, id)
 			if db.IsNotFound(err) {
-				return store.ErrNotFound
+				return sql.ErrNoRows
 			}
 			if err != nil {
 				return err

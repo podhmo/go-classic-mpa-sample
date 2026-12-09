@@ -12,6 +12,7 @@ package api
 import (
 	"context"
 	"crypto/subtle"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -271,7 +272,7 @@ func bearerAuth(envToken string, st Store, database *db.DB, next http.Handler) h
 				u, err = actions.APITokenUser(database.Context(r.Context()), got)
 			}
 			if err != nil {
-				if errors.Is(err, store.ErrNotFound) {
+				if isNotFound(err) {
 					writeError(w, http.StatusUnauthorized, "Unauthorized.", nil)
 				} else {
 					writeError(w, http.StatusInternalServerError, "Internal server error.", nil)
@@ -282,6 +283,12 @@ func bearerAuth(envToken string, st Store, database *db.DB, next http.Handler) h
 		}
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), actorKey{}, actorID)))
 	})
+}
+
+// isNotFound accepts both the production sql.ErrNoRows convention and the
+// legacy store sentinel while the classic compatibility implementation remains.
+func isNotFound(err error) bool {
+	return errors.Is(err, sql.ErrNoRows) || errors.Is(err, store.ErrNotFound)
 }
 
 // actorKey is the context key under which bearerAuth stores the resolved
@@ -915,7 +922,7 @@ func (h *handler) requireScope(w http.ResponseWriter, ws *store.Workspace, realW
 // storeError maps store sentinel errors to HTTP statuses.
 func (h *handler) storeError(w http.ResponseWriter, err error) {
 	switch {
-	case errors.Is(err, store.ErrNotFound):
+	case isNotFound(err):
 		writeError(w, http.StatusNotFound, "Not found.", nil)
 	case errors.Is(err, store.ErrVersionConflict):
 		writeError(w, http.StatusPreconditionFailed, "Version conflict.", nil)

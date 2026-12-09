@@ -4,6 +4,7 @@ package discussionload
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -216,7 +217,7 @@ func DiscussionInWorkspace(ctx context.Context, wsID, discussionID int64) (*stor
 		Where("workspace_id", "=", wsID).
 		First(ctx)
 	if db.IsNotFound(err) {
-		return nil, store.ErrNotFound
+		return nil, sql.ErrNoRows
 	}
 	if err != nil {
 		return nil, err
@@ -234,7 +235,7 @@ func DetailInWorkspace(ctx context.Context, wsID, discussionID int64) (*store.Di
 	}
 	discussion := LegacyDiscussion(discussionModel)
 	if discussion.WorkspaceID != wsID {
-		return nil, nil, store.ErrNotFound
+		return nil, nil, sql.ErrNoRows
 	}
 	threads := make([]*store.DiscussionThread, 0, len(discussionModel.Threads))
 	for i := range discussionModel.Threads {
@@ -246,7 +247,7 @@ func DetailInWorkspace(ctx context.Context, wsID, discussionID int64) (*store.Di
 func discussionByID(ctx context.Context, id int64) (*models.Discussion, error) {
 	discussion, err := discussionQuery().Where("id", "=", id).First(ctx)
 	if db.IsNotFound(err) {
-		return nil, store.ErrNotFound
+		return nil, sql.ErrNoRows
 	}
 	if err != nil {
 		return nil, err
@@ -278,7 +279,7 @@ func Load(r *lweb.Request) (Detail, error) {
 
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil || id <= 0 {
-		return Detail{}, store.ErrNotFound
+		return Detail{}, sql.ErrNoRows
 	}
 	discussionModel, err := discussionByID(r, id)
 	if err != nil {
@@ -287,7 +288,7 @@ func Load(r *lweb.Request) (Detail, error) {
 	discussion := LegacyDiscussion(discussionModel)
 	if discussion.WorkspaceID != ws.ID {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
-			return Detail{}, store.ErrNotFound
+			return Detail{}, sql.ErrNoRows
 		}
 		real, err := workspace.ByID(r, discussion.WorkspaceID)
 		if err != nil {
@@ -313,7 +314,7 @@ func ThreadInDiscussion(ctx context.Context, discussionID, threadID int64) (*sto
 		Where("discussion_id", "=", discussionID).
 		First(ctx)
 	if db.IsNotFound(err) {
-		return nil, store.ErrNotFound
+		return nil, sql.ErrNoRows
 	}
 	if err != nil {
 		return nil, err
@@ -329,7 +330,7 @@ func ReplyInThread(ctx context.Context, discussionID, threadID, commentID int64)
 	}
 	reply := FindReply(thread, commentID)
 	if reply == nil {
-		return nil, store.ErrNotFound
+		return nil, sql.ErrNoRows
 	}
 	return reply, nil
 }
@@ -362,11 +363,11 @@ func LoadThread(r *lweb.Request) (Detail, error) {
 	}
 	threadID, err := strconv.ParseInt(r.PathValue("tid"), 10, 64)
 	if err != nil || threadID <= 0 {
-		return page, store.ErrNotFound
+		return page, sql.ErrNoRows
 	}
 	page.Thread = FindThread(page.Threads, threadID)
 	if page.Thread == nil {
-		return page, store.ErrNotFound
+		return page, sql.ErrNoRows
 	}
 	return page, nil
 }
@@ -378,11 +379,11 @@ func LoadReply(r *lweb.Request) (Detail, error) {
 	}
 	commentID, err := strconv.ParseInt(r.PathValue("cid"), 10, 64)
 	if err != nil || commentID <= 0 {
-		return page, store.ErrNotFound
+		return page, sql.ErrNoRows
 	}
 	page.Comment = FindReply(page.Thread, commentID)
 	if page.Comment == nil {
-		return page, store.ErrNotFound
+		return page, sql.ErrNoRows
 	}
 	return page, nil
 }

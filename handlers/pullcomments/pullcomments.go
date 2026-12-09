@@ -2,6 +2,7 @@
 package pullcomments
 
 import (
+	"database/sql"
 	"errors"
 	"fmt"
 	"net/http"
@@ -195,7 +196,7 @@ func Store(r *lweb.Request) *lweb.Response {
 		}
 	}
 	if page.Comment == nil {
-		return pullerror.Error(store.ErrNotFound)
+		return pullerror.Error(sql.ErrNoRows)
 	}
 	if pr, err := pullload.PullByID(r, page.PR.ID); err == nil {
 		page.PR = pr

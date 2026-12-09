@@ -1,6 +1,7 @@
 package labels
 
 import (
+	"database/sql"
 	"errors"
 	"fmt"
 	"net/http"
@@ -187,14 +188,14 @@ func editPage(r *lweb.Request) (labelEditPage, error) {
 	}
 	id, ok := labelID(r)
 	if !ok {
-		return labelEditPage{}, store.ErrNotFound
+		return labelEditPage{}, sql.ErrNoRows
 	}
 	label, err := labelload.ByID(r, id)
 	if err != nil {
 		return labelEditPage{}, err
 	}
 	if !labelInScope(label, page.Workspace) {
-		return labelEditPage{}, store.ErrNotFound
+		return labelEditPage{}, sql.ErrNoRows
 	}
 	return labelEditPage{
 		Base:   page.Base,

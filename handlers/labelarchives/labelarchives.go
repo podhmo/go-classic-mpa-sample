@@ -2,6 +2,7 @@
 package labelarchives
 
 import (
+	"database/sql"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -11,7 +12,6 @@ import (
 	lweb "go.laravel.com/web"
 
 	"github.com/podhmo/go-classic-mpa-sample/actions"
-	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	"github.com/podhmo/go-classic-mpa-sample/models"
 	"github.com/podhmo/go-classic-mpa-sample/support/apperror"
 	"github.com/podhmo/go-classic-mpa-sample/support/workspace"
@@ -24,11 +24,11 @@ func Store(r *lweb.Request) *lweb.Response {
 	}
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil || id <= 0 {
-		return workspace.Error(store.ErrNotFound)
+		return workspace.Error(sql.ErrNoRows)
 	}
 	label, err := model.Find[models.Label](r, id)
 	if db.IsNotFound(err) {
-		return workspace.Error(store.ErrNotFound)
+		return workspace.Error(sql.ErrNoRows)
 	}
 	if err != nil {
 		return workspace.Error(err)
@@ -38,7 +38,7 @@ func Store(r *lweb.Request) *lweb.Response {
 		workspaceID = *label.WorkspaceID
 	}
 	if workspaceID != 0 && workspaceID != ws.ID {
-		return workspace.Error(store.ErrNotFound)
+		return workspace.Error(sql.ErrNoRows)
 	}
 
 	var archived bool

@@ -1,6 +1,7 @@
 package pulls
 
 import (
+	"database/sql"
 	"fmt"
 	"log"
 	"net/http"
@@ -36,7 +37,7 @@ type pullDetailPage struct {
 func (h *dependencies) requirePull(r *lweb.Request) (*store.PullRequest, error) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil || id <= 0 {
-		return nil, store.ErrNotFound
+		return nil, sql.ErrNoRows
 	}
 	return pullload.PullByID(r, id)
 }

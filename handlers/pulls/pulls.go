@@ -1,6 +1,7 @@
 package pulls
 
 import (
+	"database/sql"
 	"errors"
 	"fmt"
 	"log"
@@ -203,7 +204,7 @@ func (h *dependencies) listPage(r *lweb.Request) (pullListPage, error) {
 	}
 	f, ok := parsePullListFilter(r)
 	if !ok {
-		return pullListPage{}, store.ErrNotFound
+		return pullListPage{}, sql.ErrNoRows
 	}
 	pulls, total, err := pullload.ListPullRequests(r, f)
 	if err != nil {
@@ -395,7 +396,7 @@ func (h *dependencies) Store(r *lweb.Request) *lweb.Response {
 func (h *dependencies) editPage(r *lweb.Request) (pullFormPage, *store.PullRequest, error) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil || id <= 0 {
-		return pullFormPage{}, nil, store.ErrNotFound
+		return pullFormPage{}, nil, sql.ErrNoRows
 	}
 	pr, err := pullload.PullByID(r, id)
 	if err != nil {

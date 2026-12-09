@@ -116,7 +116,7 @@ func (h *handler) requirePRComment(w http.ResponseWriter, r *http.Request, prID 
 // shapes stay untouched).
 func (h *handler) prStoreError(w http.ResponseWriter, err error) {
 	switch {
-	case errors.Is(err, store.ErrNotFound):
+	case isNotFound(err):
 		writeError(w, http.StatusNotFound, "Not found.", nil)
 	case errors.Is(err, store.ErrVersionConflict):
 		writeError(w, http.StatusPreconditionFailed, "Version conflict.", nil)
@@ -504,7 +504,7 @@ func (h *handler) createPRComment(w http.ResponseWriter, r *http.Request) {
 
 func (h *handler) findPRComment(w http.ResponseWriter, r *http.Request, prID, commentID int64) (*store.PRComment, bool) {
 	c, err := h.pullCommentRead(r, prID, commentID)
-	if errors.Is(err, store.ErrNotFound) {
+	if isNotFound(err) {
 		writeError(w, http.StatusNotFound, "Not found.", nil)
 		return nil, false
 	}

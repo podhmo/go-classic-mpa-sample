@@ -4,6 +4,7 @@ package workspace
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"net/http"
 	"strings"
@@ -50,7 +51,7 @@ func find(ctx context.Context, column string, value any, counts bool) (*store.Wo
 	}
 	ws, err := query.First(ctx)
 	if db.IsNotFound(err) {
-		return nil, store.ErrNotFound
+		return nil, sql.ErrNoRows
 	}
 	if err != nil {
 		return nil, err
@@ -78,7 +79,7 @@ func LookupDefault(ctx context.Context) (*store.Workspace, error) {
 	if err == nil {
 		return ws, nil
 	}
-	if !errors.Is(err, store.ErrNotFound) {
+	if !errors.Is(err, sql.ErrNoRows) {
 		return nil, err
 	}
 	list, err := List(ctx)
@@ -116,7 +117,7 @@ func Error(err error) *lweb.Response {
 	if errors.As(err, &redirect) {
 		return lweb.Redirect(redirect.Target).WithStatus(http.StatusFound)
 	}
-	if errors.Is(err, store.ErrNotFound) {
+	if errors.Is(err, sql.ErrNoRows) {
 		return lweb.Abort(http.StatusNotFound)
 	}
 

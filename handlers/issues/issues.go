@@ -1,6 +1,7 @@
 package issues
 
 import (
+	"database/sql"
 	"errors"
 	"fmt"
 	"net/http"
@@ -541,7 +542,7 @@ func (h *dependencies) editPage(r *lweb.Request) (issueFormPage, *store.Issue, e
 	}
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil || id <= 0 {
-		return issueFormPage{}, nil, store.ErrNotFound
+		return issueFormPage{}, nil, sql.ErrNoRows
 	}
 	issue, err := issueload.IssueInWorkspace(r, base.Workspace.ID, id)
 	if err != nil {
@@ -641,7 +642,7 @@ func (h *dependencies) deletePage(r *lweb.Request) (issueDeletePage, error) {
 	}
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil || id <= 0 {
-		return issueDeletePage{}, store.ErrNotFound
+		return issueDeletePage{}, sql.ErrNoRows
 	}
 	issue, err := issueload.IssueInWorkspace(r, base.Workspace.ID, id)
 	if err != nil {

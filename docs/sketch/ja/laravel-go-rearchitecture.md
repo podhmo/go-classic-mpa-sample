@@ -556,3 +556,9 @@ classic standalone側は `NewClassic` を使う。full classic comparison corpus
 styled fallback 404についてもlegacy session lookupを止めた。fallback routeはstandard handlerのままbody parseを避けるが、session/auth middlewareは通し、`web.WithUserResolver` へ `handlers/compatibility.CurrentUser` を注入する。これによりLaravel login済みuserのheaderがunknown routeのstyled 404でも表示され、古いlegacy `session` cookieを持つrequestがdropped `sessions` tableを見て500になることもない。full classic appは従来通りlegacy sessionを解決する。
 
 `zatudan init` の `ANALYZE`/schema listingもstore methodではなく `actions.AnalyzeDatabase`/`SchemaObjects` へ移した。production code pathからbootstrap経由のlegacy store依存がほぼ消え、残りの `internal/store` 利用はhandlers/actions/support内のdomain型・sentinel error・projectionとclassic comparison corpusに限られる。
+
+## 実装ログ: production not-found error の sql.ErrNoRows 化（2026-12-09）
+
+production actions/support handlersが返すmissing resource errorをlegacy `store.ErrNotFound` から `sql.ErrNoRows` へ寄せた。Laravel Goの `db.NotFoundError` 自体が `sql.ErrNoRows` にmatchするため、model readと手動のscope/optimistic-concurrency checkを同じerror kindで扱える。これによりproduction handlerはlegacy store packageをerror sentinelのためだけに参照しなくなり始めた。
+
+`/api/v1` だけはclassic standaloneとproductionの両方をserveするcompatibility layerなので、mapping helperが `sql.ErrNoRows` と `store.ErrNotFound` の両方を受ける。classic branchがscope mismatch用に返すlegacy sentinelは残す。残りのversion conflictやdomain validation sentinelも同じ方針で、production ownerとclassic ownerを分けていく。
