@@ -1102,3 +1102,6 @@ canonical 404のstyled localized error pageとCSRF failureのstyled error page�
 ## 実装ログ: change high-water mark read の builder query 化（2026-12-10）
 
 `LatestChangeSeq`をwhole-statement raw SQLから`db.Table("changes").SelectRaw(...)`へ移した。`COALESCE(MAX(seq), 0)`自体はempty tableを0へ正規化するaggregate expressionなのでraw expressionとして残るが、table/read ownershipはbuilder queryに揃った。これでproduction actionに残るwhole-statement raw SQLはlabel link replacementだけである。`go test ./actions ./tests/feature -run 'Test(WorkspaceLifecycle|Discussion|Issue)' -count=1` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。
+## 実装ログ: issue list EXISTS filter の builder query 化（2026-12-10）
+
+`support/issueload` のlabel/author/label-id filterを`WhereRaw("EXISTS ...")`から`WhereExists` + correlated subqueryへ移した。shared-or-workspace label scopeは`WhereGroup`で括り、case-insensitive label名比較だけは`lower(...) = lower(?)`のraw expressionとして残す。全文substring検索は`instr(lower(...))`によるliteral semanticsがcontractなので`WhereLike`へは置き換えない。`TestIssueListLaravelFiltersPaginationAndLiveWiring`へ`label:`/`author:` qualifierの回帰を追加し、`go test ./tests/feature -run 'TestIssueListLaravelFiltersPaginationAndLiveWiring' -count=1` を通した。UI surfaceは触っていないため `make test-storybook` は省略した。

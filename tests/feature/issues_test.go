@@ -91,6 +91,7 @@ func TestIssueListLaravelFiltersPaginationAndLiveWiring(t *testing.T) {
 	client.Get("/w/default/issues?q=" + url.QueryEscape("is:closed")).AssertOK().
 		AssertSee("Showing 1–2 of 2 issues").
 		AssertSee("closed issue-00")
+
 	client.Get("/w/default/issues?status=open&q=" + url.QueryEscape("is:closed")).AssertOK().
 		AssertSee(`data-live-fragment="/w/default/issues/fragments/list?q=is%3Aclosed&amp;status=open"`)
 	client.Get("/w/default/issues/fragments/list?status=open&q=" + url.QueryEscape("is:closed")).AssertOK().
@@ -103,6 +104,22 @@ func TestIssueListLaravelFiltersPaginationAndLiveWiring(t *testing.T) {
 		AssertSee("closed issue-00").
 		AssertDontSee("<!DOCTYPE").
 		AssertDontSee("site-header")
+
+	author := client.Create(factories.User, func(user *models.User) {
+		user.Name = "search-author"
+	})
+	authored, err := actions.CreateIssue(client.Context(), ws.ID, actions.IssueInput{
+		Title:    "authored label target",
+		Body:     "body",
+		LabelIDs: []int64{label.ID},
+	}, author.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.Get("/w/default/issues?q=" + url.QueryEscape("label:MIGRATION author:search-author")).AssertOK().
+		AssertSee("authored label target").
+		AssertSee(fmt.Sprintf("/w/default/issues/%d", authored.ID)).
+		AssertDontSee("filter-me issue-20")
 }
 
 func TestIssueDeleteUsesLaravelRoutes(t *testing.T) {
