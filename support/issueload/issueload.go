@@ -161,7 +161,7 @@ func filteredIssues(wsID int64, f ListFilter) *model.Builder[models.Issue] {
 	}
 	for _, name := range search.Authors {
 		query = query.WhereHas("author", func(q *model.Builder[models.User]) *model.Builder[models.User] {
-			return q.WhereEq("name", name)
+			return q.Scope(models.UserNamed(name))
 		})
 	}
 	query = query.When(f.LabelID > 0, func(q *model.Builder[models.Issue]) *model.Builder[models.Issue] {

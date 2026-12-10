@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"go.laravel.com/auth"
+	"go.laravel.com/model"
 )
 
 // User is the account model shared by Laravel auth and the strangler-era
@@ -18,6 +19,15 @@ type User struct {
 	LegacyPassword *string   `db:"password_hash" json:"-"`
 	RememberToken  *string   `json:"-"`
 	CreatedAt      time.Time `json:"created_at"`
+}
+
+// UserNamed keeps rows owned by one exact login name. Password verification
+// and author filtering compose additional semantics outside this identity
+// scope.
+func UserNamed(name string) func(*model.Builder[User]) *model.Builder[User] {
+	return func(q *model.Builder[User]) *model.Builder[User] {
+		return q.WhereEq("name", name)
+	}
 }
 
 func (u User) AuthIdentifier() string {

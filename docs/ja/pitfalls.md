@@ -280,3 +280,7 @@ edit formにhiddenで残るkind/scopeはwire compatibilityかもしれないが�
 ## generic query scopeはschema適合を型で証明しない（2026-12-10）
 
 `func scope[T any](...) func(*model.Builder[T]) ...` の形は複数modelで重複を消せるが、`T` に `created_at` や `id` があることまでは型検査できない。exported generic scopeのままだと、存在しないcolumnを持つmodelへ適用しても実行時SQLまで気付けない。共有実装はunexported generic helperへ閉じ、exported APIはmodel別scopeにして適用先を明示する。
+
+## framework所有のcredential lookupへapp scopeは差し込めない（2026-12-10）
+
+`laravelauth.Validate` はcredential lookup queryをframework内部に持つため、app側の `UserNamed` scopeを渡せない。auth周辺でscope化できるのは、legacy password migration fallbackやtoken administrationのようにappがbuilderを所有するlookupだけである。framework内部と同じcolumn equalityが残っても、それは重複実装ではなくownership境界なので無理に共通化しない。

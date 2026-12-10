@@ -2166,3 +2166,8 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 - issue/discussion/pull listで共有するnewest/oldest orderingとid tie-breakerは `IssueActivityOrder` / `DiscussionActivityOrder` / `PullRequestActivityOrder` scopeへ置く。sortはユーザー指定のread model orderingであり、paginationの安定性まで含めて呼び出し側で複写しない。
 - fixed chronological eager loadingは対象外とする。comment/threadの固定表示順はユーザー選択ではなくprojectionの一部なので既存の `Oldest` chainingを残す。frozen classic comparison storeもproduction query vocabularyの移行対象ではない。
 - 共通実装はunexported generic helperへ置き、exported scopeはmodel別に分ける。Goのtype parameterは `created_at` / `id` columnの存在を証明しないため、generic scopeを直接公開して任意modelへ適用できる形にはしない。
+
+## user login nameはidentity predicateとしてmodel scopeに置く（2026-12-10）
+
+- token administration、legacy password migration、issue author filterで共有するexact `users.name` equalityは `UserNamed` parameterized scopeへ置く。login nameはuser identityの一部なので、呼び出し側でcolumn名を複写しない。
+- password verificationやauthor `WhereHas` のrelation constraintはscopeへ入れない。`laravelauth.Validate` 内部のcredential lookupはframeworkがqueryを所有するためapp scopeを差し込めず、bcrypt migration fallbackだけがこのscopeを使う。case-insensitive検索などexact login identityではないpredicateへは流用しない。

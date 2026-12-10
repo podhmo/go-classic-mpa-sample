@@ -97,7 +97,7 @@ func HasAPITokens(ctx context.Context) (bool, error) {
 
 // UserByName resolves one login name for local token administration.
 func UserByName(ctx context.Context, name string) (*models.User, error) {
-	user, err := model.Query[models.User]().WhereEq("name", name).First(ctx)
+	user, err := model.Query[models.User]().Scope(models.UserNamed(name)).First(ctx)
 	if db.IsNotFound(err) {
 		return nil, sql.ErrNoRows
 	}

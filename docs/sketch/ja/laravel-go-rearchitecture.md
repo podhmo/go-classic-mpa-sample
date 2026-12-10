@@ -1622,3 +1622,7 @@ pull merge releaseとreservation付きmerge completionに重複していたmerge
 ## 実装ログ: activity sort ordering の model scope 化（2026-12-10）
 
 issue/discussion/pull listに重複していたnewest/oldest orderingとid tie-breakerをmodel別activity order scopeへ集約した。fixed chronological eager loadingとfrozen classic comparison storeを対象外にする判断、およびgeneric scopeのschema適合限界をdecisions/pitfallsへ記録した。`go test ./...` / `go vet ./...` / gofmt が通り、backend query整理のみのため `make test-storybook` は省略した。
+
+## 実装ログ: user name predicate の model scope 化（2026-12-10）
+
+token administration、legacy password migration、issue author filterに重複していたexact `users.name` equalityを `UserNamed` parameterized scopeへ集約した。framework auth内部のcredential lookupを対象外にする境界をdecisions/pitfallsへ記録した。`go test ./...` / `go vet ./...` / gofmt が通り、backend query整理のみのため `make test-storybook` は省略した。
