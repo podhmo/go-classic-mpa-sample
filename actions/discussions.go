@@ -113,7 +113,7 @@ func UpdateDiscussion(ctx context.Context, id int64, input DiscussionInput) erro
 		}
 		if category.Format != models.DiscussionFormatQA {
 			cleared, err := discussionThreadQuery(discussion.ID).
-				WhereEq("is_answer", true).
+				Scope(models.DiscussionThreadAnswered).
 				Update(ctx, db.Values{"is_answer": false})
 			if err != nil {
 				return err

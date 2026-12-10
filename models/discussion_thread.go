@@ -24,9 +24,15 @@ type DiscussionThread struct {
 	Comments   []DiscussionComment `json:"comments,omitzero" model:"has_many,foreign_key=thread_id"`
 }
 
+// DiscussionThreadAnswered is the query scope behind answer aggregates and
+// answer-mark write queries.
+func DiscussionThreadAnswered(q *model.Builder[DiscussionThread]) *model.Builder[DiscussionThread] {
+	return q.WhereEq("is_answer", true)
+}
+
 // Answered is the relationship scope behind a discussion's answer aggregate.
 func (DiscussionThread) Answered(q *model.Builder[DiscussionThread]) *model.Builder[DiscussionThread] {
-	return q.WhereEq("is_answer", true)
+	return DiscussionThreadAnswered(q)
 }
 
 // Hidden reports whether moderation minimized the thread.

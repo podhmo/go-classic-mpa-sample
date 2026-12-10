@@ -1566,3 +1566,7 @@ merge lease expiryの `<=` とchange feed pagination/purgeの `>`/`<` を `OrWhe
 ## 実装ログ: merge lease predicate の model scope 化（2026-12-10）
 
 pull delete/close/reserve/unreserved mergeに重複していたmerge lease否定条件を `PullRequestMergeLeaseInactive` parameterized scopeへ集約した。statusやtoken ownershipはcallerごとの組合せが違うためscopeへ入れない判断、および `Builder.Scope` がOR条件を自動groupingするためscope本体へ手動 `WhereGroup` を重ねない判断をdecisions/pitfallsへ記録した。`go test ./...` が通り、backend query整理のみのため `make test-storybook` は省略した。
+
+## 実装ログ: discussion answer predicate の scope reuse（2026-12-10）
+
+`is_answer = true` を `DiscussionThreadAnswered` plain model scopeへ切り出し、answer aggregate用relationship methodとanswer mark/clear write queryで共有した。relationship tagがmethod lookupを要求するため薄い `Answered` methodは残す境界をdecisions/pitfallsへ記録した。`go test ./...` が通り、backend query整理のみのため `make test-storybook` は省略した。

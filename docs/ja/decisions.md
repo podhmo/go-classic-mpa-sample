@@ -2093,3 +2093,8 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 - pull delete/close/reserve/unreserved mergeで共有する「merge leaseがないか期限切れ」条件は `PullRequestMergeLeaseInactive` parameterized scopeへ集約する。`merge_expires_at IS NULL OR merge_expires_at <= at` のnull/expired semanticsと時刻比較を各actionで写し間違えないようにする。
 - scopeにはopen statusやmerge token ownershipを入れない。delete/close/reserveはopen statusやmerge tokenを持たない一方、token付きmerge completionはlease条件自体を使わないなど、callerごとの組合せが違うためである。scopeはleaseの時間的な有効性だけに閉じる。
 - `Builder.Scope` はscope内のWHEREを外側条件からgroupingしてくれる。scope本体にORを書いても外側のid/status条件へ広がらず、手動 `WhereGroup` を重ねる必要はない。
+
+## discussion answer predicateはplain scopeをaggregateとwriteで共有する（2026-12-10）
+
+- `is_answer = true` の意味は `DiscussionThreadAnswered` plain model scopeに置く。relationship aggregateの `scope=Answered` はframeworkがmethod lookupを要求するため薄いmethodを残し、実装はplain scopeへ委譲する。answer mark/clear write queryは `Scope(DiscussionThreadAnswered)` を使い、同じboolean predicateをactionへ複写しない。
+- discussion ownershipはrelationship queryのrootが持ち、QA format可否やanswer移動のtransaction手順はactionが持つ。scopeへ入れるのはthread row自体のanswered predicateだけである。

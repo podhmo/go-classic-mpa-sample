@@ -252,3 +252,7 @@ edit formにhiddenで残るkind/scopeはwire compatibilityかもしれないが�
 ## Builder.ScopeはOR条件を自動でgroupingする（2026-12-10）
 
 `model.Builder.Scope` はscopeが追加したWHEREを外側queryから括弧で隔離する。`q.WhereNull(...).OrWhere...` を返すscope本体へさらに `WhereGroup` を重ねると括弧が二重になり、grouping ownershipがscopeとcall siteのどちらにあるか分かりにくい。scopeを `.Scope` 経由で使う限り本体はpredicateだけを返し、手動groupingはbuilderへ直接ORを書く特殊caseだけに残す。
+
+## relationship aggregateのscope=Nameはplain functionだけでは解決しない（2026-12-10）
+
+`model:"has_many,scope=Answered"` のようなrelationship tagは関連modelのmethodをreflectiveに探す。再利用したい制約をplain package-level scopeだけへ移し、methodを消すとmodel metadata初期化でpanicする。canonical implementationはplain scopeへ置いても、tagが要求する薄いmethodは残し、その中からplain scopeを呼ぶ。

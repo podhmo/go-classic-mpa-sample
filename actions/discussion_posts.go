@@ -101,7 +101,7 @@ func SetThreadAnswer(ctx context.Context, discussionID, threadID int64, answer b
 
 		var previous int64
 		previous, err = discussionThreadQuery(discussionID).
-			WhereEq("is_answer", true).
+			Scope(models.DiscussionThreadAnswered).
 			Value[int64](ctx, "id")
 		if db.IsNotFound(err) {
 			previous = 0
@@ -111,7 +111,7 @@ func SetThreadAnswer(ctx context.Context, discussionID, threadID int64, answer b
 
 		if answer {
 			if _, err := discussionThreadQuery(discussionID).
-				WhereEq("is_answer", true).
+				Scope(models.DiscussionThreadAnswered).
 				Update(ctx, db.Values{"is_answer": false}); err != nil {
 				return err
 			}
