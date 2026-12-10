@@ -45,7 +45,7 @@ func CreateWorkspace(ctx context.Context, input WorkspaceInput) (*models.Workspa
 // the same transaction. Content rows are removed by the schema's cascades.
 func DeleteWorkspace(ctx context.Context, slug string) error {
 	return db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
-		workspace, err := model.Query[models.Workspace]().WhereEq("slug", slug).First(ctx)
+		workspace, err := model.Query[models.Workspace]().Scope(models.WorkspaceWithSlug(slug)).First(ctx)
 		if db.IsNotFound(err) {
 			return sql.ErrNoRows
 		}

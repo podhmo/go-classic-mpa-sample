@@ -83,7 +83,7 @@ func seedModelTime(now time.Time, age time.Duration) time.Time {
 }
 
 func seedWorkspaceModel(ctx context.Context) (*models.Workspace, error) {
-	workspace, err := model.Query[models.Workspace]().WhereEq("slug", models.DefaultWorkspaceSlug).First(ctx)
+	workspace, err := model.Query[models.Workspace]().Scope(models.WorkspaceWithSlug(models.DefaultWorkspaceSlug)).First(ctx)
 	if err == nil {
 		return &workspace, nil
 	}

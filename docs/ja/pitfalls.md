@@ -284,3 +284,7 @@ edit formにhiddenで残るkind/scopeはwire compatibilityかもしれないが�
 ## framework所有のcredential lookupへapp scopeは差し込めない（2026-12-10）
 
 `laravelauth.Validate` はcredential lookup queryをframework内部に持つため、app側の `UserNamed` scopeを渡せない。auth周辺でscope化できるのは、legacy password migration fallbackやtoken administrationのようにappがbuilderを所有するlookupだけである。framework内部と同じcolumn equalityが残っても、それは重複実装ではなくownership境界なので無理に共通化しない。
+
+## route key scopeはFromRouteの代わりではない（2026-12-10）
+
+workspace slugのようなroute keyをmodel scopeへ集めても、route parameter readをそのscopeへ置き換えてはいけない。`FromRoute` はroute key解釈とmissing route modelのerror semanticsを持ち、`RouteKeyName` に従う。scopeはrouteを持たないexplicit identity readのcolumn複写を消すだけで、id readの `Find` やroute bindingの `FromRoute` と役割が違う。

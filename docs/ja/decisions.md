@@ -2171,3 +2171,8 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 
 - token administration、legacy password migration、issue author filterで共有するexact `users.name` equalityは `UserNamed` parameterized scopeへ置く。login nameはuser identityの一部なので、呼び出し側でcolumn名を複写しない。
 - password verificationやauthor `WhereHas` のrelation constraintはscopeへ入れない。`laravelauth.Validate` 内部のcredential lookupはframeworkがqueryを所有するためapp scopeを差し込めず、bcrypt migration fallbackだけがこのscopeを使う。case-insensitive検索などexact login identityではないpredicateへは流用しない。
+
+## workspace slugはpublic identity predicateとしてmodel scopeに置く（2026-12-10）
+
+- workspace delete/support lookup/demo seedingで共有するexact `workspaces.slug` equalityは `WorkspaceWithSlug` parameterized scopeへ置く。slugはworkspaceのpublic identityなので、non-route lookupの呼び出し側でcolumn名を複写しない。
+- 前段の「slug readはexplicit equality」は、slugをprimary keyのように `Builder.Find` へ寄せないという意味であり、column名の複写を残す意味ではない。route parameter readは引き続き `FromRoute`、id readは `Find`、routeを持たないexplicit slug readだけがこのscopeを使う。

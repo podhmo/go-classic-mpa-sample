@@ -65,7 +65,7 @@ func RefFromRoute(r *lweb.Request) (*models.Workspace, error) {
 
 // BySlug reads one workspace with counts populated.
 func BySlug(ctx context.Context, slug string) (*models.Workspace, error) {
-	return one(workspaceQuery(true).WhereEq("slug", slug).First(ctx))
+	return one(workspaceQuery(true).Scope(models.WorkspaceWithSlug(slug)).First(ctx))
 }
 
 // ByID reads one workspace with counts populated.
@@ -75,7 +75,7 @@ func ByID(ctx context.Context, id int64) (*models.Workspace, error) {
 
 // RefBySlug reads one workspace without content counts for hot scoped routes.
 func RefBySlug(ctx context.Context, slug string) (*models.Workspace, error) {
-	return one(workspaceQuery(false).WhereEq("slug", slug).First(ctx))
+	return one(workspaceQuery(false).Scope(models.WorkspaceWithSlug(slug)).First(ctx))
 }
 
 func LookupDefault(ctx context.Context) (*models.Workspace, error) {

@@ -1626,3 +1626,7 @@ issue/discussion/pull listに重複していたnewest/oldest orderingとid tie-b
 ## 実装ログ: user name predicate の model scope 化（2026-12-10）
 
 token administration、legacy password migration、issue author filterに重複していたexact `users.name` equalityを `UserNamed` parameterized scopeへ集約した。framework auth内部のcredential lookupを対象外にする境界をdecisions/pitfallsへ記録した。`go test ./...` / `go vet ./...` / gofmt が通り、backend query整理のみのため `make test-storybook` は省略した。
+
+## 実装ログ: workspace slug predicate の model scope 化（2026-12-10）
+
+workspace delete/support lookup/demo seedingに重複していたexact `workspaces.slug` equalityを `WorkspaceWithSlug` parameterized scopeへ集約した。`Find`/`FromRoute`/slug scopeの分担と、route key scopeをroute bindingの代わりにしない境界をdecisions/pitfallsへ記録した。`go test ./...` / `go vet ./...` / gofmt が通り、backend query整理のみのため `make test-storybook` は省略した。

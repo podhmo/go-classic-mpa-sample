@@ -1,6 +1,10 @@
 package models
 
-import "time"
+import (
+	"time"
+
+	"go.laravel.com/model"
+)
 
 // DefaultWorkspaceSlug is the slug of the bootstrap workspace created by
 // database seeders when no workspace exists.
@@ -25,3 +29,11 @@ type Workspace struct {
 // RouteKeyName makes workspace URLs and route lookup use the public slug
 // rather than the numeric surrogate key.
 func (Workspace) RouteKeyName() string { return "slug" }
+
+// WorkspaceWithSlug keeps rows owned by one exact public slug. Route lookup
+// still uses FromRoute; this scope is for explicit non-route identity reads.
+func WorkspaceWithSlug(slug string) func(*model.Builder[Workspace]) *model.Builder[Workspace] {
+	return func(q *model.Builder[Workspace]) *model.Builder[Workspace] {
+		return q.WhereEq("slug", slug)
+	}
+}
