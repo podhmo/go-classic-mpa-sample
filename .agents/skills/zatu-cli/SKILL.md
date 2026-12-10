@@ -22,8 +22,7 @@ Facts not covered by `--help`:
 
 - Local mode reads `zatudan.db` in the current working directory by default;
   `--db` or env `ZATUDAN_DB` selects another file. Multi-agent coordination
-  should opt into a shared path explicitly — use the `zatudan-agent-guide`
-  skill for that protocol.
+  should opt into a shared path explicitly — use the [`zatudan-agent-guide` skill](https://github.com/podhmo/go-classic-mpa-sample/blob/main/.agents/skills/zatudan-agent-guide/SKILL.md) for that protocol.
 - `--server`/`--token` switch to remote mode over `/api/v1`, where every
   write is attributed to the token's user (local mode writes are
   anonymous — use remote mode when the author name matters).
