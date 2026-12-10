@@ -2195,4 +2195,9 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 ## seed graphのownership writeはCreateRelatedに置く（2026-12-10）
 
 - demo seedingのworkspace→issues/discussions、issue→comments、discussion→threads、thread→commentsはhas_many ownership writeなので、child literalへparent foreign keyを書かず `model.CreateRelated` へ寄せる。parent key column名はrelationship metadataから引く。
-- discussionの `category_id` はindependent reference rowへのbelongs_to参照であり、workspaceやdiscussionがownershipを持つkeyではないのでexplicit valueのまま残す。label linksは引き続き `Attach`、history timestampはfixture contractとしてchild valuesに明示する。
+- discussionの `category_id` はindependent reference rowへのbelongs_to参照であり、workspaceやdiscussionがownershipを持つkeyではない。create時はload済みcategoryから `Associate` で設定し、history timestampはfixture contractとしてchild valuesに明示する。label linksは引き続き `Attach` とする。
+
+## load済みbelongs_to referenceのcreateはAssociateに置く（2026-12-10）
+
+- discussion create/seedではcategoryのexistence validationやseed lookupでcategory modelを既にload済みなので、input/lookupで得たnumeric keyをchild literalへ再記述せず `model.Associate` でbelongs_to referenceを設定する。foreign key column名とin-memory relation attachmentをframework metadataへ委譲する。
+- `Associate` はin-memory assignmentだけなので、存在確認はaction/seed lookupに残し、永続化は後続の `CreateRelated` が担う。optimistic concurrencyを持つdiscussion updateやquery predicateではbuilder SQLの `category_id` valueがcontractなので、そこへは広げない。

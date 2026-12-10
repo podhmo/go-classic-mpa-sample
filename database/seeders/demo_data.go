@@ -161,9 +161,9 @@ func seedDiscussionsModels(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	categoryIDs := map[string]int64{}
+	categoriesBySlug := map[string]models.DiscussionCategory{}
 	for _, category := range categories {
-		categoryIDs[category.Slug] = category.ID
+		categoriesBySlug[category.Slug] = category
 	}
 
 	now := time.Now().UTC()
@@ -181,12 +181,12 @@ func seedDiscussionsModels(ctx context.Context) error {
 			}
 		}
 		discussion := models.Discussion{
-			CategoryID: categoryIDs[sd.category],
-			Title:      sd.title,
-			Body:       sd.body,
-			CreatedAt:  created,
-			UpdatedAt:  updated,
+			Title:     sd.title,
+			Body:      sd.body,
+			CreatedAt: created,
+			UpdatedAt: updated,
 		}
+		model.Associate(&discussion, "category", categoriesBySlug[sd.category])
 		if err := model.CreateRelated(ctx, workspace, "discussions", &discussion); err != nil {
 			return err
 		}

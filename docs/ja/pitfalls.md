@@ -299,4 +299,8 @@ workspace slugのようなroute keyをmodel scopeへ集めても、route paramet
 
 ## CreateRelatedはparentの永続化を証明しない（2026-12-10）
 
-`model.CreateRelated` はparent modelのkeyを読んでchild foreign keyへ書くだけで、parent rowがDBへ存在することを確認するAPIではない。fixtureやactionではparentを先にcreate/loadしてから呼び、id未設定のparent literalへ使わない。categoryやauthorのようなindependent belongs_to参照はrelationship createへ寄せず、必要なkeyを明示する。
+`model.CreateRelated` はparent modelのkeyを読んでchild foreign keyへ書くだけで、parent rowがDBへ存在することを確認するAPIではない。fixtureやactionではparentを先にcreate/loadしてから呼び、id未設定のparent literalへ使わない。categoryやauthorのようなindependent belongs_to参照はhas_many createのownershipではないので、このAPIへは混ぜない。
+
+## Associateは保存もexistence validationもしない（2026-12-10）
+
+`model.Associate` はbelongs_toのforeign keyとin-memory relationを設定するだけで、queryを発行せず、parent rowの存在を保証せず、childを保存もしない。createではvalidation/load済みmodelへだけ使い、後続の `Create` / `CreateRelated` / `Save` で永続化する。conditional updateやquery predicateはbuilder valueとして `category_id` を明示し、in-memory associationでSQL writeを表したつもりにならない。

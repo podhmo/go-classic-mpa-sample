@@ -36,15 +36,16 @@ type DiscussionInput struct {
 // records list/workspace-count invalidation hints atomically.
 func CreateDiscussion(ctx context.Context, wsID int64, input DiscussionInput, authorID int64) (*models.Discussion, error) {
 	return db.TransactionValueWithAttempts(ctx, 3, func(ctx context.Context) (*models.Discussion, error) {
-		if _, err := discussionCategory(ctx, input.CategoryID); err != nil {
+		category, err := discussionCategory(ctx, input.CategoryID)
+		if err != nil {
 			return nil, err
 		}
 		discussion := &models.Discussion{
-			CategoryID: input.CategoryID,
-			AuthorID:   nullableID(authorID),
-			Title:      input.Title,
-			Body:       input.Body,
+			AuthorID: nullableID(authorID),
+			Title:    input.Title,
+			Body:     input.Body,
 		}
+		model.Associate(discussion, "category", category)
 		workspace := &models.Workspace{ID: wsID}
 		if err := model.CreateRelated(ctx, workspace, "discussions", discussion); err != nil {
 			return nil, err
