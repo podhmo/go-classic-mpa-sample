@@ -64,7 +64,7 @@ func ByID(ctx context.Context, id int64) (*models.Label, error) {
 // own row over a shared master row as the legacy lookup did.
 func ByName(ctx context.Context, wsID int64, kind, name string) (*models.Label, error) {
 	label, err := model.Query[models.Label]().
-		WhereEq("archived", false).
+		Scope(models.LabelActive).
 		WhereEq("kind", kind).
 		WhereEq("name", name).
 		Scope(models.LabelVisibleInWorkspace(wsID)).

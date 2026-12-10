@@ -1586,3 +1586,7 @@ optimistic-concurrencyのexpected version、issue/pull/discussion optional filte
 ## 実装ログ: pull open state predicate の model scope 化（2026-12-10）
 
 close/reserve/unreserved merge/list defaultに重複していたopen pull条件を `PullRequestOpen` scopeへ集約した。closed/mergedやerror classificationをscopeへ入れない判断をdecisionsへ記録した。`go test ./...` が通り、backend query整理のみのため `make test-storybook` は省略した。
+
+## 実装ログ: active label predicate の model scope 化（2026-12-10）
+
+link validation/name lookup/demo seedingに重複していたarchivedでないlabel条件を `LabelActive` scopeへ集約した。管理画面のdynamic archived filterとvalidation rule APIを対象外にする判断をdecisionsへ記録した。`go test ./...` が通り、backend query整理のみのため `make test-storybook` は省略した。

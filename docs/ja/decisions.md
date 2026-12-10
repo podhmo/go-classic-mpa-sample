@@ -2120,3 +2120,8 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 
 - open状態は「commentやmergeを受け付けるmutable state」というcapabilityなので `PullRequestOpen` scopeへ置き、close/reserve/merge/list defaultで共有する。これはrow method `Open` と同じ定数を見るquery側の語彙であり、status列を呼び出し側で繰り返さない。
 - closed/mergedは汎用scopeへしない。closedはreopenのtransition sourceとして一度だけ使われ、closed/mergedはlist filterのwire valueでもあるため、shared capability predicateではない。error classificationで既存rowのstatusを見る分岐もquery scopeの対象外である。
+
+## active labelはlinkable predicateとしてmodel scopeに置く（2026-12-10）
+
+- archivedでないlabelは「新しくlinkできる・名前で参照できる」というcapabilityなので `LabelActive` scopeへ置き、link validation/name lookup/demo seedingで共有する。管理画面のarchived filterはactiveとarchivedの両方を動的に選ぶwire inputなので、このscopeへ畳まず `WhereEq("archived", archived)` のまま残す。
+- duplicate preflightの `model.UniqueRule.Where("archived", false)` はquery builderではなくvalidation ruleの制約APIなので、このscopeの対象外である。rule builderへmodel scopeを渡せないboundaryを無理に越えない。

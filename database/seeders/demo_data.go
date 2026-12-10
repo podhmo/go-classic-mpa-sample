@@ -105,7 +105,7 @@ func seedIssuesAndLabelsModels(ctx context.Context) error {
 	labels, err := model.Query[models.Label]().
 		WhereNull("workspace_id").
 		WhereEq("kind", seedKindLabelIssue).
-		WhereEq("archived", false).
+		Scope(models.LabelActive).
 		Get(ctx)
 	if err != nil {
 		return err

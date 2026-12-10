@@ -21,6 +21,13 @@ type Label struct {
 	Workspace *Workspace `json:"workspace,omitzero" model:"belongs_to"`
 }
 
+// LabelActive keeps rows that can be newly linked or referenced by name.
+// Management screens sometimes need archived rows too, so their dynamic
+// archived filter stays outside this scope.
+func LabelActive(q *model.Builder[Label]) *model.Builder[Label] {
+	return q.WhereEq("archived", false)
+}
+
 // LabelVisibleInWorkspace keeps shared master rows plus rows owned by one
 // workspace. Kind and archived visibility stay separate because callers use
 // different combinations of them.
