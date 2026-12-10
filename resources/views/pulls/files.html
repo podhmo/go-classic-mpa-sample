@@ -88,7 +88,7 @@
       <header class="comment-meta">
         <span class="comment-author">{{authorName .Author}}</span>
         <span class="review-anchor"><code>{{OnAnchor (printf "%s:L%d" .PathValue .LineValue)}}</code>{{if eq .Side "left"}} {{SideLeft}}{{end}}</span>
-        <a class="comment-permalink" href="{{routePath "pulls.show" "id" .PRID}}#comment-{{.ID}}"><time datetime="{{.CreatedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{fmtTime .CreatedAt}}</time></a>
+        <a class="comment-permalink" href="{{routePath "pulls.show" "id" .PRID}}#comment-{{.ID}}"><time datetime="{{date "2006-01-02T15:04:05Z07:00" .CreatedAt}}">{{fmtTime .CreatedAt}}</time></a>
         {{if .Edited}}· <span class="comment-edited">{{Edited}}</span>{{end}}
       </header>
       {{if .Hidden}}

@@ -67,7 +67,7 @@
       {{range .Labels}}
       <a class="label-badge" style="--label-color: {{.Color}}" href="{{issueLabelURL $.Workspace $.Filter .ID}}">{{.Name}}</a>
       {{end}}
-      <time class="issue-time" datetime="{{.CreatedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{OpenedAt (fmtTime .CreatedAt)}}</time>
+      <time class="issue-time" datetime="{{date "2006-01-02T15:04:05Z07:00" .CreatedAt}}">{{OpenedAt (fmtTime .CreatedAt)}}</time>
     </div>
   </li>
   {{end}}

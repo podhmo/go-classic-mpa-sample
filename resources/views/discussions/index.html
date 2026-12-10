@@ -67,7 +67,7 @@
       <a class="category-badge" href="{{routePath "discussions.index" "workspace" $.Workspace.Slug "category" .Category.Slug}}">{{.Category.Name}}</a>
       {{range .Labels}}<span class="label-badge" style="--label-color: {{.Color}}">{{.Name}}</span>{{end}}
       {{if .Answered}}<span class="badge badge-answered">{{BadgeAnswered}}</span>{{end}}
-      <time class="issue-time" datetime="{{.CreatedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{fmtTime .CreatedAt}}</time>
+      <time class="issue-time" datetime="{{date "2006-01-02T15:04:05Z07:00" .CreatedAt}}">{{fmtTime .CreatedAt}}</time>
     </div>
   </li>
   {{end}}

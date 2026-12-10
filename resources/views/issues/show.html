@@ -92,8 +92,8 @@
 
 {{define "issue_meta"}}
 <p class="issue-meta" id="issue-meta" data-swap>
-  {{MetaOpenedBy (authorName .Author)}} <time datetime="{{.CreatedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{fmtTime .CreatedAt}}</time>
-  · {{MetaLastUpdated}} <time datetime="{{.UpdatedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{fmtTime .UpdatedAt}}</time>
+  {{MetaOpenedBy (authorName .Author)}} <time datetime="{{date "2006-01-02T15:04:05Z07:00" .CreatedAt}}">{{fmtTime .CreatedAt}}</time>
+  · {{MetaLastUpdated}} <time datetime="{{date "2006-01-02T15:04:05Z07:00" .UpdatedAt}}">{{fmtTime .UpdatedAt}}</time>
 </p>
 {{end}}
 
@@ -111,7 +111,7 @@
 <li class="card comment{{if .C.Hidden}} comment-hidden{{end}}" id="comment-{{.C.ID}}">
   <header class="comment-meta">
     <span class="comment-author">{{Commented (authorName .C.Author)}}</span>
-    <a class="comment-permalink" href="#comment-{{.C.ID}}"><time datetime="{{.C.CreatedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{fmtTime .C.CreatedAt}}</time> <span class="visually-hidden">{{PermalinkPost (noun "comment") .C.ID}}</span></a>
+    <a class="comment-permalink" href="#comment-{{.C.ID}}"><time datetime="{{date "2006-01-02T15:04:05Z07:00" .C.CreatedAt}}">{{fmtTime .C.CreatedAt}}</time> <span class="visually-hidden">{{PermalinkPost (noun "comment") .C.ID}}</span></a>
     {{if .C.Edited}}· <span class="comment-edited">{{Edited}}</span>{{end}}
     <span class="copy-wrap">
       <button type="button" class="copy-btn" command="--copy-permalink" commandfor="comment-{{.C.ID}}" data-url="{{routePath "issues.show" "workspace" $.Workspace.Slug "id" .C.IssueID}}#comment-{{.C.ID}}" aria-label="{{AriaCopyLink (noun "comment") .C.ID}}">{{CopyLink}}</button>

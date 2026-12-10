@@ -1534,3 +1534,6 @@ register usernameを `model.Unique`、discussion categoryを `model.Exists` で�
 ## 実装ログ: scoped label uniqueness の declarative rule 化（2026-12-10）
 
 label create/updateのduplicate preflightをkind/workspace scope付きの `model.Unique` へ移した。createのarchived restore例外、updateでimmutable kind/scopeをroute modelから使う理由、action側constraint翻訳を残す境界をdecisions/pitfallsへ記録した。duplicate update regressionを追加し、label create/update/restore/partial feature testsを確認した。template/CSSは変更していないため `make test-storybook` は省略した。
+## 実装ログ: machine datetime の Laravel view date 化（2026-12-10）
+
+issue/discussion/pullの `<time datetime>` を `.Format` method直呼びからframeworkの `date` functionへ移した。localizedな人間向け表示は `fmtTime` に残す判断をdecisionsへ記録した。focused list/detail feature testsと `make test-storybook` を確認した。

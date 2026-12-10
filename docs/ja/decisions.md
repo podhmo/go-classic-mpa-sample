@@ -2042,3 +2042,8 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 - label create/updateのbrowser formでは `model.Unique[models.Label]` にkindとworkspace scopeを乗せる。createではarchived行を除外する。同名archived labelの再作成はduplicateではなくrestoreするlegacy contractなので、preflightでactive duplicateだけを早期に返し、restore pathはactionへ進める。
 - updateではkind/scopeをsubmitted hidden inputから信用せず、route modelが持つimmutableな値をruleへ渡し、自分自身を `Ignore` する。archived行を含めた全行のunique indexがwrite invariantなので、update側preflightはarchivedを除外しない。
 - `ErrDuplicateLabel` とunique constraint翻訳はactionに残す。form ruleはvalidation後のconcurrent writeやCLI/API呼び出しを守れないためである。
+
+## machine datetimeはLaravel viewのdate functionを使う（2026-12-10）
+
+- `<time datetime>` のmachine-readable値はview内のGo method直呼びではなくframeworkの `date` functionでformatする。これはpresentation helperであり、storage timezoneやapplication clockの読み方を変えない。
+- 人間向け表示はlocalizedな `fmtTime` のまま残す。`date` のdefault formatや `forHumans` はzatudanのlocale文言/absolute timestamp contractと一致しないため、machine datetimeだけを対象にする。

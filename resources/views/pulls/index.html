@@ -47,7 +47,7 @@
       <span class="badge badge-{{.Status}}">{{if eq .Status "open"}}{{StatusOpen}}{{else if eq .Status "merged"}}{{StatusMerged}}{{else}}{{StatusClosed}}{{end}}</span>
       <span class="pr-refs"><code>{{shortRef .BaseRef}}</code> ← <code>{{shortRef .HeadRef}}</code></span>
       <span class="issue-time">{{ByAuthor (authorName .Author)}}</span>
-      <time class="issue-time" datetime="{{.CreatedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{OpenedAt (fmtTime .CreatedAt)}}</time>
+      <time class="issue-time" datetime="{{date "2006-01-02T15:04:05Z07:00" .CreatedAt}}">{{OpenedAt (fmtTime .CreatedAt)}}</time>
     </div>
   </li>
   {{end}}
