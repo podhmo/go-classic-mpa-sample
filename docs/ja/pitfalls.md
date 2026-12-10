@@ -236,3 +236,7 @@ Laravel Goの `queryData()` もrequest input transformsを通す。したがっ�
 ## forgiving form scalarのUnmarshalTextはerrorを返さない（2026-12-10）
 
 crafted inputを静かに落とすlegacy formでは、custom scalarの `UnmarshalText` からparse errorを返すとframework binderがそのfieldのtype errorとして422/redirect-back validationへ進め、quiet filtering semanticsが変わる。`label_id[]` のような forgiving inputではinvalidをzero/sentinelへ正規化してnilを返し、落とすかapplication errorにするかを所有権のある層で判断する。逆にstrict inputまでこのパターンを使うとvalidation failureを隠すので、通常のinteger binding + declarative rulesを使う。
+
+## database-backed validation ruleはwriteの正しさの境界ではない（2026-12-10）
+
+`model.Unique` / `model.Exists` はform preflightであり、validation後からwriteまでのraceは防げない。unique constraintや存在確認をaction側から削ると、CLI/APIやconcurrent requestでwire errorがconstraint violationへ漏れる。declarative ruleを足してもsentinel error翻訳は残す。逆にquiet filtering semanticsを持つlistへ `rule.Each(model.Exists)` を足すと、従来静かに落ちたcrafted inputがvalidation failureに変わる。

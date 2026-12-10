@@ -2030,3 +2030,9 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 
 - issue/discussionの `label_id[]` はstrictな `[]int64` bindingへ移せない。crafted inputの malformed/non-positive valueをform全体のvalidation errorにせず静かに落とすlegacy wire semanticsがあるためである。代わりに `support/forminput.QuietPositiveID` がtext unmarshalingでinvalidをzeroへ正規化し、`PositiveIDs` がzero placeholderを落とす。valid duplicateはこれまで通りaction側のunique/syncへ委譲する。
 - discussion replyの `thread_id` もbinder scalarへ移す。empty/missingはtop-level thread、positive integerはreply target、malformed/non-positiveはinvalid sentinelである。invalidをtextareaの `body` errorとして表示する写像はlegacy form vocabularyなのでhandler側adapterに残し、frameworkのfield名へそのまま漏らさない。
+
+## database-backed form validationはdeclarative rulesへ寄せる（2026-12-10）
+
+- register usernameは `model.Unique[models.User]`、discussion `category_id` は `model.Exists[models.DiscussionCategory]` をform validationに持つ。browser formでは無駄なhashingやaction突入前に同じlocalized messageを返せ、schemaのcollation/model metadataに存在確認を委譲できる。
+- action側の `ErrDuplicateName` / `ErrInvalidCategory` は残す。declarative ruleはpreflightなのでconcurrent writeのraceを止められず、CLI/APIは同じactionをdatabase-only contextから呼ぶ。sentinel errorをbrowser adapterがvalidation vocabularyへ写像する責務は変えない。
+- `label_id[]` には `rule.Each(model.Exists)` を適用しない。unknown/wrong-scope/archived labelを静かに落とすlegacy wire semanticsと衝突し、strict validationへ変わるためである。

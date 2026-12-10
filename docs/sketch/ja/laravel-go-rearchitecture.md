@@ -1528,3 +1528,6 @@ issue/discussion/pullのunconditional updateとpull reopenから手動 `updated_
 ## 実装ログ: forgiving form scalar の typed binding 化（2026-12-10）
 
 issue/discussion label inputを `QuietPositiveID` のsliceとしてbindし、discussion reply `thread_id` をcustom text unmarshalerへ移した。quiet filteringとbody error付け替えはlegacy wire adapterとして残ることをdecisions/pitfallsへ記録した。focused issue/discussion form/reply feature testsを確認し、backend-only変更のため `make test-storybook` は省略した。
+## 実装ログ: database-backed validation の declarative rule 化（2026-12-10）
+
+register usernameを `model.Unique`、discussion categoryを `model.Exists` で検証するようにした。action側のrace-safe sentinel errorとの分担と、quiet filteringなlabel inputへ適用しない理由をdecisions/pitfallsへ記録した。unknown categoryのfeature regressionを追加し、register/discussion validation testsを確認した。backend validationのみの変更でtemplate/CSSは触らないため `make test-storybook` は省略した。

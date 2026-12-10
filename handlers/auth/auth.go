@@ -9,11 +9,13 @@ import (
 	laravelauth "go.laravel.com/auth"
 	"go.laravel.com/hash"
 	laravelhash "go.laravel.com/hash"
+	"go.laravel.com/model"
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
 	lweb "go.laravel.com/web"
 
 	"github.com/podhmo/go-classic-mpa-sample/actions"
+	"github.com/podhmo/go-classic-mpa-sample/models"
 	"github.com/podhmo/go-classic-mpa-sample/support/authflow"
 	"github.com/podhmo/go-classic-mpa-sample/support/i18n"
 	"github.com/podhmo/go-classic-mpa-sample/support/layout"
@@ -42,6 +44,7 @@ func (f *registerInput) Rules() validation.Rules {
 			rule.Bail,
 			rule.Required.Message(uimessages.MessageText(f.lang, "NameRequired")),
 			rule.Max(authflow.MaxNameRunes).Message(fmt.Sprintf(uimessages.MessageText(f.lang, "AuthNameTooLong"), authflow.MaxNameRunes)),
+			model.Unique[models.User]().Message(uimessages.MessageText(f.lang, "AuthNameTaken")),
 		),
 		rule.Field(&f.Password,
 			rule.Bail,

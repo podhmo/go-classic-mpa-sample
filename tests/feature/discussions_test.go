@@ -277,6 +277,15 @@ func TestDiscussionCreateValidationRedirectsBackWithOldInput(t *testing.T) {
 		AssertSee("Category is required.").
 		AssertSee(`>keep me</textarea>`).
 		AssertSee(`aria-invalid="true"`)
+
+	client.WithoutRedirects().From(formURL).Post("/w/default/discussions", url.Values{
+		"title":       {"unknown category"},
+		"body":        {"keep me"},
+		"category_id": {"999999"},
+	}).AssertRedirectBackWithErrors("category_id")
+	client.Get(formURL).AssertOK().
+		AssertSee("Category is required.").
+		AssertSee(`value="unknown category"`)
 }
 
 func TestDiscussionCreatePartialPostUses422FormFragment(t *testing.T) {

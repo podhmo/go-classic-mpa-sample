@@ -8,6 +8,7 @@ import (
 	"strconv"
 
 	"github.com/podhmo/go-classic-mpa-sample/models"
+	"go.laravel.com/model"
 	"go.laravel.com/urls"
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
@@ -86,6 +87,7 @@ func (f *discussionInput) Rules() validation.Rules {
 		rule.Field(&f.CategoryID,
 			rule.Required.Message(categoryRequired),
 			rule.Min(1).Message(categoryRequired),
+			model.Exists[models.DiscussionCategory]().Message(categoryRequired),
 		),
 	)
 }
