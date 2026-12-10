@@ -2057,3 +2057,8 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 
 - mutation後のPRG redirectでは、detail pathと `#comments` / `#comment-N` / `#thread-N` を1つのLocation文字列として手動連結しない。base URLはnamed routeから生成し、fragmentは `Response.WithFragment` で付ける。status 303とanchor文字列のwire contractは変えない。
 - edit/delete formのcancel linkやtemplate hrefはredirect responseではないため対象外とする。`WithFragment` はresponse composition APIなので、view modelが持つlink URLへ無理に広げず、既存のnamed route + anchor compositionを残す。
+
+## explicit ownership orderingはInOrderOfに置く（2026-12-10）
+
+- visible-scopeのlabel name lookupでworkspace own rowをshared master rowより先に返すorderingは、SQL boolean expressionの数値意味に依存せず `InOrderOf("workspace_id", wsID, nil)` で表す。同順位のtie-breakだけ `OrderBy("id")` を足し、従来どおりown row、その後shared rowの選択contractを保つ。
+- `LabelVisibleInWorkspace` が先に適用されるため、owned/shared以外のworkspace rowは候補に入らない。substring searchやcase-insensitive equalityのようにframeworkにexact equivalentがないpredicateまではraw SQLを無理に排除しない。

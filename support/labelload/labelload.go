@@ -68,7 +68,8 @@ func ByName(ctx context.Context, wsID int64, kind, name string) (*models.Label, 
 		Where("kind", "=", kind).
 		Where("name", "=", name).
 		Scope(models.LabelVisibleInWorkspace(wsID)).
-		OrderByRaw("(workspace_id IS NULL), id").
+		InOrderOf("workspace_id", wsID, nil).
+		OrderBy("id").
 		First(ctx)
 	if db.IsNotFound(err) {
 		return nil, sql.ErrNoRows

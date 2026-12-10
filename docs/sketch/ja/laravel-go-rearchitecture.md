@@ -1543,3 +1543,6 @@ shared-or-own workspace label条件を `LabelVisibleInWorkspace` parameterized s
 ## 実装ログ: mutation redirect fragment の response helper 化（2026-12-10）
 
 issue/pull comment作成・moderation、discussion post/answer/reply系のPRG redirectで `#comments` / `#comment-N` / `#thread-N` を手動連結せず、named route生成済みのdetail URLへ `Response.WithFragment` で付けるようにした。validation redirect-backも同じhelperへ揃え、cancel linkやview model hrefはresponse redirectではないため対象外にした。`go test ./...` が通り、template/CSS/JSは変更していないため `make test-storybook` は省略した。
+## 実装ログ: label ownership ordering の framework ordering 化（2026-12-10）
+
+visible label name lookupのworkspace-own-first orderingを `(workspace_id IS NULL)` raw expressionから `InOrderOf("workspace_id", wsID, nil)` + `OrderBy("id")` へ移した。visible scope外のworkspaceが候補に入らない前提と、exact equivalentのないsearch predicateへraw SQLを残す境界をdecisionsへ記録した。`go test ./...` が通り、backend query整理のみのため `make test-storybook` は省略した。
