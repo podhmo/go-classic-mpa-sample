@@ -248,3 +248,7 @@ edit formにhiddenで残るkind/scopeはwire compatibilityかもしれないが�
 ## Builder Increment/Decrementはautomatic touchを伴う（2026-12-10）
 
 `model.Builder.Increment` / `Decrement` は1カラムのatomic counter updateに見えるが、実装は `Update` wrapperなのでmodelに `UpdatedAt` fieldがあれば `updated_at` も自動で触る。merge leaseのように `updated_at` を明示的に触らないwriteや、close/mergeのように他列と同じatomic UPDATEへconditional timestampを載せるwriteへは使えない。zatudanの `version + 1` は多くがoptimistic-concurrency条件付きの複数列updateなので、単純counter化できない箇所では `db.Raw` が残る。
+
+## Builder.ScopeはOR条件を自動でgroupingする（2026-12-10）
+
+`model.Builder.Scope` はscopeが追加したWHEREを外側queryから括弧で隔離する。`q.WhereNull(...).OrWhere...` を返すscope本体へさらに `WhereGroup` を重ねると括弧が二重になり、grouping ownershipがscopeとcall siteのどちらにあるか分かりにくい。scopeを `.Scope` 経由で使う限り本体はpredicateだけを返し、手動groupingはbuilderへ直接ORを書く特殊caseだけに残す。

@@ -2087,3 +2087,9 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 
 - production query builderでoperatorが常に `<` / `>` / `<=` / `>=` のpredicateは、operator文字列を繰り返さず `WhereGt`/`WhereLt`/`WhereLe`/`OrWhereLe` などのcomparison helperを使う。merge lease expiryとchange feed pagination/purgeのSQL意味やrows affected contractは変えない。
 - `db.Query` と `model.Builder` の両方に同じhelperがあるため、plain table queryへも同じ方針を適用できる。conditional CASE、column increment、substring search、aliased correlated EXISTSのように単純comparisonでは表せないexpressionはraw/operator formのまま残す。
+
+## merge leaseの有無はmodel scopeに置く（2026-12-10）
+
+- pull delete/close/reserve/unreserved mergeで共有する「merge leaseがないか期限切れ」条件は `PullRequestMergeLeaseInactive` parameterized scopeへ集約する。`merge_expires_at IS NULL OR merge_expires_at <= at` のnull/expired semanticsと時刻比較を各actionで写し間違えないようにする。
+- scopeにはopen statusやmerge token ownershipを入れない。delete/close/reserveはopen statusやmerge tokenを持たない一方、token付きmerge completionはlease条件自体を使わないなど、callerごとの組合せが違うためである。scopeはleaseの時間的な有効性だけに閉じる。
+- `Builder.Scope` はscope内のWHEREを外側条件からgroupingしてくれる。scope本体にORを書いても外側のid/status条件へ広がらず、手動 `WhereGroup` を重ねる必要はない。

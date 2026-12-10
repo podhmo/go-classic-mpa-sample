@@ -1,6 +1,10 @@
 package models
 
-import "time"
+import (
+	"time"
+
+	"go.laravel.com/model"
+)
 
 const (
 	PullStatusOpen   = "open"
@@ -38,6 +42,15 @@ func (PullRequest) TableName() string { return "pull_requests" }
 
 // Open reports whether the pull accepts comments and a merge.
 func (p PullRequest) Open() bool { return p.Status == PullStatusOpen }
+
+// PullRequestMergeLeaseInactive keeps rows whose merge reservation lease is
+// absent or expired at at. Status and reservation-token ownership stay outside
+// the scope because callers combine them differently.
+func PullRequestMergeLeaseInactive(at time.Time) func(*model.Builder[PullRequest]) *model.Builder[PullRequest] {
+	return func(q *model.Builder[PullRequest]) *model.Builder[PullRequest] {
+		return q.WhereNull("merge_expires_at").OrWhereLe("merge_expires_at", at)
+	}
+}
 
 func nullableString(value *string) string {
 	if value == nil {

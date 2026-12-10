@@ -1562,3 +1562,7 @@ production query builderの固定 `=` predicateを `WhereEq`/`OrWhereEq` へ揃�
 ## 実装ログ: simple comparison predicate の comparison helper 化（2026-12-10）
 
 merge lease expiryの `<=` とchange feed pagination/purgeの `>`/`<` を `OrWhereLe`/`WhereGt`/`WhereLt` へ移した。前sliceで範囲比較をoperator formへ残した記録は、helper不存在ではなく slice scope だったとdecisionsで修正した。conditional CASE、column increment、substring search、aliased correlated EXISTSは単純comparisonで表せないため残す。`go test ./...` が通り、backend query整理のみのため `make test-storybook` は省略した。
+
+## 実装ログ: merge lease predicate の model scope 化（2026-12-10）
+
+pull delete/close/reserve/unreserved mergeに重複していたmerge lease否定条件を `PullRequestMergeLeaseInactive` parameterized scopeへ集約した。statusやtoken ownershipはcallerごとの組合せが違うためscopeへ入れない判断、および `Builder.Scope` がOR条件を自動groupingするためscope本体へ手動 `WhereGroup` を重ねない判断をdecisions/pitfallsへ記録した。`go test ./...` が通り、backend query整理のみのため `make test-storybook` は省略した。
