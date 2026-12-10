@@ -9,10 +9,19 @@
 - skeleton lockfileが実際に解決した `@inertiajs/react` / `@inertiajs/vite` 3.11.0 の配布コード
 - このブランチの `bootstrap/app.go`、`routes/web.go`、`handlers/`、`resources/views/`、`resources/static/`、`support/`
 - SPA fork `go-spa-sample`（確認 commit: `436226c`）の `web/src/live-updates.ts`、`Markdown.tsx`、`i18n.tsx`、`docs/sketch/ja/production.md`
+- `@tanstack/markdown` 1.2.1 のnpm packageと repository（確認 commit: `5048646`、`docs/core-concepts/syntax-profile.md`、`docs/guides/extensions.md`、`docs/guides/react.md`、`docs/core-concepts/security.md`、`reports/sizes.md`）。packageをinstallして出力とcustom extensionの挙動も確認した。
 
 ## 結論
 
 Inertia 化は「`X-Partial` fragment を別ライブラリへ置き換える」程度の変更ではない。HTML rendering、client navigation、form submission、live update、frontend build、test、deployment の軸が同時に変わる。PR #166 が固定した「classic SSR / no-JS mutation / `X-Partial` / progressive enhancement」とは別系統の実験として扱うべき。
+
+この実験の目的は、no-JSの製品要件を守ることではない。次の3系統を試した上で、その中間に位置するserver-drivenなReact画面遷移を評価することにある（2026-12-10 のPR commentによる明示）。
+
+1. simpleな古典的SSR
+2. Laravel for Goを利用した古典的SSR
+3. simpleなSPA（`go-spa-sample`）
+
+したがって、Inertia modeではJS必須を許容し、SSRやno-JS fallbackを実験の成功条件にしない。classic系はfallback productというより、比較対象のbaselineとして残る。
 
 実験としての推奨は次。
 
@@ -20,14 +29,15 @@ Inertia 化は「`X-Partial` fragment を別ライブラリへ置き換える」
 2. **GET page rendering だけを resource 単位で `web.View` から `inertia.Render` へ置き換える**。同じ URL と route name は維持し、classic と Inertia を startup flag で切り替える。
 3. **最初の vertical slice は auth/workspaces ではなく、issues の一覧・詳細・作成・編集・コメント投稿まで含める**。簡単なページだけでは markdown、validation error、SSE、draft、optimistic concurrency という実際の難しさを評価できない。
 4. **SSE endpoint は残し、fragment GET だけを Inertia partial reload へ置き換える**。最初から Reverb/Echo や Inertia live props は導入しない。
-5. **実験は CSR-only と決定する**（2026-12-10 の指示）。Inertia modeではJS必須を許容し、SSR serverとno-JS mutation維持は実験の要件にしない。no-JSが必要な利用者はclassic modeを使う前提で、Inertia modeのacceptanceには入れない。
+5. **実験は CSR-only と決定する**（2026-12-10 の指示）。Inertia modeではJS必須を許容し、SSR serverとno-JS mutation維持は実験の要件にしない。classic系は比較baselineなので、Inertia mode側でno-JS互換を追わない。
+6. **markdownもclient-side rendererを正にする**。`@tanstack/markdown` はGFMの主要部分、alert相当のcallout、URL filtering、React renderer、issue reference用inline extensionを持ち、CSR-only方針と相性がよい。Strangler Fig的な移行期間はGo側renderが残り得るが、二重実装を長期化させない。
 
 最も大きい未決事項は次の5つ。
 
 - frontend build artifact（`public/build`）をどう配備するか。Go binaryにはviewsはembedされるが、framework v0.3.0では `public/` は実行時ディレクトリとして必要。CSR-onlyなのでSSR serverは要件から外せる。
 - zatudan の `support/uimessages` の Go struct catalog を、server解決localeと矛盾しない React メッセージ catalog へどう移すか。
 - server-side named routes を React props へどう渡すか。Laravel PHP の Ziggy 相当は `laravel/go` v0.3.0 には見つからなかった。
-- goldmark + カスタム `#N` linkification と React表示をどう両立させるか。
+- `@tanstack/markdown` + custom extensions で、goldmark + カスタム `#N` linkification + hard wrapsの実用parityをどこまで取れるか。
 - 現行の homemade storybook が html/template 中心なので、React component の検証基盤をどうするか。
 
 ## 現行構成の棚卸し
@@ -149,6 +159,16 @@ route path と `.Name(...)` は変えない。こうすると既存の `routepat
 
 `frontendMode` は `cmd/zatudan` / `bootstrap` のstartup contractに入れる。ただし実験初期だけなら環境変数 `ZATUDAN_FRONTEND=inertia` で十分。恒久機能にするかは実験後に決める。
 
+実験場所は、現状の方針どおり **このrepoで進める** のを既定にする。`go-spa-sample` のように別repoへ分ける案もあるが、目的が3系統の中間比較なら、同じaction/model/route/validationを共有できるこのrepo内実験のほうが差分を測りやすい。別repo化は、Inertia lineが大きく育ってclassic lineと依存関係が邪魔になった場合の退避先と考える。
+
+| 配置 | 利点 | 欠点 |
+|---|---|---|
+| このrepo + startup flag | action/model/POST/PRG/API compatibilityを直接共有でき、classicとのA/B比較がしやすい | 混在期間はview/React/test/buildの二重化がある |
+| このrepo内の書き換えbranch | runtime分岐を持たずシンプル | classicとの同時比較や段階rollbackがしにくい |
+| `go-spa-sample` 風の別repo | legacy資産に引っ張られずfrontendを作れる | backend/action/routeの複製か共有仕組みが必要で、「Inertiaだから既存server側を再利用できる」という検証自体がぼける |
+
+startup flag自体は比較のための実装手段なので、最終的にInertiaへ寄せる判断をした後は残さなくてよい。
+
 ## 2. POST/PRGは最初は変えない
 
 InertiaはJSON APIを要求しない。既存の `Store`/`Update`/`Destroy` handlerは、通常formとInertia formの両方から同じPOST bodyを受けられる。成功時の `303 SeeOther` はInertia middlewareがvisit向けに調整し、通常ブラウザでは従来どおりPRGになる。
@@ -185,7 +205,7 @@ type issueIndexPage struct {
 func (issueIndexPage) Component() string { return "Issues/Index" }
 ```
 
-`Issue` / `Comment` model自体にもjson tagがあるが、browser UIに必要な computed値（`hidden`、`can_hide`、`formatted_time`、markdown HTML、action URL）は入っていない。model直返しではなく、handlerまたはhandler近接のmapperでpropsへ変換する。
+`Issue` / `Comment` model自体にもjson tagがあるが、browser UIに必要な computed値（`hidden`、`can_hide`、`formatted_time`、action URL）は入っていない。model直返しではなく、handlerまたはhandler近接のmapperでpropsへ変換する。markdownはHTML化せずsourceをpropsへ入れ、client rendererへ渡す。
 
 ## 4. URLの渡し方を決める
 
@@ -212,15 +232,103 @@ React側のmessage catalogは、`go-spa-sample` の `web/src/i18n/en.ts` / `ja.t
 
 ## 6. markdown表示
 
-`go-spa-sample` は `react-markdown` + `remark-gfm` + alert extensionでclient renderingしている。ただしzatudan本家の `support/markdown` にはworkspace-awareな `#N` linkificationがあり、go-spa版には無い。単純にgo-spa componentを持ち込むと機能後退する。
+CSR-only決定により、ここは初期案の「server HTMLをpropsへ入れる」から **client-side markdown rendererを正にする** 方向へ変えるのが自然になった。CSRではSSR/HTML初期表示の利点を取らないので、serverがHTML文字列を返し続ける理由は薄い。server側が担うべきなのは、URL生成に必要なworkspace contextをpropsへ渡すことだけに近づく。
 
-選択肢:
+現行 `support/markdown` が持つ semanticsは次。
 
-- **A. serverでHTMLへrenderし、propsへ `body_html` を入れて `dangerouslySetInnerHTML` で表示**。goldmarkとsanitization/linkificationを正として残せる。React componentは薄い。server生成HTMLをpropsへ入れる点はInertia的には不自然だが、zatudanのmarkdown semanticsを維持する近道。
-- **B. markdown rendererをclientへ移植**。SPA的だが、GFM/alert/sanitizer/linkificationの parity実装とtestが必要。SSR時のbundleも増える。
-- **C. serverでpreprocessしたmarkdown AST/HTML相当データを返す**。理想的だが実験初期には過剰。
+- goldmark GFM: table、strikethrough、task list、bare URL autolink
+- `goldmark-alert`: `> [!WARNING]` などのGitHub風alert
+- `html.WithHardWraps`: 単一改行を `<br>` として表示
+- raw HTML omission、dangerous URL scheme neutralization
+- workspace-awareな `#N` issue linkification。code span/blockや既存linkのlabelは書き換えない
 
-実験初期はAを推奨する。server sanitization済みでも `dangerouslySetInnerHTML` は名前どおり危険なので、注入対象を `support/markdown` 出力だけに限定し、user input文字列や他HTMLを混ぜない。Aでparityを確保した後、必要ならBを別実験にする。
+`go-spa-sample` は `react-markdown` + `remark-gfm` + alert extensionを使うが、`#N` linkificationを持たない。またunified/remark系は機能は広いがdependency surfaceが大きい。レビューで挙がった `@tanstack/markdown` を確認すると、こちらのほうがzatudanの小さいfrontend方針に合う可能性が高い。
+
+### TanStack Markdownで確認できたこと
+
+`@tanstack/markdown` 1.2.1の実packageとrepo docsを確認した。要点は次。
+
+- zero runtime dependencies。generated size reportではReact adapterがmin 17,847 bytes / gzip 6,998 bytes（React runtime除く）。callouts extensionはmin 506 bytes / gzip 335 bytes。
+- table、task list、strikethroughはbuilt-in。GitHub-style calloutはopt-in extension。bare HTTP(S) autolinkは `autolinksExtension()`。
+- raw HTMLはdefaultでescapeされ、`javascript:` / `vbscript:` / `file:` / dangerous `data:` URLは除去される。React rendererは通常のtext/elementを返し、`allowHtml`時だけ `dangerouslySetInnerHTML` を使う。
+- 完全なCommonMark/GFM conformanceはproject goalではない。特にautolinkは `www.`、email、full GFM autolinkを含まない。
+- soft newlineは `<br>` にならず、hard breakはbackslash newlineのみ。zatudanの `WithHardWraps` とはdefaultが違う。
+- alert outputのclassは `markdown-alert markdown-alert-warning`、`markdown-alert-title`、`markdown-alert-content` で、現行CSSが期待する名前とほぼ同じ。ただしgoldmark-alertが入れるSVG iconは無い。
+
+実際にnpm packageで試した出力でも、task list / strikethrough / alert / HTTP autolinkは動き、`line1\nline2` は `<br>` にならないことを確認した。
+
+### `#N` linkificationとhard wrapはextensionで作れる
+
+公式のextensions guideには、ほぼそのままissue reference用の `inlineParser` 例がある。zatudanではclientへworkspace slugを直接埋め込むより、serverが `routepath` で作った `issue_url_template`（例: `/w/default/issues/__ID__`）をpropsへ入れ、extension側は数値を置き換えるだけにすると、URL生成の正をserverへ残せる。extension hookはcode span、image alt text、link destinationでは実行されず、`inLink` ではskipできる。試作では次の形で `see #12` だけを `/w/default/issues/12` へlink化し、`` `#13` `` と `[#14](/already)` を保護できた。
+
+```ts
+const issueReferences = (issueURLTemplate: string): MarkdownExtension => ({
+  name: "issue-references",
+  inlineParser: {
+    markers: "#",
+    parse({ source, index, inLink }) {
+      if (inLink) return undefined
+      const before = index === 0 ? "" : source[index - 1]
+      if (before && /[\w#]/.test(before)) return undefined
+      const match = /^#([0-9]+)/.exec(source.slice(index))
+      if (!match) return undefined
+      return {
+        length: match[0].length,
+        node: {
+          type: "link",
+          href: issueURLTemplate.replace("__ID__", match[1]),
+          children: [{ type: "text", value: match[0] }],
+        },
+      }
+    },
+  },
+})
+```
+
+hard wrapも `transformInline` で実現できることを確認した。text nodeの `\n` を `break` nodeへ分割すれば、`line1\nline2` は `<p>line1<br>line2</p>` になる。
+
+```ts
+function hardwrapNodes(nodes: InlineNode[]): InlineNode[] {
+  return nodes.flatMap((node) => {
+    if (node.type === "text" && node.value.includes("\n")) {
+      return node.value.split("\n").flatMap((part, index, parts) => [
+        ...(part ? [{ type: "text", value: part } as const] : []),
+        ...(index < parts.length - 1 ? [{ type: "break" } as const] : []),
+      ])
+    }
+    if ("children" in node && ["strong", "emphasis", "strike", "link"].includes(node.type)) {
+      return [{ ...node, children: hardwrapNodes(node.children) }]
+    }
+    return [node]
+  })
+}
+
+const hardwraps: MarkdownExtension = {
+  name: "hardwraps",
+  transformInline: hardwrapNodes,
+}
+```
+
+実装時は型と再帰対象をTanStackのpublic ASTへ合わせて整える。少なくともextension API上は、goldmark `WithHardWraps` に近い表示を自作extensionで再現できる。
+
+### client-side化の影響
+
+client-side rendererを正にすると、次が変わる。
+
+- propsには `body_html` ではなくmarkdown sourceを入れる。
+- `MarkdownEditor` のpreviewはserver `/preview` を叩かず、同じReact markdown componentでlocal renderできる。`/preview` endpointは移行完了後に削除候補になる。
+- server CPUのmarkdown render costはbrowserへ移る。goldmark側のLRU cacheはInertia modeでは不要になる。
+- React componentはHTML injectionを持たない。`allowHtml` を有効にしなければ `dangerouslySetInnerHTML` を使わないので、server HTML props方式よりXSS境界が素直。
+- markdown rendererの配布はJS bundleへ入る。TanStackの実測sizeはunified/remark系より小さい。
+
+残る差分は次なので、byte-for-byteではなく「zatudanが必要とするcorpusでparityを取る」方針がよい。
+
+- raw HTML: goldmarkはomit、TanStackはescaped textとして表示する。完全parityが必要ならpreprocessまたはcustom extensionを検討するが、安全側の表示差として許容する判断もありえる。
+- autolink: TanStackはHTTP(S)中心で、`www.`やemailやfull GFM autolinkは対象外。zatudanの利用実態で不足ならここだけ別extensionか別libraryを検討する。
+- alert icon: class名は合うがSVG iconが無い。CSS pseudo-elementまたはcalloutをcustom component化して視覚parityを取る。
+- hard wrap / issue refs: custom extensionで再現できるが、nested inlineや既存link、code境界のregression testが必要。
+
+したがって、レビューでの「TanStack Markdownを使って全部client sideにするか」という方向は **CSR-only前提では有力で、この実験ではclient-side renderingを正にする** のがよい。server HTML propsは最終形ではなく、Strangler Fig的な移行期間とparity比較のためだけに残す。
 
 ## 7. live updateの置き換え
 
@@ -257,7 +365,7 @@ Inertia 3.11にはlive propsがあるが、framework docsどおりEcho/Reverbの
 | `live-updates.js` / `live-issues.js` / `live-list.js` | SSEを受けるReact hook + partial reload。SSE serverは残す |
 | `pagination-transition.js` | Inertia `<Link prefetch>` / client navigationへ置き換え。cross-document VT前提は消える |
 | `speculation-rules.json` | Inertia prefetchへ置き換え。JSONファイルは不要になる可能性 |
-| `markdown-editor.js` | `MarkdownEditor` React component。server `/preview` endpointは初期再利用 |
+| `markdown-editor.js` | `MarkdownEditor` React component。parity確立後はpreviewも同じclient rendererでlocal renderし、server `/preview` endpointは移行期間だけ再利用 |
 | `leave-guard.js` | Reactのdirty state + `beforeunload`/navigation guard。draft機構と統合設計が必要 |
 | `enter-submit.js` | MarkdownEditor内のkey handler |
 | `comment-submit-disabled.js` | `<Form processing>` stateによるdisable |
@@ -313,7 +421,7 @@ deploymentは大きな論点。framework docsではbuild手順が `npm run build
 
 ### Phase 2: issues vertical slice
 
-本丸。対象は issue list/detail/new/edit/delete、comment create/edit/hide/delete、status toggle、label選択、preview endpoint連携まで。
+本丸。対象は issue list/detail/new/edit/delete、comment create/edit/hide/delete、status toggle、label選択、client-side markdown previewまで。`/preview` endpoint連携は移行期間の比較用で、最終形にはしない。
 
 初期scopeから外してよいのは discussionとpull。ただし次をacceptanceに入れる。
 
@@ -322,8 +430,8 @@ deploymentは大きな論点。framework docsではbuild手順が `npm run build
 - コメント投稿後に新commentへfocusまたはscrollし、announcerが読み上げる
 - version conflictが409として理解できる
 - SSE eventで他人のcommentがreloadされる
-- markdown previewとdraft restoreが壊れない
-- JS無効環境はInertia modeの対象外とし、no-JS利用はclassic mode側に残る（CSR-only決定）
+- markdown previewとdraft restoreが壊れず、previewが表示本体と同じclient rendererを使う
+- JS無効環境はInertia modeの対象外であることが明示されている（CSR-only決定）
 
 ここまでで「fragment DOM差し替えよりReact propsのほうが簡単か」を初めて評価できる。
 
@@ -341,10 +449,10 @@ pullは最後。特に `pullfiles` はdiff parser、line number、side、row anc
 
 全resourceを移行しても、すぐに削除しない。次を比較して判断する。
 
-- classic modeを残す理由: no-JS fallback、storybook資産、検証容易性、単一binary運用。CSR-only実験では特にno-JS利用者の退避先として意味を持つ
-- classic modeを消す理由: template/React二重実装、validation props二重化、CSS/JS分岐、test二重化
+- classic lineを残す理由: simple classical SSR / Laravel classical SSRとの比較baseline、storybook資産、検証容易性、単一binary運用。no-JS fallbackは今回の実験目的ではない。
+- classic lineを消す理由: template/React二重実装、validation props二重化、CSS/JS分岐、test二重化
 
-実験が成功しても、PR #166系のclassic lineを置き換えるか、Inertia lineを別ブランチ/別repoとして維持するかは別判断。
+実験が成功しても、PR #166系のclassic lineを置き換えるか、Inertia lineを別ブランチ/別repoとして維持するかは別判断。現状はこのrepo内で進める前提を置き、`go-spa-sample` のように別repoへ分ける案は比較のための選択肢として残す。
 
 ## go-spa-sampleから使えるもの / 使わないもの
 
@@ -352,7 +460,7 @@ pullは最後。特に `pullfiles` はdiff parser、line number、side、row anc
 
 - SSE clientの考え方。hintは内容を持たず、`router.invalidate()` 相当の再取得だけを行う。Inertiaでは `router.reload({ only })` に置き換えられる。
 - visibility制御、tabごとの接続抑制、fatal close後のmanual reconnectといった運用知識。
-- Markdown componentの依存選定（`react-markdown`、`remark-gfm`、alert extension）と escaping/unsafe link方針の調査結果。
+- Markdown component化と escaping/unsafe link方針の調査結果。renderer自体は `@tanstack/markdown` を第一候補とし、go-spaの `react-markdown` 構成は比較対象に留める。
 - i18n message table。CSR-onlyでもruntimeはserver解決localeを優先する形に作り直す。
 - vitest browser-modeによるcomponent-first検証の経験。
 
@@ -389,7 +497,7 @@ resources/js/pages/
 ```text
 resources/js/components/
   Layout.tsx
-  Markdown.tsx          # 初期はserver HTML表示
+  Markdown.tsx          # TanStack Markdown + zatudan extensions
   MarkdownEditor.tsx
   CommentList.tsx
   LabelPicker.tsx
@@ -463,7 +571,7 @@ Inertia実験を「成功した」と言うための最低条件:
 2. 通常ナビゲーションがfull reloadではなくInertia visitとして進む一方、URLは共有/ reload可能。
 3. validation errorが server-side localized messageでfieldに出る。
 4. SSE hintでcomments/issue stateが更新される。hidden tabで接続が閉じ、visible復帰でresyncする。
-5. markdown本文とpreviewがclassicと同じ見た目/リンク規則を持つ。
+5. markdown本文とpreviewが同じclient rendererで表示され、hard wrap、`#N` linkification、table/task/strike/alert/autolinkについてclassicとの差分がcorpus testで説明できる。
 6. no console error、no CSP violation。
 7. `go test ./tests/feature` に少なくとも `AssertInertia` / `AssertProp` を使う代表testが入り、`npm run types:check` / `npm run build` が通る。
 8. deployment差分が文書化される。CSR-onlyならSSR runtimeは不要なので、`public/` が必要なままか、embed化/upstream変更で単一binaryへ戻せるかを評価する。
@@ -471,9 +579,9 @@ Inertia実験を「成功した」と言うための最低条件:
 
 ## 主なリスク
 
-- **no-JSとの矛盾**: CSR-onlyなのでInertia modeではno-JS form fallbackは失われる。これは解消するリスクではなく、今回受け入れるtrade-off。混在期間はclassic modeを退避先として残し、classic modeを消すかどうかはPhase 5で別判断とする。
+- **no-JSとの矛盾**: CSR-onlyなのでInertia modeではno-JS form fallbackは失われる。これは解消するリスクではなく、今回受け入れるtrade-off。classic lineはfallback productではなく比較baselineとして扱い、残すかどうかはPhase 5で別判断とする。
 - **二重実装期間の長さ**: 全resource移行まで classic viewとReact componentを両方維持する必要がある。
-- **markdown parity**: goldmark拡張と `#N` linkificationのclient移植は事故りやすい。初期server HTML方式でもReactらしさは薄れる。
+- **markdown parity**: `@tanstack/markdown` + custom extensionでhard wrapと `#N` linkificationを再現できる見通しはあるが、raw HTMLの扱い、`www.`/email autolink、alert iconなどgoldmarkとの差は残る。 corpus testなしに切り替えると表示後退を見落とす。
 - **draft/state消失**: partial reloadでtextareaや `<details>` のlocal stateを失うと、現行X-Partial版より退化する。
 - **asset deployment**: CSR-onlyでも `public/build` が必要なら、現在の単一binary配布哲学と衝突する。SSR serverは今回の要件ではない。
 - **storybook喪失**: homemade storybookの高速loopをそのまま使えない。
@@ -484,9 +592,9 @@ Inertia実験を「成功した」と言うための最低条件:
 実装を始める前に、次だけ決めておくと途中の分岐が少ない。
 
 1. ~~実験では **JS必須を許容する** か、それとも **no-JS mutation維持を必須** にするか~~ → **CSR-only（JS必須）と決定**。
-2. Inertia実験はこのrepo内のmode切替で行うか、別repo/branchで大きく書き換えるか。
-3. markdownは初期 **server-rendered HTML props** でよいか。
+2. ~~Inertia実験はこのrepo内のmode切替で行うか、別repo/branchで大きく書き換えるか~~ → 現状は **このrepoで進める** 方針。`go-spa-sample` のように別repoへ分ける案は比較選択肢として残す。
+3. ~~markdownは初期 **server-rendered HTML props** でよいか~~ → **client-side renderingを正にする**。Strangler Fig的な移行期間だけGo側renderを併用し得るが、二重実装を長期化させない。
 4. `public/build` を持つ配備を許容し、単一binary復帰は後続課題にするか。
 5. 最初のvertical sliceを issues core まで含めるか。
 
-現在の推奨は、1はCSR-only決定済み、2はrepo内mode切替、3はserver HTML、4は許容、5はissues coreまで含める、である。classic modeを残す限り、CSR-only化でno-JS利用者を完全に切り捨てずに実験できる。
+現在の推奨は、1はCSR-only決定済み、2はこのrepoで進める、3はTanStack Markdown中心のclient-side rendering、4は許容、5はissues coreまで含める、である。classic lineはno-JS fallbackとしてではなく、simple classical SSR / Laravel classical SSR / simple SPAと比較するためのbaselineとして扱う。
