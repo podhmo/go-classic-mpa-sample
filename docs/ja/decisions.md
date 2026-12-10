@@ -2104,3 +2104,9 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 - issue/pull/discussion listのcase-insensitive title/body substring predicateは、modelごとの `*TitleOrBodyContains` parameterized scopeへ集約する。同じraw expressionをloaderへ複写せず、status/category/label/author filterは引き続きloaderが組み立てる。
 - frameworkの `WhereLike` には寄せない。SQL LIKEでは `%` と `_` がwildcardとして解釈され、既存のliteral substring contractを変えるためである。scope内では既存どおり `instr(lower(...), lower(?))` を使い、case foldingのASCII-only semanticsも変えない。
 - Goのgeneric method制約上、異なるmodel typeのbuilderを返す共通scopeにはできない。predicateは型ごとに薄いscopeとして置き、検索対象columnとmatching semanticsだけをmodel側の語彙へ寄せる。
+
+## 単腕conditional clauseはBuilder.Whenへ置く（2026-12-10）
+
+- expected version、optional list filter、workspace count projectionのように、runtime inputが真のときだけ1つのclauseを足すquery構築は `Builder.When` へ寄せる。builderのimmutableなchainとしてoptional clauseのownershipをquery自体へ置き、一時変数への再代入を減らす。
+- if/elseで別々のpredicateを選ぶmerge token/status分岐、loopでtermごとにclauseを足すsearch query、zero値をcanonical defaultへ正規化する前段の状態計算は対象外である。`When` は単腕conditional clause専用で、branching logicそのものを隠さない。
+- Goのfunction literalはgeneric builder型を省略できないため、closureには `*model.Builder[models.X]` を明示する。この冗長さを避けるためだけに独自helperを足さず、frameworkの語彙を優先する。

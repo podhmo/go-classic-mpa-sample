@@ -41,10 +41,9 @@ func filteredPulls(f ListFilter) *model.Builder[models.PullRequest] {
 	case models.PullStatusClosed, models.PullStatusMerged:
 		query = query.WhereEq("status", f.Status)
 	}
-	if f.Query != "" {
-		query = query.Scope(models.PullRequestTitleOrBodyContains(f.Query))
-	}
-	return query
+	return query.When(f.Query != "", func(q *model.Builder[models.PullRequest]) *model.Builder[models.PullRequest] {
+		return q.Scope(models.PullRequestTitleOrBodyContains(f.Query))
+	})
 }
 
 // ListPullRequests reads one browser list page plus the total before

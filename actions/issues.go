@@ -62,10 +62,10 @@ func CreateIssue(ctx context.Context, wsID int64, input IssueInput, authorID int
 // semantics and records detail/list invalidation hints atomically.
 func UpdateIssue(ctx context.Context, id int64, input IssueInput) error {
 	return db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
-		query := model.Query[models.Issue]().WhereEq("id", id)
-		if input.ExpectedVersion > 0 {
-			query = query.WhereEq("version", input.ExpectedVersion)
-		}
+		query := model.Query[models.Issue]().WhereEq("id", id).
+			When(input.ExpectedVersion > 0, func(q *model.Builder[models.Issue]) *model.Builder[models.Issue] {
+				return q.WhereEq("version", input.ExpectedVersion)
+			})
 		affected, err := query.Update(ctx, db.Values{
 			"title":   input.Title,
 			"body":    input.Body,
@@ -119,10 +119,10 @@ func PatchIssue(ctx context.Context, wsID, id int64, patch IssuePatch) error {
 		if patch.Body != nil {
 			values["body"] = *patch.Body
 		}
-		query := workspaceIssueQuery(wsID).WhereEq("id", id)
-		if patch.ExpectedVersion > 0 {
-			query = query.WhereEq("version", patch.ExpectedVersion)
-		}
+		query := workspaceIssueQuery(wsID).WhereEq("id", id).
+			When(patch.ExpectedVersion > 0, func(q *model.Builder[models.Issue]) *model.Builder[models.Issue] {
+				return q.WhereEq("version", patch.ExpectedVersion)
+			})
 		affected, err := query.Update(ctx, values)
 		if err != nil {
 			return err

@@ -21,10 +21,11 @@ func discussionThreadQuery(discussionID int64) *model.Builder[models.DiscussionT
 // the text changed, with legacy optimistic-concurrency semantics.
 func UpdateDiscussionThread(ctx context.Context, discussionID, threadID int64, body string, expectedVersion int64) error {
 	return db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
-		query := discussionThreadQuery(discussionID).WhereEq("id", threadID)
-		if expectedVersion > 0 {
-			query = query.WhereEq("version", expectedVersion)
-		}
+		query := discussionThreadQuery(discussionID).
+			WhereEq("id", threadID).
+			When(expectedVersion > 0, func(q *model.Builder[models.DiscussionThread]) *model.Builder[models.DiscussionThread] {
+				return q.WhereEq("version", expectedVersion)
+			})
 		affected, err := query.Update(ctx, db.Values{
 			"body":      body,
 			"version":   db.Raw("version + 1"),
@@ -113,10 +114,10 @@ func discussionReplyQuery(discussionID, threadID, commentID int64) *model.Builde
 // the text changed, with legacy optimistic-concurrency semantics.
 func UpdateDiscussionReply(ctx context.Context, discussionID, threadID, commentID int64, body string, expectedVersion int64) error {
 	return db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
-		query := discussionReplyQuery(discussionID, threadID, commentID)
-		if expectedVersion > 0 {
-			query = query.WhereEq("version", expectedVersion)
-		}
+		query := discussionReplyQuery(discussionID, threadID, commentID).
+			When(expectedVersion > 0, func(q *model.Builder[models.DiscussionComment]) *model.Builder[models.DiscussionComment] {
+				return q.WhereEq("version", expectedVersion)
+			})
 		affected, err := query.Update(ctx, db.Values{
 			"body":      body,
 			"version":   db.Raw("version + 1"),

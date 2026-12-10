@@ -65,13 +65,13 @@ type ListFilter struct {
 }
 
 func filteredDiscussions(wsID int64, f ListFilter) *model.Builder[models.Discussion] {
-	query := workspaceDiscussionSummaryQuery(wsID)
-	if f.CategorySlug != "" {
-		query = query.WhereRelationEq("category", "slug", f.CategorySlug)
-	}
-	if f.Query != "" {
-		query = query.Scope(models.DiscussionTitleOrBodyContains(f.Query))
-	}
+	query := workspaceDiscussionSummaryQuery(wsID).
+		When(f.CategorySlug != "", func(q *model.Builder[models.Discussion]) *model.Builder[models.Discussion] {
+			return q.WhereRelationEq("category", "slug", f.CategorySlug)
+		}).
+		When(f.Query != "", func(q *model.Builder[models.Discussion]) *model.Builder[models.Discussion] {
+			return q.Scope(models.DiscussionTitleOrBodyContains(f.Query))
+		})
 	switch f.Answered {
 	case "yes":
 		query = query.Has("answer_threads")

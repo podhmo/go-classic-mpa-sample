@@ -141,9 +141,9 @@ func filteredIssues(wsID int64, f ListFilter) *model.Builder[models.Issue] {
 			status = "all"
 		}
 	}
-	if status != "all" {
-		query = query.WhereEq("status", status)
-	}
+	query = query.When(status != "all", func(q *model.Builder[models.Issue]) *model.Builder[models.Issue] {
+		return q.WhereEq("status", status)
+	})
 	if len(search.Statuses) > 1 {
 		query = query.WhereRaw("1 = 0")
 	} else if len(search.Statuses) == 1 {
@@ -164,11 +164,11 @@ func filteredIssues(wsID int64, f ListFilter) *model.Builder[models.Issue] {
 			return q.WhereEq("name", name)
 		})
 	}
-	if f.LabelID > 0 {
-		query = query.WhereHas("labels", func(q *model.Builder[models.Label]) *model.Builder[models.Label] {
+	query = query.When(f.LabelID > 0, func(q *model.Builder[models.Issue]) *model.Builder[models.Issue] {
+		return q.WhereHas("labels", func(q *model.Builder[models.Label]) *model.Builder[models.Label] {
 			return q.WhereEq("id", f.LabelID)
 		})
-	}
+	})
 	return query
 }
 

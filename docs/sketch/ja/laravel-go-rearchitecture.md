@@ -1574,3 +1574,7 @@ pull delete/close/reserve/unreserved mergeに重複していたmerge lease否定
 ## 実装ログ: title/body search predicate の model scope 化（2026-12-10）
 
 issue/pull/discussion listに重複していたcase-insensitive title/body substring predicateを、modelごとのparameterized scopeへ集約した。`WhereLike` のwildcard semanticsとgeneric builder制約により型共通scopeにできない境界をdecisions/pitfallsへ記録した。`go test ./...` が通り、backend query整理のみのため `make test-storybook` は省略した。
+
+## 実装ログ: 単腕conditional query clause の Builder.When 化（2026-12-10）
+
+optimistic-concurrencyのexpected version、issue/pull/discussion optional filter、workspace count projectionを `Builder.When` へ移した。if/elseやloopを無理に `When` へ入れない境界と、generic builder型をclosureへ明示する理由をdecisionsへ記録した。`go test ./...` が通り、backend query整理のみのため `make test-storybook` は省略した。

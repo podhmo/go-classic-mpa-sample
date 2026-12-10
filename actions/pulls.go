@@ -82,10 +82,10 @@ func CreatePull(ctx context.Context, in PullInput, authorID int64, pin func(prID
 // semantics and records the detail invalidation hint atomically.
 func UpdatePull(ctx context.Context, id int64, in PullInput) error {
 	return db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
-		query := model.Query[models.PullRequest]().WhereEq("id", id)
-		if in.ExpectedVersion > 0 {
-			query = query.WhereEq("version", in.ExpectedVersion)
-		}
+		query := model.Query[models.PullRequest]().WhereEq("id", id).
+			When(in.ExpectedVersion > 0, func(q *model.Builder[models.PullRequest]) *model.Builder[models.PullRequest] {
+				return q.WhereEq("version", in.ExpectedVersion)
+			})
 		affected, err := query.Update(ctx, db.Values{
 			"title":   in.Title,
 			"body":    in.Body,

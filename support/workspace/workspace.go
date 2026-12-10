@@ -32,10 +32,10 @@ func List(ctx context.Context) ([]*models.Workspace, error) {
 }
 
 func find(ctx context.Context, column string, value any, counts bool) (*models.Workspace, error) {
-	query := model.Query[models.Workspace]().WhereEq(column, value)
-	if counts {
-		query = query.WithCount("issues", "discussions")
-	}
+	query := model.Query[models.Workspace]().WhereEq(column, value).
+		When(counts, func(q *model.Builder[models.Workspace]) *model.Builder[models.Workspace] {
+			return q.WithCount("issues", "discussions")
+		})
 	ws, err := query.First(ctx)
 	if db.IsNotFound(err) {
 		return nil, sql.ErrNoRows
@@ -47,10 +47,10 @@ func find(ctx context.Context, column string, value any, counts bool) (*models.W
 }
 
 func fromRoute(r *lweb.Request, counts bool) (*models.Workspace, error) {
-	query := model.Query[models.Workspace]()
-	if counts {
-		query = query.WithCount("issues", "discussions")
-	}
+	query := model.Query[models.Workspace]().
+		When(counts, func(q *model.Builder[models.Workspace]) *model.Builder[models.Workspace] {
+			return q.WithCount("issues", "discussions")
+		})
 	ws, err := query.FromRoute(r, "workspace")
 	if db.IsNotFound(err) {
 		return nil, sql.ErrNoRows

@@ -71,10 +71,10 @@ func UpdateDiscussion(ctx context.Context, id int64, input DiscussionInput) erro
 		if err != nil {
 			return err
 		}
-		query := model.Query[models.Discussion]().WhereEq("id", id)
-		if input.ExpectedVersion > 0 {
-			query = query.WhereEq("version", input.ExpectedVersion)
-		}
+		query := model.Query[models.Discussion]().WhereEq("id", id).
+			When(input.ExpectedVersion > 0, func(q *model.Builder[models.Discussion]) *model.Builder[models.Discussion] {
+				return q.WhereEq("version", input.ExpectedVersion)
+			})
 		affected, err := query.Update(ctx, db.Values{
 			"title":       input.Title,
 			"body":        input.Body,

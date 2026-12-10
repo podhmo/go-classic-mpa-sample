@@ -145,10 +145,11 @@ func CreatePRComment(ctx context.Context, prID int64, in PullCommentInput, autho
 // semantics, stamping edited_at only when the text changed.
 func UpdatePRComment(ctx context.Context, prID, commentID int64, body string, expectedVersion int64) error {
 	return db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
-		query := pullCommentQuery(prID).WhereEq("id", commentID)
-		if expectedVersion > 0 {
-			query = query.WhereEq("version", expectedVersion)
-		}
+		query := pullCommentQuery(prID).
+			WhereEq("id", commentID).
+			When(expectedVersion > 0, func(q *model.Builder[models.PullComment]) *model.Builder[models.PullComment] {
+				return q.WhereEq("version", expectedVersion)
+			})
 		affected, err := query.Update(ctx, db.Values{
 			"body":      body,
 			"version":   db.Raw("version + 1"),

@@ -47,10 +47,11 @@ func CreateComment(ctx context.Context, issueID int64, body string, authorID int
 // text changed, with legacy optimistic-concurrency semantics.
 func UpdateComment(ctx context.Context, issueID, commentID int64, body string, expectedVersion int64) error {
 	return db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
-		query := issueCommentQuery(issueID).WhereEq("id", commentID)
-		if expectedVersion > 0 {
-			query = query.WhereEq("version", expectedVersion)
-		}
+		query := issueCommentQuery(issueID).
+			WhereEq("id", commentID).
+			When(expectedVersion > 0, func(q *model.Builder[models.Comment]) *model.Builder[models.Comment] {
+				return q.WhereEq("version", expectedVersion)
+			})
 		affected, err := query.Update(ctx, db.Values{
 			"body":      body,
 			"version":   db.Raw("version + 1"),
