@@ -20,12 +20,12 @@ Inertia 化は「`X-Partial` fragment を別ライブラリへ置き換える」
 2. **GET page rendering だけを resource 単位で `web.View` から `inertia.Render` へ置き換える**。同じ URL と route name は維持し、classic と Inertia を startup flag で切り替える。
 3. **最初の vertical slice は auth/workspaces ではなく、issues の一覧・詳細・作成・編集・コメント投稿まで含める**。簡単なページだけでは markdown、validation error、SSE、draft、optimistic concurrency という実際の難しさを評価できない。
 4. **SSE endpoint は残し、fragment GET だけを Inertia partial reload へ置き換える**。最初から Reverb/Echo や Inertia live props は導入しない。
-5. **CSR-only で速く試すか、no-JS/SSR を要件に残すかを先に決める**。no-JSを要件に残すなら Inertia SSR が必須で、Go 単一バイナリ + 単一プロセスの運用とは矛盾が大きい。実験の初期は「JS必須を許容する」と明示するほうが現実的。
+5. **実験は CSR-only と決定する**（2026-12-10 の指示）。Inertia modeではJS必須を許容し、SSR serverとno-JS mutation維持は実験の要件にしない。no-JSが必要な利用者はclassic modeを使う前提で、Inertia modeのacceptanceには入れない。
 
 最も大きい未決事項は次の5つ。
 
-- frontend build artifact（`public/build`）と SSR server をどう配備するか。Go binaryにはviewsはembedされるが、framework v0.3.0では `public/` は実行時ディレクトリとして必要。
-- zatudan の `support/uimessages` の Go struct catalog を、SSR-safe な React メッセージ catalog へどう移すか。
+- frontend build artifact（`public/build`）をどう配備するか。Go binaryにはviewsはembedされるが、framework v0.3.0では `public/` は実行時ディレクトリとして必要。CSR-onlyなのでSSR serverは要件から外せる。
+- zatudan の `support/uimessages` の Go struct catalog を、server解決localeと矛盾しない React メッセージ catalog へどう移すか。
 - server-side named routes を React props へどう渡すか。Laravel PHP の Ziggy 相当は `laravel/go` v0.3.0 には見つからなかった。
 - goldmark + カスタム `#N` linkification と React表示をどう両立させるか。
 - 現行の homemade storybook が html/template 中心なので、React component の検証基盤をどうするか。
@@ -100,13 +100,13 @@ skeletonの `resources/views/app.html` は root viewで、次をrenderしてい�
 
 skeleton lockfileでは `@inertiajs/react` / `@inertiajs/vite` 3.11.0、React 19.3.1、Vite Plus 1.8.0、TypeScript 5.9.3、Tailwind 4.3.5が解決されていた。
 
-### form / Link / SSR
+### form / Link / SSR（SSRは将来選択肢）
 
 `@inertiajs/react` 3.11.0の実コードでは、`Form` はJS環境ではsubmitを `preventDefault` してInertia requestへ変換する。一方SSR時には実際の `<form action method>` をrenderする。`Form` には `resetOnSuccess`、`setDefaultsOnSuccess`、`transform`、error表示slotなどがある。
 
 `Link` はGETなら実際の `href` を持つ `<a>` として使える。ただし非GETの `Link` は既定でbutton相当であり、no-JS mutation fallbackにはならない。zatudanのmutationは既にPOST中心なので、Inertiaでは `Link method="post"` ではなく `<Form method="post">` を使うほうがnative semanticsに近い。
 
-SSRは既定で無効。有効化は `INERTIA_SSR=true`。local developmentでは `npm run dev` 中にViteがon-demand renderし、productionでは `npm run build:ssr` の後 `node bootstrap/ssr/app.js` を別processで動かす。Go appは既定で `http://127.0.0.1:13714` のSSR serverへpage renderを依頼し、失敗時はCSRへfallbackする。framework deployment docsは Go binaryに加えて `public/`、`storage/`、必要なら `bootstrap/ssr/` を配置すると明記している。Go binary単体配布は少なくともframework標準形ではない。
+SSRは既定で無効。有効化は `INERTIA_SSR=true`。local developmentでは `npm run dev` 中にViteがon-demand renderし、productionでは `npm run build:ssr` の後 `node bootstrap/ssr/app.js` を別processで動かす。Go appは既定で `http://127.0.0.1:13714` のSSR serverへpage renderを依頼し、失敗時はCSRへfallbackする。framework deployment docsは Go binaryに加えて `public/`、`storage/`、必要なら `bootstrap/ssr/` を配置すると明記している。CSR-onlyの今回の実験では `INERTIA_SSR` を有効にせず、`build:ssr` / SSR server / `bootstrap/ssr/` は対象外とする。Go binary単体配布の問題は、SSR serverではなく `public/build` assetの扱いに限定して考える。
 
 ### CSRF / validation / error
 
@@ -208,7 +208,7 @@ shared propsは少なくとも次を返す必要がある。
 
 注意点はlocale。現在の `i18n.Localize` はroute middlewareで、`i18n.StateFrom(ctx)` をhandler/view向けに設定する。Inertia middlewareの `Share` はhandlerより前にpropsを組み立てるので、`StateFrom` に依存するとmiddleware順序の影響を受ける。`Share`では `uimessages.ResolveLocaleForRoute` を直接使うか、locale解決をInertia middlewareより前のweb middlewareへ移す。`?lang=` redirectとcookie設定の責務を二重化しないことが重要。
 
-React側のmessage catalogは、`go-spa-sample` の `web/src/i18n/en.ts` / `ja.ts` が近いが、そのままではない。go-spa版はmodule初期化で `localStorage` / `navigator` / `document` を触るためSSR unsafe。message tableとformat関数は再利用候補、locale stateは `usePage().props.locale` から供給する形に作り直す。
+React側のmessage catalogは、`go-spa-sample` の `web/src/i18n/en.ts` / `ja.ts` が近いが、そのままではない。go-spa版はmodule初期化で `localStorage` / `navigator` / `document` を触る。CSR-onlyならSSR unsafeさ自体は致命傷ではないが、serverが解決したlocaleとbrowser-local stateがずれる原因にはなる。message tableとformat関数は再利用候補、locale stateは `usePage().props.locale` から供給する形に作り直すほうがよい。
 
 ## 6. markdown表示
 
@@ -272,7 +272,7 @@ Inertia 3.11にはlive propsがあるが、framework docsどおりEcho/Reverbの
 
 現在のCSPは `script-src 'self'`、`connect-src 'self'` などを持つ。production buildならsame-originのVite assetは概ね合うが、開発時のVite dev server/HMR/react refreshは `localhost:5173` やinline/modulepreload関連の追加扱いが必要になる。framework vite docsはnonce middlewareの例を示しているが、zatudanでは開発とproductionでCSPを分けるほうが小さい。少なくとも実験中はconsoleのCSP errorをacceptanceに含める。
 
-deploymentは大きな論点。framework docsではbuild手順が `npm run build` + `go build` で、binaryの隣に `public/` と `storage/`、SSRなら `bootstrap/ssr/` を置く。現行zatudanの「単一Go binaryにstatic/viewをembed」から外れる。`public/build` を `embed.FS` で配る独自adapterは考えられるが、framework標準の `vite` helperが期待するfile layoutやmanifest解釈を確認した上で、upstreamへfeature提案する価値がある領域。SSRを有効にする場合はNode SSR serverも必要で、単一プロセス単一バイナリとは両立しない。
+deploymentは大きな論点。framework docsではbuild手順が `npm run build` + `go build` で、binaryの隣に `public/` と `storage/`、SSRなら `bootstrap/ssr/` を置く。CSR-onlyの今回の実験では `bootstrap/ssr/` とNode SSR serverは対象外だが、`public/` は残る。これは現行zatudanの「単一Go binaryにstatic/viewをembed」から外れる。`public/build` を `embed.FS` で配る独自adapterは考えられるが、framework標準の `vite` helperが期待するfile layoutやmanifest解釈を確認した上で、upstreamへfeature提案する価値がある領域。
 
 ## 10. homemade storybook / component検証
 
@@ -323,7 +323,7 @@ deploymentは大きな論点。framework docsではbuild手順が `npm run build
 - version conflictが409として理解できる
 - SSE eventで他人のcommentがreloadされる
 - markdown previewとdraft restoreが壊れない
-- JS無効要件を残すならSSRで同じフォームが見え、submitできる
+- JS無効環境はInertia modeの対象外とし、no-JS利用はclassic mode側に残る（CSR-only決定）
 
 ここまでで「fragment DOM差し替えよりReact propsのほうが簡単か」を初めて評価できる。
 
@@ -341,7 +341,7 @@ pullは最後。特に `pullfiles` はdiff parser、line number、side、row anc
 
 全resourceを移行しても、すぐに削除しない。次を比較して判断する。
 
-- classic modeを残す理由: no-JS fallback、storybook資産、検証容易性、単一binary運用
+- classic modeを残す理由: no-JS fallback、storybook資産、検証容易性、単一binary運用。CSR-only実験では特にno-JS利用者の退避先として意味を持つ
 - classic modeを消す理由: template/React二重実装、validation props二重化、CSS/JS分岐、test二重化
 
 実験が成功しても、PR #166系のclassic lineを置き換えるか、Inertia lineを別ブランチ/別repoとして維持するかは別判断。
@@ -353,7 +353,7 @@ pullは最後。特に `pullfiles` はdiff parser、line number、side、row anc
 - SSE clientの考え方。hintは内容を持たず、`router.invalidate()` 相当の再取得だけを行う。Inertiaでは `router.reload({ only })` に置き換えられる。
 - visibility制御、tabごとの接続抑制、fatal close後のmanual reconnectといった運用知識。
 - Markdown componentの依存選定（`react-markdown`、`remark-gfm`、alert extension）と escaping/unsafe link方針の調査結果。
-- i18n message table。ただしruntimeはSSR-safeに作り直す。
+- i18n message table。CSR-onlyでもruntimeはserver解決localeを優先する形に作り直す。
 - vitest browser-modeによるcomponent-first検証の経験。
 
 そのまま使わないもの:
@@ -466,16 +466,16 @@ Inertia実験を「成功した」と言うための最低条件:
 5. markdown本文とpreviewがclassicと同じ見た目/リンク規則を持つ。
 6. no console error、no CSP violation。
 7. `go test ./tests/feature` に少なくとも `AssertInertia` / `AssertProp` を使う代表testが入り、`npm run types:check` / `npm run build` が通る。
-8. deployment差分が文書化される。`public/` や SSR runtimeが必要なままか、embed化/upstream変更で単一binaryへ戻せるか。
-9. classic modeとの比較として、実装量・UI応答・test容易性・no-JS/SSR要件を評価した結論がdecisionsへ書ける。
+8. deployment差分が文書化される。CSR-onlyならSSR runtimeは不要なので、`public/` が必要なままか、embed化/upstream変更で単一binaryへ戻せるかを評価する。
+9. classic modeとの比較として、実装量・UI応答・test容易性・JS必須化の影響を評価した結論がdecisionsへ書ける。
 
 ## 主なリスク
 
-- **no-JSとの矛盾**: CSR-onlyならno-JS form fallbackは失われる。SSRしてもJS無効ではForm submitは動く可能性があるが、React SSR runtimeとasset配備が必要で、運用は重い。
+- **no-JSとの矛盾**: CSR-onlyなのでInertia modeではno-JS form fallbackは失われる。これは解消するリスクではなく、今回受け入れるtrade-off。混在期間はclassic modeを退避先として残し、classic modeを消すかどうかはPhase 5で別判断とする。
 - **二重実装期間の長さ**: 全resource移行まで classic viewとReact componentを両方維持する必要がある。
 - **markdown parity**: goldmark拡張と `#N` linkificationのclient移植は事故りやすい。初期server HTML方式でもReactらしさは薄れる。
 - **draft/state消失**: partial reloadでtextareaや `<details>` のlocal stateを失うと、現行X-Partial版より退化する。
-- **asset deployment**: `public/build` とSSR serverが必要なら、現在の配布哲学と衝突する。
+- **asset deployment**: CSR-onlyでも `public/build` が必要なら、現在の単一binary配布哲学と衝突する。SSR serverは今回の要件ではない。
 - **storybook喪失**: homemade storybookの高速loopをそのまま使えない。
 - **i18n/catalog二重化**: Go struct catalogとTS catalogがずれる。長期的には生成または単一source化が必要。
 
@@ -483,10 +483,10 @@ Inertia実験を「成功した」と言うための最低条件:
 
 実装を始める前に、次だけ決めておくと途中の分岐が少ない。
 
-1. 実験では **JS必須を許容する** か、それとも **no-JS mutation維持を必須** にするか。
+1. ~~実験では **JS必須を許容する** か、それとも **no-JS mutation維持を必須** にするか~~ → **CSR-only（JS必須）と決定**。
 2. Inertia実験はこのrepo内のmode切替で行うか、別repo/branchで大きく書き換えるか。
 3. markdownは初期 **server-rendered HTML props** でよいか。
 4. `public/build` を持つ配備を許容し、単一binary復帰は後続課題にするか。
 5. 最初のvertical sliceを issues core まで含めるか。
 
-このメモ上の推奨は、1は実験初期のみJS必須を許容、2はrepo内mode切替、3はserver HTML、4は許容、5はissues coreまで含める、である。
+現在の推奨は、1はCSR-only決定済み、2はrepo内mode切替、3はserver HTML、4は許容、5はissues coreまで含める、である。classic modeを残す限り、CSR-only化でno-JS利用者を完全に切り捨てずに実験できる。
