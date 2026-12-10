@@ -254,6 +254,13 @@ func TestUsageErrors(t *testing.T) {
 			t.Fatalf("args %v: want exit %d, got %d (stderr %q)", args, ExitUsage, code, errOut)
 		}
 	}
+
+	// Leaf flag errors print that leaf's help rather than the top-level
+	// command index, so the correction is visible where the mistake happened.
+	code, _, errOut := run(t, o, "issue", "edit", "1", "--state", "closed")
+	if code != ExitUsage || !strings.Contains(errOut, "usage: zatu issue edit N") || strings.Contains(errOut, "Core commands:") {
+		t.Fatalf("leaf flag error: exit %d, want leaf usage on stderr:\n%s", code, errOut)
+	}
 }
 
 // -h/--help works at every level — top, group and leaf — and always

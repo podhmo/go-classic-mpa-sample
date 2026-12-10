@@ -151,10 +151,14 @@ For an open question, use the same pattern with `discussion create`,
 - For attributed writes, run the server against the same DB and use remote
   mode:
   ```sh
-  zatudan -db "$ZATUDAN_DB" -api-token shared-dev-token
+  export ZATUDAN_TOKEN="$(zatu auth token --user alice)"  # before ZATUDAN_SERVER
+  zatudan -db "$ZATUDAN_DB" &  # or run it in a separate terminal
   export ZATUDAN_SERVER=http://localhost:8080
-  export ZATUDAN_TOKEN="$(zatu auth token --user alice)"
   ```
   In remote mode every write is attributed to the token's user. Token
-  management itself remains local-only. The named user must already exist
-  (for example through the web registration flow or demo seed data).
+  management itself remains local-only, so create or list tokens before
+  exporting `ZATUDAN_SERVER` (or temporarily unset it for that command).
+  The named user must already exist (for example through the web
+  registration flow or demo seed data). When the first per-user token is
+  created while the server is already running, restart the server so it
+  re-evaluates whether `/api/v1` should be mounted.

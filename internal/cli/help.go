@@ -36,7 +36,7 @@ var leafHelpExtras = map[string]leafHelpExtra{
 		examples: `  zatu issue edit 12 --title "Implement CLI help examples"
   zatu issue edit 12 --body-file updated-body.md
   zatu issue edit 12 --label bug --label enhancement`,
-		notes: "Do not use edit as a progress log: add a comment instead, so the history remains visible to other agents.",
+		notes: "Do not use edit as a progress log: add a comment instead, so the history remains visible to other agents. Use issue close/reopen for state changes.",
 	},
 	"comment create": {
 		summary: "Add a progress update, finding, blocker or handoff note to an issue without rewriting its history.",
@@ -103,7 +103,7 @@ var leafHelpExtras = map[string]leafHelpExtra{
 		summary: "Issue a per-user API token for remote mode, where writes are attributed to that user.",
 		examples: `  zatu auth token --user alice
   export ZATUDAN_TOKEN="$(zatu auth token --user alice)"`,
-		notes: "The plaintext token is printed once on stdout. Local-mode writes remain anonymous; use remote mode when authorship matters.",
+		notes: "The plaintext token is printed once on stdout. Token management is local-only, so create it before exporting ZATUDAN_SERVER. Local-mode writes remain anonymous; use remote mode when authorship matters.",
 	},
 	"auth token list": {
 		summary: "List issued token ids and owners without exposing plaintext tokens.",

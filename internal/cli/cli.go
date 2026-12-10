@@ -183,7 +183,11 @@ func Run(ctx context.Context, o Options) int {
 	var ue usageError
 	if errors.As(err, &ue) {
 		fmt.Fprintf(o.Stderr, "Error: %v\n\n", ue.msg)
-		o.printUsage(o.Stderr)
+		if ue.usage != "" {
+			fmt.Fprint(o.Stderr, ue.usage)
+		} else {
+			o.printUsage(o.Stderr)
+		}
 		return ExitUsage
 	}
 	fmt.Fprintf(o.Stderr, "Error: %v\n", err)
@@ -191,7 +195,12 @@ func Run(ctx context.Context, o Options) int {
 }
 
 // usageError marks misuse (bad flags, missing args) — exit 2 with usage.
-type usageError struct{ msg string }
+// usage is a pre-rendered leaf help text when the error belongs to one
+// leaf command; empty means fall back to top-level usage.
+type usageError struct {
+	msg   string
+	usage string
+}
 
 func (e usageError) Error() string { return e.msg }
 
@@ -431,7 +440,7 @@ func (o Options) parseLeaf(fs *flag.FlagSet, argHint string, args []string, allo
 				o.printLeafUsage(fs, argHint)
 				return nil, errHelp
 			}
-			return nil, usageError{msg: err.Error()}
+			return nil, leafUsageError(fs, argHint, err.Error())
 		}
 		rest := fs.Args()
 		if len(rest) == 0 {
@@ -439,7 +448,7 @@ func (o Options) parseLeaf(fs *flag.FlagSet, argHint string, args []string, allo
 		}
 		positional = append(positional, rest[0])
 		if len(positional) > allow {
-			return nil, usageError{msg: fmt.Sprintf("unexpected arguments: %s", strings.Join(positional[allow:], " "))}
+			return nil, leafUsageError(fs, argHint, fmt.Sprintf("unexpected arguments: %s", strings.Join(positional[allow:], " ")))
 		}
 		args = rest[1:]
 	}
@@ -451,28 +460,38 @@ func (o Options) parseLeaf(fs *flag.FlagSet, argHint string, args []string, allo
 // lists in help strings). The flag package's own "Usage of ..." header
 // stays on io.Discard; this replaces it.
 func (o Options) printLeafUsage(fs *flag.FlagSet, argHint string) {
-	fmt.Fprintf(o.Stdout, "usage: zatu %s", fs.Name())
+	renderLeafUsage(o.Stdout, fs, argHint)
+}
+
+func leafUsageError(fs *flag.FlagSet, argHint, msg string) error {
+	var b strings.Builder
+	renderLeafUsage(&b, fs, argHint)
+	return usageError{msg: msg, usage: b.String()}
+}
+
+func renderLeafUsage(w io.Writer, fs *flag.FlagSet, argHint string) {
+	fmt.Fprintf(w, "usage: zatu %s", fs.Name())
 	if argHint != "" {
-		fmt.Fprintf(o.Stdout, " %s", argHint)
+		fmt.Fprintf(w, " %s", argHint)
 	}
-	fmt.Fprint(o.Stdout, " [flags]\n")
+	fmt.Fprint(w, " [flags]\n")
 	extra := leafHelpExtras[fs.Name()]
 	if extra.summary != "" {
-		fmt.Fprintf(o.Stdout, "\n%s\n", extra.summary)
+		fmt.Fprintf(w, "\n%s\n", extra.summary)
 	}
 	hasFlags := false
 	fs.VisitAll(func(*flag.Flag) { hasFlags = true })
 	if hasFlags {
-		fmt.Fprint(o.Stdout, "\noptions:\n")
-		fs.SetOutput(o.Stdout)
+		fmt.Fprint(w, "\noptions:\n")
+		fs.SetOutput(w)
 		fs.PrintDefaults()
 		fs.SetOutput(io.Discard)
 	}
 	if extra.examples != "" {
-		fmt.Fprintf(o.Stdout, "\nexamples:\n%s\n", extra.examples)
+		fmt.Fprintf(w, "\nexamples:\n%s\n", extra.examples)
 	}
 	if extra.notes != "" {
-		fmt.Fprintf(o.Stdout, "\nnotes:\n  %s\n", extra.notes)
+		fmt.Fprintf(w, "\nnotes:\n  %s\n", extra.notes)
 	}
 }
 
