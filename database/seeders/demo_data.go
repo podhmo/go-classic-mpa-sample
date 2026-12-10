@@ -91,7 +91,7 @@ func seedWorkspaceModel(ctx context.Context) (*models.Workspace, error) {
 	if !db.IsNotFound(err) {
 		return nil, err
 	}
-	workspace, err = model.Query[models.Workspace]().OrderBy("id").First(ctx)
+	workspace, err = model.Query[models.Workspace]().Oldest("id").First(ctx)
 	if err != nil {
 		return nil, err
 	}

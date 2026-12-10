@@ -69,7 +69,7 @@ func ByName(ctx context.Context, wsID int64, kind, name string) (*models.Label, 
 		WhereEq("name", name).
 		Scope(models.LabelVisibleInWorkspace(wsID)).
 		InOrderOf("workspace_id", wsID, nil).
-		OrderBy("id").
+		Oldest("id").
 		First(ctx)
 	if db.IsNotFound(err) {
 		return nil, sql.ErrNoRows

@@ -2216,3 +2216,8 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 
 - label visibilityのworkspace-owned側はlabel→workspace belongs_to ownershipなので、`workspace_id` equalityをscope callerへ複写せず `OrWhereBelongsTo` へ寄せる。foreign key名はrelationship metadataから引く。
 - shared master rowの `workspace_id IS NULL` はowner modelを指さないのでrelationship predicateにできず、visibility contractとしてscopeへ明示する。`wsID == 0` はpositive workspaceが存在しないadapter境界の意味であって、shared rowそのもののidentityではない。
+
+## surrogate keyの生成順 orderingはOldestに置く（2026-12-10）
+
+- auto-increment idはこのappではinsertion orderの surrogate keyなので、「最初に永続化されたrowを選ぶ」意味を持つid昇順は `Oldest("id")` へ寄せる。seed workspace fallbackはcanonicalな最古workspaceを選び、label name lookupはworkspace/shared preferenceのあとで最古duplicateをdeterministicに選ぶ。
+- name/slugのlexical ordering、test fixtureやUI snapshotのように単なる出力安定化だけのorderingは `OrderBy` のままにする。`Oldest` は年代順の意味を読者へ伝える用途に限定し、全てのascending idへ機械的に広げない。

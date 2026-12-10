@@ -12,6 +12,7 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
 
 ## To Be Implemented
 
+- [x] **id oldest ordering vocabulary**: production queryでid昇順が「最も古いrowを選ぶ」意味を持つseed workspace fallbackとlabel duplicate tiebreakを `Oldest("id")` へ寄せ、単なるdeterministic/test orderingとの境界をdecisions/sketchへ記録する。
 - [x] **label workspace visibility ownership**: `LabelVisibleInWorkspace` のworkspace-owned側equalityを `OrWhereBelongsTo` へ寄せ、shared NULL predicateだけはrelationship外条件として残す境界をdecisions/sketchへ記録する。
 - [x] **api token ownership create**: API token発行で手書きしている `user_id` を `User.APITokens` relationship + `CreateRelated` へ寄せ、hash primary keyとuser existence contractの分担をdecisions/sketchへ記録する。
 - [x] **single-condition related filter shorthand**: issue listのlabel id filterを `WhereHas` callbackから `WhereRelationEq` へ寄せ、multi-condition/scopeを持つlabel/author searchはcallbackへ残す境界をdecisions/sketchへ記録する。
