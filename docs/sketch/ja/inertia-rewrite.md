@@ -10,6 +10,7 @@
 - このブランチの `bootstrap/app.go`、`routes/web.go`、`handlers/`、`resources/views/`、`resources/static/`、`support/`
 - SPA fork `go-spa-sample`（確認 commit: `436226c`）の `web/src/live-updates.ts`、`Markdown.tsx`、`i18n.tsx`、`docs/sketch/ja/production.md`
 - `@tanstack/markdown` 1.2.1 のnpm packageと repository（確認 commit: `5048646`、`docs/core-concepts/syntax-profile.md`、`docs/guides/extensions.md`、`docs/guides/react.md`、`docs/core-concepts/security.md`、`reports/sizes.md`）。packageをinstallして出力とcustom extensionの挙動も確認した。
+- Inertia v3 routing docs、`laravel/wayfinder`（確認 commit: `83c56ac`）、`laravel/vite-plugin-wayfinder`（確認 commit: `33319df`）、`tighten/ziggy`（確認 commit: `332b33c`）。
 
 ## 結論
 
@@ -36,7 +37,7 @@ Inertia 化は「`X-Partial` fragment を別ライブラリへ置き換える」
 
 - frontend build artifact（`public/build`）をどう配備するか。Go binaryにはviewsはembedされるが、framework v0.3.0では `public/` は実行時ディレクトリとして必要。CSR-onlyなのでSSR serverは要件から外せる。
 - zatudan の `support/uimessages` の Go struct catalog を、server解決localeと矛盾しない React メッセージ catalog へどう移すか。
-- server-side named routes を React props へどう渡すか。Laravel PHP の Ziggy 相当は `laravel/go` v0.3.0 には見つからなかった。
+- server-side named routes を React props へどう渡すか。Laravel PHPではZiggyよりWayfinder寄りだが、どちらもLaravel for Goでは使えない。初期は公式docsどおりserver生成URLをpropsへ入れ、必要ならWayfinder風TS generatorを検討する。
 - `@tanstack/markdown` + custom extensions で、goldmark + カスタム `#N` linkification + hard wrapsの実用parityをどこまで取れるか。
 - 現行の homemade storybook が html/template 中心なので、React component の検証基盤をどうするか。
 
@@ -209,12 +210,31 @@ func (issueIndexPage) Component() string { return "Issues/Index" }
 
 ## 4. URLの渡し方を決める
 
-Reactから `routepath` は呼べない。`laravel/go` v0.3.0のdocs/skeletonには、Laravel PHPのZiggy相当のclient-side route helperは見つからなかった。選択肢は2つ。
+Reactから `routepath` は呼べない。URL生成をどこへ置くかは、Inertia化で最初に設計が必要な点のひとつ。
 
-1. **server生成URLをpropsへ入れる**。show/edit/delete/comment POST/pagination/preview/SSE endpointなどを入れる。正確で、route変更に強い。rowごとのURLが多い一覧ではpayloadが増える。
+### Laravel PHP側はZiggyよりWayfinder寄り
+
+レビューで指摘されたとおり、現在のLaravel PHP + Inertia ecosystemはZiggyよりWayfinder寄りに見える。一次情報で確認した差分は次。
+
+- Inertia v3 routing docsは、まず **server-sideでURLを生成してpropsへ入れる** 方法を示す。この例にはLaravel Go版もあり、`urls.Route` で `edit_url` / `create_url` をpropsへ入れている。
+- その後のclient-side helperは「**When using Laravel PHP**」という前提でWayfinderとZiggyを挙げている。Laravel Go向けhelperは示されていない。
+- WayfinderはLaravel official package（ただしbeta）で、Laravel PHPのrouter/controllerを解析し、import可能なtyped TypeScript functionsをbuild時生成する。starter kitsではすでに設定済みとInertia docsにも書かれている。
+- Wayfinderのgenerated functionは `{ url, method }` を返す。`@inertiajs/react` 3.11.0の `Link` / `Form` はこのUrlMethodPair shapeを直接受けられるので、Inertiaとの相性はよい。
+- ZiggyはTighten製で、named routesをruntimeのglobal `route()` helperから引く。type generationもあるが中心はroute名文字列とruntime config。route tableをclientへ出す量やtree-shakingの点ではWayfinderのほうが現代的。
+
+したがって「今はZiggyよりWayfinder」という認識はLaravel PHPでは妥当。ただしWayfinder本体はComposer/PHP artisan/Laravel PHP router introspectionに依存するので、Laravel for Goからそのまま使うことはできない。`laravel/go-framework` v0.3.0内にも `wayfinder` / `ziggy` の記述は見つからなかった。
+
+### zatudanでの選択肢
+
+1. **server生成URLをpropsへ入れる**。show/edit/delete/comment POST/pagination/preview/SSE endpointなどを入れる。正確で、route変更に強い。Inertia公式docsの第一選択肢であり、Laravel Goの例もある。rowごとのURLが多い一覧ではpayloadが増える。
 2. **route pattern manifestを共有しclientで埋める**。`/w/{workspace}/issues/{id}` のようなpatternを1回だけ送り、clientがplaceholder置換する。payloadは小さいが、URL生成ロジックがclientへ漏れる。
+3. **Wayfinder風のTS route helperをbuild時生成する**。`{url, method}` を返すtype-safe functionを生成すれば、Inertiaの `Link` / `Form` にそのまま渡せる。payloadは減り、importされないrouteはbundleへ入らない。ただしgenerator自体を作る必要がある。
 
-初期実験は1を推奨する。zatudanの一覧は20件/ページで、URL文字列の重複よりroute誤りのほうが痛い。速度やpayloadが問題になったら、安定した単純リンクだけclient patternへ寄せる。
+3は完全に不可能ではない。framework v0.3.0は `App.Routes()` を公開し、built-in `route:list --json` は `domain` / `methods` / `uri` / `name` / `handler` / `middleware` を返せる。URI中の `{workspace}` や `{id}` からTS parameter typeを `string | number` 程度で生成し、named routeごとに `resources/js/routes/...` へ関数を出すことはできる。`@inertiajs/react` が `{url,method}` を理解する以上、小さいzatudan独自generatorでも実用になる可能性はある。
+
+ただし現状のzatudanではそのまま `route:list --json` を使えない。`cmd/zatudan` が独自にflag/subcommandを処理し、`route:list` をLaravel consoleへ渡さないため、実際に試すとroute listではなくserverが起動した。generatorを本格化するなら、route tableをdumpする専用commandか、bootstrap内で `App.Routes()` からJSON/TSを出力する小さい仕組みが必要。`route:list --json` 自体も `web.Route.Fields` を出力していないので、model binding由来のparameter typeまでは取れない。
+
+初期実験は1を推奨する。zatudanの一覧は20件/ページで、URL文字列の重複よりroute誤りのほうが痛い。filter/tab/paginationのようなquery stringを伴うURLも、server側でcurrent queryを正しく合成できる1のほうが簡単である。vertical sliceでpayloadやDXの問題が見えたら、まず安定した単純リンクだけを3のWayfinder風generatorへ寄せ、全route manifest方式の2は採用しない。
 
 ## 5. shared propsとlocale
 
