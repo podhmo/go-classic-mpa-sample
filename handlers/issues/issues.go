@@ -19,6 +19,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/services"
 	"github.com/podhmo/go-classic-mpa-sample/support/apperror"
 	"github.com/podhmo/go-classic-mpa-sample/support/draft"
+	"github.com/podhmo/go-classic-mpa-sample/support/forminput"
 	"github.com/podhmo/go-classic-mpa-sample/support/i18n"
 	"github.com/podhmo/go-classic-mpa-sample/support/inputlimits"
 	"github.com/podhmo/go-classic-mpa-sample/support/issueload"
@@ -71,11 +72,11 @@ type issueDetailPage struct {
 }
 
 type issueInput struct {
-	Title    string   `json:"title"`
-	Body     string   `json:"body"`
-	LabelIDs []string `json:"label_id"`
-	Version  int64    `json:"version"`
-	DraftKey string   `json:"draft_key"`
+	Title    string                      `json:"title"`
+	Body     string                      `json:"body"`
+	LabelIDs []forminput.QuietPositiveID `json:"label_id"`
+	Version  int64                       `json:"version"`
+	DraftKey string                      `json:"draft_key"`
 
 	lang string
 }
@@ -94,11 +95,7 @@ func (f *issueInput) Rules() validation.Rules {
 
 func (f *issueInput) actionInput() actions.IssueInput {
 	in := actions.IssueInput{Title: f.Title, Body: f.Body, ExpectedVersion: f.Version}
-	for _, raw := range f.LabelIDs {
-		if id, err := strconv.ParseInt(raw, 10, 64); err == nil && id > 0 {
-			in.LabelIDs = append(in.LabelIDs, id)
-		}
-	}
+	in.LabelIDs = forminput.PositiveIDs(f.LabelIDs)
 	return in
 }
 

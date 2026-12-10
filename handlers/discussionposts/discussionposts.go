@@ -25,9 +25,37 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/support/workspace"
 )
 
+type replyThreadID int64
+
+func (id *replyThreadID) UnmarshalText(text []byte) error {
+	raw := strings.TrimSpace(string(text))
+	if raw == "" {
+		*id = 0
+		return nil
+	}
+	parsed, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || parsed <= 0 {
+		*id = -1
+		return nil
+	}
+	*id = replyThreadID(parsed)
+	return nil
+}
+
+func (id replyThreadID) invalid() bool {
+	return id < 0
+}
+
+func (id replyThreadID) value() int64 {
+	if id > 0 {
+		return int64(id)
+	}
+	return 0
+}
+
 type input struct {
-	Body     string `json:"body"`
-	ThreadID string `json:"thread_id"`
+	Body     string        `json:"body"`
+	ThreadID replyThreadID `json:"thread_id"`
 
 	lang string
 }
@@ -39,17 +67,6 @@ func (f *input) Rules() validation.Rules {
 			rule.Max(inputlimits.MaxBodyRunes).Message(fmt.Sprintf(uimessages.MessageText(f.lang, "ErrTooLong"), uimessages.FieldLabel(f.lang, "body"), inputlimits.MaxBodyRunes)),
 		),
 	)
-}
-
-func parseReplyThreadID(raw string) (int64, bool) {
-	if raw == "" {
-		return 0, true
-	}
-	threadID, err := strconv.ParseInt(raw, 10, 64)
-	if err != nil || threadID <= 0 {
-		return 0, false
-	}
-	return threadID, true
 }
 
 func invalidPost(r *lweb.Request, invalid *lweb.InputError, form input, threadID int64) *lweb.Response {
@@ -85,7 +102,7 @@ func Store(r *lweb.Request) *lweb.Response {
 	if err != nil {
 		return lweb.Fail(err)
 	}
-	threadID, validThreadID := parseReplyThreadID(strings.TrimSpace(form.ThreadID))
+	threadID, validThreadID := form.ThreadID.value(), !form.ThreadID.invalid()
 	errorThreadID := threadID
 	if errorThreadID == 0 || discussionload.FindThread(page.Threads, errorThreadID) == nil {
 		errorThreadID = 0

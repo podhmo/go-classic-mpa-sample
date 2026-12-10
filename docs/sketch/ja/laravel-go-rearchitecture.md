@@ -1525,3 +1525,6 @@ framework query binding移行後にunusedとなった `pager.ParsePage` を削�
 ## 実装ログ: simple model update の automatic touch 化（2026-12-10）
 
 issue/discussion/pullのunconditional updateとpull reopenから手動 `updated_at` を削除し、builder touchへ委譲した。edit/conflict/reopen feature testsを確認し、backend-only変更のため `make test-storybook` は省略した。
+## 実装ログ: forgiving form scalar の typed binding 化（2026-12-10）
+
+issue/discussion label inputを `QuietPositiveID` のsliceとしてbindし、discussion reply `thread_id` をcustom text unmarshalerへ移した。quiet filteringとbody error付け替えはlegacy wire adapterとして残ることをdecisions/pitfallsへ記録した。focused issue/discussion form/reply feature testsを確認し、backend-only変更のため `make test-storybook` は省略した。

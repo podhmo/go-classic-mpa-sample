@@ -2025,3 +2025,8 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 ## unconditional updateはbuilder automatic touchへ委譲する（2026-12-10）
 
 - title/body/category/reopenのような通常updateでは `updated_at` をactionで手動代入しない。`model.Builder.Update` がmodel metadataからtouchし、application clock/DB precisionも扱う。`closed_at` と同一instantが必要なclose/merge、status変更時だけtouchするconditional write、updated_atを触らないmerge lease、child created_atへ揃えるactivity bumpは例外として残す。
+
+## forgiving form scalarはtext unmarshalerで型付きbindingへ寄せる（2026-12-10）
+
+- issue/discussionの `label_id[]` はstrictな `[]int64` bindingへ移せない。crafted inputの malformed/non-positive valueをform全体のvalidation errorにせず静かに落とすlegacy wire semanticsがあるためである。代わりに `support/forminput.QuietPositiveID` がtext unmarshalingでinvalidをzeroへ正規化し、`PositiveIDs` がzero placeholderを落とす。valid duplicateはこれまで通りaction側のunique/syncへ委譲する。
+- discussion replyの `thread_id` もbinder scalarへ移す。empty/missingはtop-level thread、positive integerはreply target、malformed/non-positiveはinvalid sentinelである。invalidをtextareaの `body` errorとして表示する写像はlegacy form vocabularyなのでhandler側adapterに残し、frameworkのfield名へそのまま漏らさない。

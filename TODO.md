@@ -12,6 +12,7 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
 
 ## To Be Implemented
 
+- [x] **form input typed binding boundary**: issue/discussion formの `label_id[]` quiet filteringとdiscussion replyの `thread_id` parsingがLaravel Go binder/validationへ移せるか検証する。移せる部分だけ型付きbindingへ寄せ、invalid静默dropやtextarea error付け替えなどproduction wire semanticsに必要なadapterはdecisions/pitfallsへ明記する。候補は `docs/sketch/ja/laravel-go-rearchitecture.md` のframework binding移行ログの続き。
 - [x] **API/CLI compatibility package boundary narrowing**: `/api/v1` machine compatibilityをproduction implementation、frozen wire contract、classic store adapter、future `routes/api.go` ownershipへ分ける。現状の依存分類は `docs/ja/decisions.md` の「API/CLI compatibility package boundary」参照。
   - [x] **JSON wire DTO ownership の分離**: API server implementationからwire response DTOを `internal/apiwire` 相当へ分け、`internal/client`/`zatu` outputがserver package経由でclassic storeへ依存しないようにする。
   - [x] **legacy contract type owner の抽出**: legacy entity/input/filter/error/validation vocabularyを `internal/legacycontract` へfrozen compatibility contractとして移し、`internal/store` 側はclassic implementation向けalias/delegateへ縮める。resourceごとにAPI/client/CLI boundaryの参照をowner packageへ切り替える。

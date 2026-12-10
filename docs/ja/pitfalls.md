@@ -232,3 +232,7 @@ Laravel Goの `queryData()` もrequest input transformsを通す。したがっ�
 ## optional enumのinvalidとmissingを区別する必要があるquery
 
 `QueryInto` はinvalid optional valueをzero/defaultへ戻す。missing時にcanonical defaultへ正規化するqueryでは、invalid valueがdefaultと区別できなくなる。wire上invalidを拒否/非表示する必要がある場合は、raw queryのpresenceをpostprocessで確認し、default化はその後に行う（pull filesのopen-line `side`）。
+
+## forgiving form scalarのUnmarshalTextはerrorを返さない（2026-12-10）
+
+crafted inputを静かに落とすlegacy formでは、custom scalarの `UnmarshalText` からparse errorを返すとframework binderがそのfieldのtype errorとして422/redirect-back validationへ進め、quiet filtering semanticsが変わる。`label_id[]` のような forgiving inputではinvalidをzero/sentinelへ正規化してnilを返し、落とすかapplication errorにするかを所有権のある層で判断する。逆にstrict inputまでこのパターンを使うとvalidation failureを隠すので、通常のinteger binding + declarative rulesを使う。

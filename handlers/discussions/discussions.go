@@ -19,6 +19,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/services"
 	"github.com/podhmo/go-classic-mpa-sample/support/discussionload"
 	"github.com/podhmo/go-classic-mpa-sample/support/draft"
+	"github.com/podhmo/go-classic-mpa-sample/support/forminput"
 	"github.com/podhmo/go-classic-mpa-sample/support/i18n"
 	"github.com/podhmo/go-classic-mpa-sample/support/inputlimits"
 	"github.com/podhmo/go-classic-mpa-sample/support/labelload"
@@ -62,12 +63,12 @@ type discussionFormPage struct {
 }
 
 type discussionInput struct {
-	Title      string   `json:"title"`
-	Body       string   `json:"body"`
-	CategoryID *int64   `json:"category_id"`
-	LabelIDs   []string `json:"label_id"`
-	Version    int64    `json:"version"`
-	DraftKey   string   `json:"draft_key"`
+	Title      string                      `json:"title"`
+	Body       string                      `json:"body"`
+	CategoryID *int64                      `json:"category_id"`
+	LabelIDs   []forminput.QuietPositiveID `json:"label_id"`
+	Version    int64                       `json:"version"`
+	DraftKey   string                      `json:"draft_key"`
 
 	lang string
 }
@@ -94,11 +95,7 @@ func (f *discussionInput) actionInput() actions.DiscussionInput {
 	if f.CategoryID != nil {
 		in.CategoryID = *f.CategoryID
 	}
-	for _, raw := range f.LabelIDs {
-		if id, err := strconv.ParseInt(raw, 10, 64); err == nil && id > 0 {
-			in.LabelIDs = append(in.LabelIDs, id)
-		}
-	}
+	in.LabelIDs = forminput.PositiveIDs(f.LabelIDs)
 	return in
 }
 
