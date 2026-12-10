@@ -2155,3 +2155,8 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 
 - workspace id readは `Builder.Find`、slug readはexplicit equality、route parameter readは `FromRoute` を使う。slugはcanonical route keyだがprimary keyではないので `Find` へ寄せず、3つのlookup境界をdynamic column helperへ畳まない。
 - count projectionはlookup identityではなくread modelの一部なので、共通のworkspace query builderだけを共有する。dynamic column helperはprimary key equalityを隠してframeworkのlookup vocabularyから外れるため残さない。
+
+## label lookup-or-createはFirstOrCreateに置く（2026-12-10）
+
+- `CreateLabel` のlookup attributesはkind/name/workspace_id、create-only valuesはcolor/archivedとする。workspace_idはnullable ownershipを含むlabel identityの一部なので、shared/workspaceの分岐を `CreateRelated` へ分けず、`FirstOrCreate` のattributesへ統一する。
+- `FirstOrCreate` はunique index前提のrace-safeなframework vocabularyなので、手動のread-then-createを置き換える。archived rowを新しいcolorで復活させる処理はlookup-or-createではなくdomain state transitionなので、created=falseの後にexplicit updateとして残す。

@@ -29,34 +29,28 @@ func nullableID(wsID int64) *int64 {
 // kind/scope with the newly submitted color.
 func CreateLabel(ctx context.Context, wsID int64, kind string, input LabelInput) (*models.Label, error) {
 	return db.TransactionValueWithAttempts(ctx, 3, func(ctx context.Context) (*models.Label, error) {
-		query := model.Query[models.Label]().
-			Scope(models.LabelOfKind(kind)).
-			WhereEq("name", input.Name).
-			WhereEq("workspace_id", nullableID(wsID))
-		existing, err := query.First(ctx)
-		switch {
-		case db.IsNotFound(err):
-			label := &models.Label{Kind: kind, Name: input.Name, Color: input.Color}
-			var err error
-			if wsID == 0 {
-				err = model.Create(ctx, label)
-			} else {
-				err = model.CreateRelated(ctx, &models.Workspace{ID: wsID}, "labels", label)
+		label, created, err := model.FirstOrCreate[models.Label](ctx, db.Values{
+			"kind":         kind,
+			"name":         input.Name,
+			"workspace_id": nullableID(wsID),
+		}, db.Values{
+			"color":    input.Color,
+			"archived": false,
+		})
+		if err != nil {
+			if db.IsUniqueViolation(err) {
+				return nil, ErrDuplicateLabel
 			}
-			if err != nil {
-				if db.IsUniqueViolation(err) {
-					return nil, ErrDuplicateLabel
-				}
-				return nil, err
-			}
-			return label, nil
-		case err != nil:
 			return nil, err
-		case !existing.Archived:
+		}
+		if created {
+			return &label, nil
+		}
+		if !label.Archived {
 			return nil, ErrDuplicateLabel
 		}
 
-		if err := model.Update(ctx, &existing, db.Values{
+		if err := model.Update(ctx, &label, db.Values{
 			"color":    input.Color,
 			"archived": false,
 			"version":  db.Raw("version + 1"),
@@ -66,7 +60,7 @@ func CreateLabel(ctx context.Context, wsID int64, kind string, input LabelInput)
 			}
 			return nil, err
 		}
-		return &existing, nil
+		return &label, nil
 	})
 }
 

@@ -272,3 +272,7 @@ edit formにhiddenで残るkind/scopeはwire compatibilityかもしれないが�
 ## dynamic column lookup helperはprimary key readを隠す（2026-12-10）
 
 `find(ctx, column, value)` のような薄い汎用helperはslug/idの重複を減らせるように見えるが、primary key equalityまで文字列column経由にすると `Builder.Find` の対象だと静的に見えなくなる。id、route key、外部入力のlookupは意味が違うので、少し重複してもidentity別のframework vocabularyを優先する。共有してよいのはeager loadingやcount projectionのようなread model側の組立てまでである。
+
+## FirstOrCreateはlookup attributesを覆うunique indexが前提（2026-12-10）
+
+`FirstOrCreate` はinsert競合をunique violationから既存rowへ読み替えることでrace-safeにする。したがってlookup attributesとDB unique indexがずれると、競合時にduplicate errorへ落ちたり別rowを読んだりする。labelはnullable `workspace_id` をshared sentinelへ写す `COALESCE(workspace_id, 0)` 付きunique indexがkind/name/workspace identityを覆っているから使える。lookup-or-create後のrestore/updateまで `FirstOrCreate` に押し込まず、domain state transitionはexplicit writeへ残す。

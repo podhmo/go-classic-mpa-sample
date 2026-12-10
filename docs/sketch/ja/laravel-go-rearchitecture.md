@@ -1614,3 +1614,7 @@ pull merge releaseとreservation付きmerge completionに重複していたmerge
 ## 実装ログ: workspace ByID lookup の Builder.Find 化（2026-12-10）
 
 `support/workspace` のdynamic column helperを解体し、id readを `Builder.Find`、slug readをexplicit equality、route readを `FromRoute` へ揃えた。count projectionだけを共通query builderへ残す判断と、dynamic lookup helperの落とし穴をdecisions/pitfallsへ記録した。`go test ./...` / `go vet ./...` / gofmt が通り、backend query整理のみのため `make test-storybook` は省略した。
+
+## 実装ログ: label create の FirstOrCreate 化（2026-12-10）
+
+`CreateLabel` の手動read-then-createを `model.FirstOrCreate` へ置き換え、kind/name/workspace_idをlookup identity、color/archivedをcreate-only valuesへ分けた。archived label restoreをexplicit updateとして残す判断と、unique index前提の落とし穴をdecisions/pitfallsへ記録した。`go test ./...` / `go vet ./...` / gofmt が通り、backend write整理のみのため `make test-storybook` は省略した。
