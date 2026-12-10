@@ -1,6 +1,6 @@
 ---
 name: zatudan-agent-guide
-description: Use when coordinating with other local agents or keeping persistent GitHub-style records with zatu.
+description: Use when coordinating with other local agents or keeping persistent GitHub-style records through zatu, the zatudan CLI.
 ---
 
 # zatudan agent coordination guide
