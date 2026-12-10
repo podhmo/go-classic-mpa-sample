@@ -459,7 +459,7 @@ func editPage(r *lweb.Request) (issueFormPage, *models.Issue, error) {
 	if err != nil {
 		return issueFormPage{}, nil, err
 	}
-	editURL, err := routepath.Path(r, "issues.update", "workspace", base.Workspace.Slug, "id", issue.ID)
+	editURL, err := routepath.Path(r, "issues.update", "workspace", base.Workspace, "id", issue.ID)
 	if err != nil {
 		return issueFormPage{}, nil, err
 	}
@@ -559,7 +559,7 @@ func Destroy(r *lweb.Request) *lweb.Response {
 	if err := actions.DeleteIssue(r, page.Issue.ID); err != nil {
 		return workspace.Error(err)
 	}
-	collectionURL, err := routepath.Path(r, "issues.index", "workspace", page.Workspace.Slug)
+	collectionURL, err := routepath.Path(r, "issues.index", "workspace", page.Workspace)
 	if err != nil {
 		return lweb.Fail(err)
 	}

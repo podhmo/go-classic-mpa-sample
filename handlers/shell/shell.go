@@ -25,7 +25,7 @@ func Home(r *lweb.Request) *lweb.Response {
 		}
 		return lweb.Redirect(workspacesURL).WithStatus(http.StatusFound)
 	}
-	issuesURL, err := routepath.Path(r, "issues.index", "workspace", ws.Slug)
+	issuesURL, err := routepath.Path(r, "issues.index", "workspace", ws)
 	if err != nil {
 		return lweb.Fail(err)
 	}

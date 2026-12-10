@@ -47,7 +47,7 @@ func Store(r *lweb.Request) *lweb.Response {
 		return workspace.Error(err)
 	}
 	form := comments.NewInput(i18n.StateFrom(r.Context()).Lang)
-	detailURL, err := routepath.Path(r, "issues.show", "workspace", page.Workspace.Slug, "id", page.Issue.ID)
+	detailURL, err := routepath.Path(r, "issues.show", "workspace", page.Workspace, "id", page.Issue.ID)
 	if err != nil {
 		return lweb.Fail(err)
 	}
@@ -89,11 +89,11 @@ func Store(r *lweb.Request) *lweb.Response {
 }
 
 func editModel(r *lweb.Request, page issueload.CommentDetail, lang string) (comments.EditPage, error) {
-	detailURL, err := routepath.Path(r, "issues.show", "workspace", page.Workspace.Slug, "id", page.Issue.ID)
+	detailURL, err := routepath.Path(r, "issues.show", "workspace", page.Workspace, "id", page.Issue.ID)
 	if err != nil {
 		return comments.EditPage{}, err
 	}
-	action, err := routepath.Path(r, "issues.comments.update", "workspace", page.Workspace.Slug, "id", page.Issue.ID, "cid", page.Comment.ID)
+	action, err := routepath.Path(r, "issues.comments.update", "workspace", page.Workspace, "id", page.Issue.ID, "cid", page.Comment.ID)
 	if err != nil {
 		return comments.EditPage{}, err
 	}
@@ -156,11 +156,11 @@ func Delete(r *lweb.Request) *lweb.Response {
 		return workspace.Error(err)
 	}
 	lang := i18n.StateFrom(r.Context()).Lang
-	detailURL, err := routepath.Path(r, "issues.show", "workspace", page.Workspace.Slug, "id", page.Issue.ID)
+	detailURL, err := routepath.Path(r, "issues.show", "workspace", page.Workspace, "id", page.Issue.ID)
 	if err != nil {
 		return lweb.Fail(err)
 	}
-	action, err := routepath.Path(r, "issues.comments.destroy", "workspace", page.Workspace.Slug, "id", page.Issue.ID, "cid", page.Comment.ID)
+	action, err := routepath.Path(r, "issues.comments.destroy", "workspace", page.Workspace, "id", page.Issue.ID, "cid", page.Comment.ID)
 	if err != nil {
 		return lweb.Fail(err)
 	}
@@ -181,7 +181,7 @@ func Destroy(r *lweb.Request) *lweb.Response {
 	if err := actions.DeleteComment(r, page.Issue.ID, page.Comment.ID); err != nil {
 		return workspace.Error(err)
 	}
-	detailURL, err := routepath.Path(r, "issues.show", "workspace", page.Workspace.Slug, "id", page.Issue.ID)
+	detailURL, err := routepath.Path(r, "issues.show", "workspace", page.Workspace, "id", page.Issue.ID)
 	if err != nil {
 		return lweb.Fail(err)
 	}

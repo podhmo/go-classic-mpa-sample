@@ -192,7 +192,7 @@ func Store(r *lweb.Request) *lweb.Response {
 		}
 		return lweb.View("labels.index", page).Fragment("labels-content")
 	}
-	labelsURL, err := routepath.Path(r, "labels.index", "workspace", ws.Slug)
+	labelsURL, err := routepath.Path(r, "labels.index", "workspace", ws)
 	if err != nil {
 		return lweb.Fail(err)
 	}
@@ -209,7 +209,7 @@ func editPage(r *lweb.Request) (labelEditPage, error) {
 		return labelEditPage{}, err
 	}
 	id := label.ID
-	action, err := routepath.Path(r, "labels.update", "workspace", page.Workspace.Slug, "id", id)
+	action, err := routepath.Path(r, "labels.update", "workspace", page.Workspace, "id", id)
 	if err != nil {
 		return labelEditPage{}, err
 	}
@@ -262,7 +262,7 @@ func Update(r *lweb.Request) *lweb.Response {
 	case err != nil:
 		return workspace.Error(err)
 	}
-	labelsURL, err := routepath.Path(r, "labels.index", "workspace", page.Workspace.Slug)
+	labelsURL, err := routepath.Path(r, "labels.index", "workspace", page.Workspace)
 	if err != nil {
 		return lweb.Fail(err)
 	}

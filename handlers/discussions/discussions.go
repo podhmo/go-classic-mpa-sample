@@ -147,7 +147,7 @@ func parseDiscussionListFilter(r *lweb.Request) (discussionload.ListFilter, erro
 }
 
 func discussionListParams(ws *models.Workspace, f discussionload.ListFilter) urls.Params {
-	params := urls.Params{"workspace": ws.Slug}
+	params := urls.Params{"workspace": ws}
 	if f.CategorySlug != "" {
 		params["category"] = f.CategorySlug
 	}
@@ -407,7 +407,7 @@ func editPage(r *lweb.Request) (discussionFormPage, *models.Discussion, error) {
 	if err != nil {
 		return discussionFormPage{}, nil, err
 	}
-	editURL, err := routepath.Path(r, "discussions.update", "workspace", base.Workspace.Slug, "id", discussion.ID)
+	editURL, err := routepath.Path(r, "discussions.update", "workspace", base.Workspace, "id", discussion.ID)
 	if err != nil {
 		return discussionFormPage{}, nil, err
 	}
@@ -514,7 +514,7 @@ func Destroy(r *lweb.Request) *lweb.Response {
 	if err := actions.DeleteDiscussion(r, page.Discussion.ID); err != nil {
 		return workspace.Error(err)
 	}
-	collectionURL, err := routepath.Path(r, "discussions.index", "workspace", page.Workspace.Slug)
+	collectionURL, err := routepath.Path(r, "discussions.index", "workspace", page.Workspace)
 	if err != nil {
 		return lweb.Fail(err)
 	}

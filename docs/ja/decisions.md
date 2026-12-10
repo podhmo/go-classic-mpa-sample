@@ -2072,3 +2072,8 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 
 - optimistic-concurrency failure後のmissing/conflict判定、answer targetのthread ownership確認、API token有無、master/demo seedingのempty判定のように presence だけが必要なqueryは `Count`/`First` ではなく `Exists` に寄せる。not-foundやversion conflictのerror contractは変えない。
 - workspace削除制限のように件数そのものが意味を持つ箇所は `Count`、update対象やcategory formatのようにrow内容が必要な箇所は `First`/`Find` のまま残す。
+
+## Workspaceのroute keyはRouteKeyNameでslugへ固定する（2026-12-10）
+
+- `/w/{workspace}` のpublic keyはslugなので、`Workspace.RouteKeyName` に `"slug"` を宣言し、route lookupは列名を毎回指定する `FromRouteBy` ではなく `FromRoute` を使う。counts eager-loadの有無やcross-workspace not-found contractは変えない。
+- canonical Workspace modelを既に持つnamed route生成ではslug文字列を取り出さずmodelを渡し、URL生成にも同じroute keyを使う。`r.PathValue`、workspace作成/更新formの入力slug、markdown link resolverのように文字列だけを持つ境界はstringのまま残す。

@@ -51,11 +51,11 @@ type deletePage struct {
 }
 
 func editModel(r *lweb.Request, page discussionload.Detail, lang string) (comments.EditPage, error) {
-	detailURL, err := routepath.Path(r, "discussions.show", "workspace", page.Workspace.Slug, "id", page.Discussion.ID)
+	detailURL, err := routepath.Path(r, "discussions.show", "workspace", page.Workspace, "id", page.Discussion.ID)
 	if err != nil {
 		return comments.EditPage{}, err
 	}
-	action, err := routepath.Path(r, "discussions.threads.update", "workspace", page.Workspace.Slug, "id", page.Discussion.ID, "tid", page.Thread.ID)
+	action, err := routepath.Path(r, "discussions.threads.update", "workspace", page.Workspace, "id", page.Discussion.ID, "tid", page.Thread.ID)
 	if err != nil {
 		return comments.EditPage{}, err
 	}
@@ -116,11 +116,11 @@ func Delete(r *lweb.Request) *lweb.Response {
 		return workspace.Error(err)
 	}
 	lang := i18n.StateFrom(r.Context()).Lang
-	detailURL, err := routepath.Path(r, "discussions.show", "workspace", page.Workspace.Slug, "id", page.Discussion.ID)
+	detailURL, err := routepath.Path(r, "discussions.show", "workspace", page.Workspace, "id", page.Discussion.ID)
 	if err != nil {
 		return lweb.Fail(err)
 	}
-	action, err := routepath.Path(r, "discussions.threads.destroy", "workspace", page.Workspace.Slug, "id", page.Discussion.ID, "tid", page.Thread.ID)
+	action, err := routepath.Path(r, "discussions.threads.destroy", "workspace", page.Workspace, "id", page.Discussion.ID, "tid", page.Thread.ID)
 	if err != nil {
 		return lweb.Fail(err)
 	}
@@ -143,7 +143,7 @@ func Destroy(r *lweb.Request) *lweb.Response {
 	if err := actions.DeleteDiscussionThread(r, page.Discussion.ID, page.Thread.ID); err != nil {
 		return workspace.Error(err)
 	}
-	detailURL, err := routepath.Path(r, "discussions.show", "workspace", page.Workspace.Slug, "id", page.Discussion.ID)
+	detailURL, err := routepath.Path(r, "discussions.show", "workspace", page.Workspace, "id", page.Discussion.ID)
 	if err != nil {
 		return lweb.Fail(err)
 	}

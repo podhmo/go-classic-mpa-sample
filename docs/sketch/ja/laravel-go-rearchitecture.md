@@ -1552,3 +1552,6 @@ issue/pull/discussion list sort、comment/thread/reply timeline、API token list
 ## 実装ログ: existence probe の Exists 化（2026-12-10）
 
 optimistic-concurrency failure後のmissing/conflict判定、answer target ownership確認、API token有無、master/demo seedingのempty判定を `Count`/`First` から `Exists` へ移した。workspace削除制限のようなcardinality queryと、更新対象やformat確認にrow内容が必要な `First`/`Find` は残す判断をdecisionsへ記録した。`go test ./...` が通り、backend query整理のみのため `make test-storybook` は省略した。
+## 実装ログ: workspace route key の RouteKeyName 化（2026-12-10）
+
+`Workspace.RouteKeyName` をslugへ宣言し、workspace route lookupを `FromRoute` へ寄せた。canonical Workspace modelを持つissue/discussion/label/shell系のnamed route生成ではslug文字列ではなくmodelを渡すようにし、raw path valueやform入力slugだけを持つ境界はstringのまま残した。`go test ./...` が通り、template/CSS/JSは変更していないため `make test-storybook` は省略した。

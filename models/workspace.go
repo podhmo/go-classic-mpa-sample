@@ -21,3 +21,7 @@ type Workspace struct {
 	DiscussionsCount int          `json:"discussions_count,omitzero" model:"count"`
 	Labels           []Label      `json:"labels,omitzero" model:"has_many"`
 }
+
+// RouteKeyName makes workspace URLs and route lookup use the public slug
+// rather than the numeric surrogate key.
+func (Workspace) RouteKeyName() string { return "slug" }

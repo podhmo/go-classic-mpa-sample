@@ -39,7 +39,7 @@ func workspaceIssueQuery(wsID int64) *model.Builder[models.Issue] {
 // passed either to the index route or to the list fragment route; non-route
 // entries become query parameters through urls.Route.
 func ListParams(ws *models.Workspace, f ListFilter, explicitOpen bool) urls.Params {
-	params := urls.Params{"workspace": ws.Slug}
+	params := urls.Params{"workspace": ws}
 	if f.Status != "" && (f.Status != models.IssueStatusOpen || explicitOpen) {
 		params["status"] = f.Status
 	}

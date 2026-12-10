@@ -38,7 +38,7 @@ func Store(r *lweb.Request) *lweb.Response {
 	if err := actions.SetIssueStatus(r, page.Issue.ID, form.Status); err != nil {
 		return workspace.Error(err)
 	}
-	detailURL, err := routepath.Path(r, "issues.show", "workspace", page.Workspace.Slug, "id", page.Issue.ID)
+	detailURL, err := routepath.Path(r, "issues.show", "workspace", page.Workspace, "id", page.Issue.ID)
 	if err != nil {
 		return lweb.Fail(err)
 	}

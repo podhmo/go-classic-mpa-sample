@@ -40,7 +40,7 @@ func Store(r *lweb.Request) *lweb.Response {
 	if err := actions.ArchiveLabel(r, label.ID, archived); err != nil {
 		return workspace.Error(err)
 	}
-	labelsURL, err := routepath.Path(r, "labels.index", "workspace", ws.Slug)
+	labelsURL, err := routepath.Path(r, "labels.index", "workspace", ws)
 	if err != nil {
 		return lweb.Fail(err)
 	}

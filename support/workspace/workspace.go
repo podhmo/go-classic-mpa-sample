@@ -51,7 +51,7 @@ func fromRoute(r *lweb.Request, counts bool) (*models.Workspace, error) {
 	if counts {
 		query = query.WithCount("issues", "discussions")
 	}
-	ws, err := query.FromRouteBy(r, "workspace", "slug")
+	ws, err := query.FromRoute(r, "workspace")
 	if db.IsNotFound(err) {
 		return nil, sql.ErrNoRows
 	}

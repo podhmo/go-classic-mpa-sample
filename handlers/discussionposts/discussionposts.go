@@ -98,7 +98,7 @@ func Store(r *lweb.Request) *lweb.Response {
 	lang := i18n.StateFrom(r.Context()).Lang
 	form := input{lang: lang}
 	validationErr := r.ValidateInto(&form)
-	detailURL, err := routepath.Path(r, "discussions.show", "workspace", page.Workspace.Slug, "id", page.Discussion.ID)
+	detailURL, err := routepath.Path(r, "discussions.show", "workspace", page.Workspace, "id", page.Discussion.ID)
 	if err != nil {
 		return lweb.Fail(err)
 	}

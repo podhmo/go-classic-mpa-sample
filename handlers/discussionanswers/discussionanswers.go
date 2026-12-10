@@ -65,7 +65,7 @@ func Store(r *lweb.Request) *lweb.Response {
 		}
 		return workspace.Error(err)
 	}
-	detailURL, err := routepath.Path(r, "discussions.show", "workspace", page.Workspace.Slug, "id", page.Discussion.ID)
+	detailURL, err := routepath.Path(r, "discussions.show", "workspace", page.Workspace, "id", page.Discussion.ID)
 	if err != nil {
 		return lweb.Fail(err)
 	}

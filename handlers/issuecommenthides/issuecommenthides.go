@@ -49,7 +49,7 @@ func setHidden(r *lweb.Request, hide bool) *lweb.Response {
 		}
 		return workspace.Error(err)
 	}
-	detailURL, err := routepath.Path(r, "issues.show", "workspace", page.Workspace.Slug, "id", page.Issue.ID)
+	detailURL, err := routepath.Path(r, "issues.show", "workspace", page.Workspace, "id", page.Issue.ID)
 	if err != nil {
 		return lweb.Fail(err)
 	}
