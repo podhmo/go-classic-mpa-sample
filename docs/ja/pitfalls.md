@@ -268,3 +268,7 @@ edit formにhiddenで残るkind/scopeはwire compatibilityかもしれないが�
 ## Builder.Findはwrite/existence predicateの省略形ではない（2026-12-10）
 
 `Builder.Find` はprimary key readの語彙であり、行を実際に読む。optimistic-concurrency failure後のmissing判定に `Exists` を使っている箇所を `Find` へ変えると、必要ないrow scanやeager loadingを足し、not-found以外のerror handlingも変えやすい。update/deleteではrows affectedがcontractなので、Findで先読みして楽観的に成功扱いせず、primary key条件を持つwrite queryとaffected countを残す。
+
+## dynamic column lookup helperはprimary key readを隠す（2026-12-10）
+
+`find(ctx, column, value)` のような薄い汎用helperはslug/idの重複を減らせるように見えるが、primary key equalityまで文字列column経由にすると `Builder.Find` の対象だと静的に見えなくなる。id、route key、外部入力のlookupは意味が違うので、少し重複してもidentity別のframework vocabularyを優先する。共有してよいのはeager loadingやcount projectionのようなread model側の組立てまでである。

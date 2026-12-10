@@ -31,12 +31,14 @@ func List(ctx context.Context) ([]*models.Workspace, error) {
 	return out, nil
 }
 
-func find(ctx context.Context, column string, value any, counts bool) (*models.Workspace, error) {
-	query := model.Query[models.Workspace]().WhereEq(column, value).
+func workspaceQuery(counts bool) *model.Builder[models.Workspace] {
+	return model.Query[models.Workspace]().
 		When(counts, func(q *model.Builder[models.Workspace]) *model.Builder[models.Workspace] {
 			return q.WithCount("issues", "discussions")
 		})
-	ws, err := query.First(ctx)
+}
+
+func one(ws models.Workspace, err error) (*models.Workspace, error) {
 	if db.IsNotFound(err) {
 		return nil, sql.ErrNoRows
 	}
@@ -47,18 +49,7 @@ func find(ctx context.Context, column string, value any, counts bool) (*models.W
 }
 
 func fromRoute(r *lweb.Request, counts bool) (*models.Workspace, error) {
-	query := model.Query[models.Workspace]().
-		When(counts, func(q *model.Builder[models.Workspace]) *model.Builder[models.Workspace] {
-			return q.WithCount("issues", "discussions")
-		})
-	ws, err := query.FromRoute(r, "workspace")
-	if db.IsNotFound(err) {
-		return nil, sql.ErrNoRows
-	}
-	if err != nil {
-		return nil, err
-	}
-	return &ws, nil
+	return one(workspaceQuery(counts).FromRoute(r, "workspace"))
 }
 
 // FromRoute resolves the `{workspace}` slug with content counts populated.
@@ -74,17 +65,17 @@ func RefFromRoute(r *lweb.Request) (*models.Workspace, error) {
 
 // BySlug reads one workspace with counts populated.
 func BySlug(ctx context.Context, slug string) (*models.Workspace, error) {
-	return find(ctx, "slug", slug, true)
+	return one(workspaceQuery(true).WhereEq("slug", slug).First(ctx))
 }
 
 // ByID reads one workspace with counts populated.
 func ByID(ctx context.Context, id int64) (*models.Workspace, error) {
-	return find(ctx, "id", id, true)
+	return one(workspaceQuery(true).Find(ctx, id))
 }
 
 // RefBySlug reads one workspace without content counts for hot scoped routes.
 func RefBySlug(ctx context.Context, slug string) (*models.Workspace, error) {
-	return find(ctx, "slug", slug, false)
+	return one(workspaceQuery(false).WhereEq("slug", slug).First(ctx))
 }
 
 func LookupDefault(ctx context.Context) (*models.Workspace, error) {

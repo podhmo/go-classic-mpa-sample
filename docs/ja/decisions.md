@@ -2150,3 +2150,8 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 
 - merge releaseとreservation付きmerge completionで共有する `merge_token` equalityは `PullRequestMergeReservationOwnedBy` parameterized scopeへ置く。tokenは「このmerge ownerがreservationを持つ」というownership predicateなので、呼び出し側でcolumn名を複写しない。
 - open statusやinactive leaseとは合成しない。releaseはownershipだけを見て冪等に解放し、tokenless merge completionだけがinactive leaseを必要とする。失敗時に既存rowの `MergeToken` / `MergeExpiresAt` を見るerror classificationはquery predicateではないためscopeの対象外とする。
+
+## workspace lookupはidentity別の語彙を使い分ける（2026-12-10）
+
+- workspace id readは `Builder.Find`、slug readはexplicit equality、route parameter readは `FromRoute` を使う。slugはcanonical route keyだがprimary keyではないので `Find` へ寄せず、3つのlookup境界をdynamic column helperへ畳まない。
+- count projectionはlookup identityではなくread modelの一部なので、共通のworkspace query builderだけを共有する。dynamic column helperはprimary key equalityを隠してframeworkのlookup vocabularyから外れるため残さない。

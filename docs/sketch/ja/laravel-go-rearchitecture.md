@@ -1610,3 +1610,7 @@ label create/link validation/picker/search/demo seedingに重複していたkind
 ## 実装ログ: merge reservation ownership predicate の model scope 化（2026-12-10）
 
 pull merge releaseとreservation付きmerge completionに重複していたmerge_token ownership equalityを `PullRequestMergeReservationOwnedBy` parameterized scopeへ集約した。open status/inactive leaseとの合成をcallerへ残す判断と、error classificationを対象外にする境界をdecisionsへ記録した。`go test ./...` / `go vet ./...` / gofmt が通り、backend write整理のみのため `make test-storybook` は省略した。
+
+## 実装ログ: workspace ByID lookup の Builder.Find 化（2026-12-10）
+
+`support/workspace` のdynamic column helperを解体し、id readを `Builder.Find`、slug readをexplicit equality、route readを `FromRoute` へ揃えた。count projectionだけを共通query builderへ残す判断と、dynamic lookup helperの落とし穴をdecisions/pitfallsへ記録した。`go test ./...` / `go vet ./...` / gofmt が通り、backend query整理のみのため `make test-storybook` は省略した。
