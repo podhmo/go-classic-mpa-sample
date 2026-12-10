@@ -56,8 +56,7 @@ func UpdateDiscussionThread(ctx context.Context, discussionID, threadID int64, b
 func DeleteDiscussionThread(ctx context.Context, discussionID, threadID int64) error {
 	return db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
 		thread, err := discussionThreadQuery(discussionID).
-			WhereEq("id", threadID).
-			First(ctx)
+			Find(ctx, threadID)
 		if db.IsNotFound(err) {
 			return sql.ErrNoRows
 		}

@@ -69,7 +69,7 @@ func ListPullRequests(ctx context.Context, f ListFilter) ([]*models.PullRequest,
 
 // PullByID resolves a pull route model or the production canonical not-found.
 func PullByID(ctx context.Context, id int64) (*models.PullRequest, error) {
-	pull, err := pullQuery().WhereEq("id", id).First(ctx)
+	pull, err := pullQuery().Find(ctx, id)
 	if db.IsNotFound(err) {
 		return nil, sql.ErrNoRows
 	}
@@ -101,8 +101,7 @@ func ListComments(ctx context.Context, prID int64) ([]*models.PullComment, error
 // CommentInPull resolves one comment scoped to its pull.
 func CommentInPull(ctx context.Context, prID, commentID int64) (*models.PullComment, error) {
 	comment, err := commentQuery(prID).
-		WhereEq("id", commentID).
-		First(ctx)
+		Find(ctx, commentID)
 	if db.IsNotFound(err) {
 		return nil, sql.ErrNoRows
 	}

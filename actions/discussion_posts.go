@@ -47,8 +47,7 @@ func CreateDiscussionReply(ctx context.Context, discussionID, threadID int64, bo
 			return nil, err
 		}
 		thread, err := discussionThreadQuery(discussionID).
-			WhereEq("id", threadID).
-			First(ctx)
+			Find(ctx, threadID)
 		if db.IsNotFound(err) {
 			return nil, ErrInvalidThread
 		}
@@ -75,7 +74,7 @@ func CreateDiscussionReply(ctx context.Context, discussionID, threadID int64, bo
 // clients can re-render both rows.
 func SetThreadAnswer(ctx context.Context, discussionID, threadID int64, answer bool) error {
 	return db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
-		discussion, err := model.Query[models.Discussion]().WhereEq("id", discussionID).First(ctx)
+		discussion, err := model.Find[models.Discussion](ctx, discussionID)
 		if db.IsNotFound(err) {
 			return sql.ErrNoRows
 		}

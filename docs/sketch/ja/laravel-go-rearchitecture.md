@@ -1598,3 +1598,7 @@ plaintext/stored hashによるAPI token revokeをbuilder queryから `model.Dele
 ## 実装ログ: nullable workspace equality の WhereEq nil pointer 化（2026-12-10）
 
 label restore lookupのshared-or-owned workspace分岐を `WhereEq("workspace_id", nullableID(wsID))` へ集約した。frameworkのnil pointer equality semanticsと、explicit null-only queryへ広げない境界をdecisions/pitfallsへ記録した。`go test ./...` が通り、backend query整理のみのため `make test-storybook` は省略した。
+
+## 実装ログ: primary key read の Builder.Find 化（2026-12-10）
+
+issue/discussion/pull detail loader、nested comment/thread read、discussion delete/answer setupのprimary key equality + `First` を `Builder.Find` / `model.Find` へ移した。relationship-scoped readでもbuilderのscope/eager loadingを保てること、write predicateとexistence probeを対象外にする境界をdecisions/pitfallsへ記録した。`go test ./...` / `go vet ./...` / gofmt が通り、backend query整理のみのため `make test-storybook` は省略した。

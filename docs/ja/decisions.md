@@ -2135,3 +2135,8 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 
 - shared labelを `workspace_id NULL`、workspace labelをpositive idで表すlookupでは、`wsID == 0` のif/elseで `WhereNull`/`WhereEq` を切り替えず、`WhereEq("workspace_id", nullableID(wsID))` を使う。frameworkがnil pointer equalityを `IS NULL` へ写像するため、SQL contractを変えずに分岐を消せる。
 - 常にshared rowだけを読むseed queryのようにnullableではなくexplicit null-onlyの意味を持つqueryは `WhereNull` のまま残す。nil equalityは「0/emptyをNULL sentinelへ写像する入力境界」でだけ使う。
+
+## primary key readはBuilder.Findへ置く（2026-12-10）
+
+- primary key equality + `First` だけを行うmodel readは `Builder.Find` / `model.Find` へ寄せる。`Builder.Find` は既存builderへprimary key条件を足すため、workspace/comment/threadのrelationship scopeやeager loadingを保ったまま同じlookup vocabularyを使える。
+- update/deleteのwrite predicate、missing/conflict判定のexistence probe、slug/name/tokenなどid以外のlookupは対象外である。route parameterからのreadは `FromRoute` が既にroute key lookupを持つため、このsliceでは重ねて変えない。

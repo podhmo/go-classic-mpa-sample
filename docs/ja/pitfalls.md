@@ -264,3 +264,7 @@ edit formにhiddenで残るkind/scopeはwire compatibilityかもしれないが�
 ## nullable equalityへ渡すnil pointerはframeworkがIS NULLへ写すがsentinel設計は残る（2026-12-10）
 
 `WhereEq(column, ptr)` にnil pointerを渡すとframeworkは `IS NULL` を生成する。これで `if id == 0 { WhereNull } else { WhereEq }` を消せるが、Go側の `0` がSQL NULL sentinelになるのはアプリ側の入力境界設計である。DB上0が有効なidになりうるcolumnや、explicit null-only queryへまでこの書き方を広げると意味を隠す。
+
+## Builder.Findはwrite/existence predicateの省略形ではない（2026-12-10）
+
+`Builder.Find` はprimary key readの語彙であり、行を実際に読む。optimistic-concurrency failure後のmissing判定に `Exists` を使っている箇所を `Find` へ変えると、必要ないrow scanやeager loadingを足し、not-found以外のerror handlingも変えやすい。update/deleteではrows affectedがcontractなので、Findで先読みして楽観的に成功扱いせず、primary key条件を持つwrite queryとaffected countを残す。

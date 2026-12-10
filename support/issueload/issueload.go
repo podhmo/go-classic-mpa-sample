@@ -121,7 +121,7 @@ func commentFromRoute(r *lweb.Request, issueID int64) (*models.Comment, error) {
 }
 
 func issueByID(ctx context.Context, id int64) (*models.Issue, error) {
-	issue, err := issueQuery().WhereEq("id", id).First(ctx)
+	issue, err := issueQuery().Find(ctx, id)
 	if db.IsNotFound(err) {
 		return nil, sql.ErrNoRows
 	}
@@ -201,7 +201,7 @@ func ListIssues(ctx context.Context, wsID int64, f ListFilter) ([]*models.Issue,
 // IssueInWorkspace resolves an issue only when it belongs to wsID; an id from
 // another workspace is the same not-found as a missing row.
 func IssueInWorkspace(ctx context.Context, wsID, issueID int64) (*models.Issue, error) {
-	issueModel, err := workspaceIssueQuery(wsID).WhereEq("id", issueID).First(ctx)
+	issueModel, err := workspaceIssueQuery(wsID).Find(ctx, issueID)
 	if db.IsNotFound(err) {
 		return nil, sql.ErrNoRows
 	}
@@ -230,8 +230,7 @@ func ListComments(ctx context.Context, issueID int64) ([]*models.Comment, error)
 
 func commentByID(ctx context.Context, issueID, commentID int64) (*models.Comment, error) {
 	comment, err := commentQuery(issueID).
-		WhereEq("id", commentID).
-		First(ctx)
+		Find(ctx, commentID)
 	if db.IsNotFound(err) {
 		return nil, sql.ErrNoRows
 	}
