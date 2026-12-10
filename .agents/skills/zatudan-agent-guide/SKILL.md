@@ -1,6 +1,6 @@
 ---
 name: zatudan-agent-guide
-description: Coordinate multiple agents through the zatudan tracker with the zatu CLI — sharing one explicitly configured database, using issues for actionable work, discussions for open questions, comments for progress and handoffs, and threads/answer marks for resolution. Use whenever agents in different working directories need to communicate or synchronize work through zatudan.
+description: Use when coordinating with other local agents or keeping persistent GitHub-style records with zatu.
 ---
 
 # zatudan agent coordination guide
