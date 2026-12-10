@@ -2125,3 +2125,8 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 
 - archivedでないlabelは「新しくlinkできる・名前で参照できる」というcapabilityなので `LabelActive` scopeへ置き、link validation/name lookup/demo seedingで共有する。管理画面のarchived filterはactiveとarchivedの両方を動的に選ぶwire inputなので、このscopeへ畳まず `WhereEq("archived", archived)` のまま残す。
 - duplicate preflightの `model.UniqueRule.Where("archived", false)` はquery builderではなくvalidation ruleの制約APIなので、このscopeの対象外である。rule builderへmodel scopeを渡せないboundaryを無理に越えない。
+
+## primary keyだけのdeleteはmodel.Deleteへ置く（2026-12-10）
+
+- API token revokeのようにhash idだけを持ち、追加条件やrelationship chainがないdeleteは `model.Delete` へ寄せる。primary key lookup、write hook/event lifecycleをframeworkへ委譲し、action側はendpointごとのmissing semanticsだけを翻訳する。plaintext token revokeではnot foundをnilへ潰し、stored hash revokeでは `sql.ErrNoRows` へ戻す違いはwire contractなので残す。
+- issue/pull commentやdiscussion replyのdeleteはparent chainのownership確認を兼ねるrelationship queryであり、change feed purgeは条件付きbulk deleteである。これらはprimary keyだけの `model.Delete` に置き換えない。

@@ -45,7 +45,10 @@ func APITokenUser(ctx context.Context, token string) (*models.User, error) {
 
 // DeleteAPIToken revokes by plaintext value; missing tokens are a no-op.
 func DeleteAPIToken(ctx context.Context, token string) error {
-	_, err := model.Query[models.APIToken]().WhereEq("id", passwordauth.HashToken(token)).Delete(ctx)
+	err := model.Delete(ctx, &models.APIToken{ID: passwordauth.HashToken(token)})
+	if db.IsNotFound(err) {
+		return nil
+	}
 	return err
 }
 
@@ -80,14 +83,11 @@ func ListAPITokens(ctx context.Context) ([]*APIToken, error) {
 
 // DeleteAPITokenByID revokes by the stored hash id shown in token listings.
 func DeleteAPITokenByID(ctx context.Context, hash string) error {
-	affected, err := model.Query[models.APIToken]().WhereEq("id", hash).Delete(ctx)
-	if err != nil {
-		return err
-	}
-	if affected == 0 {
+	err := model.Delete(ctx, &models.APIToken{ID: hash})
+	if db.IsNotFound(err) {
 		return sql.ErrNoRows
 	}
-	return nil
+	return err
 }
 
 // HasAPITokens reports whether any per-user API token exists.

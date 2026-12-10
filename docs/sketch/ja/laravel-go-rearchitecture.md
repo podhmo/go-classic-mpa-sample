@@ -1590,3 +1590,7 @@ close/reserve/unreserved merge/list defaultに重複していたopen pull条件�
 ## 実装ログ: active label predicate の model scope 化（2026-12-10）
 
 link validation/name lookup/demo seedingに重複していたarchivedでないlabel条件を `LabelActive` scopeへ集約した。管理画面のdynamic archived filterとvalidation rule APIを対象外にする判断をdecisionsへ記録した。`go test ./...` が通り、backend query整理のみのため `make test-storybook` は省略した。
+
+## 実装ログ: API token primary key delete の model.Delete 化（2026-12-10）
+
+plaintext/stored hashによるAPI token revokeをbuilder queryから `model.Delete` へ移した。endpointごとのmissing semantics翻訳と、relationship-scoped/bulk deleteを対象外にする境界をdecisionsへ記録した。`go test ./...` が通り、backend write整理のみのため `make test-storybook` は省略した。
