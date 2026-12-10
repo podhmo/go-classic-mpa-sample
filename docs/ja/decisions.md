@@ -2130,3 +2130,8 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 
 - API token revokeのようにhash idだけを持ち、追加条件やrelationship chainがないdeleteは `model.Delete` へ寄せる。primary key lookup、write hook/event lifecycleをframeworkへ委譲し、action側はendpointごとのmissing semanticsだけを翻訳する。plaintext token revokeではnot foundをnilへ潰し、stored hash revokeでは `sql.ErrNoRows` へ戻す違いはwire contractなので残す。
 - issue/pull commentやdiscussion replyのdeleteはparent chainのownership確認を兼ねるrelationship queryであり、change feed purgeは条件付きbulk deleteである。これらはprimary keyだけの `model.Delete` に置き換えない。
+
+## nullable foreign keyのexact matchはnil pointer equalityで書く（2026-12-10）
+
+- shared labelを `workspace_id NULL`、workspace labelをpositive idで表すlookupでは、`wsID == 0` のif/elseで `WhereNull`/`WhereEq` を切り替えず、`WhereEq("workspace_id", nullableID(wsID))` を使う。frameworkがnil pointer equalityを `IS NULL` へ写像するため、SQL contractを変えずに分岐を消せる。
+- 常にshared rowだけを読むseed queryのようにnullableではなくexplicit null-onlyの意味を持つqueryは `WhereNull` のまま残す。nil equalityは「0/emptyをNULL sentinelへ写像する入力境界」でだけ使う。

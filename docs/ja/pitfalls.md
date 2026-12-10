@@ -260,3 +260,7 @@ edit formにhiddenで残るkind/scopeはwire compatibilityかもしれないが�
 ## WhereLikeはliteral substring searchの代替ではない（2026-12-10）
 
 `WhereLike(column, pattern, false)` はcase-insensitive comparisonを提供するが、pattern中の `%` と `_` はSQL wildcardである。既存UIの検索語をそのまま `%term%` へ埋めると、ユーザーが `%` や `_` を入力しただけで意図しない行へmatchする。literal substring contractがあるところは `instr(lower(column), lower(?)) > 0` のraw expressionをscopeへ閉じ込めて残し、見た目が近い `WhereLike` へ機械的に置き換えない。
+
+## nullable equalityへ渡すnil pointerはframeworkがIS NULLへ写すがsentinel設計は残る（2026-12-10）
+
+`WhereEq(column, ptr)` にnil pointerを渡すとframeworkは `IS NULL` を生成する。これで `if id == 0 { WhereNull } else { WhereEq }` を消せるが、Go側の `0` がSQL NULL sentinelになるのはアプリ側の入力境界設計である。DB上0が有効なidになりうるcolumnや、explicit null-only queryへまでこの書き方を広げると意味を隠す。

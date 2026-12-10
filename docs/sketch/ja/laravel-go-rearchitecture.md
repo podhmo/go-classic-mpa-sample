@@ -1594,3 +1594,7 @@ link validation/name lookup/demo seedingに重複していたarchivedでないla
 ## 実装ログ: API token primary key delete の model.Delete 化（2026-12-10）
 
 plaintext/stored hashによるAPI token revokeをbuilder queryから `model.Delete` へ移した。endpointごとのmissing semantics翻訳と、relationship-scoped/bulk deleteを対象外にする境界をdecisionsへ記録した。`go test ./...` が通り、backend write整理のみのため `make test-storybook` は省略した。
+
+## 実装ログ: nullable workspace equality の WhereEq nil pointer 化（2026-12-10）
+
+label restore lookupのshared-or-owned workspace分岐を `WhereEq("workspace_id", nullableID(wsID))` へ集約した。frameworkのnil pointer equality semanticsと、explicit null-only queryへ広げない境界をdecisions/pitfallsへ記録した。`go test ./...` が通り、backend query整理のみのため `make test-storybook` は省略した。

@@ -29,12 +29,10 @@ func nullableID(wsID int64) *int64 {
 // kind/scope with the newly submitted color.
 func CreateLabel(ctx context.Context, wsID int64, kind string, input LabelInput) (*models.Label, error) {
 	return db.TransactionValueWithAttempts(ctx, 3, func(ctx context.Context) (*models.Label, error) {
-		query := model.Query[models.Label]().WhereEq("kind", kind).WhereEq("name", input.Name)
-		if wsID == 0 {
-			query = query.WhereNull("workspace_id")
-		} else {
-			query = query.WhereEq("workspace_id", wsID)
-		}
+		query := model.Query[models.Label]().
+			WhereEq("kind", kind).
+			WhereEq("name", input.Name).
+			WhereEq("workspace_id", nullableID(wsID))
 		existing, err := query.First(ctx)
 		switch {
 		case db.IsNotFound(err):
