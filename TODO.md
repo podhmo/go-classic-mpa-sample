@@ -12,6 +12,89 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
 
 ## To Be Implemented
 
+- [x] **seed sibling batch ownership**: demo seedingで同一parent配下のhomogeneous child rows（issue comments、discussion threads/replies）を `CreateManyRelated` へ寄せ、cross-table insert groupingとfixture timestamp/ID contractの境界をdecisions/sketchへ記録する。
+- [x] **id oldest ordering vocabulary**: production queryでid昇順が「最も古いrowを選ぶ」意味を持つseed workspace fallbackとlabel duplicate tiebreakを `Oldest("id")` へ寄せ、単なるdeterministic/test orderingとの境界をdecisions/sketchへ記録する。
+- [x] **label workspace visibility ownership**: `LabelVisibleInWorkspace` のworkspace-owned側equalityを `OrWhereBelongsTo` へ寄せ、shared NULL predicateだけはrelationship外条件として残す境界をdecisions/sketchへ記録する。
+- [x] **api token ownership create**: API token発行で手書きしている `user_id` を `User.APITokens` relationship + `CreateRelated` へ寄せ、hash primary keyとuser existence contractの分担をdecisions/sketchへ記録する。
+- [x] **single-condition related filter shorthand**: issue listのlabel id filterを `WhereHas` callbackから `WhereRelationEq` へ寄せ、multi-condition/scopeを持つlabel/author searchはcallbackへ残す境界をdecisions/sketchへ記録する。
+- [x] **discussion category create association**: discussion create/seedでvalidationやlookupにload済みのcategory modelから `Associate` でbelongs_to keyを設定し、optimistic update/query valuesには残す境界をdecisions/sketchへ記録する。
+- [x] **seed graph relationship ownership**: demo seedingのissue/discussion/thread/reply作成で手書きしているparent foreign keyを `CreateRelated` へ寄せ、categoryのようなindependent reference keyはbuilder valuesのまま残す境界をdecisions/sketchへ記録する。
+- [x] **seed category batch create**: master/demo seedingの独立した固定discussion category rowsを `model.CreateMany` へ寄せ、lookup-or-create labelsやparent-linked fixture rowsへ広げない境界をdecisions/sketchへ記録する。
+- [x] **discussion reply parent predicate relationship ownership**: discussion reply write chainのthread→discussion確認で手書きしている `discussion_id` equalityを `WhereBelongsTo` へ寄せ、relationship metadataとnested write scopeの分担をdecisions/sketchへ記録する。
+- [x] **parent activity bump model write**: issue/discussion/pull comment作成やanswer移動で既にload済みのparent rowをbuilder id updateではなく `model.Update` でtouchし、conditional/atomic writeとの分担をdecisions/sketchへ記録する。
+- [x] **label workspace visibility model scope**: shared-or-own workspace label条件の重複を `models.Label` のparameterized scopeへ集約し、label picker/route lookup/search filter/link replacementから `.Scope` で使う。visibility semanticsとarchived/kind条件の分担をdecisions/sketchへ記録する。
+- [x] **template machine datetime formatting**: production viewsの `<time datetime>` 生成をGo method直呼びからLaravel viewの `date` functionへ寄せ、human表示のlocalized `fmtTime` との分担をdecisions/sketchへ記録する。見た目とwire文字列は変えず、template変更なので `make test-storybook` を実行する。
+- [x] **scoped label uniqueness validation**: label create/updateのactive duplicate preflightをscope/kindを考慮した `model.Unique` へ寄せる。create時のarchived restore例外とupdate時のimmutable kind/scope、race-safeなaction sentinel errorの分担をdecisions/pitfallsへ記録する。
+- [x] **declarative database validation rules**: register username uniquenessとdiscussion category existenceを `model.Unique` / `model.Exists` へ寄せ、race-safeなaction側sentinel errorとの分担をdecisionsへ記録する。quiet filteringが必要なlabel idには適用しない。
+- [x] **form input typed binding boundary**: issue/discussion formの `label_id[]` quiet filteringとdiscussion replyの `thread_id` parsingがLaravel Go binder/validationへ移せるか検証する。移せる部分だけ型付きbindingへ寄せ、invalid静默dropやtextarea error付け替えなどproduction wire semanticsに必要なadapterはdecisions/pitfallsへ明記する。候補は `docs/sketch/ja/laravel-go-rearchitecture.md` のframework binding移行ログの続き。
+- [x] **API/CLI compatibility package boundary narrowing**: `/api/v1` machine compatibilityをproduction implementation、frozen wire contract、classic store adapter、future `routes/api.go` ownershipへ分ける。現状の依存分類は `docs/ja/decisions.md` の「API/CLI compatibility package boundary」参照。
+  - [x] **JSON wire DTO ownership の分離**: API server implementationからwire response DTOを `internal/apiwire` 相当へ分け、`internal/client`/`zatu` outputがserver package経由でclassic storeへ依存しないようにする。
+  - [x] **legacy contract type owner の抽出**: legacy entity/input/filter/error/validation vocabularyを `internal/legacycontract` へfrozen compatibility contractとして移し、`internal/store` 側はclassic implementation向けalias/delegateへ縮める。resourceごとにAPI/client/CLI boundaryの参照をowner packageへ切り替える。
+    - [x] **workspace contract vocabulary の抽出**: Workspace/WorkspaceInput、workspace validation、FieldError共通基盤、duplicate/last-workspace errorを `internal/legacycontract` へ移し、API/client/CLIのworkspace boundaryをowner package参照へ切り替える。
+    - [x] **issue/comment contract vocabulary の抽出**: Issue/Comment/ input/patch/list filter/status/search constantsとissue/comment validation、関連sentinel errorをowner packageへ移す。
+    - [x] **label contract vocabulary の抽出**: Label/LabelInput/kind constants/label validation/duplicate errorをowner packageへ移す。
+    - [x] **discussion contract vocabulary の抽出**: Discussion/Category/Thread/Comment/input/filter/format constants/validation/discussion sentinel errorsをowner packageへ移す。
+    - [x] **pull contract vocabulary の抽出**: PullRequest/PRComment/input/filter/merge metadata/status constants/validation/pull sentinel errorsをowner packageへ移す。
+    - [x] **shared account/moderation/error vocabulary の抽出**: User/APIToken/Moderation、ErrNotFound/ErrVersionConflictなどcross-resource sentinel errorをowner packageへ移す。
+  - [x] **production API implementation と classic store adapter の分離**: `internal/api` に混在する `NewLaravel` production read/write adapterと `NewClassic` legacy store backendをpackage boundaryへ分け、bootstrapがmachine compatibility以外のclassic persistenceへpackage-levelで到達しない形を検討する。
+    - [x] **workspace production adapter の抽出**: workspace read/writeを `internal/laravelapi` へ移し、handlerのworkspace分岐をnarrow backend呼び出しへ置き換える。
+    - [x] **issue/comment production adapter の抽出**: issue/comment read/writeを `internal/laravelapi` へ移し、handlerのissue/comment分岐をnarrow backend呼び出しへ置き換える。
+    - [x] **label production adapter の抽出**: label read/writeを `internal/laravelapi` へ移し、handlerのlabel分岐をnarrow backend呼び出しへ置き換える。
+    - [x] **discussion production adapter の抽出**: discussion/thread/reply read/writeを `internal/laravelapi` へ移し、handlerのdiscussion分岐をnarrow backend呼び出しへ置き換える。
+    - [x] **pull production adapter の抽出**: pull/comment/merge read/writeを `internal/laravelapi` へ移し、handlerのpull分岐とgit pin/merge orchestration ownerを整理する。
+    - [x] **bearer token production adapter の抽出**: API token lookupのproduction/classic分岐をbackend boundaryへ移し、`internal/api` からdatabase直接参照を外せるか判断する。
+  - [x] **`routes/api.go` ownership の再判断**: Laravel kernel上のAPI route化がCSRF/bearer auth/405/JSON error/body non-parse contractと両立するかをversion-matched docsで確認し、移すものとstdlib compatibility adapterに残すものを分ける。
+
+- [x] **workspace-less compatibility redirect の stateless handler 化**: `handlers/compatibility` のfallback保持struct/constructorを除き、stdlib redirect handlerをpackage-level factoryとして組み立て、`routes.Web` のtransitional compat dependencyを削る。
+
+- [x] **pull route registration の static wiring 化**: repo有無によるroutes conditional registrationをやめ、pull feature availabilityをmiddleware/service側でfail-closedに判定し、`routes.Web` とview funcsのstartup boolean配線を削る。
+
+- [x] **large resource handler の transitional dependencies 除去**: issues/discussions/pullsに残るrequestごとのprivate struct assemblingを除き、upstream Laravel Goらしいpackage-level action + `services.From` の形へ寄せる。
+  - [x] **issues handler dependencies の除去**: `handlers/issues` の `dependencies`/`handlersFrom` を除き、hub利用をevent endpoint内の `services.From` へ閉じ込める。
+  - [x] **discussions handler dependencies の除去**: `handlers/discussions` の同種のtransitional shapeをissuesと同じ方針で除去する。
+  - [x] **pulls handler dependencies の除去**: `handlers/pulls` の同種のtransitional shapeをissuesと同じ方針で除去する。
+
+- [x] **production legacy type dependency narrowing**: production handler/support/bootstrap から `internal/store` への残存依存を、type ownerごとにproduction support/model/actionsかexternal compatibility contractへ分ける。inventoryと分類は `docs/ja/decisions.md` の「production legacy type dependency」参照。
+  - [x] **legacy export wrapper の boundary 分離**: production markdown export本体はmodel projection専用に保ち、store-shaped classic/API/CLI wrapperとconversionを `internal/legacyconv` 側へ移して `internal/export -> internal/store` を切る。
+  - [x] **production i18n/message catalog ownership化**: locale catalog、message/field label、dynamic template funcs、JS dictionary、locale resolution/cookieの正をproduction supportへ移し、legacy `internal/web` はclassic wrapperとして使う。
+  - [x] **production markdown/form/auth/security helper ownership化**: markdown renderer、form body limit、auth validation/delay/next URL helper、security headersのproduction entry pointをsupport/bootstrap側へ移し、production handlerがhelper目的で `internal/web` をimportしないようにする。
+  - [x] **styled fallback の narrow production adapter化**: styled 404 fallbackがclassic `internal/web` handlerと `store.User` shapeを必要としない形へ縮小し、bootstrap/compatibilityからlegacy store型への依存を外す。
+  - [x] **storybook fixture の production model ownership化**: Laravel storybook fixtureが便利さのためにlegacy store DTOを使わず、model/fixture専用shapeまたはfactoryへ寄せる。
+- [x] **production bootstrap dependency surface narrowing**: upstream `bootstrap.Options()` / `services.New` の形に近づけ、zatudan固有のstartup contractだけをcmd/bootstrap境界へ残す。分類と移動可否は `docs/ja/decisions.md` の「production bootstrap dependency surface」を参照。
+  - [x] **logger injection の撤去**: production constructorから `Logger` / `NewWithLogger` を外し、storybookのsilent loggingはstorybook専用constructor内部へ寄せる。
+  - [x] **database dependency shape の統合**: `DatabaseURL` と `*db.DB` の重複注入を `bootstrap.Database` へまとめ、app.CloseがDB poolをcloseするownershipを明示する。
+  - [x] **storybook BasePath の内部化**: disk-backed view reloadに必要なrepository root推定をcaller側ではなくstorybook bootstrap側へ寄せ、production startup contractにBasePathを出さない。
+  - [x] **production legacy/API/static adapter composition の内部化**: styled 404 fallback、`/api/v1` compatibility、`/static` mountをcmdが個別に組み立てるのではなくbootstrapのproduction compositionへ寄せる。api token/repo/databaseだけをstartup contractとして渡す。
+  - [x] **pull repository interface の API/browser 統合**: JSON compatibility APIとbrowser serviceが同じ `gitrepo.PullOperations` を受け取れるようにし、`NewServer` でconcrete repoをbridgeする必要をなくす。
+  - [x] **bootstrap.Options shape の upstream 化**: static wiringとstartup overrideを分け、`Options` がmigration用の大きな `Dependencies` structを必要としない形へ近づける。
+- [x] **pull git repo interface ownership の整理**: pull workflowが必要とするgit操作interfaceを `services` packageからintegration owner側へ移し、`services/services.go` をupstream推奨のthin wiringへ寄せる。construction自体はCLI startup contract上cmd/bootstrap境界に残す。
+- [x] **production service/bootstrap ownership の整理**: upstream `services.New`/`services.From` patternに合わせ、SSE invalidation hubはservicesが構築するshared serviceへ寄せる。pull git repoはCLI flag/database path依存のoptional startup resolutionをservices.Newへ移せるかを判断し、bootstrap/services/cmdの注入境界をdecisionsへ記録する。
+- [x] **production handler/support 内の残存 store import の boundary cleanup**: label kind constantsは `models.LabelKind*`、author legacy conversionは `internal/legacyconv` を使い、production handler/supportからdirectな `internal/store` 依存をcompatibility bridgeへ限定する。
+- [x] **validation limits/moderation reasons の production ownership化**: browser/action側が参照するlength limitsとhide reasonsをlegacy `store` からproduction support packageへ移し、classic/API/CLIだけlegacy validation implementationを保持する。
+- [x] **pull comment input/merge metadata の production ownership化**: `store.PRCommentInput`/`store.PRMergeInfo`/`MergeGitTimeout` をproduction ownerへ移し、API/CLI boundaryだけlegacy DTOへ変換する。
+- [x] **pull input/filter/status constants の production ownership化**: `store.PRInput`/`store.PRListFilter` をproduction ownerへ移し、API/CLI boundaryだけlegacy DTOへ変換する。pull status constantsは `models.PullStatus*` 側を正にする。
+- [x] **pull entity projection の production model 化**: pull list/detail/conversation/file comment readをlegacy `store.PullRequest`/`store.PRComment`から `models.PullRequest`/`models.PullComment`へ寄せ、git diff helper・API/CLI・pull markdown exportのboundary conversionを明示する。
+- [x] **issue/discussion input/filter/patch/status constants の production ownership化**: `store.IssueInput`/`IssuePatch`/`ListFilter`/`DiscussionInput`/`DiscussionListFilter` と status/format/search constantsをproduction ownerへ移し、API/CLI boundaryだけlegacy DTOへ変換する。
+- [x] **markdown export の production model 化**: browser markdown endpointはlegacy DTO conversionを経由せず `models` projectionをrenderし、classic/API/CLIは明示的なlegacy wrapperを使う。
+- [x] **Discussion entity projection の production model 化**: discussion list/detail/thread/reply readはlegacy DTOではなく `models.Discussion` graphを使い、API/CLI/markdown export boundaryだけ変換する。
+- [x] **Issue entity projection の production model 化**: issue list/detail/comment readはlegacy `store.Issue`/`store.Comment`ではなく `models.Issue`/`models.Comment` を使い、markdown export/API/CLIなどlegacy wire boundaryだけ変換する。
+- [x] **user/API token の production model 化**: layout/error pageとtoken administrationのproduction readはlegacy `store.User`/`store.APIToken` projectionではなく `models.User` ベースを使い、API/CLI compatibility boundaryだけlegacy DTOへ変換する。
+- [x] **label model の production 直利用**: label management/resource form pickerはlegacy `store.Label` ではなく `models.Label` を使い、shared scopeのnil workspaceをproduction template/validationで扱う。API/CLI compatibilityだけlegacy DTO変換に留め、label inputはactions所有へ寄せる。
+- [x] **workspace model の production 直利用**: layout/nav/browser handlersはlegacy `store.Workspace` DTOではなく `models.Workspace` を使い、count aggregateはmodel methodでtemplate互換にする。API compatibilityだけwire DTO変換に留め、workspace inputもactions所有へ寄せる。
+- [x] **production domain sentinel error の actions 所有化**: version conflict、duplicate、moderation、pull transition/anchor/pinなどのsentinel errorをproduction actions側へ複製し、handlers/supportはactions errorを見る。`/api/v1` compatibilityだけはlegacy store sentinelとのdual mappingに留める。
+- [x] **production not-found error の Laravel 自然化**: production actions/support/handlers は legacy `store.ErrNotFound` ではなく `sql.ErrNoRows` を返し、API compatibilityだけはclassic store errorと両方を受けるadapterに留める。これを足場にdomain sentinel errorを段階的にlegacy storeから切り離す。
+- [x] **production bootstrap/legacy fallback の store 非依存化**: `bootstrap.OpenDatabase` と `cmd/zatudan` が legacy `Store` を組み立てない形へ寄せる。styled 404 fallback は Laravel auth user を使い、legacy session lookupをproductionで行わない。DB inspect/analyzeはstore methodではなくroot側のmaintenance actionから呼ぶ。
+- [x] **production API composition の store 非依存化**: `/api/v1` compatibility本体は `internal/api` に残すが、production mountは `api.NewLaravel` でlegacy storeをconstructorへ渡さない。classic standalone向けのstore fallbackは `api.NewClassic` へ明示的に分け、未使用になった `web.WithDatabase` bridgeとlegacy-store spyを撤去する。
+- [x] **database factories/testing fixture の自然化**: upstream Laravel Go skeleton にある `database/factories/` を追加し、User/Workspace/Issue/Discussion/PullRequest と post/reply graph を framework factory で作れるようにした。seeder testでの利用を開始し、今後の新規Laravel側testでは生SQLやlegacy store fixtureよりfactoryを優先する。
+- [x] **Laravel Go らしいリアーキテクチャ**: PR #158 で導入済みの strangler migration を土台に、Laravel Go で最初から書いた場合に近い skeleton layout / resource handler / services/actions 構成へ寄せる。固定軸は古典的 SSR とモダンブラウザ機能の利用で、Inertia/React 化は目的にしない。計画の正は `docs/sketch/ja/laravel-go-rearchitecture.md`。
+  - [x] **リアーキテクチャ計画の記録**: upstream `laravel/go` v0.3.0 skeleton、同梱 skills、version-matched framework docs を再確認し、現行構成との差分・再検討する decisions・段階計画を `docs/sketch/ja/laravel-go-rearchitecture.md` と `docs/ja/decisions.md` に記録する。
+  - [x] **bootstrap/routes/resources layout 分離**: `internal/laravelapp/app.go` の route table や app wiring を `bootstrap/`、`routes/`、root `resources/` へ behavior unchanged で移し、storybook/test の constructor も追従する。
+  - [x] **小さい resource handler package 化**: workspaces/auth/shell/preview/labels を `handlers/<resource>/` へ移し、handler struct 中心の monolith から package-level CRUD action 中心の構成へ寄せる。
+  - [x] **issues/discussions/pulls handler package化**: 大きい resource を `handlers/issues`、`handlers/discussions`、`handlers/pulls` へ分割し、custom verb 相当は sub-resource の意味で整理する。shared form/fragment helper の owner を決める。
+  - [x] **services/actions の導入**: store/repo/hub を `services.From` 経由に寄せ、comment mutation、moderation、pull merge/status/repair-pin などの multi-step operation を `actions/` へ切り出す。cmd/zatudan 起動処理との責務も見直す。
+  - [x] **legacy browser fallback の解体**: browser HTML の残存 ownership を inventory し、workspaceless compatibility redirect、JSON API composition、static assetsのresources/bootstrap分離は済み。production fallbackはstyled 404だけのnarrow adapterとし、classic renderer/template/storyはproduction所有物ではなくcomparison corpusとして残す判断を記録する。
+  - [x] **persistence/auth の再設計**: production persistence/authをLaravel model/action/session/seeder/query-builder境界へ移す。password hashのlogin-time bcrypt migration、remember-me、legacy session upgrade bridge撤去、browser/API/CLIの主要read/write統一、master/demo data seeding、change watcher action化、production schema bootstrapのLaravel migration baseline化、legacy sessions tableのproduction drop、legacy schema chainのroot `database/legacyschema`移動まで済み。他resourceのoptimistic concurrency/transaction ownership/changes atomic writeもinventory済み。
+  - [x] **API/test/storybook の整理**: `/api/v1` compatibility は `internal/api` ownerのまま Laravel API routesへ移さず、production mountはbootstrap infrastructureへ分離する。大型 `app_test.go` は resource feature test へ分割済みで、services.Store union削除、storybook fixtureStore narrowing、compiled host boundaryとminigo/x/storybook gapsのinventoryも済み。
 - [x] **Laravel Go 移植実験**: `docs/sketch/ja/laravel-go.md` の strangler fig 方針に沿って、Laravel front controller と fallback を動かし、小さい resource から段階移植する。完全移行ではなく実験的な vertical slice の検証から始める。
   - [x] **一次情報調査**: 公式 skeleton、pkg.go.dev、version-matched docs を `docs/sketch/ja/laravel-go.md` に整理する。
   - [x] **workspace vertical slice**: `/workspaces` 一覧・作成・削除確認/削除を Laravel handler + view に移し、それ以外の route を legacy fallback で維持する。
@@ -49,5 +132,367 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
   - [x] **Laravel error page parity slice**: migrated Laravel routes の 404/409/422/500 が framework generic page になっている差分を洗い出し、legacy styled error page 相当を Laravel view/custom error rendering で再現するか決めて実装する。
   - [x] **Laravel ORM/model 移行判断**: 既存 `internal/store` の system of record を維持するか、Unix timestamp schema conversion を含めて Laravel ORM へ移すかを実験結果から判断する。
 - [x] **minigo storybook 更新追従**: 最新の `x/storybook`（fixture generation 等）で全 story / app mount / export が動くことを確認し、古い制限由来の迂回実装や手順を素直な使い方へ整理する。見つかった upstream 側の不足は minigo issue へ返す。
+
+- [x] **bootstrap constructor surface の narrowing**: upstream skeleton の no-argument `bootstrap.Options()` に近づけつつ、zatudan 固有の startup contract だけを production composition 境界へ残す。現行 inventory と残差は `docs/ja/decisions.md` の「bootstrap constructor surface」参照。
+  - [x] **production/test constructor boundary の分離**: production runtime dependency struct から fallback handler injection を外し、genericな `New`/`NewWithDatabase` を test/comparison 用であることを明示する constructor 名へ分ける。
+  - [x] **`cmd/zatudan init` の migration ownership 分離**: init が comparison constructor を migration side effect のためだけに組み立てない形へ寄せ、app key/migration/close ownership を明示する。
+  - [x] **no-argument `bootstrap.Options` の残差判断**: static assets、API adapter、pull repo startup resolution、comparison fallbackのどれが upstream shape に乗らないかを分類し、乗る部分だけ `Options` へ移す。
+  - [x] **storybook constructor surface の narrowing**: storybook fixture専用constructorから未使用のcaller-supplied fallback引数を外し、comparison constructorとの公開面を分ける。
+  - [x] **static `bootstrap.Options` baseline の公開**: upstream shapeのno-argument Optionsをstatic wiring boundaryとして用意し、production startup inputsとの重複/残差を明示する。
+  - [x] **zatudan config customization の `Configure` hook 化**: prebuilt Configをやめ、laraveltest/env overrideが効くupstream shapeへ寄せる。
+  - [x] **Laravel seeder registration と laraveltest smoke harness**: seedersをupstream shapeでOptionsへ登録し、RefreshDatabase/SeedOnceを使う最小feature test経路を作る。
+
+- [x] **laraveltest harness 移行**: upstream skeletonの `tests.New` 経路を使い、custom httptest/bootstrap harnessをcanonical production routeのtestから順に置き換える。comparison fallback、trailing slash、API adapter、repo-dependent pullsなどproduction `Options` に乗らない境界は無理に移さない。
+  - [x] **read-only workspace fragment test の移行**: `/workspaces` とfragment/live wiring assertionsを `tests.New` + webtest assertionsへ寄せる。
+  - [x] **form/CSRF/auth feature test の移行境界 inventory**: redirect-back validation、cookie locale、login/registerのどれが `laraveltest` へ素直に乗るかを小さく分類し、乗るものだけ移す。
+  - [x] **login/register form flow の laraveltest 移行**: factory userとwebtest redirect/cookie assertionsで、restart/persistent DBやlegacy cookie境界を除く認証form testを小さく移す。
+  - [x] **logout/session cookie flow の laraveltest 移行判断**: tokenless same-origin logout、database session table、remember cookieのどこまでがin-memory harnessで検証できるかを分け、移せるものだけ移す。
+  - [x] **login/register成功時のsession cookie flow の laraveltest 移行判断**: `WithoutRedirects` response cookieとshared jarで即時login・cookie attributeを検証できるかを確認し、restart/rememberを除いて移す。
+  - [x] **register validation contract の laraveltest 移行**: table-driven validation redirect-backをfactory userと `AssertRedirectBackWithErrors` へ寄せ、password非flashとsanitized nextを保つ。
+  - [x] **label create validation/duplicate の laraveltest 移行**: master workspaceとmodel queryへ寄せ、archived shared label復元やpartial responseは別境界として残す。
+  - [x] **label partial POST の laraveltest 移行**: `WithHeader("X-Partial", "1")` で422 form fragmentとsuccess replacement contentを検証し、custom `postPartialForm` helper依存を減らす。
+  - [x] **label restore/version conflict の laraveltest 移行**: factory labelとproduction action/model queryでarchived restore・stale version conflictを検証し、legacy store setupを外す。
+  - [x] **issue create/edit validation の laraveltest 移行**: workspace/label/issue factory graphとredirect-back assertionsへ寄せ、stale versionやpartial responseは別境界として残す。
+  - [x] **issue stale/partial write の laraveltest 移行**: production action/factoryでstale version conflictと `X-Partial` create/edit form responseを検証し、custom harness依存を減らす。
+  - [x] **issue list/detail/write route の laraveltest 移行残り**: CRUD画面、filter/pagination、status/comment等のcustom harness使用をfactory graphとwebtest assertionsへ段階的に寄せる。
+  - [x] **discussion route の laraveltest 移行**: discussions/threads/replies/answers/moderationのcanonical routeをfactory graphとwebtest assertionsへ移し、SSE/comparison boundaryは残す。
+    - [x] **discussion list/create/edit/delete route の laraveltest 移行**: filter/pagination、form validation、partial POST、optimistic conflict、answer clearing、deleteをproduction action/model assertionへ移す。
+    - [x] **discussion detail/post/answer/moderation route の laraveltest 移行**: detail fragments、thread/reply create/edit/delete、answer mark、hide/unhide、markdown/canonical redirectを移す。
+      - [x] **discussion detail/fragments/post create の laraveltest 移行**: detail renderer、threads/replies fragments、thread/reply create validationとpartial appendを移す。
+      - [x] **discussion answer/moderation/markdown/canonical route の laraveltest 移行**: answer mark、thread/reply edit/delete/hide/unhide、markdown export、canonical workspace redirectを移す。
+  - [x] **stale validation/canonical workspace test の laraveltest 移行**: issue/discussion/comment/label editのstale validationとissue canonical workspace redirectをfactory graphとwebtest assertionsへ移す。
+  - [x] **label edit/archive route の laraveltest 移行残り**: label managementのlist/edit/update/archive/missing labelをfactory graphとwebtest assertionsへ移す。
+  - [x] **shell/preview stateless route の laraveltest 移行**: home/locale/markdown previewをfactory graphとwebtest assertionsへ移す。
+  - [x] **workspace create/list/delete route の laraveltest 移行**: workspace作成・件数list・CSRF negative・削除をfactory graphとwebtest assertionsへ移す。
+  - [x] **shell/workspace presentation auth route の laraveltest 移行**: layout user/nav/i18n/auth links/validation localeをfactory graphとwebtest assertionsへ移す。
+  - [x] **auth session/error page route の laraveltest 移行**: logoutとauthenticated error pageをfactory graphとwebtest assertionsへ移す。
+  - [x] **styled error route の laraveltest 移行**: canonical 404とCSRF styled errorをwebtest assertionsへ移す。
+
+- [x] **production-owned package test の legacy store fixture 除去**: actions/seeders testがschema初期化のためだけにclassic storeを使わないよう、Laravel migration baselineへ寄せる。
+
+- [x] **discussion post/moderation actions の query-builder 化**: answer mark、activity bump、hide/unhide、reply deleteのraw SQLをLaravel query builderへ寄せる。
+
+- [x] **issue/comment actions の query-builder 化**: status/patch/activity bump/delete/hideのsimple writeをLaravel query builderへ寄せる。
+
+- [x] **API token actions の query-builder 化**: token lookup/list/revokeのraw SQLをLaravel query builderへ寄せる。
+
+- [x] **pull comment actions の query-builder 化**: activity bump/delete/hide/unhideのsimple writeをLaravel query builderへ寄せる。
+
+- [x] **pull transition/merge reservation actions の query-builder 化**: delete/close/reopen/reserve/releaseのraw SQL writeをLaravel query builderへ寄せる。
+
+- [x] **change feed actions の query-builder 化**: changes insert/list/purgeのsimple read/writeをLaravel query builderへ寄せる。
+
+- [x] **discussion answer clear の query-builder 化**: format変更時のanswer解除をLaravel query builderへ寄せ、残るlabel link raw SQL boundaryを明文化する。
+
+- [x] **change high-water mark read の builder query 化**: `LatestChangeSeq`をbuilder query + raw aggregate expressionへ寄せる。
+
+- [x] **issue list EXISTS filter の builder query 化**: label/author/label-idのEXISTS predicateを`WhereExists`へ寄せる。
+
+- [x] **discussion reply chain EXISTS の builder query 化**: reply update/delete/hideのdiscussion chain predicateを`WhereExists`へ寄せる。
+
+- [x] **markdown export package の root ownership 化**: production model-only markdown exportを`internal/export`からroot `export`へ移す。
+
+- [x] **gitrepo integration package の root ownership 化**: pull request用git integrationを`internal/gitrepo`からroot `gitrepo`へ移す。
+
+- [x] **password credential primitive の support ownership 化**: Argon2id legacy migration/bcrypt/token primitiveを`internal/auth`から`support/passwordauth`へ移す。
+
+- [x] **live update contract package の root ownership 化**: SSE invalidation hint/hubを`internal/events`からroot `liveupdates`へ移し、framework event概念と分離する。
+
+- [x] **pull merge lease predicate の builder query 化**: merge reservation expiryのOR predicateを`WhereGroup`へ寄せる。
+
+- [x] **demo seed の production model/query-builder 化**: `EnsureDemoData`をplain SQL compatibility implementationからmodel/query-builder経路へ切り替える。
+
+- [x] **master seeder existence check の model query 化**: workspace/category empty checkをmodel queryへ寄せる。
+
+- [x] **production/internal dependency boundary の architecture test 化**: production root packagesがfrozen classic/machine compatibility internalsへ依存しないことを`go list`で固定する。
+
+- [x] **CLI test fixture の production seed/action 化**: `internal/cli` testsがfixture準備とtoken検証にfrozen classic storeを使わないようにする。
+
+- [x] **custom harness fixture の production action 化（non-pull）**: auth/compat/validation/SSE detail testsのfixture投入をproduction actions/modelsへ寄せ、legacy storeはcomparison construction専用に残す。
+
+- [x] **CLI local database preparation の master seed 化**: `zatu` local modeがfresh DBでもproduction master dataを持つようにする。
+
+- [x] **pull custom harness master seed の production seeder 化**: repo-dependent harnessのmaster data準備をlegacy store methodからproduction seederへ寄せる。
+
+- [x] **legacy password auth fixture の model insert 化**: password migration testsのlegacy user fixtureをraw SQLからproduction model insertへ寄せる。
+
+- [x] **README architecture inventory の Laravel Go 更新**: production root ownershipとfrozen classic/machine compatibility boundaryをREADMEへ反映する。
+
+- [x] **pull custom harness fixture の production action/model 化**: repo-dependent harnessをcustomのまま残しつつ、pull/comment/merge reservation fixtureとassertion readをproduction actions/modelsへ移す。
+
+- [x] **SSE custom harness fallback の production fallback 化**: fallbackを観測しないSSE testsからclassic internal/web constructionを外す。
+
+- [x] **client API fixture backend の production migration/action 化**: `internal/client` testsのAPI server fixtureをlegacy store schema/seed/writeからLaravel migration+production seed/actionへ移す。
+
+- [x] **production API adapter fixture の migration/action 化**: `internal/api` production adapter testsをlegacy store schema/seed/writeからLaravel migration+production seed/actionへ移す。
+
+- [x] **storybook fixture DB write の query-builder 化**: `internal/laravelstory` のfixed-ID fixture投入をraw SQLからquery-builder `db.Values`へ寄せる。
+
+- [x] **static asset routing の Laravel route 化**: exact `/static/*` assetをouter stdlib mountからproduction route tableへ移し、unknown pathのstyled fallbackとimmutable cache contractを保つ。
+
+- [x] **storybook compiled host boundary の再評価**: resources/handlers分離後も `internal/laravelstory` が必要かを実験し、direct source interpretation可否をdecisionsへ記録する。
+
+- [x] **resource route model lookup の `model.FromRoute` 化**: issue/discussion/pull detail・nested comment lookupのmanual path param parseをframework route model lookupへ寄せ、canonical redirect/error contractを保つ。
+
+- [x] **workspace route lookup の `model.FromRouteBy` 化**: `{workspace}` slug解決をproduction route model lookupへ寄せ、counts付きworkspace readと404 contractを保つ。
+
+- [x] **production test assertion read の model/query-builder 化**: seeder testのtable clearとlegacy password migration assertionのraw SQLをframework read/writeへ寄せる。
+
+- [x] **workspace-scoped route table の prefix group 化**: 59件の `/w/{workspace}` repetitionをLaravel routing prefix groupへ寄せ、route name/URL/middleware contractを保つ。
+
+- [x] **pull route table の nested prefix group 化**: feature middleware group内の `/pulls` repetitionをnested prefix groupへ寄せ、route name/URL/middleware contractを保つ。
+
+- [x] **workspace resource route table の nested prefix group 化**: scoped group内のissues/discussions/labels repetitionをnested prefix groupへ寄せ、route name/URL contractを保つ。
+
+- [x] **view helper URL/ref function ownership の support 化**: viewfuncsがhandlers/issues・handlers/pullsへ依存しないよう、filter-preserving URL builderとref短縮helperをsupport load/git packageへ移す。
+
+- [x] **resource route name prefix group 化**: issues/discussions/labels/pullsのrepetitive route nameをnested routerのName prefixへ寄せ、最終name文字列を保つ。
+
+- [x] **workspace collection route table の prefix group 化**: `/workspaces` collection registrationのpath/name repetitionをnested prefix+Name prefixへ寄せ、scoped delete contractは変えない。
+
+- [x] **label link sync の model/query-builder 化**: issue/discussion label pivot syncのraw INSERT OR IGNORE/DELETEをbuilder/model queryへ寄せ、quiet filtering・archived link保持・duplicate input contractを保つ。
+
+- [x] **schema object listing の query-builder 化**: production maintenanceのsqlite_master readをbuilder queryへ寄せ、ANALYZEだけSQLite operational boundaryとして残す。
+
+- [x] **classic demo seed SQL の internal compatibility 化**: plain-SQL demo seedをroot database/demoseedからinternal/store compatibility implementationへ移し、production root側をmodel/query-builder ownerだけにする。
+
+- [x] **production demo seed implementation の seeders ownership 化**: model/query-builder demo corpusを`database/demoseed`から`database/seeders`へ移し、upstream seeder layoutへ寄せる。
+
+- [x] **route integer parameter parse の `Request.PathInt` 化**: resource/sub-resource handlerに残るmanual `strconv.ParseInt(PathValue)`をframework helperへ寄せ、404 contractを保つ。
+
+- [x] **resource list query の framework pagination 化**: issues/discussions/pullsのmanual count+limit/offsetを`Builder.Paginate`へ寄せ、filter/eager-loading/page cap contractを保つ。
+
+- [x] **numeric route parameter constraint 化**: id/cid/tidをrouting.Number constraintでrouter layerへ寄せ、non-numeric 404 contractを保つ。
+
+- [x] **seeder existence write の `FirstOrCreate` 化**: master labelとdemo userのcount+createをframework idempotent writeへ寄せ、seed contractを保つ。
+
+- [x] **runtime bcrypt auth の framework hash 化**: login/register/legacy migrationのbcrypt verify/make/rehashを`go.laravel.com/hash`へ寄せ、argon2id compatibilityを保つ。
+
+- [x] **bcrypt credential check の `auth.Validate` 化**: users providerをname loginへ登録し、bcrypt検証/rehashをframework guardへ委譲しつつlegacy Argon2id fallbackを残す。
+
+- [x] **bcrypt compatibility helperのfrozen internal分離**: production-owned seed/testをframework hashへ寄せ、legacy bcrypt helperを`support/passwordauth`からinternal compatibilityへ移す。
+
+- [x] **pull route model bindingの直接利用**: pull detail/edit/status/pin repairのmanual path parse+ID lookupを`pullload.PullFromRoute`へ寄せる。
+
+- [x] **workspace-scoped mutation route binding**: issue/discussion edit/delete/eventsのmanual path parse+workspace lookupをsupport loaderのscoped `FromRoute`へ寄せる。
+
+- [x] **label route model bindingの共有化**: label edit/archiveのmanual path parse+scope checkを`labelload`のvisible-scope `FromRoute`へ寄せる。
+
+- [x] **API token persistenceのmodel化**: api_tokensのcreate/resolve/list/delete read-writeを`models.APIToken`とrelationship eager loadへ寄せ、plaintext非保持contractを保つ。
+
+- [x] **label link attachのrelationship化**: 検証済みlabel IDのpivot insertを`model.Attach`へ寄せ、archived-link retention用のcustom deleteは残す。
+
+- [x] **issue comment writeのmodel builder化**: comment update/delete/hideとparent issue touchのtable queryをtype-aware model builderへ寄せる。
+
+- [x] **pull comment writeのmodel builder化**: pull comment update/delete/hideとparent pull touchのtable queryをtype-aware model builderへ寄せる。
+
+- [x] **discussion post writeのmodel builder化**: thread/reply/answer/moderation writeのtable queryをtype-aware model builderへ寄せ、correlated chain subqueryだけraw queryに残す。
+
+- [x] **workspace/label writeのmodel builder化**: workspace countとlabel optimistic updateのtable queryをtype-aware model builderへ寄せる。
+
+- [x] **issue/discussion writeのmodel builder化**: status/update/patch/answer-clearのtable queryをtype-aware model builderへ寄せ、optimistic concurrencyとconditional timestampを保つ。
+
+- [x] **pull state writeのmodel builder化**: pull update/delete/close/reopen/merge completionをtype-aware model builderへ寄せ、reservation lease writeだけraw queryに残す。
+
+- [x] **demo seed pivotのrelationship化**: demo issue-label pivot insertをmodel.Attachへ寄せる。
+
+- [x] **timeline readのrelationship化**: issue/pull commentとdiscussion thread readをmodel.Related経由へ寄せる。
+
+- [x] **change feed persistenceのmodel化**: changes tableのinsert/list/purgeをmodel builderへ寄せ、aggregate high-water markだけraw queryに残す。
+
+- [x] **issue list filterのrelationship化**: label/author filterのcorrelated subqueryをWhereHasへ寄せる。
+
+- [x] **comment/thread createのCreateRelated化**: issue/pull commentとdiscussion thread/reply creationをmodel.CreateRelatedへ寄せる。
+
+- [x] **discussion reply chainのrelationship化**: reply writeのcorrelated raw EXISTSをWhereHas(thread)へ寄せる。
+
+- [x] **label retention subqueryのmodel化**: archived label subqueryをmodel.Selectへ寄せ、pivot deleteだけdynamic table boundaryに残す。
+
+- [x] **auth viewのnamed route化**: routePath helperを追加し、login/register viewのURL生成をnamed routeへ寄せる。
+
+- [x] **layout navigationのnamed route化**: layout内のresource/auth/locale linkとlogout actionをroutePathへ寄せる。
+
+- [x] **issue list/form/delete viewのnamed route化**: issue collection/show/create/events/destroyへのstatic pathをroutePathへ寄せる。
+
+- [x] **issue detail viewのnamed route化**: detail/edit/status/markdown/delete/comment store pathをroutePathへ寄せる。
+
+- [x] **server-side routePath ownershipの抽出**: relative named route helperをsupport/routepathへ分離し、issue status redirectへ適用する。
+
+- [x] **discussion list/form/delete viewのnamed route化**: discussion collection/show/create/events/destroyへのstatic pathをroutePathへ寄せる。
+
+- [x] **discussion detail viewのnamed route化**: detail/edit/markdown/delete/answer/post create pathをroutePathへ寄せる。
+
+- [x] **workspace viewのnamed route化**: workspace collection/create/events/fragment/issue/delete pathをroutePathへ寄せる。
+
+- [x] **label viewのnamed route化**: label collection/store/edit/archive pathをroutePathへ寄せる。
+
+- [x] **pull viewのnamed route化**: pull collection/show/create/files/events/edit/merge/status/repair/comment pathをroutePathへ寄せる。
+
+- [x] **issue comment mutation redirectのnamed route化**: issue comment create/delete/hide redirectをroutepathへ寄せる。
+
+- [x] **issue mutation URLのnamed route化**: issue create/store/edit/update/destroyのserver-side URLをroutepathへ寄せる。
+
+- [x] **pull state mutation redirectのnamed route化**: pull status/repair/merge redirectをroutepathへ寄せる。
+
+- [x] **pull comment mutation redirectのnamed route化**: pull comment create/delete/hide redirectをroutepathへ寄せる。
+
+- [x] **discussion mutation URLのnamed route化**: discussion create/store/edit/update/destroyのserver-side URLをroutepathへ寄せる。
+
+- [x] **discussion nested mutation redirectのnamed route化**: discussion post/reply/answer/hide/delete redirectをroutepathへ寄せる。
+
+- [x] **issue comment form URLのnamed route化**: issue comment edit/delete form action/cancelをroutepathへ寄せる。
+
+- [x] **pull comment form URLのnamed route化**: pull comment edit/delete form action/cancelをroutepathへ寄せる。
+
+- [x] **discussion post form URLのnamed route化**: discussion thread/reply edit/delete form action/cancelをroutepathへ寄せる。
+
+- [x] **discussion detail URL helperの重複排除**: 未使用のhardcoded discussionload.URLとwrapperを削除する。
+
+- [x] **label mutation URLのnamed route化**: label store/update/archive redirectとedit form actionをroutepathへ寄せる。
+
+- [x] **workspace entry redirectのnamed route化**: workspace create/home redirectをroutepathへ寄せる。
+
+- [x] **pull mutation URLのnamed route化**: pull create/edit/updateのserver-side URLをroutepathへ寄せる。
+
+- [x] **issue list query URLのnamed route化**: issue status/label/page/fragment query URL生成をroutepathへ寄せる。
+
+- [x] **pull list query URLのnamed route化**: pull status/page query URL生成をroutepathへ寄せる。
+
+- [x] **discussion list query URLのnamed route化**: discussion filter/page/fragment query URL生成をroutepathへ寄せる。
+
+- [x] **pull file line URLのnamed route化**: diff line comment open URLのbaseをroutepathへ寄せる。
+
+- [x] **discussion category filter URLのnamed route化**: category badge linkをroutepathのquery paramsへ寄せる。
+
+- [x] **shared comment action URLのnamed route化**: issue/pull comment edit/hide/unhide/deleteリンクをroutepathへ寄せる。
+
+- [x] **discussion post action URLのnamed route化**: thread/reply edit/hide/unhide/deleteリンクをroutepathへ寄せる。
+
+- [x] **detail live list URLのnamed route化**: issue/discussion detailのdata-live-listをroutepathへ寄せる。
+
+- [x] **workspace destroy route binding/redirectの整理**: workspace削除をFromRoute bindingとnamed redirectへ寄せる。
+
+- [x] **pull create form URLのnamed route化**: pull create form action/cancelをroutepathへ寄せる。
+
+- [x] **live fragment endpointのnamed route化**: detail live-updateのfragment URLをbase path連結から個別named routeへ寄せる。
+
+- [x] **detail auxiliary linkのroute base化**: detail label filter/login nextリンクのpath baseをnamed routeへ寄せる。
+
+- [x] **markdown issue reference URLのnamed route化**: production markdownのissue参照link生成をroutepathへ寄せる。
+
+- [x] **change high-water markのmodel aggregate化**: changes.seqのMAX集計をmodel builder aggregateへ寄せる。
+
+- [x] **discussion nested route lookupのrelationship query化**: thread/reply編集系のroute lookupを全件eager load+scanからrelationship queryへ寄せる。
+
+- [x] **pull merge lease writeのmodel builder化**: merge reservation acquire/releaseをtype-aware model builderへ寄せ、updated_at非touchを保つ。
+
+- [x] **canonical workspace redirectのcurrent route generation化**: cross-workspace redirectをpath prefix連結からmatched named route生成へ寄せる。
+
+- [x] **label link replacementのrelationship sync化**: dynamic pivot deleteをrelationship read/detach/attachへ寄せ、archived retentionを保つ。
+
+- [x] **error page classificationのroute name化**: localized error key選択をURL path文字列匹配からmatched route nameへ寄せる。
+
+- [x] **hide reason入力のdeclarative validation化**: comment moderation endpointのhide reasonをframework validationへ寄せる。
+
+- [x] **enum mutation入力のdeclarative validation化**: status/archive/answer/merge methodのfinite vocabularyをframework validationへ寄せる。
+
+- [x] **fragment ID query parsingの共通化**: live fragment endpointのids解析をissue/discussion/pullで共有する。
+
+- [x] **markdown preview URLのroute生成化**: markdown-editor.jsのlocation path推測をserver-rendered named route URLへ置き換える。
+
+- [x] **markdown preview入力境界の確認**: global TrimStringsによりframework bindingへ移せないことを確認し、whitespace regression testで固定する。
+
+- [x] **pull files redirectのnamed route化**: anchored comment作成後のfiles URLをdetail path連結からpulls.files routeへ寄せる。
+
+- [x] **locale endpoint判定のroute name化**: lang redirect回避判定を `/locale` path文字列からmatched routeへ寄せる。
+
+- [x] **production authURL template funcの退役**: named route query生成へ移行済みの未使用helperをviewfuncsから外す。
+
+- [x] **preview workspace lookupのroute model binding化**: scoped previewのslug再検索をFromRouteByへ寄せ、count不使用を保つ。
+
+- [x] **discussion list queryのframework binding化**: answered/sort/pageの forgiving query parseを `QueryInto` validationへ寄せる。
+
+- [x] **issue list queryのframework binding化**: status/sort/page/labelの forgiving query parseを `QueryInto` validationへ寄せ、search queryとのstatus優先順位を保つ。
+
+- [x] **pull list queryのframework binding化**: status/sort/pageのquery parseを `QueryInto` validationへ寄せ、unknown statusの404を保つ。
+
+- [x] **list fragment query生成のroute params化**: issue/discussion fragment URLのquery文字列切り出しをurls.Params共有へ寄せる。
+
+- [x] **discussion replies thread queryのdeclarative validation化**: required thread idのparse/min checkを `QueryInto` へ寄せ、legacy 400 keyを保つ。
+
+- [x] **issue comment write scopeのrelationship query化**: update/delete/hideのissue_id手動条件を `model.Related(...,"comments")` へ寄せる。
+
+- [x] **pull comment write scopeのrelationship query化**: update/delete/hideのpr_id手動条件を `model.Related(...,"comments")` へ寄せる。
+
+- [x] **discussion thread write scopeのrelationship query化**: thread update/delete/hide/answerのdiscussion_id手動条件を `model.Related(...,"threads")` へ寄せる。
+
+- [x] **discussion reply write scopeのrelationship query化**: reply root scopeをthread relationshipへ寄せ、残るanswer clearのthread scopeも揃える。
+
+- [x] **issue workspace scopeのrelationship query化**: list/detail/patchのworkspace_id手動条件をworkspace `issues` relationshipへ寄せる。
+
+- [x] **discussion workspace scopeのrelationship query化**: list/detail lookupのworkspace_id手動条件をworkspace `discussions` relationshipへ寄せ、issue残差も揃える。
+
+- [x] **form trim二重実装の整理**: auth/label formの手動TrimSpaceをglobal TrimStrings middlewareへ一元化する。
+
+- [x] **list search query trimのmiddleware一元化**: issue/discussion/pull listの手動TrimSpaceをglobal query transformへ寄せる。
+
+- [x] **draft cleanup cookie付与のhelper統一**: issue/discussion formの手動cookie literalを `draft.WithCookie` へ寄せる。
+
+- [x] **pull file comment query URLのroute params化**: diff行comment URLのurl.Values手動連結を `pulls.files` named route paramsへ寄せる。
+
+- [x] **legacy AuthURL helperのfrozen webへの移動**: production supportからclassic-only query連結helperを下げる。
+
+- [x] **classic locale middleware/endpointのfrozen webへの移動**: stdlib WithLocale/SetLocale/context stateをproduction uimessagesからinternal/webへ下げる。
+
+- [x] **pull open-line queryのframework binding化**: path/line/sideのforgiving parseを `QueryInto` へ寄せ、invalid sideの非表示を保つ。
+
+- [x] **label archive inputのframework binding化**: manual FormValue受けを `ValidateInto` へ寄せ、invalid enumのlegacy 400を保つ。
+
+- [x] **discussion nested route model binding**: thread/reply編集系のPathInt抽出をrelationship `FromRoute` へ移す。
+
+- [x] **discussion answer targetのrelationship route binding化**: `{cid}` のmanual parseをやめ、対象threadをdiscussion配下でbindする。
+
+- [x] **path-derived ResolveLocale wrapperの退役**: production error/fallback/internal callerをexplicit route boolean版へ寄せる。
+
+- [x] **label link replacementのrelationship Sync化**: archived retained setをdesired keysへ畳み込み、manual detach/attach diffをframework syncへ移す。
+
+- [x] **workspace resource creationのCreateRelated化**: issue/discussion insertのworkspace foreign key assignmentをrelationshipへ移す。
+
+- [x] **workspace label creationのCreateRelated化**: workspace scoped label insertをWorkspace labels relationshipへ移し、shared labelだけstandalone createへ残す。
+
+- [x] **Accept-Language parser ownershipのshared化**: frozen web専用export/testをやめ、production uimessagesの内部testへ移す。
+
+- [x] **legacy ParsePage helperの退役**: framework query bindingへ移行後にunusedとなったmanual parserを削除する。
+
+- [x] **simple model updateのautomatic touch化**: unconditional `updated_at` 手動代入をbuilder touchへ委譲する。
+
+- [x] **zatu local backend の legacy store embedding 除去**: localBackendが全Backend methodをproduction load/actionでimplement済みかを確認し、embedded fallbackとschema ownership残差を小さく外す。
+- [x] **zatu local CLI testsのproduction backend化**: localOptionsがclassic store seamへ寄っている既存testを default localBackend へ段階移行し、frozen output/error contractの差分を分類する。
+- [x] **classic comparison API constructor boundary の分離判断**: `internal/api` に残る `NewClassic` / classic合成adapterと `NewLaravel` production adapterのpackage boundaryを inventory し、移せる最小単位だけ分ける。
+- [x] **classic storybook の legacycontract alias identity 修正**: minigoが `[]store.Label` と `[]legacycontract.Label` を別型扱いしてstorybook全体が落ちるため、classic fixture literalのowner typeを寄せて `make test-storybook` を復旧する。
+- [x] **mutation redirect fragment の response helper 化**: comment/thread/post mutationのPRG redirectでdetail URLへ `#comment-N` / `#thread-N` を手動連結している箇所を `Response.WithFragment` へ寄せ、Location文字列とstatus/anchor contractを変えない。cancel linkやview modelのhrefはresponse redirectではないため対象外にする判断をdecisions/sketchへ記録する。
+- [x] **label ownership ordering の framework ordering 化**: visible label name lookupでworkspace own rowをshared rowより先に選ぶ raw orderingを `InOrderOf` + id tie-breakへ寄せ、visible scope外のworkspaceが混ざらない前提と選択contractをdecisions/sketchへ記録する。
+- [x] **created_at ordering の Latest/Oldest 化**: production model queryのcreated_at明示 `OrderBy`/`OrderByDesc` をframeworkの `Latest`/`Oldest` へ寄せ、list sortとtimeline order、id tie-breakを変えない。単なる命名置換で意味が薄れる箇所は残すか判断しdecisions/sketchへ記録する。
+- [x] **existence probe の Exists 化**: 存在確認だけに `Count`/`First` を使っているproduction model queryをframeworkの `Exists` へ寄せ、not-found/optimistic-concurrency contractを変えない。workspace削除制限のように件数そのものが意味を持つ箇所は `Count` に残す判断をdecisions/sketchへ記録する。
+- [x] **workspace route key の RouteKeyName 化**: Workspaceのcanonical route keyを `RouteKeyName` でslugへ宣言し、route lookupとmodelを既に持つnamed route生成をframeworkのmodel route keyへ寄せる。raw path valueや入力slugしか持たない境界は文字列のまま残し、URL contractを変えない判断をdecisions/sketchへ記録する。
+- [x] **simple equality predicate の WhereEq/OrWhereEq 化**: production query builderの固定 `=` predicateをframeworkの `WhereEq`/`OrWhereEq` へ寄せる。範囲比較やraw SQL、case-insensitive searchなどexact equivalentでないpredicateは残し、query contractを変えない判断をdecisions/sketchへ記録する。
+- [x] **simple comparison predicate の WhereGt/Lt/Le 化**: production query builderの単純な範囲比較をframeworkのcomparison helperへ寄せる。conditional CASEやraw SQL expressionなどexact equivalentでないpredicateは残し、merge lease/change feed contractを変えない判断をdecisions/sketchへ記録する。
+- [x] **merge lease predicate の model scope 化**: pull delete/close/reserve/mergeに重複するactive merge lease否定条件を `models.PullRequest` parameterized scopeへ集約する。leaseのnull/expired semantics、statusやtoken条件はscopeへ入れない判断をdecisions/sketchへ記録する。
+- [x] **discussion answer predicate の scope reuse**: relationship aggregate用のanswered scopeをplain model scopeへ切り出し、answer mark/clear write queryでも再利用する。is_answer以外のdiscussion ownershipやformat判定はscopeへ入れない判断をdecisions/sketchへ記録する。
+- [x] **title/body search predicate の model scope 化**: issue/pull/discussion listで重複するcase-insensitive title/body substring predicateを各modelのparameterized scopeへ集約する。SQL LIKE wildcard semanticsへ変えずraw expressionを残す判断をdecisions/sketchへ記録する。
+- [x] **単腕conditional query clause の Builder.When 化**: expected version、optional list filter、workspace count projectionなど「条件が真のときだけ1つのclauseを足す」query構築をframeworkの `When` へ寄せる。if/elseやloop、複数候補から状態を選ぶ分岐は対象外にする判断をdecisions/sketchへ記録する。
+- [x] **label visibility scope の grouping ownership 正規化**: `LabelVisibleInWorkspace` 内の手動 `WhereGroup` を取り除き、`.Scope` の自動groupingへ委譲する。直接ORをbuilderへ書く特殊caseではないことをdecisions/sketchへ記録する。
+- [x] **pull open state predicate の model scope 化**: close/reserve/merge/list defaultで共有するopen pull条件を `PullRequestOpen` scopeへ集約する。closed/mergedのfilterやerror classificationはscopeへ入れない判断をdecisions/sketchへ記録する。
+- [x] **active label predicate の model scope 化**: link validation/name lookup/demo seedingで共有するarchivedでないlabel条件を `LabelActive` scopeへ集約する。管理画面のdynamic archived filterとvalidation ruleは対象外にする判断をdecisions/sketchへ記録する。
+- [x] **API token primary key delete の model.Delete 化**: hash idだけを持つtoken revokeをbuilder queryではなくframeworkのmodel deleteへ寄せる。relationship-scoped deleteやconditional deleteは対象外にし、missing semanticsの翻訳をdecisions/sketchへ記録する。
+- [x] **nullable workspace equality の WhereEq nil pointer 化**: label restore lookupのshared-or-owned workspace分岐をframeworkのnil equality semanticsへ寄せる。explicit shared-only queryは `WhereNull` のまま残す判断をdecisions/sketchへ記録する。
+- [x] **primary key read の Builder.Find 化**: production model queryでprimary key equality + `First` を行うreadをframeworkの `Builder.Find`/`model.Find` へ寄せ、relationship-scoped readでも同じlookup vocabularyを使う。write predicate、existence probe、id以外のlookupは対象外にする判断をdecisions/sketchへ記録する。
+- [x] **label kind predicate の model scope 化**: label validation/link validation/picker/search/seedingに重複するkind equalityを `models.Label` parameterized scopeへ集約する。archivedやvisibilityと合成せず、validation rule APIなどscopeを受け取れない境界は残す判断をdecisions/sketchへ記録する。
+- [x] **merge reservation ownership predicate の model scope 化**: pull merge release/mark mergedに重複するmerge_token ownership equalityを `models.PullRequest` parameterized scopeへ集約する。open statusやinactive leaseとの合成はcallerへ残し、error classificationのrow inspectionは対象外にする判断をdecisions/sketchへ記録する。
+- [x] **workspace ByID lookup の Builder.Find 化**: `support/workspace` のdynamic column helper経由になっているid lookupをframeworkの `Builder.Find` へ寄せ、slug lookup/route lookupとの分担を明確化する。slugはroute keyでもprimary keyではないためexplicit equalityを残す判断をdecisions/sketchへ記録する。
+- [x] **label create の FirstOrCreate 化**: `CreateLabel` のlookup-or-insertをframeworkのrace-safeな `model.FirstOrCreate` へ寄せ、archived label restoreのconditional updateはdomain writeとして残す。workspace ownershipはrelationship writeではなくidentity attributesとして扱う判断をdecisions/sketchへ記録する。
+- [x] **activity sort ordering の model scope 化**: issue/discussion/pull listに重複するnewest/oldest orderingとid tie-breakerをmodel scopeへ集約する。固定のchronological eager loadingやfrozen classic comparison storeは対象外にする判断をdecisions/sketchへ記録する。
+- [x] **user name predicate の model scope 化**: token administration、legacy password migration、issue author searchに重複するusers.name equalityを `models.User` parameterized scopeへ集約する。framework auth内部のcredential lookupやcase-insensitive label検索は対象外にする判断をdecisions/sketchへ記録する。
+- [x] **workspace slug predicate の model scope 化**: delete/support lookup/demo seedingに重複するworkspaces.slug equalityを `models.Workspace` parameterized scopeへ集約する。slugはroute keyだがprimary keyではないため `Find` 化はせず、`FromRoute`/`Find`/slug scopeの分担をdecisions/sketchへ記録する。
 
 Guides referenced below are in the `modern-web-guidance` catalog (`.agents/skills/modern-web-guidance/`): run `npx -y modern-web-guidance@latest retrieve "<id>"` before implementing. Prefer declarative HTML/CSS; JavaScript is allowed only when its behavior can be verified via the storybook (`docs/ja/decisions.md` "JavaScript 方針") — entries marked **JS** need a `/static/` external file (CSP `script-src 'self'`; inline `<script>` stays blocked). When the first JS file lands, update the "No JavaScript." claim in `layout.html`'s footer.

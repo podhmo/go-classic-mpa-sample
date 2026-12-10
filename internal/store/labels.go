@@ -12,6 +12,7 @@ import (
 	"database/sql"
 	"errors"
 
+	"github.com/podhmo/go-classic-mpa-sample/internal/legacycontract"
 	sqliteDriver "modernc.org/sqlite"
 	sqlite3 "modernc.org/sqlite/lib"
 )
@@ -24,37 +25,14 @@ func isUniqueViolation(err error) bool {
 }
 
 const (
-	KindLabelIssue      = "issue"
-	KindLabelDiscussion = "discussion"
+	KindLabelIssue      = legacycontract.KindLabelIssue
+	KindLabelDiscussion = legacycontract.KindLabelDiscussion
 )
 
-// ErrDuplicateLabel reports a create/update that would produce a second
-// label with the same kind, name and scope.
-var ErrDuplicateLabel = errors.New("store: label already exists")
+var ErrDuplicateLabel = legacycontract.ErrDuplicateLabel
 
-// Label is a named, colored tag that can be attached to issues or
-// discussions, depending on Kind. WorkspaceID is 0 for shared master
-// labels. Archived labels keep their attachments but are hidden from
-// pickers and filters.
-type Label struct {
-	ID          int64
-	WorkspaceID int64 // 0 means master data shared by all workspaces
-	Kind        string
-	Name        string
-	Color       string // CSS hex color, e.g. "#d73a4a"
-	Version     int64
-	Archived    bool
-}
-
-// LabelInput carries validated form values for create/update. Kind and
-// scope are fixed at creation and not part of the input.
-type LabelInput struct {
-	Name  string
-	Color string
-	// ExpectedVersion is 0 for an unconditional update; positive values
-	// make the update conditional on the row still carrying that version.
-	ExpectedVersion int64
-}
+type Label = legacycontract.Label
+type LabelInput = legacycontract.LabelInput
 
 func scanLabel(s scanner) (*Label, error) {
 	var l Label

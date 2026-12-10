@@ -1,13 +1,11 @@
 package store
 
+import "github.com/podhmo/go-classic-mpa-sample/internal/legacycontract"
+
 const (
-	// DefaultListPerPage is the HTML list page size.
-	DefaultListPerPage = 20
-	// MaxListPage bounds accepted page numbers so huge query values cannot
-	// overflow pagination arithmetic.
-	MaxListPage = 1_000_000
-	// MaxListPerPage bounds accepted page sizes for the same reason.
-	MaxListPerPage = 1_000_000
+	DefaultListPerPage = legacycontract.DefaultListPerPage
+	MaxListPage        = legacycontract.MaxListPage
+	MaxListPerPage     = legacycontract.MaxListPerPage
 )
 
 // normalizePage applies the list endpoint defaults and rejects absurd page

@@ -1,0 +1,567 @@
+package issues
+
+import (
+	"errors"
+	"fmt"
+	"net/http"
+	"strconv"
+	"time"
+
+	"github.com/podhmo/go-classic-mpa-sample/models"
+	"go.laravel.com/validation"
+	"go.laravel.com/validation/rule"
+	lweb "go.laravel.com/web"
+
+	"github.com/podhmo/go-classic-mpa-sample/actions"
+	"github.com/podhmo/go-classic-mpa-sample/export"
+	"github.com/podhmo/go-classic-mpa-sample/liveupdates"
+	"github.com/podhmo/go-classic-mpa-sample/resources"
+	"github.com/podhmo/go-classic-mpa-sample/services"
+	"github.com/podhmo/go-classic-mpa-sample/support/apperror"
+	"github.com/podhmo/go-classic-mpa-sample/support/draft"
+	"github.com/podhmo/go-classic-mpa-sample/support/forminput"
+	"github.com/podhmo/go-classic-mpa-sample/support/i18n"
+	"github.com/podhmo/go-classic-mpa-sample/support/inputlimits"
+	"github.com/podhmo/go-classic-mpa-sample/support/issueload"
+	"github.com/podhmo/go-classic-mpa-sample/support/labelload"
+	"github.com/podhmo/go-classic-mpa-sample/support/layout"
+	"github.com/podhmo/go-classic-mpa-sample/support/pager"
+	"github.com/podhmo/go-classic-mpa-sample/support/partial"
+	"github.com/podhmo/go-classic-mpa-sample/support/routepath"
+	"github.com/podhmo/go-classic-mpa-sample/support/uimessages"
+	"github.com/podhmo/go-classic-mpa-sample/support/workspace"
+)
+
+type issueListPage struct {
+	layout.Base
+	Issues          []*models.Issue
+	Labels          []*models.Label
+	Filter          issueload.ListFilter
+	Total           int
+	Page            int
+	TotalPages      int
+	Pager           pager.Pager
+	RangeStart      int
+	RangeEnd        int
+	HasActiveFilter bool
+	StatusExplicit  bool
+	FragmentURL     string
+}
+
+type issueDeletePage struct {
+	layout.Base
+	Issue *models.Issue
+}
+
+type issueFormPage struct {
+	layout.Base
+	Heading     string
+	Action      string
+	SubmitLabel string
+	Input       actions.IssueInput
+	Labels      []*models.Label
+	DetailURL   string
+}
+
+type issueDetailPage struct {
+	layout.Base
+	Issue        *models.Issue
+	Comments     []*models.Comment
+	Comment      *models.Comment
+	CommentDraft string
+}
+
+type issueInput struct {
+	Title    string                      `json:"title"`
+	Body     string                      `json:"body"`
+	LabelIDs []forminput.QuietPositiveID `json:"label_id"`
+	Version  int64                       `json:"version"`
+	DraftKey string                      `json:"draft_key"`
+
+	lang string
+}
+
+func (f *issueInput) Rules() validation.Rules {
+	return validation.For(f,
+		rule.Field(&f.Title,
+			rule.Required.Message(uimessages.MessageText(f.lang, "TitleRequired")),
+			rule.Max(inputlimits.MaxTitleRunes).Message(fmt.Sprintf(uimessages.MessageText(f.lang, "ErrTooLong"), uimessages.FieldLabel(f.lang, "title"), inputlimits.MaxTitleRunes)),
+		),
+		rule.Field(&f.Body,
+			rule.Max(inputlimits.MaxBodyRunes).Message(fmt.Sprintf(uimessages.MessageText(f.lang, "ErrTooLong"), uimessages.FieldLabel(f.lang, "body"), inputlimits.MaxBodyRunes)),
+		),
+	)
+}
+
+func (f *issueInput) actionInput() actions.IssueInput {
+	in := actions.IssueInput{Title: f.Title, Body: f.Body, ExpectedVersion: f.Version}
+	in.LabelIDs = forminput.PositiveIDs(f.LabelIDs)
+	return in
+}
+
+func issueOldInput(form issueInput) map[string]any {
+	return map[string]any{
+		"title":    form.Title,
+		"body":     form.Body,
+		"label_id": form.LabelIDs,
+		"version":  form.Version,
+	}
+}
+
+type issueListQuery struct {
+	Status  string `json:"status"`
+	Query   string `json:"q"`
+	Sort    string `json:"sort"`
+	Page    int    `json:"page"`
+	LabelID int64  `json:"label"`
+}
+
+func (q *issueListQuery) Rules() validation.Rules {
+	return validation.For(q,
+		rule.Field(&q.Status, rule.In(models.IssueStatusOpen, models.IssueStatusClosed, "all")),
+		rule.Field(&q.Sort, rule.In("oldest")),
+		rule.Field(&q.Page, rule.Min(1), rule.Max(pager.MaxListPage)),
+		rule.Field(&q.LabelID, rule.Min(1)),
+	)
+}
+
+func parseIssueListFilter(r *lweb.Request) (issueload.ListFilter, error) {
+	query := issueListQuery{Page: 1}
+	if err := r.QueryInto(&query); err != nil {
+		return issueload.ListFilter{}, err
+	}
+	f := issueload.ListFilter{
+		Status:  query.Status,
+		Query:   query.Query,
+		Sort:    query.Sort,
+		Page:    query.Page,
+		PerPage: pager.DefaultListPerPage,
+		LabelID: query.LabelID,
+	}
+	if rawStatus := r.URL.Query().Get("status"); rawStatus != "" {
+		if f.Status == "" {
+			f.Status = models.IssueStatusOpen
+		}
+	} else if len(issueload.ParseSearchQuery(f.Query).Statuses) == 0 {
+		f.Status = models.IssueStatusOpen
+	}
+	return f, nil
+}
+
+func workspacePage(r *lweb.Request) (layout.Base, error) {
+	base := layout.Resolve(r)
+	ws, err := workspace.FromRoute(r)
+	if err != nil {
+		return layout.Base{}, err
+	}
+	base.Section = "issues"
+	base.Workspace = ws
+	return base, nil
+}
+
+func listPage(r *lweb.Request) (issueListPage, error) {
+	base, err := workspacePage(r)
+	if err != nil {
+		return issueListPage{}, err
+	}
+	ws := base.Workspace
+	f, err := parseIssueListFilter(r)
+	if err != nil {
+		return issueListPage{}, err
+	}
+	issues, total, err := issueload.ListIssues(r, ws.ID, f)
+	if err != nil {
+		return issueListPage{}, err
+	}
+	perPage := pager.DefaultListPerPage
+	totalPages := (total + perPage - 1) / perPage
+	if total > 0 && f.Page > totalPages {
+		f.Page = totalPages
+		issues, total, err = issueload.ListIssues(r, ws.ID, f)
+		if err != nil {
+			return issueListPage{}, err
+		}
+	}
+	labels, err := labelload.Visible(r, ws.ID, models.LabelKindIssue, false)
+	if err != nil {
+		return issueListPage{}, err
+	}
+
+	page := issueListPage{
+		Base:       base,
+		Issues:     issues,
+		Labels:     labels,
+		Filter:     f,
+		Total:      total,
+		Page:       f.Page,
+		TotalPages: totalPages,
+		Pager:      pager.New(f.Page, totalPages, func(page int) string { return issueload.PageURL(r, ws, f, page) }),
+		HasActiveFilter: f.Query != "" || f.LabelID != 0 ||
+			f.Status != models.IssueStatusOpen || f.Sort != "",
+		StatusExplicit: r.URL.Query().Get("status") != "",
+	}
+	if total > 0 {
+		page.RangeStart = (f.Page-1)*perPage + 1
+		page.RangeEnd = min(f.Page*perPage, total)
+	}
+	page.FragmentURL = routepath.MustPath(r, "issues.fragments.list", issueload.ListParams(ws, f, page.StatusExplicit))
+	return page, nil
+}
+
+func Index(r *lweb.Request) *lweb.Response {
+	page, err := listPage(r)
+	if err != nil {
+		return workspace.Error(err)
+	}
+	return lweb.View("issues.index", page).
+		WithHeader("Speculation-Rules", strconv.Quote(resources.StaticURL("speculation-rules.json")))
+}
+
+func ListFragment(r *lweb.Request) *lweb.Response {
+	page, err := listPage(r)
+	if err != nil {
+		return workspace.Error(err)
+	}
+	return lweb.View("issues.index", page).Fragment("issue-list")
+}
+
+func Events(r *lweb.Request) *lweb.Response {
+	hub := services.From(r).Hub
+	if hub == nil {
+		return lweb.Abort(http.StatusNotFound)
+	}
+	ch, unsub := hub.Subscribe(liveupdates.IssuesTopic)
+	return lweb.StreamEvents(func(send func(lweb.Event) error) error {
+		defer unsub()
+		for {
+			select {
+			case <-r.Done():
+				return nil
+			case change := <-ch:
+				if err := send(lweb.Event{Name: change.Kind, Data: change, ID: strconv.FormatInt(change.Seq, 10)}); err != nil {
+					return err
+				}
+			}
+		}
+	})
+}
+
+func detailPage(r *lweb.Request) (issueDetailPage, error) {
+	detail, err := issueload.Load(r)
+	if err != nil {
+		return issueDetailPage{}, err
+	}
+	comments, err := issueload.ListComments(r, detail.Issue.ID)
+	if err != nil {
+		return issueDetailPage{}, err
+	}
+	return issueDetailPage{Base: detail.Base, Issue: detail.Issue, Comments: comments}, nil
+}
+
+func Show(r *lweb.Request) *lweb.Response {
+	page, err := detailPage(r)
+	if err != nil {
+		return workspace.Error(err)
+	}
+	return lweb.View("issues.show", page)
+}
+
+func Markdown(r *lweb.Request) *lweb.Response {
+	page, err := detailPage(r)
+	if err != nil {
+		return workspace.Error(err)
+	}
+	return lweb.Text(export.IssueMarkdown(page.Issue, page.Comments, page.Workspace.Slug)).
+		WithHeader("Content-Type", "text/markdown; charset=utf-8").
+		WithHeader("Content-Disposition", fmt.Sprintf("inline; filename=%q", fmt.Sprintf("issue-%d.md", page.Issue.ID)))
+}
+
+func DetailEvents(r *lweb.Request) *lweb.Response {
+	hub := services.From(r).Hub
+	if hub == nil {
+		return lweb.Abort(http.StatusNotFound)
+	}
+	base, err := workspacePage(r)
+	if err != nil {
+		return workspace.Error(err)
+	}
+	issue, err := issueload.IssueFromRouteInWorkspace(r, base.Workspace.ID)
+	if err != nil {
+		return workspace.Error(err)
+	}
+	ch, unsub := hub.Subscribe(liveupdates.IssueTopic(issue.ID))
+	return lweb.EventStream{
+		KeepAlive: 25 * time.Second,
+		Stream: func(send func(lweb.Event) error) error {
+			defer unsub()
+			for {
+				select {
+				case <-r.Done():
+					return nil
+				case change := <-ch:
+					if err := send(lweb.Event{Name: change.Kind, Data: change, ID: strconv.FormatInt(change.Seq, 10)}); err != nil {
+						return err
+					}
+				}
+			}
+		},
+	}.Response()
+}
+
+func ArticleFragment(r *lweb.Request) *lweb.Response {
+	page, err := detailPage(r)
+	if err != nil {
+		return workspace.Error(err)
+	}
+	return lweb.View("issues.show", page).Fragment("issue_article")
+}
+
+func CommentsFragment(r *lweb.Request) *lweb.Response {
+	page, err := detailPage(r)
+	if err != nil {
+		return workspace.Error(err)
+	}
+	ids, err := partial.IDSet(r, "ids")
+	if err != nil {
+		return apperror.Failure(http.StatusBadRequest, "ErrBadRequestH", "ErrInvalidIDs", nil)
+	}
+	if ids != nil {
+		comments := page.Comments[:0]
+		for _, comment := range page.Comments {
+			if ids[comment.ID] {
+				comments = append(comments, comment)
+			}
+		}
+		page.Comments = comments
+	}
+	return lweb.View("issues.show", page).Fragment("issue_comments_update")
+}
+
+func issueCollectionPath(r *lweb.Request) (string, error) {
+	return routepath.Path(r, "issues.store", "workspace", r.PathValue("workspace"))
+}
+
+func issueDetailPath(r *lweb.Request, workspaceSlug string, issueID int64) (string, error) {
+	return routepath.Path(r, "issues.show", "workspace", workspaceSlug, "id", issueID)
+}
+
+func formPage(r *lweb.Request, input actions.IssueInput, heading, action, submitLabel, detailURL string) (issueFormPage, error) {
+	base, err := workspacePage(r)
+	if err != nil {
+		return issueFormPage{}, err
+	}
+	labels, err := labelload.Visible(r, base.Workspace.ID, models.LabelKindIssue, false)
+	if err != nil {
+		return issueFormPage{}, err
+	}
+	return issueFormPage{
+		Base:        base,
+		Heading:     heading,
+		Action:      action,
+		SubmitLabel: submitLabel,
+		Input:       input,
+		Labels:      labels,
+		DetailURL:   detailURL,
+	}, nil
+}
+
+func Create(r *lweb.Request) *lweb.Response {
+	lang := i18n.StateFrom(r.Context()).Lang
+	action, err := issueCollectionPath(r)
+	if err != nil {
+		return lweb.Fail(err)
+	}
+	page, err := formPage(r, actions.IssueInput{}, uimessages.MessageText(lang, "NewIssue"), action, uimessages.MessageText(lang, "CreateIssue"), "")
+	if err != nil {
+		return workspace.Error(err)
+	}
+	return lweb.View("issues.form", page)
+}
+
+func createFormFragment(r *lweb.Request, input actions.IssueInput) *lweb.Response {
+	lang := i18n.StateFrom(r.Context()).Lang
+	action, err := issueCollectionPath(r)
+	if err != nil {
+		return lweb.Fail(err)
+	}
+	page, err := formPage(r, input, uimessages.MessageText(lang, "NewIssue"), action, uimessages.MessageText(lang, "CreateIssue"), "")
+	if err != nil {
+		return lweb.Fail(err)
+	}
+	return lweb.View("issues.form", page).Fragment("issue-form")
+}
+
+func createFormInvalid(r *lweb.Request, invalid *lweb.InputError, form issueInput) *lweb.Response {
+	return partial.InvalidForm(r, invalid, issueOldInput(form), func() *lweb.Response {
+		return createFormFragment(r, form.actionInput())
+	})
+}
+
+func Store(r *lweb.Request) *lweb.Response {
+	base, err := workspacePage(r)
+	if err != nil {
+		return workspace.Error(err)
+	}
+	form := issueInput{lang: i18n.StateFrom(r.Context()).Lang}
+	if err := r.ValidateInto(&form); err != nil {
+		if res := createFormInvalid(r, partial.ValidationInputError(err), form); res != nil {
+			return res
+		}
+		return lweb.Fail(err)
+	}
+
+	var authorID int64
+	if base.User != nil {
+		authorID = base.User.ID
+	}
+	input := form.actionInput()
+	issue, err := actions.CreateIssue(r, base.Workspace.ID, input, authorID)
+	if err != nil {
+		return workspace.Error(err)
+	}
+
+	detailURL, err := issueDetailPath(r, base.Workspace.Slug, issue.ID)
+	if err != nil {
+		return lweb.Fail(err)
+	}
+	var res *lweb.Response
+	if partial.Wants(r) {
+		res = lweb.View("issues.form", issueFormPage{
+			Base:      base,
+			Input:     input,
+			DetailURL: detailURL,
+		}).Fragment("issue-created")
+	} else {
+		res = lweb.Redirect(detailURL).WithStatus(http.StatusSeeOther)
+	}
+	return draft.WithCookie(res, form.DraftKey)
+}
+
+func editPage(r *lweb.Request) (issueFormPage, *models.Issue, error) {
+	base, err := workspacePage(r)
+	if err != nil {
+		return issueFormPage{}, nil, err
+	}
+	issue, err := issueload.IssueFromRouteInWorkspace(r, base.Workspace.ID)
+	if err != nil {
+		return issueFormPage{}, nil, err
+	}
+	input := actions.IssueInput{
+		Title:           issue.Title,
+		Body:            issue.Body,
+		ExpectedVersion: issue.Version,
+	}
+	for _, label := range issue.Labels {
+		input.LabelIDs = append(input.LabelIDs, label.ID)
+	}
+	lang := i18n.StateFrom(r.Context()).Lang
+	detailURL, err := issueDetailPath(r, base.Workspace.Slug, issue.ID)
+	if err != nil {
+		return issueFormPage{}, nil, err
+	}
+	editURL, err := routepath.Path(r, "issues.update", "workspace", base.Workspace, "id", issue.ID)
+	if err != nil {
+		return issueFormPage{}, nil, err
+	}
+	page, err := formPage(r, input,
+		fmt.Sprintf(uimessages.MessageText(lang, "EditIssue"), issue.ID),
+		editURL,
+		uimessages.MessageText(lang, "BtnSaveChanges"),
+		detailURL,
+	)
+	if err != nil {
+		return issueFormPage{}, nil, err
+	}
+	return page, issue, nil
+}
+
+func Edit(r *lweb.Request) *lweb.Response {
+	page, _, err := editPage(r)
+	if err != nil {
+		return workspace.Error(err)
+	}
+	return lweb.View("issues.form", page)
+}
+
+func editFormInvalid(r *lweb.Request, invalid *lweb.InputError, form issueInput) *lweb.Response {
+	return partial.InvalidForm(r, invalid, issueOldInput(form), func() *lweb.Response {
+		page, _, err := editPage(r)
+		if err != nil {
+			return lweb.Fail(err)
+		}
+		return lweb.View("issues.form", page).Fragment("issue-form")
+	})
+}
+
+func Update(r *lweb.Request) *lweb.Response {
+	page, issue, err := editPage(r)
+	if err != nil {
+		return workspace.Error(err)
+	}
+	form := issueInput{lang: i18n.StateFrom(r.Context()).Lang}
+	if err := r.ValidateInto(&form); err != nil {
+		if res := partial.MissingVersionConflict(form.Version); res != nil {
+			return res
+		}
+		if res := editFormInvalid(r, partial.ValidationInputError(err), form); res != nil {
+			return res
+		}
+		return lweb.Fail(err)
+	}
+	if res := partial.MissingVersionConflict(form.Version); res != nil {
+		return res
+	}
+
+	input := form.actionInput()
+	err = actions.UpdateIssue(r, issue.ID, input)
+	if errors.Is(err, actions.ErrVersionConflict) {
+		return lweb.Abort(http.StatusConflict)
+	}
+	if err != nil {
+		return workspace.Error(err)
+	}
+
+	var res *lweb.Response
+	if partial.Wants(r) {
+		page.Input = input
+		res = lweb.View("issues.form", page).Fragment("issue-updated")
+	} else {
+		res = lweb.Redirect(page.DetailURL).WithStatus(http.StatusSeeOther)
+	}
+	return draft.WithCookie(res, form.DraftKey)
+}
+
+func deletePage(r *lweb.Request) (issueDeletePage, error) {
+	base, err := workspacePage(r)
+	if err != nil {
+		return issueDeletePage{}, err
+	}
+	issue, err := issueload.IssueFromRouteInWorkspace(r, base.Workspace.ID)
+	if err != nil {
+		return issueDeletePage{}, err
+	}
+	return issueDeletePage{Base: base, Issue: issue}, nil
+}
+
+func Delete(r *lweb.Request) *lweb.Response {
+	page, err := deletePage(r)
+	if err != nil {
+		return workspace.Error(err)
+	}
+	return lweb.View("issues.delete", page)
+}
+
+func Destroy(r *lweb.Request) *lweb.Response {
+	page, err := deletePage(r)
+	if err != nil {
+		return workspace.Error(err)
+	}
+	if err := actions.DeleteIssue(r, page.Issue.ID); err != nil {
+		return workspace.Error(err)
+	}
+	collectionURL, err := routepath.Path(r, "issues.index", "workspace", page.Workspace)
+	if err != nil {
+		return lweb.Fail(err)
+	}
+	return lweb.Redirect(collectionURL).WithStatus(http.StatusSeeOther)
+}

@@ -1,0 +1,40 @@
+{{template "layout" .}}
+
+{{define "title"}}{{AuthLogin}}{{end}}
+
+{{define "content"}}
+{{$nameErr := error "name"}}
+{{$passwordErr := error "password"}}
+<div class="page-head">
+  <h1>{{AuthLogin}}</h1>
+</div>
+
+<form method="post" action="{{routePath "login.store" "next" .Next}}" class="card auth-form" novalidate>
+  {{csrfField}}
+  <input type="hidden" name="next" value="{{.Next}}">
+
+  <div class="field">
+    <label for="f-name">{{AuthName}} <span class="req" aria-hidden="true">*</span></label>
+    <input type="text" id="f-name" name="name" value="{{old "name"}}" maxlength="100" required autocomplete="username" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="done"{{if $nameErr}} aria-invalid="true" aria-describedby="f-name-error" autofocus{{else}} aria-invalid="false"{{end}}>
+    <p class="field-error{{if not $nameErr}} field-error-pending{{end}}" id="f-name-error">{{if $nameErr}}{{$nameErr}}{{else}}{{NameRequired}}{{end}}</p>
+  </div>
+
+  <div class="field">
+    <label for="f-password">{{AuthPassword}} <span class="req" aria-hidden="true">*</span></label>
+    <input type="password" id="f-password" name="password" required autocomplete="current-password"{{if $passwordErr}} aria-invalid="true" aria-describedby="f-password-error"{{if not $nameErr}} autofocus{{end}}{{else}} aria-invalid="false"{{end}}>
+    <p class="field-error{{if not $passwordErr}} field-error-pending{{end}}" id="f-password-error">{{if $passwordErr}}{{$passwordErr}}{{else}}{{PasswordRequired}}{{end}}</p>
+  </div>
+
+  <input type="hidden" name="remember" value="0">
+  <div class="field field-checkbox">
+    <input type="checkbox" id="f-remember" name="remember" value="1"{{if checked "remember" 1 .Remember}} checked{{end}}>
+    <label for="f-remember">{{AuthRememberMe}}</label>
+  </div>
+
+  <div class="form-actions">
+    <button type="submit" class="btn btn-primary">{{AuthLogin}}</button>
+  </div>
+</form>
+
+<p class="auth-switch"><a href="{{routePath "register" "next" .Next}}">{{AuthOtherRegister}}</a></p>
+{{end}}

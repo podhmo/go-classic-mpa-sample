@@ -7,15 +7,15 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/podhmo/go-classic-mpa-sample/internal/export"
-	"github.com/podhmo/go-classic-mpa-sample/internal/store"
+	"github.com/podhmo/go-classic-mpa-sample/internal/legacycontract"
+	"github.com/podhmo/go-classic-mpa-sample/internal/legacyconv"
 )
 
 // GET /api/v1/discussions?category=&answered=&q=&sort=&page=&per_page=
 // Response: {"discussions": [...], "total": N, "page": P, "per_page": PP}
-func (h *handler) listDiscussions(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
+func (h *handler) listDiscussions(w http.ResponseWriter, r *http.Request, ws *legacycontract.Workspace) {
 	q := r.URL.Query()
-	f := store.DiscussionListFilter{
+	f := legacycontract.DiscussionListFilter{
 		CategorySlug: q.Get("category"),
 		Answered:     q.Get("answered"),
 		Query:        strings.TrimSpace(q.Get("q")),
@@ -23,7 +23,7 @@ func (h *handler) listDiscussions(w http.ResponseWriter, r *http.Request, ws *st
 		Page:         queryPage(r),
 		PerPage:      min(queryInt(r, "per_page", defaultPerPage), maxPerPage),
 	}
-	discussions, total, err := h.store.ListDiscussions(r.Context(), ws.ID, f)
+	discussions, total, err := h.listDiscussionsRead(r, ws.ID, f)
 	if err != nil {
 		h.storeError(w, err)
 		return
@@ -40,20 +40,12 @@ func (h *handler) listDiscussions(w http.ResponseWriter, r *http.Request, ws *st
 // GET /api/v1/discussions/{id} → {"discussion": {...}, "threads": [...]}
 // Each thread — itself the opening post — nests its replies under
 // "comments".
-func (h *handler) getDiscussion(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
+func (h *handler) getDiscussion(w http.ResponseWriter, r *http.Request, ws *legacycontract.Workspace) {
 	id, ok := h.pathID(w, r, "id")
 	if !ok {
 		return
 	}
-	d, err := h.store.GetDiscussion(r.Context(), id)
-	if err != nil {
-		h.storeError(w, err)
-		return
-	}
-	if !h.requireScope(w, ws, d.WorkspaceID) {
-		return
-	}
-	threads, err := h.store.ListDiscussionThreads(r.Context(), id)
+	d, threads, err := h.discussionDetailRead(r, ws.ID, id)
 	if err != nil {
 		h.storeError(w, err)
 		return
@@ -67,25 +59,17 @@ func (h *handler) getDiscussion(w http.ResponseWriter, r *http.Request, ws *stor
 
 // GET /api/v1/w/{ws}/discussions/{id}/markdown → text/markdown — the
 // discussion with threads and replies rendered by internal/export.
-func (h *handler) discussionMarkdown(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
+func (h *handler) discussionMarkdown(w http.ResponseWriter, r *http.Request, ws *legacycontract.Workspace) {
 	id, ok := h.pathID(w, r, "id")
 	if !ok {
 		return
 	}
-	d, err := h.store.GetDiscussion(r.Context(), id)
+	d, threads, err := h.discussionDetailRead(r, ws.ID, id)
 	if err != nil {
 		h.storeError(w, err)
 		return
 	}
-	if !h.requireScope(w, ws, d.WorkspaceID) {
-		return
-	}
-	threads, err := h.store.ListDiscussionThreads(r.Context(), id)
-	if err != nil {
-		h.storeError(w, err)
-		return
-	}
-	writeMarkdown(w, fmt.Sprintf("discussion-%d.md", id), export.DiscussionMarkdown(d, threads, ws.Slug))
+	writeMarkdown(w, fmt.Sprintf("discussion-%d.md", id), legacyconv.DiscussionMarkdown(d, threads, ws.Slug))
 }
 
 type discussionBody struct {
@@ -98,7 +82,7 @@ type discussionBody struct {
 }
 
 // POST /api/v1/discussions {"title","body","category_id"|"category"} → 201
-func (h *handler) createDiscussion(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
+func (h *handler) createDiscussion(w http.ResponseWriter, r *http.Request, ws *legacycontract.Workspace) {
 	var in discussionBody
 	if !decodeBody(w, r, &in) {
 		return
@@ -113,7 +97,7 @@ func (h *handler) createDiscussion(w http.ResponseWriter, r *http.Request, ws *s
 		writeError(w, http.StatusUnprocessableEntity, "Validation failed.", ferr)
 		return
 	}
-	labelIDs, ferr2, err := h.resolveLabelIDs(r, ws, store.KindLabelDiscussion, in.LabelIDs, in.Labels)
+	labelIDs, ferr2, err := h.resolveLabelIDs(r, ws, legacycontract.KindLabelDiscussion, in.LabelIDs, in.Labels)
 	if err != nil {
 		h.storeError(w, err)
 		return
@@ -122,20 +106,20 @@ func (h *handler) createDiscussion(w http.ResponseWriter, r *http.Request, ws *s
 		writeError(w, http.StatusUnprocessableEntity, "Validation failed.", ferr2)
 		return
 	}
-	input := store.DiscussionInput{
+	input := legacycontract.DiscussionInput{
 		Title: strings.TrimSpace(deref(in.Title)), Body: strings.TrimSpace(deref(in.Body)), CategoryID: resolved,
 		LabelIDs: labelIDs,
 	}
-	if fe := store.ValidateDiscussionInput(input); fe.Any() {
+	if fe := legacycontract.ValidateDiscussionInput(input); fe.Any() {
 		writeError(w, http.StatusUnprocessableEntity, "Validation failed.", fields(fe))
 		return
 	}
-	id, err := h.store.CreateDiscussion(r.Context(), ws.ID, input, actorID(r))
+	id, err := h.createDiscussionWrite(r, ws.ID, input, actorID(r))
 	if err != nil {
 		h.storeError(w, err)
 		return
 	}
-	d, err := h.store.GetDiscussion(r.Context(), id)
+	d, err := h.discussionInWorkspaceRead(r, ws.ID, id)
 	if err != nil {
 		h.storeError(w, err)
 		return
@@ -145,7 +129,7 @@ func (h *handler) createDiscussion(w http.ResponseWriter, r *http.Request, ws *s
 
 // PATCH /api/v1/discussions/{id} — partial update, same semantics as the
 // issue PATCH.
-func (h *handler) updateDiscussion(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
+func (h *handler) updateDiscussion(w http.ResponseWriter, r *http.Request, ws *legacycontract.Workspace) {
 	id, ok := h.pathID(w, r, "id")
 	if !ok {
 		return
@@ -154,19 +138,16 @@ func (h *handler) updateDiscussion(w http.ResponseWriter, r *http.Request, ws *s
 	if !decodeBody(w, r, &in) {
 		return
 	}
-	d, err := h.store.GetDiscussion(r.Context(), id)
+	d, err := h.discussionInWorkspaceRead(r, ws.ID, id)
 	if err != nil {
 		h.storeError(w, err)
-		return
-	}
-	if !h.requireScope(w, ws, d.WorkspaceID) {
 		return
 	}
 	expected, ok := parseIfMatch(w, r)
 	if !ok {
 		return
 	}
-	input := store.DiscussionInput{Title: d.Title, Body: d.Body, CategoryID: d.Category.ID, ExpectedVersion: expected}
+	input := legacycontract.DiscussionInput{Title: d.Title, Body: d.Body, CategoryID: d.Category.ID, ExpectedVersion: expected}
 	for _, l := range d.Labels {
 		input.LabelIDs = append(input.LabelIDs, l.ID)
 	}
@@ -189,7 +170,7 @@ func (h *handler) updateDiscussion(w http.ResponseWriter, r *http.Request, ws *s
 		input.CategoryID = resolved
 	}
 	if in.LabelIDs != nil || len(in.Labels) > 0 {
-		labelIDs, ferr2, err := h.resolveLabelIDs(r, ws, store.KindLabelDiscussion, in.LabelIDs, in.Labels)
+		labelIDs, ferr2, err := h.resolveLabelIDs(r, ws, legacycontract.KindLabelDiscussion, in.LabelIDs, in.Labels)
 		if err != nil {
 			h.storeError(w, err)
 			return
@@ -200,15 +181,15 @@ func (h *handler) updateDiscussion(w http.ResponseWriter, r *http.Request, ws *s
 		}
 		input.LabelIDs = labelIDs
 	}
-	if fe := store.ValidateDiscussionInput(input); fe.Any() {
+	if fe := legacycontract.ValidateDiscussionInput(input); fe.Any() {
 		writeError(w, http.StatusUnprocessableEntity, "Validation failed.", fields(fe))
 		return
 	}
-	if err := h.store.UpdateDiscussion(r.Context(), id, input); err != nil {
+	if err := h.updateDiscussionWrite(r, id, input); err != nil {
 		h.storeError(w, err)
 		return
 	}
-	d, err = h.store.GetDiscussion(r.Context(), id)
+	d, err = h.discussionInWorkspaceRead(r, ws.ID, id)
 	if err != nil {
 		h.storeError(w, err)
 		return
@@ -217,20 +198,16 @@ func (h *handler) updateDiscussion(w http.ResponseWriter, r *http.Request, ws *s
 }
 
 // DELETE /api/v1/discussions/{id} → 204
-func (h *handler) deleteDiscussion(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
+func (h *handler) deleteDiscussion(w http.ResponseWriter, r *http.Request, ws *legacycontract.Workspace) {
 	id, ok := h.pathID(w, r, "id")
 	if !ok {
 		return
 	}
-	d, err := h.store.GetDiscussion(r.Context(), id)
-	if err != nil {
+	if _, err := h.discussionInWorkspaceRead(r, ws.ID, id); err != nil {
 		h.storeError(w, err)
 		return
 	}
-	if !h.requireScope(w, ws, d.WorkspaceID) {
-		return
-	}
-	if err := h.store.DeleteDiscussion(r.Context(), id); err != nil {
+	if err := h.deleteDiscussionWrite(r, id); err != nil {
 		h.storeError(w, err)
 		return
 	}
@@ -239,7 +216,7 @@ func (h *handler) deleteDiscussion(w http.ResponseWriter, r *http.Request, ws *s
 
 // POST /api/v1/discussions/{id}/threads {"body"} → 201 — opens a thread
 // on the discussion (the post a "comment" form submits).
-func (h *handler) createDiscussionThread(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
+func (h *handler) createDiscussionThread(w http.ResponseWriter, r *http.Request, ws *legacycontract.Workspace) {
 	id, ok := h.pathID(w, r, "id")
 	if !ok {
 		return
@@ -251,24 +228,20 @@ func (h *handler) createDiscussionThread(w http.ResponseWriter, r *http.Request,
 		return
 	}
 	body := strings.TrimSpace(in.Body)
-	if fe := store.ValidateCommentBody(body); fe.Code != "" {
+	if fe := legacycontract.ValidateCommentBody(body); fe.Code != "" {
 		writeError(w, http.StatusUnprocessableEntity, "Validation failed.", map[string]string{"body": fe.Message})
 		return
 	}
-	d, err := h.store.GetDiscussion(r.Context(), id)
+	if _, err := h.discussionInWorkspaceRead(r, ws.ID, id); err != nil {
+		h.storeError(w, err)
+		return
+	}
+	tid, err := h.createDiscussionThreadWrite(r, id, body, actorID(r))
 	if err != nil {
 		h.storeError(w, err)
 		return
 	}
-	if !h.requireScope(w, ws, d.WorkspaceID) {
-		return
-	}
-	tid, err := h.store.CreateDiscussionThread(r.Context(), id, body, actorID(r))
-	if err != nil {
-		h.storeError(w, err)
-		return
-	}
-	t := findDiscussionThread(h.store, r, id, tid)
+	t := findDiscussionThread(h, r, id, tid)
 	if t == nil {
 		writeJSON(w, http.StatusCreated, map[string]any{"thread": map[string]any{"id": tid}})
 		return
@@ -278,7 +251,7 @@ func (h *handler) createDiscussionThread(w http.ResponseWriter, r *http.Request,
 
 // POST /api/v1/discussions/{id}/threads/{tid}/comments {"body"} → 201 —
 // appends a reply to the thread.
-func (h *handler) createDiscussionComment(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
+func (h *handler) createDiscussionComment(w http.ResponseWriter, r *http.Request, ws *legacycontract.Workspace) {
 	id, ok := h.pathID(w, r, "id")
 	if !ok {
 		return
@@ -294,24 +267,20 @@ func (h *handler) createDiscussionComment(w http.ResponseWriter, r *http.Request
 		return
 	}
 	body := strings.TrimSpace(in.Body)
-	if fe := store.ValidateCommentBody(body); fe.Code != "" {
+	if fe := legacycontract.ValidateCommentBody(body); fe.Code != "" {
 		writeError(w, http.StatusUnprocessableEntity, "Validation failed.", map[string]string{"body": fe.Message})
 		return
 	}
-	d0, err := h.store.GetDiscussion(r.Context(), id)
+	if _, err := h.discussionInWorkspaceRead(r, ws.ID, id); err != nil {
+		h.storeError(w, err)
+		return
+	}
+	cid, err := h.createDiscussionReplyWrite(r, id, tid, body, actorID(r))
 	if err != nil {
 		h.storeError(w, err)
 		return
 	}
-	if !h.requireScope(w, ws, d0.WorkspaceID) {
-		return
-	}
-	cid, err := h.store.CreateDiscussionComment(r.Context(), id, tid, body, actorID(r))
-	if err != nil {
-		h.storeError(w, err)
-		return
-	}
-	t := findDiscussionThread(h.store, r, id, tid)
+	t := findDiscussionThread(h, r, id, tid)
 	if c := findDiscussionComment(t, cid); c != nil {
 		writeJSON(w, http.StatusCreated, map[string]any{"comment": discussionCommentDTO(c)})
 		return
@@ -319,20 +288,15 @@ func (h *handler) createDiscussionComment(w http.ResponseWriter, r *http.Request
 	writeJSON(w, http.StatusCreated, map[string]any{"comment": map[string]any{"id": cid}})
 }
 
-func findDiscussionThread(st Store, r *http.Request, discussionID, threadID int64) *store.DiscussionThread {
-	threads, err := st.ListDiscussionThreads(r.Context(), discussionID)
+func findDiscussionThread(h *handler, r *http.Request, discussionID, threadID int64) *legacycontract.DiscussionThread {
+	thread, err := h.discussionThreadRead(r, discussionID, threadID)
 	if err != nil {
 		return nil
 	}
-	for _, t := range threads {
-		if t.ID == threadID {
-			return t
-		}
-	}
-	return nil
+	return thread
 }
 
-func findDiscussionComment(t *store.DiscussionThread, id int64) *store.DiscussionComment {
+func findDiscussionComment(t *legacycontract.DiscussionThread, id int64) *legacycontract.DiscussionComment {
 	if t == nil {
 		return nil
 	}
@@ -347,7 +311,7 @@ func findDiscussionComment(t *store.DiscussionThread, id int64) *store.Discussio
 // POST /api/v1/discussions/{id}/threads/{tid}/answer {"answer": bool} → 204.
 // answer is required: an omitted field would decode as false and silently
 // clear the mark.
-func (h *handler) setThreadAnswer(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
+func (h *handler) setThreadAnswer(w http.ResponseWriter, r *http.Request, ws *legacycontract.Workspace) {
 	id, ok := h.pathID(w, r, "id")
 	if !ok {
 		return
@@ -366,15 +330,11 @@ func (h *handler) setThreadAnswer(w http.ResponseWriter, r *http.Request, ws *st
 		writeError(w, http.StatusUnprocessableEntity, "Validation failed.", map[string]string{"answer": "Answer is required."})
 		return
 	}
-	d, err := h.store.GetDiscussion(r.Context(), id)
-	if err != nil {
+	if _, err := h.discussionInWorkspaceRead(r, ws.ID, id); err != nil {
 		h.storeError(w, err)
 		return
 	}
-	if !h.requireScope(w, ws, d.WorkspaceID) {
-		return
-	}
-	if err := h.store.SetThreadAnswer(r.Context(), id, tid, *in.Answer); err != nil {
+	if err := h.setThreadAnswerWrite(r, id, tid, *in.Answer); err != nil {
 		h.storeError(w, err)
 		return
 	}
@@ -383,7 +343,7 @@ func (h *handler) setThreadAnswer(w http.ResponseWriter, r *http.Request, ws *st
 
 // GET /api/v1/discussion-categories → {"categories": [...]}
 func (h *handler) listDiscussionCategories(w http.ResponseWriter, r *http.Request) {
-	cats, err := h.store.ListDiscussionCategories(r.Context())
+	cats, err := h.discussionCategoriesRead(r)
 	if err != nil {
 		h.storeError(w, err)
 		return
@@ -402,52 +362,11 @@ func derefInt(v *int64) int64 {
 	return *v
 }
 
-type DiscussionCategory struct {
-	ID          int64  `json:"id"`
-	Name        string `json:"name"`
-	Slug        string `json:"slug"`
-	Description string `json:"description"`
-	Format      string `json:"format"`
-}
-
-type Discussion struct {
-	ID        int64              `json:"id"`
-	Version   int64              `json:"version"`
-	Title     string             `json:"title"`
-	Body      string             `json:"body"`
-	Category  DiscussionCategory `json:"category"`
-	Labels    []Label            `json:"labels"`
-	Author    *User              `json:"author"`
-	Answered  bool               `json:"answered"`
-	CreatedAt string             `json:"created_at"`
-	UpdatedAt string             `json:"updated_at"`
-}
-
-type DiscussionThread struct {
-	ID        int64               `json:"id"`
-	Version   int64               `json:"version"`
-	IsAnswer  bool                `json:"is_answer"`
-	Body      string              `json:"body"`
-	Author    *User               `json:"author"`
-	CreatedAt string              `json:"created_at"`
-	Comments  []DiscussionComment `json:"comments,omitempty"`
-	Moderation
-}
-
-type DiscussionComment struct {
-	ID        int64  `json:"id"`
-	Version   int64  `json:"version"`
-	Body      string `json:"body"`
-	Author    *User  `json:"author"`
-	CreatedAt string `json:"created_at"`
-	Moderation
-}
-
-func categoryDTO(c store.DiscussionCategory) DiscussionCategory {
+func categoryDTO(c legacycontract.DiscussionCategory) DiscussionCategory {
 	return DiscussionCategory{ID: c.ID, Name: c.Name, Slug: c.Slug, Description: c.Description, Format: c.Format}
 }
 
-func discussionDTO(d *store.Discussion) Discussion {
+func discussionDTO(d *legacycontract.Discussion) Discussion {
 	out := Discussion{
 		ID: d.ID, Version: d.Version, Title: d.Title, Body: d.Body, Category: categoryDTO(d.Category),
 		Author: userDTO(d.Author), Answered: d.Answered,
@@ -460,7 +379,7 @@ func discussionDTO(d *store.Discussion) Discussion {
 	return out
 }
 
-func discussionThreadDTO(t *store.DiscussionThread) DiscussionThread {
+func discussionThreadDTO(t *legacycontract.DiscussionThread) DiscussionThread {
 	out := DiscussionThread{
 		ID: t.ID, Version: t.Version, IsAnswer: t.IsAnswer, Body: t.Body,
 		Author: userDTO(t.Author), CreatedAt: fmtTime(t.CreatedAt),
@@ -472,7 +391,7 @@ func discussionThreadDTO(t *store.DiscussionThread) DiscussionThread {
 	return out
 }
 
-func discussionCommentDTO(c *store.DiscussionComment) DiscussionComment {
+func discussionCommentDTO(c *legacycontract.DiscussionComment) DiscussionComment {
 	return DiscussionComment{
 		ID: c.ID, Version: c.Version, Body: c.Body,
 		Author: userDTO(c.Author), CreatedAt: fmtTime(c.CreatedAt),
@@ -486,7 +405,7 @@ func (h *handler) resolveCategoryID(r *http.Request, id int64, slug string) (int
 	if slug == "" {
 		return id, nil, nil
 	}
-	cats, err := h.store.ListDiscussionCategories(r.Context())
+	cats, err := h.discussionCategoriesRead(r)
 	if err != nil {
 		return 0, nil, err
 	}

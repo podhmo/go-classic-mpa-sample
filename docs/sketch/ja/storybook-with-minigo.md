@@ -14,7 +14,7 @@ make storybook-library  # classic + Laravel experiment を1つの index で見�
 
 - `GET /` … 左ナビ（story 一覧）＋ iframe で各 story を表示。`?w=320|360|768` で iframe 幅を固定できるビューポート切替付き（モバイル確認用）
 - `GET /story/{name}` … story 個別描画（毎回 minigo インタプリタが走る）
-- `GET /static/` … `internal/web/static` をそのまま配信（本物の CSS/favicon）
+- `GET /static/` … `resources/static` をそのまま配信（本物の CSS/favicon）
 - CLI 単発描画: `go run . <pkgdir> <StoryName>`、一覧: `-list`、静的エクスポート: `-o <dir>`
 
 試した結果、**全 12 story（5 ページ × 複数状態 + ハンドラ同型 2 本）が描画でき、テンプレート/CSS/Go コードの編集はブラウザリロードだけで反映される**（毎リクエスト `Engine.NewSession()` で package cache が空の session を fork し、ソースを再インタプリトするため）。1 リクエストあたり warm で 70〜110ms。
@@ -27,7 +27,7 @@ make storybook-library  # classic + Laravel experiment を1つの index で見�
 
 > 2026-11-30 更新: minigo#1460 の `x/testkit` を consumer 側に取り込み、`internal/web/contract_story_test.go` の tag 付き `TestXxx` を `make test-storybook` 内で minigo interpreter 実行するようにした。story 描画 check は引き続き `x/storybook.Book.Check`、tag 付き `TestXxx` は `x/testkit` の分担。minigo の取り込み方式は third_party clone + nested module + replace のまま変えない。
 
-> 2026-12-08 更新: minigo#1499/#1500 の `x/storybook.Library` を consumer 側へ接続し、classic (`internal/web`) と Laravel experiment (`internal/laravelapp`) を `make storybook-library(-watch)` の1 index で見られるようにした。`-book name=dir` は繰り返し指定で、`-app-fallback classic` が shared catch-all を classic app mux にする。Laravel の `resources/views` は storybook 用 constructor で disk から読むため、UI-only 編集は classic/Laravel の両方で restart なし。multi-book export は upstream 未実装。
+> 2026-12-08 更新: minigo#1499/#1500 の `x/storybook.Library` を consumer 側へ接続し、classic (`internal/web`) と Laravel (`stories/laravel`) を `make storybook-library(-watch)` の1 index で見られるようにした。`-book name=dir` は繰り返し指定で、`-app-fallback classic` が shared catch-all を classic app mux にする。Laravel の `resources/views` は storybook 用 constructor で disk から読むため、UI-only 編集は classic/Laravel の両方で restart なし。multi-book export は upstream 未実装。
 
 > 2026-12-08 再更新: minigo#1502 で library index の ergonomics が改善された。book ごとの `<details>` lane、lane jump links、filter 時の lane 開閉、collapsed lane を skip する keyboard navigation、embedded grid で外側 toolbar だけに幅切替を残す挙動を consumer 側でも確認した。multi-book export は引き続き upstream 未実装。Laravel fixture page の live-update endpoint は、classic route と衝突しない list endpoint と Laravel fixture ID の detail endpoint に限定して fixture app へ proxy し、browser console の 404 noise を避ける。non-default fixture story では live endpoint URL に `__storybook_fixture` を残し、empty state などが初回 SSE 後の refetch で別 fixture に置き換わらないようにする。
 
@@ -113,7 +113,7 @@ storybook に追いつくための要点である「書き換えたら再起動�
 
 ### JS が入ってきた場合（再検証済み）
 
-- **静的 JS ファイル**: `internal/web/static` 配下に置けば `/static/` FileServer がそのまま配信する（実測: `hot.js` → `200 text/javascript`）。CSS と同様にリロードで反映。
+- **静的 JS ファイル**: `resources/static` 配下に置けば `/static/` FileServer がそのまま配信する（実測: `hot.js` → `200 text/javascript`）。CSS と同様にリロードで反映。
 - **テンプレート内の inline `<script>`**: テンプレートはただのテキストとして出力されるので print story の body にそのまま出る（実測）。ブラウザでは普通に実行される — index ページ自体は CSP を付けない。
 - **`StoryHttp` 経路では実 CSP が replay される**: アプリのハンドラが付ける `script-src`（現行 `'self'`、外部ファイルのみ許可）を含むヘッダがそのまま返るので、本番で塞がれる inline script はプレビューでも塞がれる。「プレビューと本番で JS の可否がずれる」問題はハンドラ同型 story で既に解消済み。
 - **storybook 側の JS**: index ページは JS 無しのナビ＋iframe + variants grid で足りている。本物の storybook のような「props を UI でいじる」機能を足すならここに JS を書くことになる（future work）。
@@ -237,3 +237,26 @@ print 型と使い分け: **見た目（マークアップ）の確認は print 
 pull detail story を足したとき、unified storybook の shared fallback だけでは `/pulls/601/events` や `/pulls/601/fragments/comments` が classic fallback へ流れる。workspace scoped issue/discussion と違って `/pulls` は top-level resource なので、consumer 側の `isLiveFixturePath` に pulls fixture ID 専用の narrow proxy を追加した。
 
 これは minigo/x/storybook の即時バグではないが、Library の fallback が「同じ absolute path を book ごとに解釈する」手段を持たないことの friction は残る。現状は consumer が fixture ID whitelist を書く方式で十分回る一方、fixture が増えると routing mirror を二重保守する。upstream に per-book path predicate/namespace hook があると、この手の live endpoint proxy は宣言的に書けそう。
+
+## Laravel model readとfixture DB（2026-12-09）
+
+workspace readを `model.Query[models.Workspace]().WithCount(...)` へ移した結果、storybookの `fixtureStore` interface fakeを通らない読み方が初めて出た。Laravel modelは `services.Store` ではなく request contextにあるDB connectionを読むため、fake methodをいくら実装しても model queryには効かない。
+
+consumer側の迂回として、`internal/laravelstory` は app構築ごとに `sqlite::memory:` の shared poolを作り、legacy schema migrationを通した後で fixture workspace/issue/discussion rowsをSQL insertする。fixtureStore自体はまだ label/issue/discussion/pullの interface fakeとして残し、model化されたprojectionだけ実SQL fixtureを読む二重構成である。labs workspaceの count表示を保つため filler rowsも入れる。
+
+これは minigo/x/storybook のbugではないが、compiled host側のfixture境界として friction がある。storybookは「interface fakeで速く決定的にrenderする」層だったのに、Laravel model化が進むほど SQL fixture/factory の整備が必要になる。upstreamの testing factoryパターンを取り込むか、storybook专用のseed APIを `internal/laravelstory` に育てるかを、model移行の広がりを見て判断する。
+
+
+### issue read model化とlabel fixture（2026-12-09）
+
+issue list/detailがLaravel model readへ移ったことで、storybook SQL fixtureはissuesだけでなくlabelsと `issue_labels` linkも必要になった。fixture store側のlabel一覧とSQL側のlabel一覧を二重に持つ形はまだ残る。今後form/filterのlabel readもmodel化するなら、interface fixtureではなくfactory/seed APIを整える方が自然そうだ。
+
+
+### discussion read model化とthread fixture（2026-12-09）
+
+discussion list/detailもmodel readへ移ったため、storybook SQL fixtureは `discussion_labels`、 `discussion_threads`、 `discussion_comments` まで必要になった。interface fixture側には同じthread/replyデータが残っており、二重管理がさらに増えた。fixtureの正をSQL seedへ寄せるか、Laravel factoryへ移すかをそろそろ決めた方がよい。
+
+
+### pull read model化とPR fixture（2026-12-09）
+
+pull list/detail/files/comment readもmodel readへ移ったため、storybook SQL fixtureは `pull_requests` と `pr_comments` を必要になった。fixture store側にはfilter/pagination込みのpull fixture実装が残り、SQL fixtureとの差異がまた増えた。storybookはread-onlyなので、少なくともfixture dataの正を一元化するfactory/seed仕組みがほしい。

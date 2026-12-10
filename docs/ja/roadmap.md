@@ -23,11 +23,11 @@
 - アカウント（ログイン + 投稿者識別） — `/register` `/login` `/logout`。**Phase 1 実装済み**（ログイン + 投稿者識別、authorization は未導入）。未ログインでも全機能は使え、投稿に投稿者名が付く — `docs/sketch/ja/accounts.md`
 - Discussions タブ — `/discussions` 系。カテゴリ（seed 固定 taxonomy）・1段スレッド返信・Q&A の answer マーク — `docs/sketch/ja/discussions.md`。reactions・poll・issue→discussion 変換・pin・カテゴリ管理 UI は未実装（v3 候補）
 - コメント/返信の部分更新 — 手書き fetch + HTML fragment（`X-Partial` 判定ヘッダ）で全体再描画を回避。`partial-submit.js` は最初の ES module とし共有コード（announcer 等）を module 化。answer マーク・status toggle も同機構の replace モードで実装済み — `docs/sketch/ja/partial-updates.md` `docs/sketch/ja/js-modules.md`
-- Markdown エクスポート — 詳細ページの "Copy as markdown" ボタン、`GET /w/{ws}/issues|discussions/{id}/markdown`、`GET /api/v1/w/{ws}/.../{id}/markdown`、CLI `zatu issue|discussion view --markdown`。serializer は `internal/export` で全 surface 共有 — `docs/ja/decisions.md`「Markdown エクスポート」
+- Markdown エクスポート — 詳細ページの "Copy as markdown" ボタン、`GET /w/{ws}/issues|discussions/{id}/markdown`、`GET /api/v1/w/{ws}/.../{id}/markdown`、CLI `zatu issue|discussion view --markdown`。serializer は `export` で全 surface 共有 — `docs/ja/decisions.md`「Markdown エクスポート」
 
 ## v3 候補（検討メモあり・未着手）
 
-- Pull requests — git コマンドで再現。**実装済み**: `internal/gitrepo` + `pull_requests`/`pr_comments` + `/pulls` web + `/api/v1/pulls*` + `zatu pr` + `export.PullRequestMarkdown`。repo 未検出時は `-repo`/`ZATUDAN_REPO`/auto-detect いずれも見つからない場合に限り機能ごと非表示 — `docs/sketch/ja/pull-requests.md`、`docs/ja/decisions.md`「pull requests 機能」
+- Pull requests — git コマンドで再現。**実装済み**: `gitrepo` + `pull_requests`/`pr_comments` + `/pulls` web + `/api/v1/pulls*` + `zatu pr` + `export.PullRequestMarkdown`。repo 未検出時は `-repo`/`ZATUDAN_REPO`/auto-detect いずれも見つからない場合に限り機能ごと非表示 — `docs/sketch/ja/pull-requests.md`、`docs/ja/decisions.md`「pull requests 機能」
 - i18n（en/ja）— **実装済み**: `internal/web/i18n.go` の `messages` struct カタログ + ロケール別テンプレートセット + `?lang=`/cookie/`GET /locale` スイッチャ + `<html data-i18n>` → `i18n.js` で静的 JS 文字列。UGC は未翻訳（`lang`/`dir` 付けは今後） — `docs/sketch/ja/i18n.md`、`docs/ja/decisions.md`「i18n 全面適用」
 
 - JSON Web API + gh 風 CLI — `/api/v1` + `issues issue list` 風サブコマンド — `docs/sketch/ja/cli-and-web-api.md`（2026-11-16 再検討済み。actor の前提は accounts Phase 1 で解消、残る論点は API credential の粒度）

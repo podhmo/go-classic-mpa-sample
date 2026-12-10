@@ -1,27 +1,10 @@
 package cli
 
 import (
-	"context"
 	"fmt"
 	"strings"
 	"testing"
-
-	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 )
-
-// seedCategories gives a fresh DB the standard category rows (and the
-// rest of the demo data — SeedDemoData is all-or-nothing).
-func seedCategories(t *testing.T, dbPath string) {
-	t.Helper()
-	st, err := store.Open(dbPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer st.Close()
-	if err := st.SeedDemoData(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-}
 
 // createDiscussion runs `discussion create` and returns the new id.
 func createDiscussion(t *testing.T, o Options, title, category string) int64 {
@@ -55,7 +38,6 @@ func createDThread(t *testing.T, o Options, id int64, body string) int64 {
 
 func TestDiscussionLifecycleLocal(t *testing.T) {
 	db := t.TempDir() + "/test.db"
-	seedCategories(t, db)
 	o := localOptions(t, db)
 
 	id := createDiscussion(t, o, "cli question", "qa")
@@ -110,7 +92,6 @@ func TestDiscussionLifecycleLocal(t *testing.T) {
 // threads and replies included.
 func TestDiscussionViewMarkdown(t *testing.T) {
 	db := t.TempDir() + "/test.db"
-	seedCategories(t, db)
 	o := localOptions(t, db)
 
 	id := createDiscussion(t, o, "cli question", "qa")
@@ -143,7 +124,6 @@ func TestDiscussionViewMarkdown(t *testing.T) {
 
 func TestDiscussionEditDeleteAndJSON(t *testing.T) {
 	db := t.TempDir() + "/test.db"
-	seedCategories(t, db)
 	o := localOptions(t, db)
 
 	id := createDiscussion(t, o, "to rename", "general")
@@ -178,7 +158,6 @@ func TestDiscussionEditDeleteAndJSON(t *testing.T) {
 // --workspace is ignored like the workspace commands.
 func TestDiscussionCategories(t *testing.T) {
 	db := t.TempDir() + "/test.db"
-	seedCategories(t, db)
 	o := localOptions(t, db)
 
 	code, out, _ := run(t, o, "discussion", "categories")
@@ -211,15 +190,15 @@ func TestDiscussionCategories(t *testing.T) {
 
 func TestDiscussionUsageAndErrors(t *testing.T) {
 	db := t.TempDir() + "/test.db"
-	seedCategories(t, db)
 	o := localOptions(t, db)
+	existingID := createDiscussion(t, o, "usage fixture", "general")
 
 	for _, args := range [][]string{
 		{"discussion", "view"},                                             // missing number
 		{"discussion", "view", "abc"},                                      // bad number
 		{"discussion", "create", "--title", "x"},                           // missing --category
 		{"discussion", "create", "--category", "qa"},                       // missing --title
-		{"discussion", "edit", "1"},                                        // nothing to update
+		{"discussion", "edit", itoa(existingID)},                           // nothing to update
 		{"discussion", "comment"},                                          // missing action
 		{"discussion", "answer", "1"},                                      // missing --thread
 		{"discussion", "view", "1", "-w"},                                  // -w without --server
@@ -249,7 +228,6 @@ func TestDiscussionUsageAndErrors(t *testing.T) {
 // targets the opening post, --thread + --comment targets the reply.
 func TestDiscussionCommentModerationLocal(t *testing.T) {
 	db := t.TempDir() + "/test.db"
-	seedCategories(t, db)
 	o := localOptions(t, db)
 
 	id := createDiscussion(t, o, "mod question", "qa")

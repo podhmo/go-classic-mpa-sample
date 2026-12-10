@@ -18,8 +18,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/podhmo/go-classic-mpa-sample/internal/auth"
+	"github.com/podhmo/go-classic-mpa-sample/internal/legacybcrypt"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
+	"github.com/podhmo/go-classic-mpa-sample/support/passwordauth"
 )
 
 // fakeStore is an in-memory implementation of the Store contract used by the
@@ -947,9 +948,9 @@ func (f *fakeStore) userByName(name string) *fakeUser {
 // addUser is a test helper that registers a user with a real password.
 func (f *fakeStore) addUser(t *testing.T, name, password string) *store.User {
 	t.Helper()
-	hash, err := auth.HashPassword(password)
+	hash, err := legacybcrypt.HashPassword(password)
 	if err != nil {
-		t.Fatalf("auth.HashPassword: %v", err)
+		t.Fatalf("passwordauth.HashPassword: %v", err)
 	}
 	id, err := f.CreateUser(context.Background(), name, hash)
 	if err != nil {
@@ -1051,7 +1052,7 @@ func (f *fakeStore) AuthenticateUser(_ context.Context, name, password string) (
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	fu := f.userByName(name)
-	if fu == nil || !auth.VerifyPassword(password, fu.passwordHash) {
+	if fu == nil || !legacybcrypt.VerifyPassword(password, fu.passwordHash) {
 		return nil, store.ErrInvalidCredentials
 	}
 	u := fu.user
@@ -1061,11 +1062,11 @@ func (f *fakeStore) AuthenticateUser(_ context.Context, name, password string) (
 func (f *fakeStore) CreateSession(_ context.Context, userID int64, ttl time.Duration) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	token, err := auth.NewToken()
+	token, err := passwordauth.NewToken()
 	if err != nil {
 		return "", err
 	}
-	f.sessions[auth.HashToken(token)] = userID
+	f.sessions[passwordauth.HashToken(token)] = userID
 	return token, nil
 }
 
@@ -1075,7 +1076,7 @@ func (f *fakeStore) SessionUser(_ context.Context, token string, _ time.Duration
 	if f.sessionUserErr != nil {
 		return nil, f.sessionUserErr
 	}
-	uid, ok := f.sessions[auth.HashToken(token)]
+	uid, ok := f.sessions[passwordauth.HashToken(token)]
 	if !ok {
 		return nil, store.ErrNotFound
 	}
@@ -1090,7 +1091,7 @@ func (f *fakeStore) SessionUser(_ context.Context, token string, _ time.Duration
 func (f *fakeStore) DeleteSession(_ context.Context, token string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	delete(f.sessions, auth.HashToken(token))
+	delete(f.sessions, passwordauth.HashToken(token))
 	return nil
 }
 
@@ -2020,4 +2021,35 @@ func (f *fakeStore) UpdateDiscussionCommentVersion(ctx context.Context, discussi
 
 func (f *fakeStore) UpdatePRCommentVersion(ctx context.Context, prID, commentID int64, body string, _ int64) error {
 	return f.UpdatePRComment(ctx, prID, commentID, body)
+}
+
+func TestLegacyFallbackServesOnlyStyled404(t *testing.T) {
+	srv := httptest.NewServer(NewFallback(newFakeStore()))
+	t.Cleanup(srv.Close)
+
+	resp, err := srv.Client().Get(srv.URL + "/w/default/issues")
+	if err != nil {
+		t.Fatalf("GET browser page: %v", err)
+	}
+	bodyBytes, err := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if err != nil {
+		t.Fatalf("read browser page body: %v", err)
+	}
+	body := string(bodyBytes)
+	if resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("browser page status = %d, want 404", resp.StatusCode)
+	}
+	if strings.Contains(body, "issue-list") {
+		t.Fatal("legacy fallback served the browser issue list")
+	}
+
+	resp, err = srv.Client().Get(srv.URL + "/static/app.css")
+	if err != nil {
+		t.Fatalf("GET static asset: %v", err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("static asset status = %d, want 404 in frozen classic fallback", resp.StatusCode)
+	}
 }

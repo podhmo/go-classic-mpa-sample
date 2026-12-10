@@ -7,11 +7,15 @@
 - **`prompts.md` はリポジトリルートではなく `docs/ja/prompts.md` にあった**。タスク仕様書の場所は先に `find` で確認する。
 - **Go 1.27 の確認**: 要求は Go 1.27+。環境は go1.27.3 で問題なし。`http.ServeMux` のメソッド付きパターン（Go 1.22+）と `http.NewCrossOriginProtection`（Go 1.25+）が使える。
 
-## SQLite / database/sql
+## minigo / storybook
+
+- **minigo runtimeはGo type aliasを同一型として扱えないことがある**: `internal/store` の `type Label = legacycontract.Label` 経由で作ったsliceを `legacycontract` owner側fieldへ入れると、Go本体はcompileできてもstorybook interpreterでは `cannot use []store.Label as []Label` になる（2026-12-09、PR #166 base `74ab361` で再現）。classic storybookのalias大量書き換えはreal Goでは意味を持たないため、局所workaroundではなくminigo側のalias handlingかcontract owner移行完了後に再評価する。
+
 
 - **`:memory:` DB は `database/sql` のコネクションプールで壊れる**: `sql.Open("sqlite", ":memory:")` では接続ごとに別の空DBが作られるため、スキーマ初期化した接続とクエリの接続が別物になり `no such table` になる。対策: memory DSN を `file:<name>?mode=memory&cache=shared` にする、または `db.SetMaxOpenConns(1)`（`SetMaxIdleConns` も併用してアイドル時にDBが破棄されないようにする）。store 側で検出して処理する方針。
 - **外部キーは PRAGMA 必須**: SQLite はデフォルトで FK 無効。`PRAGMA foreign_keys = ON` を接続ごとに有効化しないと `ON DELETE CASCADE` が効かない。DSN の `_pragma` オプション（modernc.org/sqlite は `_pragma=foreign_keys(1)` 等が使える）か、接続後に PRAGMA を発行する。単に `db.Exec("PRAGMA foreign_keys=ON")` だけだとプール内の他接続に効かない点に注意 → DSN 指定が確実。
 - **`schemaDDL` への追加だけでは既存 DB に届かない**: `migrate` は未適用の version だけを実行する。新しいテーブル・カラム・index を既存 DB にも届けるには、`schemaDDL` を更新するだけでなく、対応する `migrateVN` にも同じ DDL 適用を書く。
+- **Laravel Go の `session.CreateTable` migration helperはconfig依存**: app contextなしで `db.Migrator` を実行すると `Session.Table` が読めず既定の `sessions` を作る。zatudanのように `laravel_sessions` へ固定している場合はmigrationでtable名を明示しないと、app constructor経由とoperational migration経由でDDLが変わる（2026-12-09、`bootstrap.PrepareDatabase` 導入時に `table "sessions" already exists` で発覚）。
 - **`AUTOINCREMENT` を付けないと id が再利用される**: 通常の `INTEGER PRIMARY KEY` は最大id削除後に再利用されうる。Issue番号の再利用禁止要件のため `AUTOINCREMENT` 必須。
 - **`CreateComment` の FK 違反検知**: 存在しない issue へのコメント挿入は FK エラーになるが、ドライバのエラー型判定に依存するより先に `SELECT 1` で存在確認して `ErrNotFound` を返すほうが素直。
 - **N+1 回避**: 一覧で各 issue のラベルを取る際、1 issue 1 クエリにしない。issue_id 単位のグループ化クエリ1本でまとめて取得する。
@@ -92,6 +96,8 @@
 - **Laravel `Options.ViewFuncs` は startup 時に空 context で呼ばれる**: request dependent な値を map 構築時に capture すると常に startup の値になる。返した function の中で `ctx.Value` を読む dynamic function にする。
 - **Laravel `EncryptCookies` は app が付けた custom cookie も暗号化する**: legacy と共有する `session` / `lang` のような plaintext contract を持つ cookie は `middleware.EncryptCookies{Except: ...}` へ置き換えて除外しないと、もう片方の renderer が読めない cookie になる。
 - **Laravel response cookie writer は値を URL encode する**: plaintext が必要な cookie に `url.QueryEscape` 済みの値を入れると二重 encode になる。legacy 互換 cookie を移すときは raw value を入れ、browser/JS 側が最後に decode する contract を確認する。
+- **Laravel `session.CreateTable` は app-scoped contextの `cfg.Session.Table` を読む**: plain `context.Background` で呼ぶと default `sessions` を作る。zatudanのように legacy `sessions` tableと共存するアプリでは、migration実行ctxを `app.Context` 由来にしないと table名を間違える。
+- **Laravel migrationは server startupで自動実行されない**: `store.Open` の自動migrationを operational contractにしているアプリでは、bootstrap構築後に明示的に `db.Migrator` を走らせるか、initコマンドとserver startupの両方で同じ migration pathを通す必要がある。
 - **Laravel `StartSession` v0.2.0/v0.3.0 は SSE GET も previous URL へ記録する**: EventSource は `X-Requested-With` を付けないため detail `/events` が「最後に開いたページ」になる。Referer を欠いた form POST が framework の redirect-back fallback を使うと SSE stream へ戻りうるので、detail 内 form の validation は explicit な detail URL + `WithErrors(...).WithInput()` へ寄せる。
 （随時追記）
 
@@ -105,5 +111,196 @@
 - Laravel Go v0.3.0 の custom `Errors.Render` は validation `InputError` の redirect-back handling より先に呼ばれる。何でも styled error view にすると必須フォームまで 422 page になるため、`InputError` は必ず nil を返して framework default へ戻す。
 - Laravel Go v0.3.0 で custom `Errors.Render` が response を返すと、default rendererが行う `web.Error.Header` の copy を通らない。CSRF mismatch の `X-CSRF-Error` などを落とさないよう、custom render response へ明示的に引き継ぐ。
 - Laravel Go model の `time.Time` column は SQLite では text datetime を期待し、Unix seconds INTEGER は scan error になる。SQLite の型宣言が INTEGER でも `model.Create` は text datetime を書き込むため、未変換 DB に一部だけ model create すると integer/text mixed data になる。
+- modernc.org/sqlite は列宣言が `DATETIME` だと stored text を `time.Time` として返す。`sql.NullString` に scan すると `2006-01-02T15:04:05Z` 風の文字列化になり、Laravel/SQLite へ書く `2006-01-02 15:04:05` 形式との文字列比較を壊す。datetime column を読む側は `time.Time`/string/[]byte を受ける専用 scannerで `time.Time` へ正規化する。
 - Laravel Go の `TrimStrings` は query/body input の文字列を一律 trim する。git path のような byte-exact な machine value を hidden field で受ける場合は `TrimStrings{Except: []string{"path"}}` のように field 単位で除外しないと、前後空白を含む正当なファイル名が別物へ変わる。
 - HTML id 用に path の記号を全部 `-` へ潰す sanitize は injective ではない。`docs-api.md` と `docs/api.md` が同じ id になるので、escape 自体も encoded byte へ逃がす可逆な encoding（非英数字を `-xx` hex）か十分な collision resistance を持つ表現にする。
+
+## Laravel Options/config
+
+- **prebuilt `laravel.Options.Config`を渡すと `laraveltest.Env` のoverrideが効かない**: upstream test harnessはConfig nilのときだけ自分でenvを読み `Configure` hookへ渡す。zatudan固有のsession/app設定は `config.Default()` を先にmutateせず `Configure func(cfg, env)` 側へ寄せる。`APP_ENV` を固定値で上書きするとtesting overrideも消えるため、未指定時だけdefaultを変える（2026-12-09）。
+
+## Laravel auth/password
+
+- **bcryptの72バイト制限は文字数ではない**: Laravel validationの `rule.Max(72)` は Unicode character数を数えるため、multi-byte passwordは72文字未満でも72バイトを超えて `hash.Make` が失敗する。password fieldには `hash.Password` 相当の byte-length ruleを使う。既存の長い Argon2id passwordはbcryptへ移せないので、login-time migrationでは変換をskipしてlegacy hashを残す必要がある。
+
+- **`auth.Session` は `StartSession` なし routeで使えない**: web groupへappendすると、stateless redirect/preview/compatibility/fallbackのように `StartSession` を外したrouteでも middleware type一致で個別に `Without` しない限り errorになる。bridge middlewareも auth guard前提なので、両方をexcludeする。generic typeは `auth.Session[models.User]{}` の concrete typeで一致する。
+
+- **`auth.Login` へ渡す model は password column込みで読む**: Laravel sessionは password hashのfingerprintを持つ。store.Userなどから `Password` を持たない modelを手組みしてloginすると、次requestでDBから読んだ hashとfingerprintが一致せずsessionがinvalidateされる。custom verification後でも `model.Find` で実体を読み直す。
+- **CSRF exemption routeでは state-changing bridge middlewareを外す**: middleware group内の bridge は route固有の cross-origin checkより先に走る。tokenless logoutのような CSRF exemption routeで legacy session migrationを許すと、check前に session write/deleteが起きる。logoutでは bridgeを `Without` し、handler側で legacy token cleanupする。
+
+- **framework `auth.User` は guard未設定で panic する**: error rendererやstateless routeなど、auth middlewareが必ず走ったとは限らない場所では直接呼ばない。zatudanでは `models.CurrentUser` が先に `auth.ID`（guardなしなら空文字）を見てnilを返すapplication helperにしている。
+
+- **同じSQLite fileへ別poolを開くとtransactionを共有できない**: Laravel modelとlegacy storeを同じdatabase fileに向けるだけでは不十分で、`db.Transaction` に joinさせるには同じ `*sql.DB` poolが必要。zatudanでは `bootstrap.OpenDatabase` がLaravel driverのpoolを作り、legacy storeへ `store.FromDB` で共有する。
+- **Laravel `Options.DB` を渡すと `App.Close` がそのDBも閉じる**: initのように close後も raw store operation (`ANALYZE` など) が必要なら、`App.Close` より先に済ませる。database/sqlのCloseはidempotentだが、close後のquery自体は失敗する。
+
+- **推論されるcolumn名と既存schemaが違うときは `db` tagを付ける**: Laravel modelは field名をsnake_caseへ推論するため、`LegacyPassword` は `legacy_password` になる。既存 `password_hash` を読むには `db:"password_hash"` が必要。tagなしだと存在しないcolumnをselectして query errorになる。
+- **`model.Update` に nil を渡すと NULLを書けるがdirty判定はmodel field次第**: legacy hashのNULL化は `db.Values{"password_hash": nil}` で書ける。action側は返却modelを `auth.Login` へ使うため、update後のfield refreshを持つ `model.Update` を使い、raw queryでmodelだけ古いままにしない。
+
+- **Laravel transactionにraw writeを載せるにはcallback ctxの `db.Exec` を使う**: `db.Transaction` はcontextにconnection/transactionを載せる。同じpoolを使っていても `sql.DB` 側で別途 `BeginTx` するとjoinしない。mutationと `changes` hintのようにatomicにしたいwriteは、model操作もraw SQLもcallback ctx経由に統一する。
+- **SQLite write transactionは `TransactionWithAttempts` を検討する**: SQLiteにはrow-level `LockForUpdate` がなく、contentionでは `LockTimeout`/busyになりうる。短いwrite transactionは `db.TransactionWithAttempts(ctx, 3, ...)` でretryできるが、外部副作用はcallback内に置かず `AfterCommit` などへ分ける。
+
+- **relationship count用fieldはdb columnではなく `model` tagで除外される**: `WithCount` を使うには `Issues []Issue 'model:"has_many"'` のようなrelation fieldと `IssuesCount int 'model:"count"'` を両方定義する。`model` tag付きfieldはdb column扱いされないので、既存tableに count columnは不要。relation fieldを省略するとcountの入れ先やrelation metadataを作れない。
+
+- **optimistic concurrencyのversion条件は `model.Update` だけでは書けない**: `model.Update` はmodel自身の変更列をUPDATEするAPIで、`WHERE version = expected` を保持しない。zatudanのlabelでは Laravel query builderで `Where("version", "=", expected)` 付きUPDATEを実行し、`version` incrementには `db.Raw("version + 1")` を使う。0件時はmissingとconflictを読み直して分ける。
+
+- Laravel `model.Create` は zero value も明示的に INSERT する。DB schema側の `DEFAULT 1` を効かせたい version のような列は `db:",default"` を付けないと `0` で作成される。SQLite `RETURNING` で実際のdefault値がmodelへ返るので、作成直後の楽観lock/version表示をテストで確認する。（2026-12-09）
+
+- Laravel model readへ移したrouteは `bootstrap.New` のdatabase未接続appでは `the application has no database` になる。test専用にlegacy storeだけを差す構築はもう browser route では成立しないので、`bootstrap.OpenDatabase` + `bootstrap.NewWithDatabase` で同じpoolを渡す。（2026-12-09）
+- `belongs_to_many` はjoin table名がLaravel慣例と違う場合 `model:"belongs_to_many,table=issue_labels"` のように明示する。zatudanの複数形join tableは慣例外。（2026-12-09）
+
+- Laravel model の自動snake-caseは連続したinitialismを語境界として保持しない。例えば `PRID` は `prid` になるため、DB列が `pr_id` のときは `db:"pr_id"` を明示する。`UserID` → `user_id` の例だけから判断しない。
+
+- request cancellationと切り離したcleanupでLaravel DBを使うとき、`context.Background()` だけではapplication/connection bindingが消える。`db.From(ctx).Context(context.Background())` のようにconnectionを明示的に引き継ぐ。tx内なら `db.Outside` も検討するが、単にbackgroundへ変えるだけでは `db.From` がpanicする。
+
+- `route.Handle` のstandard handlerでも kernelがapplicationをrequest contextへ載せ、`web.WrapHandler` は同じ underlying requestを渡す。body未parseのcompatibility redirectのようなstandard handlerでも `r.Context()` をLaravel model queryへ渡せる。ただしfront controllerの外側にあるlegacy muxやCLIではそのcontextは来ない。
+
+- front controllerの外側でlegacy handlerへ直接回すwrapper（例: trailing slash保全）や、test/storybookのdirect mountではkernel contextを前提にできない。legacy package内部でmodel queryを使うなら `*db.DB` を依存として渡し、`database.Context(r.Context())` へ明示bindする。Laravel kernel経由とdirect mountの両方で同じpoolを使える。
+
+- Laravel templateで単一checkboxのunchecked状態をredirect-back後も保つには、同じnameのhidden `value="0"` inputをcheckboxの前に置く。unchecked browserはcheckbox自体をsubmitしないため、hiddenなしだとold inputが存在せずdefault/checked側へ戻ることがある。old input優先の `checked` helperと組み合わせる。（2026-12-09）
+
+- browser/API/CLIで共有するLaravel model read helperは `*web.Request` ではなく `context.Context` を受け取る設計にする。Laravelの `*web.Request` はcontext interfaceを満たすためbrowser側はそのまま渡せ、kernel外のAPI/CLIでは `database.Context(ctx)` を渡せる。helperがconcrete request型を要求するとkernel外へreuseできない。（2026-12-09）
+
+- structへnarrow interfaceを埋め込むと、そのinterfaceに宣言されていないmethodはunderlying concrete typeに存在してもpromoteされない。移行用wrapperで `Backend` interfaceを埋め込みつつ、merge reservationのような拡張methodをtype assertionで探す設計は静かに失敗する。拡張methodもwrapperの明示methodとして実装するか、埋め込むinterface自体へ含める。（2026-12-09）
+
+- **Laravel migration の `Run` context依存DDLをapp construction前に実行してはいけない**: `session.CreateTable` はcontext内のapplication configからtable名を読む。`laravel.New` 前のbootstrapで全migrationを流すとconfig未反映のdefault `sessions` tableを作り、zatudanのlegacy `sessions` tableと衝突する。domain schema baselineだけを `OpenDatabase` で先に実行し、framework/config依存migrationは `laravel.New` 後に回す。
+
+- **Laravel factoryの `For` はchild model側の `belongs_to` relationship fieldを要求する**: FK columnだけでは足りず、`Issue.Workspace` のようなrelation fieldがないとfactory generation時にpanicする。factory化するmodel graphではFKとrelationship fieldをセットで見る。また `laraveltest` を通さず `factory.Create(ctx)` を直接呼ぶとcontextにshared fakerがなく、`fake.Password()` のbcrypt hashが呼び出しごとに再計算されてtestが遅くなる。zatudanのdirect database testでは `factory.WithFaker` で `hash.MinRounds` のfakerを共有する。
+- **Laravel standard handler fallbackをstateless routeにするとauth contextも失われる**: `route.Handle(..., httpHandler)` はbodyをparseしない点では便利だが、`Without(StartSession, auth.Session...)` まで付けるとlegacy fallback側で `models.CurrentUser` を読めない。`web.WrapHandler` 経由でもmiddleware後のrequest contextとresponse cookieは伝播するので、styled error pageがlogin stateを必要とするならCSRFだけを外し、session/auth middlewareは残す。
+- **Laravel Goのnot foundは `sql.ErrNoRows` で束ねられる**: `db.NotFoundError.Is` は `sql.ErrNoRows` にmatchし、`db.IsNotFound` も `errors.Is(err, sql.ErrNoRows)` を見る。legacy store独自の `ErrNotFound` をproduction model/action層へ持ち込むとframeworkのnot foundと2系統になるので、production側では `sql.ErrNoRows` をcanonicalにする。
+
+## templateの promoted Moderation と Laravel model nullable column（2026-12-09）
+
+legacy templateは `.Hidden` / `.Edited` / `.HiddenReason` をembedded `store.Moderation` のpromoted fieldとして読んでいた。Laravel modelではDB columnが `hidden_at` / `edited_at` / `hidden_reason` のnullable pointerなので、そのまま `.Hidden` は存在せず、`.HiddenReason` もstringではない。production model直利用ではmodel側に `Hidden()`/`Edited()` methodを足し、template helper側で `*string`/`string` の両方を受ける。field名とmethod名は衝突するため `HiddenReason()` methodは生やせず、衝突しない `HiddenReasonValue()` のようなaccessorかhelperで吸収するほうが安全である。
+
+同じ罠はpull commentの `DiffSnippet` / `Path` / `Line` にもある。Go templateで `*string` はnilでなければempty stringでもtruthyなので、`{{if .DiffSnippet}}` は空snippetでもtrueになる。nullable DB columnをtemplate conditionや `printf` へ直接渡さず、`DiffSnippetValue()` / `PathValue()` / `LineValue()` のようなprimitive accessor経由で読む。
+
+## WithExistsの*boolはtemplateでは真偽値に見えない（2026-12-09）
+
+Laravel Goの `exists=...` aggregateは `*bool` もboolも受けられる。`*bool` はload済みならfalseでもnon-nilなので、Go templateの `{{if .Answered}}` では常にtruthyになる。SSR templateへ直接渡すmodelではplain boolを使い、「aggregateをloadしたか」を区別する必要があるmachine boundaryだけpointerを検討する。
+
+## Go template functionの引数型は Go compile では検出されない（2026-12-09）
+
+`issueStatusURL` のようなtemplate functionは、登録時のGo関数シグネチャとtemplate内の呼び出しが実行時まで結合されない。filter/inputをlegacy DTOからproduction typeへ替えたとき `go test ./...` のcompileは通っても、fixtureが旧typeのままだとrender時にだけ失敗しうる。view modelの型を替えるsliceでは `make test-storybook` も回し、template helperを通る代表pageを確認する。
+
+## classic web helperの移動ではstory build tag pairも一緒に動かす（2026-12-09）
+
+`internal/web` のmarkdown実装は通常buildのgoldmark AST linkifierと `//go:build story` のno-op stubがpairになっている。support側へ移すとき通常fileだけ動かすと、非story buildでは私有symbol参照が残り、storybook/minigo側だけ別挙動にもなりうる。build tag付きhelperを移動するときはreal/story両方とcache/internal testの置き場を同じsliceで確認し、`make test-storybook` まで回す。
+
+## Laravel standard handler fallbackでは web.View のrequest-bound helperを前提にできない（2026-12-09）
+
+`routing.Handle` / `web.WrapHandler` へ渡すstandard handlerが受け取るのは `*http.Request` で、Laravel handlerの `*web.Request` ではない。`csrfField` / `currentPath` / `old` のようなrequest-bound view helperが必要なpageをstandard fallback内で `web.View` 相当に描こうすると、request contextの扱いで詰まる。zatudanのstyled 404のようにstandard contract（body未parse、trailing slash保存）が必要なものは、必要なhelperだけを束ねた窄いrendererか、通常のLaravel handlerへ移せるかを先に判断する。
+
+## production model fixtureではnilとzero valueをlegacy DTOへ寄せない（2026-12-09）
+
+legacy store DTOはworkspace共有labelを `WorkspaceID=0`、review anchorを空string/0、moderationをbool+stringで持つが、production modelはnilable fieldを使う。fixtureをmodel ownershipへ移すとき、見た目をlegacyに合わせてzero valueへ潰すとshared labelやconversation commentの意味が変わる。SQL投入直前までproduction shapeを保ち、nullable columnだけを明示的にnil/zeroへ写像する。
+
+## Laravel routes/api.goでstdlib handlerをsubtree mountするときはexact prefixとtrailing slashを分ける（2026-12-09）
+
+`route.Handle("/", handler)` はAPI prefixそのものへだけmatchし、subtreeには `/{path...}` が必要である。逆にwildcardだけではprefix exactを外しうる。またLaravel kernelはrouting前にtrailing slashを落とすので、Go `http.ServeMux` のtrailing slash semanticsがfrozen contractになっているAPIは、canonical route化してもouter wrapper側にstdlib pathを残さないと `/api/v1/x/` が404ではなくcanonical routeへ届いてしまう。
+
+
+## minigo storybookとtype alias
+
+- **minigoはcross-package type aliasのidentityをGo compilerどおりには解けないことがある**: `type Label = legacycontract.Label` でも、minigo interpret中のcomposite literal assignmentでは `[]store.Label` と `[]legacycontract.Label` が別型扱いされ、package initialization全体がtrapすることがある。classic fixtureのnested field literalはcanonical owner (`legacycontract`) の型で書き、interface method signature側のaliasとは混ぜない。`make test-storybook` でしか再現しないため、owner抽出後はstorybook testを早めに回す。
+
+## Laravel test harness
+
+- **`webtest` のform POSTはbrowser-likeに `Sec-Fetch-Site: same-origin` を送るため `_token` scrapingが要らない**: migration中にgeneric `http.Client` の手順を持ち込むとsession token前提のboilerplateが残る。redirect-back validationは `client.From(form).Post(...)`、success redirectのLocationだけを見たい場合は `WithoutRedirects()` を使う。cross-site negativeは `WithHeader("Sec-Fetch-Site", "cross-site")` で明示する。
+- **logout testでは `ActingAs` を使わない**: `laraveltest.ActingAs` はpassword/sessionをbypassしてrequest contextへuserを置く。同じclientで後続GETするとlogout後もuserが見えるため、session invalidationを検証したことにならない。実login formかsessionを作る経路を使い、`WithoutRedirects()`でもshared jarへresponse cookieが入ることを利用する。
+- **validation redirect-back testの `From` はquery付きform URLにする**: Laravel Go `web.Back()` はsession PreviousURLよりRefererを優先する。`From("/register")` のようなbare pathにすると、browserが送るquery付きRefererと違い、hidden nextやform actionの元queryを失ったredirect-backを検証してしまう。
+- **`webtest` clientはconstruction時の `testing.TB` にfailureを報告する**: parent testで作ったclientを `t.Run` 内へ使い回すと、subtest assertion failureがparentへ付いて原因caseを追いにくい。table-driven feature testではsubtest内で `tests.New(t)` を作る。
+- **redirect response自体のcookieを見るときは `WithoutRedirects` にし、error bagは同じjarの次GETで確認できる**: validation redirect-backでdraft cleanup cookie absenceのような最初の303/302 contractを見る場合、redirect追跡後responseではなく `WithoutRedirects()` のresponseで `AssertCookieMissing` する。session error bagは同じclientの `Get(formURL)` で再render確認へ回せる。
+- **`webtest.Response.Cookie` / `AssertCookie` はcookie valueをunescape済みで返す**: Laravel cookie writerはURL encodeするが、wire上のescaped valueではなくbrowserが見るplaintext contractをassertしたい場合は raw draft key を期待値にする。legacy `httptest` の `res.Cookies()` と同じ期待値を持ち込まない。
+- **fragment付きredirect-backは `AssertRedirectBack*` ではなくexact `AssertRedirect` にする**: comment create validationのように `#comments` を付けるredirectは、`AssertRedirectBack` がReferer bare pathとのexact一致へ落ちてfailする。fragment込みのcontractが重要なら `AssertRedirect(path+"#comments").AssertInvalid(...)` で明示する。
+
+## resources/views/layout.html にtemplate funcを足すときはfallback error rendererにもstubが要る
+
+production fallbackはLaravelのview rendererではなく `support/fallback` が `layout.html` + `errors/error.html` を直接parseする。layoutへ新しいfunctionを足すとproduction pageは通ってもstyled 404だけ `function ... not defined` で500になる。fallback専用の値がないfunctionは空値stubを登録し、layout側でも空値ならattributeを出力しない形にするとwire差分を避けられる。
+
+## global input transformはroute Withoutでは外せない
+
+Laravel Go v0.3.0の `TrimStrings` / `ConvertEmptyStrings` はglobal middlewareとしてrouting前に構成される。routeやgroupの `Without` はweb/route middlewareには効くが、global transformをroute単位で除去できない。whitespace sensitiveなendpointだけ例外にしたいとき、安易にframework bindingへ寄せると入力がtrimされてcontractが変わる。
+
+## QueryIntoのpre-populated defaultもvalidationされる（2026-12-10）
+
+`QueryInto` はmissing/invalid optional fieldをstarting valueへ戻すが、そのstarting value自体もvalidation対象である。例えばcanonical defaultが `newest` でaccepted explicit valueが `oldest` だけのsortでは、`Sort:"newest"` を初期値にすると `rule.In("oldest")` がdefaultへ失敗して400になる。zero defaultでbindingし、canonical defaultへの正規化はvalidation後に行う。
+
+## TrimStringsはbodyだけでなくquery inputにも効く（2026-12-10）
+
+Laravel Goの `queryData()` もrequest input transformsを通す。したがって `QueryInto` で受け取るlist search文字列はglobal `TrimStrings` 済みで、handler側の `strings.TrimSpace` は二重実装である。例外指定したfieldだけ手動境界を残し、通常のquery文字列はmiddlewareへ任せる。
+
+## optional enumのinvalidとmissingを区別する必要があるquery
+
+`QueryInto` はinvalid optional valueをzero/defaultへ戻す。missing時にcanonical defaultへ正規化するqueryでは、invalid valueがdefaultと区別できなくなる。wire上invalidを拒否/非表示する必要がある場合は、raw queryのpresenceをpostprocessで確認し、default化はその後に行う（pull filesのopen-line `side`）。
+
+## forgiving form scalarのUnmarshalTextはerrorを返さない（2026-12-10）
+
+crafted inputを静かに落とすlegacy formでは、custom scalarの `UnmarshalText` からparse errorを返すとframework binderがそのfieldのtype errorとして422/redirect-back validationへ進め、quiet filtering semanticsが変わる。`label_id[]` のような forgiving inputではinvalidをzero/sentinelへ正規化してnilを返し、落とすかapplication errorにするかを所有権のある層で判断する。逆にstrict inputまでこのパターンを使うとvalidation failureを隠すので、通常のinteger binding + declarative rulesを使う。
+
+## database-backed validation ruleはwriteの正しさの境界ではない（2026-12-10）
+
+`model.Unique` / `model.Exists` はform preflightであり、validation後からwriteまでのraceは防げない。unique constraintや存在確認をaction側から削ると、CLI/APIやconcurrent requestでwire errorがconstraint violationへ漏れる。declarative ruleを足してもsentinel error翻訳は残す。逆にquiet filtering semanticsを持つlistへ `rule.Each(model.Exists)` を足すと、従来静かに落ちたcrafted inputがvalidation failureに変わる。
+
+## scoped uniquenessではimmutableなscopeをhidden inputから取らない（2026-12-10）
+
+edit formにhiddenで残るkind/scopeはwire compatibilityかもしれないが、write invariantの基準ではない。`model.Unique` のscope条件をsubmitted inputから組み立てるとcrafted requestが自分の衝突相手を見えなくし、false negative/positiveが生じる。updateではroute modelのimmutableなkind/scopeを使い、createのように「archived同名はrestoreする」例外がある場合だけarchivedを条件から外すなど、preflightとDB invariantの差を明示する。
+
+## Builder Increment/Decrementはautomatic touchを伴う（2026-12-10）
+
+`model.Builder.Increment` / `Decrement` は1カラムのatomic counter updateに見えるが、実装は `Update` wrapperなのでmodelに `UpdatedAt` fieldがあれば `updated_at` も自動で触る。merge leaseのように `updated_at` を明示的に触らないwriteや、close/mergeのように他列と同じatomic UPDATEへconditional timestampを載せるwriteへは使えない。zatudanの `version + 1` は多くがoptimistic-concurrency条件付きの複数列updateなので、単純counter化できない箇所では `db.Raw` が残る。
+
+## Builder.ScopeはOR条件を自動でgroupingする（2026-12-10）
+
+`model.Builder.Scope` はscopeが追加したWHEREを外側queryから括弧で隔離する。`q.WhereNull(...).OrWhere...` を返すscope本体へさらに `WhereGroup` を重ねると括弧が二重になり、grouping ownershipがscopeとcall siteのどちらにあるか分かりにくい。scopeを `.Scope` 経由で使う限り本体はpredicateだけを返し、手動groupingはbuilderへ直接ORを書く特殊caseだけに残す。
+
+## relationship aggregateのscope=Nameはplain functionだけでは解決しない（2026-12-10）
+
+`model:"has_many,scope=Answered"` のようなrelationship tagは関連modelのmethodをreflectiveに探す。再利用したい制約をplain package-level scopeだけへ移し、methodを消すとmodel metadata初期化でpanicする。canonical implementationはplain scopeへ置いても、tagが要求する薄いmethodは残し、その中からplain scopeを呼ぶ。
+
+## WhereLikeはliteral substring searchの代替ではない（2026-12-10）
+
+`WhereLike(column, pattern, false)` はcase-insensitive comparisonを提供するが、pattern中の `%` と `_` はSQL wildcardである。既存UIの検索語をそのまま `%term%` へ埋めると、ユーザーが `%` や `_` を入力しただけで意図しない行へmatchする。literal substring contractがあるところは `instr(lower(column), lower(?)) > 0` のraw expressionをscopeへ閉じ込めて残し、見た目が近い `WhereLike` へ機械的に置き換えない。
+
+## nullable equalityへ渡すnil pointerはframeworkがIS NULLへ写すがsentinel設計は残る（2026-12-10）
+
+`WhereEq(column, ptr)` にnil pointerを渡すとframeworkは `IS NULL` を生成する。これで `if id == 0 { WhereNull } else { WhereEq }` を消せるが、Go側の `0` がSQL NULL sentinelになるのはアプリ側の入力境界設計である。DB上0が有効なidになりうるcolumnや、explicit null-only queryへまでこの書き方を広げると意味を隠す。
+
+## Builder.Findはwrite/existence predicateの省略形ではない（2026-12-10）
+
+`Builder.Find` はprimary key readの語彙であり、行を実際に読む。optimistic-concurrency failure後のmissing判定に `Exists` を使っている箇所を `Find` へ変えると、必要ないrow scanやeager loadingを足し、not-found以外のerror handlingも変えやすい。update/deleteではrows affectedがcontractなので、Findで先読みして楽観的に成功扱いせず、primary key条件を持つwrite queryとaffected countを残す。
+
+## dynamic column lookup helperはprimary key readを隠す（2026-12-10）
+
+`find(ctx, column, value)` のような薄い汎用helperはslug/idの重複を減らせるように見えるが、primary key equalityまで文字列column経由にすると `Builder.Find` の対象だと静的に見えなくなる。id、route key、外部入力のlookupは意味が違うので、少し重複してもidentity別のframework vocabularyを優先する。共有してよいのはeager loadingやcount projectionのようなread model側の組立てまでである。
+
+## FirstOrCreateはlookup attributesを覆うunique indexが前提（2026-12-10）
+
+`FirstOrCreate` はinsert競合をunique violationから既存rowへ読み替えることでrace-safeにする。したがってlookup attributesとDB unique indexがずれると、競合時にduplicate errorへ落ちたり別rowを読んだりする。labelはnullable `workspace_id` をshared sentinelへ写す `COALESCE(workspace_id, 0)` 付きunique indexがkind/name/workspace identityを覆っているから使える。lookup-or-create後のrestore/updateまで `FirstOrCreate` に押し込まず、domain state transitionはexplicit writeへ残す。
+
+## generic query scopeはschema適合を型で証明しない（2026-12-10）
+
+`func scope[T any](...) func(*model.Builder[T]) ...` の形は複数modelで重複を消せるが、`T` に `created_at` や `id` があることまでは型検査できない。exported generic scopeのままだと、存在しないcolumnを持つmodelへ適用しても実行時SQLまで気付けない。共有実装はunexported generic helperへ閉じ、exported APIはmodel別scopeにして適用先を明示する。
+
+## framework所有のcredential lookupへapp scopeは差し込めない（2026-12-10）
+
+`laravelauth.Validate` はcredential lookup queryをframework内部に持つため、app側の `UserNamed` scopeを渡せない。auth周辺でscope化できるのは、legacy password migration fallbackやtoken administrationのようにappがbuilderを所有するlookupだけである。framework内部と同じcolumn equalityが残っても、それは重複実装ではなくownership境界なので無理に共通化しない。
+
+## route key scopeはFromRouteの代わりではない（2026-12-10）
+
+workspace slugのようなroute keyをmodel scopeへ集めても、route parameter readをそのscopeへ置き換えてはいけない。`FromRoute` はroute key解釈とmissing route modelのerror semanticsを持ち、`RouteKeyName` に従う。scopeはrouteを持たないexplicit identity readのcolumn複写を消すだけで、id readの `Find` やroute bindingの `FromRoute` と役割が違う。
+
+## model.Updateはdirty valueをSQLへ送らない（2026-12-10）
+
+`model.Update` はmodelの現在値と同じvalueだけならquery自体をskipする。timestampを同じ値へ更新しても外部から見える値が変わらないactivity bumpでは問題ないが、「writeを発生させる」こと自体やrows affected、conditional predicate、hook/eventの発火がcontractになるwriteには使えない。そういったwriteはbuilder `Update` かexplicit transaction queryへ残す。
+
+## CreateMany/CreateManyRelatedへpackage-level fixture sliceをそのまま渡さない（2026-12-10）
+
+`model.CreateMany` / `model.CreateManyRelated` は成功時に各elementへ採番idやtimestampを書き戻す。`masterCategories` のようなpackage-level fixture sliceをそのまま渡すとglobal definitionがcreated row stateで汚染され、別DBや別testでpre-keyed modelを使い回す原因になる。rollback時に元sliceが保護される挙動と混同せず、insertだけの用途でも入力sliceをcopyして渡す。nested fixtureで採番idが必要な場合も、copybackされたlocal sliceをその場で使い回すだけに留める。
+
+## CreateRelatedはparentの永続化を証明しない（2026-12-10）
+
+`model.CreateRelated` はparent modelのkeyを読んでchild foreign keyへ書くだけで、parent rowがDBへ存在することを確認するAPIではない。fixtureやactionではparentを先にcreate/loadしてから呼び、id未設定のparent literalへ使わない。categoryやauthorのようなindependent belongs_to参照はhas_many createのownershipではないので、このAPIへは混ぜない。
+
+## Associateは保存もexistence validationもしない（2026-12-10）
+
+`model.Associate` はbelongs_toのforeign keyとin-memory relationを設定するだけで、queryを発行せず、parent rowの存在を保証せず、childを保存もしない。createではvalidation/load済みmodelへだけ使い、後続の `Create` / `CreateRelated` / `Save` で永続化する。conditional updateやquery predicateはbuilder valueとして `category_id` を明示し、in-memory associationでSQL writeを表したつもりにならない。

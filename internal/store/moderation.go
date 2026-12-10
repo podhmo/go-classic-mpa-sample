@@ -12,72 +12,35 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"slices"
-	"time"
 
-	"github.com/podhmo/go-classic-mpa-sample/internal/events"
+	"github.com/podhmo/go-classic-mpa-sample/internal/legacycontract"
+	"github.com/podhmo/go-classic-mpa-sample/liveupdates"
 )
 
-// Hide reasons — the fixed set a minimizer picks from. The values are
-// part of the schema CHECK constraint, the HTML <select>, the API and
-// the zatu --reason flag, so they live here once (user request; mirrors
-// GitHub's minimize reasons plus outdated/low-quality).
 const (
-	HideReasonSpam       = "spam"
-	HideReasonAbuse      = "abuse"
-	HideReasonOffTopic   = "off-topic"
-	HideReasonOutdated   = "outdated"
-	HideReasonDuplicate  = "duplicate"
-	HideReasonResolved   = "resolved"
-	HideReasonLowQuality = "low-quality"
+	HideReasonSpam       = legacycontract.HideReasonSpam
+	HideReasonAbuse      = legacycontract.HideReasonAbuse
+	HideReasonOffTopic   = legacycontract.HideReasonOffTopic
+	HideReasonOutdated   = legacycontract.HideReasonOutdated
+	HideReasonDuplicate  = legacycontract.HideReasonDuplicate
+	HideReasonResolved   = legacycontract.HideReasonResolved
+	HideReasonLowQuality = legacycontract.HideReasonLowQuality
 )
 
-// HideReasons lists every valid reason in display order — the web form
-// iterates it, the store and the API validate against it.
-var HideReasons = []string{
-	HideReasonSpam,
-	HideReasonAbuse,
-	HideReasonOffTopic,
-	HideReasonOutdated,
-	HideReasonDuplicate,
-	HideReasonResolved,
-	HideReasonLowQuality,
-}
+var HideReasons = legacycontract.HideReasons
+var ErrInvalidHideReason = legacycontract.ErrInvalidHideReason
 
-// ErrInvalidHideReason reports a Set*Hidden call carrying a reason
-// outside HideReasons (a hand-crafted request — the form only offers
-// valid ones). Handlers map it to a 400/422.
-var ErrInvalidHideReason = errors.New("store: invalid hide reason")
+func ValidHideReason(s string) bool { return legacycontract.ValidHideReason(s) }
 
-// ValidHideReason reports whether s names a hide reason; "" is invalid —
-// a hidden post must carry why it was minimized.
-func ValidHideReason(s string) bool {
-	return slices.Contains(HideReasons, s)
-}
-
-// Moderation carries the edit/hide state shared by the three post types.
-// It stays embedded (anonymous) so templates and DTOs reach .Edited() /
-// .Hidden / .HiddenReason identically on Comment, DiscussionThread and
-// DiscussionComment (templates spell it .C.Moderation.Hidden — minigo
-// can't resolve promoted members, see docs/ja/pitfalls.md). The
-// hidden_at timestamp lives only in the schema —
-// the domain keeps the flag; the reason string is the visible audit.
-type Moderation struct {
-	EditedAt     time.Time // zero = never edited
-	Hidden       bool
-	HiddenReason string // a HideReason* value, valid only when Hidden
-}
-
-// Edited reports whether the body changed after creation.
-func (m Moderation) Edited() bool { return !m.EditedAt.IsZero() }
+type Moderation = legacycontract.Moderation
 
 // scanModeration maps the shared (edited_at, hidden_at, hidden_reason)
 // column triple — appended in that order to every post SELECT — to the
 // embedded Moderation.
-func scanModeration(edited, hidden sql.NullInt64, reason sql.NullString) Moderation {
+func scanModeration(edited, hidden nullSQLiteTime, reason sql.NullString) Moderation {
 	var m Moderation
 	if edited.Valid {
-		m.EditedAt = time.Unix(edited.Int64, 0).UTC()
+		m.EditedAt = edited.Time
 	}
 	m.Hidden = hidden.Valid
 	m.HiddenReason = reason.String
@@ -102,7 +65,7 @@ func (s *Store) UpdateCommentVersion(ctx context.Context, issueID, commentID int
 	query := `UPDATE comments SET body = ?, version = version + 1,
 			edited_at = CASE WHEN body != ? THEN ? ELSE edited_at END
 			WHERE id = ? AND issue_id = ?`
-	args := []any{body, body, time.Now().UTC().Unix(), commentID, issueID}
+	args := []any{body, body, sqliteNow(), commentID, issueID}
 	if expectedVersion > 0 {
 		query += " AND version = ?"
 		args = append(args, expectedVersion)
@@ -120,7 +83,7 @@ func (s *Store) UpdateCommentVersion(ctx context.Context, issueID, commentID int
 		return err
 	}
 	return s.commitTx(ctx, tx,
-		events.Change{Topic: events.IssueTopic(issueID), Kind: events.KindComment, Target: commentID})
+		liveupdates.Change{Topic: liveupdates.IssueTopic(issueID), Kind: liveupdates.KindComment, Target: commentID})
 }
 
 // DeleteComment removes a comment permanently. ErrNotFound when missing
@@ -140,7 +103,7 @@ func (s *Store) DeleteComment(ctx context.Context, issueID, commentID int64) err
 		return err
 	}
 	return s.commitTx(ctx, tx,
-		events.Change{Topic: events.IssueTopic(issueID), Kind: events.KindRemove, Target: commentID})
+		liveupdates.Change{Topic: liveupdates.IssueTopic(issueID), Kind: liveupdates.KindRemove, Target: commentID})
 }
 
 // SetCommentHidden minimizes a comment with a required reason, or
@@ -160,7 +123,7 @@ func (s *Store) SetCommentHidden(ctx context.Context, issueID, commentID int64, 
 		return err
 	}
 	return s.commitTx(ctx, tx,
-		events.Change{Topic: events.IssueTopic(issueID), Kind: events.KindComment, Target: commentID})
+		liveupdates.Change{Topic: liveupdates.IssueTopic(issueID), Kind: liveupdates.KindComment, Target: commentID})
 }
 
 // UpdateDiscussionThread replaces a thread's body (the discussion's
@@ -181,7 +144,7 @@ func (s *Store) UpdateDiscussionThreadVersion(ctx context.Context, discussionID,
 	query := `UPDATE discussion_threads SET body = ?, version = version + 1,
 			edited_at = CASE WHEN body != ? THEN ? ELSE edited_at END
 			WHERE id = ? AND discussion_id = ?`
-	args := []any{body, body, time.Now().UTC().Unix(), threadID, discussionID}
+	args := []any{body, body, sqliteNow(), threadID, discussionID}
 	if expectedVersion > 0 {
 		query += " AND version = ?"
 		args = append(args, expectedVersion)
@@ -199,7 +162,7 @@ func (s *Store) UpdateDiscussionThreadVersion(ctx context.Context, discussionID,
 		return err
 	}
 	return s.commitTx(ctx, tx,
-		events.Change{Topic: events.DiscussionTopic(discussionID), Kind: events.KindThread, Target: threadID})
+		liveupdates.Change{Topic: liveupdates.DiscussionTopic(discussionID), Kind: liveupdates.KindThread, Target: threadID})
 }
 
 // DeleteDiscussionThread removes a thread and its replies (CASCADE); a
@@ -226,9 +189,9 @@ func (s *Store) DeleteDiscussionThread(ctx context.Context, discussionID, thread
 	if err := checkAffected(res); err != nil {
 		return err
 	}
-	changes := []events.Change{{Topic: events.DiscussionTopic(discussionID), Kind: events.KindRemove, Target: threadID}}
+	changes := []liveupdates.Change{{Topic: liveupdates.DiscussionTopic(discussionID), Kind: liveupdates.KindRemove, Target: threadID}}
 	if wasAnswer {
-		changes = append(changes, events.Change{Topic: events.DiscussionsTopic, Kind: events.KindEdit, Target: discussionID})
+		changes = append(changes, liveupdates.Change{Topic: liveupdates.DiscussionsTopic, Kind: liveupdates.KindEdit, Target: discussionID})
 	}
 	return s.commitTx(ctx, tx, changes...)
 }
@@ -250,7 +213,7 @@ func (s *Store) SetDiscussionThreadHidden(ctx context.Context, discussionID, thr
 		return err
 	}
 	return s.commitTx(ctx, tx,
-		events.Change{Topic: events.DiscussionTopic(discussionID), Kind: events.KindThread, Target: threadID})
+		liveupdates.Change{Topic: liveupdates.DiscussionTopic(discussionID), Kind: liveupdates.KindThread, Target: threadID})
 }
 
 // UpdateDiscussionComment replaces a reply's body, stamping edited_at on
@@ -273,7 +236,7 @@ func (s *Store) UpdateDiscussionCommentVersion(ctx context.Context, discussionID
 			WHERE id = ? AND thread_id = ? AND EXISTS (
 				SELECT 1 FROM discussion_threads t
 				WHERE t.id = discussion_comments.thread_id AND t.discussion_id = ?)`
-	args := []any{body, body, time.Now().UTC().Unix(), commentID, threadID, discussionID}
+	args := []any{body, body, sqliteNow(), commentID, threadID, discussionID}
 	if expectedVersion > 0 {
 		query += " AND version = ?"
 		args = append(args, expectedVersion)
@@ -295,7 +258,7 @@ func (s *Store) UpdateDiscussionCommentVersion(ctx context.Context, discussionID
 		return err
 	}
 	return s.commitTx(ctx, tx,
-		events.Change{Topic: events.DiscussionTopic(discussionID), Kind: events.KindReply, Target: commentID, Parent: threadID})
+		liveupdates.Change{Topic: liveupdates.DiscussionTopic(discussionID), Kind: liveupdates.KindReply, Target: commentID, Parent: threadID})
 }
 
 // DeleteDiscussionComment removes a reply. ErrNotFound when the
@@ -319,7 +282,7 @@ func (s *Store) DeleteDiscussionComment(ctx context.Context, discussionID, threa
 		return err
 	}
 	return s.commitTx(ctx, tx,
-		events.Change{Topic: events.DiscussionTopic(discussionID), Kind: events.KindRemove, Target: commentID, Parent: threadID})
+		liveupdates.Change{Topic: liveupdates.DiscussionTopic(discussionID), Kind: liveupdates.KindRemove, Target: commentID, Parent: threadID})
 }
 
 // SetDiscussionCommentHidden minimizes a reply with a required reason,
@@ -338,7 +301,7 @@ func (s *Store) SetDiscussionCommentHidden(ctx context.Context, discussionID, th
 		return err
 	}
 	return s.commitTx(ctx, tx,
-		events.Change{Topic: events.DiscussionTopic(discussionID), Kind: events.KindReply, Target: commentID, Parent: threadID})
+		liveupdates.Change{Topic: liveupdates.DiscussionTopic(discussionID), Kind: liveupdates.KindReply, Target: commentID, Parent: threadID})
 }
 
 // setHidden writes the hidden_at/hidden_reason pair on one row of table
@@ -355,7 +318,7 @@ func setHidden(ctx context.Context, tx *sql.Tx, table, parentCol string, parentI
 	}
 	return tx.ExecContext(ctx,
 		"UPDATE "+table+" SET hidden_at = ?, hidden_reason = ? WHERE id = ? AND "+parentCol+" = ?",
-		time.Now().UTC().Unix(), reason, id, parentID)
+		sqliteNow(), reason, id, parentID)
 }
 
 // setHiddenScoped is setHidden for discussion_comments, whose parent
@@ -380,7 +343,7 @@ func setHiddenScoped(ctx context.Context, tx *sql.Tx, commentID, threadID, discu
 				WHERE id = ? AND thread_id = ? AND EXISTS (
 					SELECT 1 FROM discussion_threads t
 					WHERE t.id = discussion_comments.thread_id AND t.discussion_id = ?)`,
-			time.Now().UTC().Unix(), reason, commentID, threadID, discussionID)
+			sqliteNow(), reason, commentID, threadID, discussionID)
 	}
 	return res, err
 }

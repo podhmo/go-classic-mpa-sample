@@ -16,12 +16,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/podhmo/go-classic-mpa-sample/internal/api"
+	api "github.com/podhmo/go-classic-mpa-sample/internal/apiwire"
 
+	"github.com/podhmo/go-classic-mpa-sample/export"
+	"github.com/podhmo/go-classic-mpa-sample/gitrepo"
 	"github.com/podhmo/go-classic-mpa-sample/internal/client"
-	"github.com/podhmo/go-classic-mpa-sample/internal/export"
-	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
-	"github.com/podhmo/go-classic-mpa-sample/internal/store"
+	"github.com/podhmo/go-classic-mpa-sample/internal/legacycontract"
+	"github.com/podhmo/go-classic-mpa-sample/internal/legacyconv"
 )
 
 const prUsage = `zatu pr — pull requests (git-backed)
@@ -114,8 +115,8 @@ func (o Options) prEnv(ctx context.Context, bf *backendFlags, repoFlag string) (
 // prViewBundle is the assembled detail for view/markdown — the store row
 // plus live git data (local) or the API bundle (remote).
 type prViewBundle struct {
-	PR        *store.PullRequest
-	Comments  []*store.PRComment
+	PR        *legacycontract.PullRequest
+	Comments  []*legacycontract.PRComment
 	Commits   []export.PRCommit
 	Mergeable string // "clean" | "conflicting" | "unknown" | "" (closed/unknown)
 	Conflicts []string
@@ -217,7 +218,7 @@ func prList(ctx context.Context, o Options, args []string) error {
 		return err
 	}
 	defer closeQuietly(closer)
-	pulls, _, err := b.ListPullRequests(ctx, store.PRListFilter{
+	pulls, _, err := b.ListPullRequests(ctx, legacycontract.PRListFilter{
 		Status: *state, Query: strings.TrimSpace(*query), Sort: *sort,
 		Page: *page, PerPage: *limit,
 	})
@@ -286,8 +287,7 @@ func prView(ctx context.Context, o Options, args []string) error {
 		return err
 	}
 	if *markdown {
-		fmt.Fprint(o.Stdout, export.PullRequestMarkdown(export.PRMarkdownData{
-			PR: v.PR, Commits: v.Commits, Comments: v.Comments}))
+		fmt.Fprint(o.Stdout, legacyconv.PullRequestMarkdown(v.PR, v.Commits, v.Comments))
 		return nil
 	}
 	out := func(x any) error {
@@ -326,7 +326,7 @@ func prView(ctx context.Context, o Options, args []string) error {
 			fmt.Fprintf(o.Stdout, "  conflict: %s\n", f)
 		}
 	}
-	if v.PR.Status == store.PRStatusMerged {
+	if v.PR.Status == legacycontract.PRStatusMerged {
 		fmt.Fprintf(o.Stdout, "merged:\t%s (%s)\n", v.PR.MergeSHA, v.PR.MergeMethod)
 	}
 	fmt.Fprintf(o.Stdout, "updated:\t%s\n", fmtTimeShort(v.PR.UpdatedAt))
@@ -453,11 +453,11 @@ func prCreate(ctx context.Context, o Options, args []string) error {
 	}
 	var id int64
 	if rc != nil {
-		id, err = rc.CreatePullRequest(ctx, store.PRInput{
+		id, err = rc.CreatePullRequest(ctx, legacycontract.PRInput{
 			BaseRef: *base, HeadRef: headRef, Title: *title, Body: bodyText,
 		}, 0, nil)
 	} else {
-		in := store.PRInput{Title: *title, Body: bodyText}
+		in := legacycontract.PRInput{Title: *title, Body: bodyText}
 		var normErr error
 		if in.BaseRef, normErr = repo.NormalizeRef(ctx, *base); normErr != nil {
 			return fmt.Errorf("base: %w", normErr)
@@ -465,7 +465,7 @@ func prCreate(ctx context.Context, o Options, args []string) error {
 		if in.HeadRef, normErr = repo.NormalizeRef(ctx, headRef); normErr != nil {
 			return fmt.Errorf("head: %w", normErr)
 		}
-		if fe := store.ValidatePullRequestInput(in); fe.Any() {
+		if fe := legacycontract.ValidatePullRequestInput(in); fe.Any() {
 			return usageError{msg: fmt.Sprintf("%v", fe)}
 		}
 		if in.BaseSHA, err = repo.RevParse(ctx, in.BaseRef); err != nil {
@@ -480,7 +480,7 @@ func prCreate(ctx context.Context, o Options, args []string) error {
 		})
 	}
 	if err != nil {
-		if id == 0 || !errors.Is(err, store.ErrPinFailed) {
+		if id == 0 || !errors.Is(err, legacycontract.ErrPinFailed) {
 			return err
 		}
 		fmt.Fprintf(o.Stderr, "warning: pull request #%d created but pinning its head failed: %v\n", id, err)
@@ -516,7 +516,7 @@ func prEdit(ctx context.Context, o Options, args []string) error {
 	if err != nil {
 		return err
 	}
-	in := store.PRInput{BaseRef: pr.BaseRef, HeadRef: pr.HeadRef,
+	in := legacycontract.PRInput{BaseRef: pr.BaseRef, HeadRef: pr.HeadRef,
 		Title: pr.Title, Body: pr.Body}
 	if *title != "" {
 		in.Title = *title
@@ -647,7 +647,7 @@ func prMerge(ctx context.Context, o Options, args []string) error {
 	reserver, ok := b.(interface {
 		ReserveMerge(context.Context, int64) (int64, error)
 		ReleaseMerge(context.Context, int64, int64) error
-		MarkMergedWithReservation(context.Context, int64, store.PRMergeInfo, int64) error
+		MarkMergedWithReservation(context.Context, int64, legacycontract.PRMergeInfo, int64) error
 	})
 	if !ok {
 		return errors.New("cli: local backend does not support merge reservations")
@@ -663,7 +663,7 @@ func prMerge(ctx context.Context, o Options, args []string) error {
 			fmt.Fprintf(o.Stderr, "warning: failed to release merge reservation for pull request #%d: %v\n", id, err)
 		}
 	}()
-	mergeCtx, stopMerge := context.WithTimeout(ctx, store.MergeGitTimeout)
+	mergeCtx, stopMerge := context.WithTimeout(ctx, legacycontract.MergeGitTimeout)
 	res, err := repo.Merge(mergeCtx, pr.BaseRef, pr.HeadRef, m, message)
 	stopMerge()
 	if err != nil {
@@ -672,7 +672,7 @@ func prMerge(ctx context.Context, o Options, args []string) error {
 	if err := repo.UpdatePin(ctx, id, res.HeadSHA); err != nil {
 		fmt.Fprintf(o.Stderr, "warning: merged but failed to pin head %s for pull request #%d: %v\n", res.HeadSHA, id, err)
 	}
-	if err := reserver.MarkMergedWithReservation(ctx, id, store.PRMergeInfo{
+	if err := reserver.MarkMergedWithReservation(ctx, id, legacycontract.PRMergeInfo{
 		MergeSHA:     res.MergeSHA,
 		MergeMethod:  string(res.Method),
 		HeadSHA:      res.HeadSHA,
@@ -809,7 +809,7 @@ func prCommentCreate(ctx context.Context, o Options, args []string) error {
 	if err != nil {
 		return err
 	}
-	if fe := store.ValidateCommentBody(strings.TrimSpace(text)); fe.Code != "" {
+	if fe := legacycontract.ValidateCommentBody(strings.TrimSpace(text)); fe.Code != "" {
 		return usageError{msg: "body: " + fe.Message}
 	}
 	b, closer, repo, rc, err := o.prEnv(ctx, bf, *repoF)
@@ -817,7 +817,7 @@ func prCommentCreate(ctx context.Context, o Options, args []string) error {
 		return err
 	}
 	defer closeQuietly(closer)
-	in := store.PRCommentInput{Body: text, Path: *path, Line: *line, Side: *side}
+	in := legacycontract.PRCommentInput{Body: text, Path: *path, Line: *line, Side: *side}
 	if rc != nil {
 		cid, err := rc.CreatePRComment(ctx, id, in, 0)
 		if err != nil {
@@ -882,7 +882,7 @@ func prCommentEdit(ctx context.Context, o Options, args []string) error {
 	if err != nil {
 		return err
 	}
-	if fe := store.ValidateCommentBody(strings.TrimSpace(text)); fe.Code != "" {
+	if fe := legacycontract.ValidateCommentBody(strings.TrimSpace(text)); fe.Code != "" {
 		return usageError{msg: "body: " + fe.Message}
 	}
 	b, closer, _, _, err := o.prEnv(ctx, bf, *repoF)
@@ -927,7 +927,7 @@ func prCommentDelete(ctx context.Context, o Options, args []string) error {
 func prCommentHide(ctx context.Context, o Options, action string, args []string) error {
 	fs := flag.NewFlagSet("pr comment "+action, flag.ContinueOnError)
 	bf, repoF := o.addPRFlags(fs)
-	reason := fs.String("reason", "", "hide reason: "+strings.Join(store.HideReasons, "|"))
+	reason := fs.String("reason", "", "hide reason: "+strings.Join(legacycontract.HideReasons, "|"))
 	rest, err := o.parseLeaf(fs, "PR_ID COMMENT_ID", args, 2)
 	if err != nil {
 		return err
@@ -940,8 +940,8 @@ func prCommentHide(ctx context.Context, o Options, action string, args []string)
 		return err
 	}
 	if action == "hide" {
-		if !slices.Contains(store.HideReasons, *reason) {
-			return usageError{msg: fmt.Sprintf("--reason must be one of %s", strings.Join(store.HideReasons, ", "))}
+		if !slices.Contains(legacycontract.HideReasons, *reason) {
+			return usageError{msg: fmt.Sprintf("--reason must be one of %s", strings.Join(legacycontract.HideReasons, ", "))}
 		}
 	} else {
 		*reason = ""
@@ -969,7 +969,7 @@ func twoIDs(rest []string) (int64, int64, error) {
 
 // --- JSON view helpers ---
 
-func prViewJSON(p *store.PullRequest) api.PullRequest {
+func prViewJSON(p *legacycontract.PullRequest) api.PullRequest {
 	return api.PullRequest{
 		ID: p.ID, Version: p.Version, Title: p.Title, Body: p.Body, Status: p.Status,
 		Base: p.BaseRef, Head: p.HeadRef, HeadSHA: p.HeadSHA,
@@ -980,7 +980,7 @@ func prViewJSON(p *store.PullRequest) api.PullRequest {
 	}
 }
 
-func prViews(ps []*store.PullRequest) []api.PullRequest {
+func prViews(ps []*legacycontract.PullRequest) []api.PullRequest {
 	out := make([]api.PullRequest, 0, len(ps))
 	for _, p := range ps {
 		out = append(out, prViewJSON(p))
@@ -988,7 +988,7 @@ func prViews(ps []*store.PullRequest) []api.PullRequest {
 	return out
 }
 
-func prCommentViews(cs []*store.PRComment) []api.PRComment {
+func prCommentViews(cs []*legacycontract.PRComment) []api.PRComment {
 	out := make([]api.PRComment, 0, len(cs))
 	for _, c := range cs {
 		out = append(out, api.PRComment{

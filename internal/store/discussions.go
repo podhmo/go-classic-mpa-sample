@@ -1,5 +1,5 @@
-// Discussions: GitHub Discussions-style open conversations (see migrations
-// in store.go). Unlike issues, discussions never close —
+// Discussions: GitHub Discussions-style open conversations (see the frozen
+// baseline in database/legacyschema). Unlike issues, discussions never close —
 // a Q&A-category discussion reports "answered" through a marked thread
 // instead. A discussion holds threads; a thread is its opening post plus
 // a flat list of comment replies. Design: docs/sketch/ja/discussions.md
@@ -11,103 +11,26 @@ import (
 	"database/sql"
 	"errors"
 	"strings"
-	"time"
 
-	"github.com/podhmo/go-classic-mpa-sample/internal/events"
+	"github.com/podhmo/go-classic-mpa-sample/internal/legacycontract"
+	"github.com/podhmo/go-classic-mpa-sample/liveupdates"
 )
 
-// ErrInvalidCategory reports a discussion input referencing a category
-// that does not exist (e.g. a hand-crafted POST).
-var ErrInvalidCategory = errors.New("store: unknown discussion category")
-
-// ErrInvalidThread reports a comment reply whose target thread is missing
-// or belongs to another discussion.
-var ErrInvalidThread = errors.New("store: reply target is not a thread of this discussion")
-
-// ErrNotAnswerable reports an answer mark on a thread of a discussion
-// whose category is not qa-format.
-var ErrNotAnswerable = errors.New("store: thread cannot be marked as answer")
+var ErrInvalidCategory = legacycontract.ErrInvalidCategory
+var ErrInvalidThread = legacycontract.ErrInvalidThread
+var ErrNotAnswerable = legacycontract.ErrNotAnswerable
 
 const (
-	CategoryFormatOpen = "open"
-	CategoryFormatQA   = "qa"
+	CategoryFormatOpen = legacycontract.CategoryFormatOpen
+	CategoryFormatQA   = legacycontract.CategoryFormatQA
 )
 
-// DiscussionCategory is a seed-defined classification; every discussion
-// belongs to exactly one. Format "qa" makes its discussions answerable.
-type DiscussionCategory struct {
-	ID          int64
-	Name        string
-	Slug        string // used in ?category= URLs
-	Description string
-	Format      string // CategoryFormatOpen or CategoryFormatQA
-}
-
-// Discussion is one conversation. Answered reports whether any of
-// its threads is marked as the answer (only meaningful for qa categories).
-type Discussion struct {
-	ID          int64
-	WorkspaceID int64
-	Title       string
-	Body        string
-	CreatedAt   time.Time
-	Version     int64
-	UpdatedAt   time.Time
-	Category    DiscussionCategory
-	Author      *User // nil for an anonymous post
-	Answered    bool
-	Labels      []Label // populated by ListDiscussions and GetDiscussion
-}
-
-// DiscussionThread is one conversation thread inside a discussion. The
-// thread itself is the opening post (body/author/is_answer live here);
-// Comments holds its replies, populated by ListDiscussionThreads. Only
-// threads — never replies — can be marked as the answer, so the schema
-// keeps one level of nesting by construction.
-type DiscussionThread struct {
-	ID           int64
-	DiscussionID int64
-	IsAnswer     bool
-	Body         string
-	Version      int64
-	CreatedAt    time.Time
-	Author       *User // nil for an anonymous post
-	Comments     []*DiscussionComment
-	Moderation
-}
-
-// DiscussionComment is a reply inside a thread.
-type DiscussionComment struct {
-	ID        int64
-	ThreadID  int64
-	Body      string
-	Version   int64
-	CreatedAt time.Time
-	Author    *User // nil for an anonymous post
-	Moderation
-}
-
-// DiscussionInput carries validated form values for create/update.
-type DiscussionInput struct {
-	Title      string
-	Body       string
-	CategoryID int64
-	LabelIDs   []int64
-	// ExpectedVersion is 0 for an unconditional update; positive values
-	// make the update conditional on the row still carrying that version.
-	ExpectedVersion int64
-}
-
-// DiscussionListFilter controls ListDiscussions. Zero values apply the
-// defaults documented per field.
-type DiscussionListFilter struct {
-	CategorySlug string // "" means all categories
-	Answered     string // "", "yes" (has an answer thread), or "no"
-	Query        string // case-insensitive substring match on title OR body
-	Sort         string // "newest" (default, created_at DESC) or "oldest" (ASC)
-	Page         int    // 1-based; invalid or absurd values fall back to 1
-	PerPage      int    // <= 0 defaults to 20
-}
+type DiscussionCategory = legacycontract.DiscussionCategory
+type Discussion = legacycontract.Discussion
+type DiscussionThread = legacycontract.DiscussionThread
+type DiscussionComment = legacycontract.DiscussionComment
+type DiscussionInput = legacycontract.DiscussionInput
+type DiscussionListFilter = legacycontract.DiscussionListFilter
 
 // ListDiscussionCategories returns all categories ordered by name.
 func (s *Store) ListDiscussionCategories(ctx context.Context) ([]*DiscussionCategory, error) {
@@ -252,7 +175,7 @@ func (s *Store) CreateDiscussion(ctx context.Context, wsID int64, in DiscussionI
 	if _, err := requireCategory(ctx, tx, in.CategoryID); err != nil {
 		return 0, err
 	}
-	now := time.Now().UTC().Unix()
+	now := sqliteNow()
 	res, err := tx.ExecContext(ctx,
 		"INSERT INTO discussions(workspace_id, category_id, title, body, created_at, updated_at, author_id) VALUES(?, ?, ?, ?, ?, ?, ?)",
 		wsID, in.CategoryID, in.Title, in.Body, now, now, nullID(authorID))
@@ -267,7 +190,7 @@ func (s *Store) CreateDiscussion(ctx context.Context, wsID int64, in DiscussionI
 		return 0, err
 	}
 	if err := s.commitTx(ctx, tx,
-		events.Change{Topic: events.DiscussionsTopic, Kind: events.KindNew, Target: id},
+		liveupdates.Change{Topic: liveupdates.DiscussionsTopic, Kind: liveupdates.KindNew, Target: id},
 		workspaceCountsChange(wsID)); err != nil {
 		return 0, err
 	}
@@ -291,7 +214,7 @@ func (s *Store) UpdateDiscussion(ctx context.Context, id int64, in DiscussionInp
 		return err
 	}
 	query := "UPDATE discussions SET title = ?, body = ?, category_id = ?, version = version + 1, updated_at = ? WHERE id = ?"
-	args := []any{in.Title, in.Body, in.CategoryID, time.Now().UTC().Unix(), id}
+	args := []any{in.Title, in.Body, in.CategoryID, sqliteNow(), id}
 	if in.ExpectedVersion > 0 {
 		query += " AND version = ?"
 		args = append(args, in.ExpectedVersion)
@@ -317,9 +240,9 @@ func (s *Store) UpdateDiscussion(ctx context.Context, id int64, in DiscussionInp
 	if err := setDiscussionLabels(ctx, tx, id, wsID, in.LabelIDs); err != nil {
 		return err
 	}
-	changes := []events.Change{
-		{Topic: events.DiscussionTopic(id), Kind: events.KindEdit, Target: id},
-		{Topic: events.DiscussionsTopic, Kind: events.KindEdit, Target: id},
+	changes := []liveupdates.Change{
+		{Topic: liveupdates.DiscussionTopic(id), Kind: liveupdates.KindEdit, Target: id},
+		{Topic: liveupdates.DiscussionsTopic, Kind: liveupdates.KindEdit, Target: id},
 	}
 	var cleared int64
 	if format != CategoryFormatQA {
@@ -333,7 +256,7 @@ func (s *Store) UpdateDiscussion(ctx context.Context, id int64, in DiscussionInp
 		if cleared > 0 {
 			// Marks vanished from threads the article swap does not touch —
 			// tell watchers to rebuild the thread list, not just the card.
-			changes = append(changes, events.Change{Topic: events.DiscussionTopic(id), Kind: events.KindResync, Target: id})
+			changes = append(changes, liveupdates.Change{Topic: liveupdates.DiscussionTopic(id), Kind: liveupdates.KindResync, Target: id})
 		}
 	}
 	return s.commitTx(ctx, tx, changes...)
@@ -431,8 +354,8 @@ func (s *Store) DeleteDiscussion(ctx context.Context, id int64) error {
 		return err
 	}
 	return s.commitTx(ctx, tx,
-		events.Change{Topic: events.DiscussionTopic(id), Kind: events.KindDelete, Target: id},
-		events.Change{Topic: events.DiscussionsTopic, Kind: events.KindDelete, Target: id},
+		liveupdates.Change{Topic: liveupdates.DiscussionTopic(id), Kind: liveupdates.KindDelete, Target: id},
+		liveupdates.Change{Topic: liveupdates.DiscussionsTopic, Kind: liveupdates.KindDelete, Target: id},
 		workspaceCountsChange(wsID))
 }
 
@@ -512,7 +435,7 @@ func (s *Store) CreateDiscussionThread(ctx context.Context, discussionID int64, 
 	if err != nil {
 		return 0, err
 	}
-	now := time.Now().UTC().Unix()
+	now := sqliteNow()
 	res, err := tx.ExecContext(ctx,
 		"INSERT INTO discussion_threads(discussion_id, body, created_at, author_id) VALUES(?, ?, ?, ?)",
 		discussionID, body, now, nullID(authorID))
@@ -527,7 +450,7 @@ func (s *Store) CreateDiscussionThread(ctx context.Context, discussionID int64, 
 	if err != nil {
 		return 0, err
 	}
-	if err := s.commitTx(ctx, tx, events.Change{Topic: events.DiscussionTopic(discussionID), Kind: events.KindThread, Target: id}); err != nil {
+	if err := s.commitTx(ctx, tx, liveupdates.Change{Topic: liveupdates.DiscussionTopic(discussionID), Kind: liveupdates.KindThread, Target: id}); err != nil {
 		return 0, err
 	}
 	return id, nil
@@ -562,7 +485,7 @@ func (s *Store) CreateDiscussionComment(ctx context.Context, discussionID, threa
 	if err != nil {
 		return 0, err
 	}
-	now := time.Now().UTC().Unix()
+	now := sqliteNow()
 	res, err := tx.ExecContext(ctx,
 		"INSERT INTO discussion_comments(thread_id, body, created_at, author_id) VALUES(?, ?, ?, ?)",
 		threadID, body, now, nullID(authorID))
@@ -579,7 +502,7 @@ func (s *Store) CreateDiscussionComment(ctx context.Context, discussionID, threa
 	if err != nil {
 		return 0, err
 	}
-	if err := s.commitTx(ctx, tx, events.Change{Topic: events.DiscussionTopic(discussionID), Kind: events.KindReply, Target: id, Parent: threadID}); err != nil {
+	if err := s.commitTx(ctx, tx, liveupdates.Change{Topic: liveupdates.DiscussionTopic(discussionID), Kind: liveupdates.KindReply, Target: id, Parent: threadID}); err != nil {
 		return 0, err
 	}
 	return id, nil
@@ -659,28 +582,28 @@ func (s *Store) SetThreadAnswer(ctx context.Context, discussionID, threadID int6
 	}
 	if _, err := tx.ExecContext(ctx,
 		"UPDATE discussions SET updated_at = ? WHERE id = ?",
-		time.Now().UTC().Unix(), discussionID); err != nil {
+		sqliteNow(), discussionID); err != nil {
 		return err
 	}
 	return s.commitTx(ctx, tx,
-		events.Change{Topic: events.DiscussionTopic(discussionID), Kind: events.KindAnswer, Target: threadID, Parent: prev},
-		events.Change{Topic: events.DiscussionsTopic, Kind: events.KindEdit, Target: discussionID})
+		liveupdates.Change{Topic: liveupdates.DiscussionTopic(discussionID), Kind: liveupdates.KindAnswer, Target: threadID, Parent: prev},
+		liveupdates.Change{Topic: liveupdates.DiscussionsTopic, Kind: liveupdates.KindEdit, Target: discussionID})
 }
 
 func scanDiscussion(s scanner) (*Discussion, error) {
 	var d Discussion
-	var c, u int64
+	var c, u nullSQLiteTime
 	var aid sql.NullInt64
 	var aname sql.NullString
-	var acreated sql.NullInt64
+	var acreated nullSQLiteTime
 	var answered int64
 	if err := s.Scan(&d.ID, &d.WorkspaceID, &d.Title, &d.Body, &c, &u,
 		&d.Version, &d.Category.ID, &d.Category.Name, &d.Category.Slug, &d.Category.Description, &d.Category.Format,
 		&aid, &aname, &acreated, &answered); err != nil {
 		return nil, err
 	}
-	d.CreatedAt = time.Unix(c, 0).UTC()
-	d.UpdatedAt = time.Unix(u, 0).UTC()
+	d.CreatedAt = c.Time
+	d.UpdatedAt = u.Time
 	d.Author = scanUser(aid, aname, acreated)
 	d.Answered = answered != 0
 	return &d, nil
@@ -688,17 +611,17 @@ func scanDiscussion(s scanner) (*Discussion, error) {
 
 func scanDiscussionThread(s scanner) (*DiscussionThread, error) {
 	var t DiscussionThread
-	var ts int64
-	var ed, hid sql.NullInt64
+	var ts nullSQLiteTime
+	var ed, hid nullSQLiteTime
 	var reason sql.NullString
 	var aid sql.NullInt64
 	var aname sql.NullString
-	var acreated sql.NullInt64
+	var acreated nullSQLiteTime
 	if err := s.Scan(&t.ID, &t.DiscussionID, &t.IsAnswer, &t.Body, &ts, &t.Version,
 		&ed, &hid, &reason, &aid, &aname, &acreated); err != nil {
 		return nil, err
 	}
-	t.CreatedAt = time.Unix(ts, 0).UTC()
+	t.CreatedAt = ts.Time
 	t.Moderation = scanModeration(ed, hid, reason)
 	t.Author = scanUser(aid, aname, acreated)
 	return &t, nil
@@ -706,17 +629,17 @@ func scanDiscussionThread(s scanner) (*DiscussionThread, error) {
 
 func scanDiscussionComment(s scanner) (*DiscussionComment, error) {
 	var c DiscussionComment
-	var ts int64
-	var ed, hid sql.NullInt64
+	var ts nullSQLiteTime
+	var ed, hid nullSQLiteTime
 	var reason sql.NullString
 	var aid sql.NullInt64
 	var aname sql.NullString
-	var acreated sql.NullInt64
+	var acreated nullSQLiteTime
 	if err := s.Scan(&c.ID, &c.ThreadID, &c.Body, &ts, &c.Version,
 		&ed, &hid, &reason, &aid, &aname, &acreated); err != nil {
 		return nil, err
 	}
-	c.CreatedAt = time.Unix(ts, 0).UTC()
+	c.CreatedAt = ts.Time
 	c.Moderation = scanModeration(ed, hid, reason)
 	c.Author = scanUser(aid, aname, acreated)
 	return &c, nil

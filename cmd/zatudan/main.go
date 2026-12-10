@@ -33,11 +33,11 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/podhmo/go-classic-mpa-sample/internal/events"
-	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
-	"github.com/podhmo/go-classic-mpa-sample/internal/laravelapp"
-	"github.com/podhmo/go-classic-mpa-sample/internal/store"
-	"github.com/podhmo/go-classic-mpa-sample/internal/web"
+	"github.com/podhmo/go-classic-mpa-sample/actions"
+	"github.com/podhmo/go-classic-mpa-sample/bootstrap"
+	"github.com/podhmo/go-classic-mpa-sample/database/seeders"
+	"github.com/podhmo/go-classic-mpa-sample/gitrepo"
+	"github.com/podhmo/go-classic-mpa-sample/services"
 )
 
 func main() {
@@ -74,36 +74,22 @@ func main() {
 		return
 	}
 
-	st, err := store.Open(*dbPath)
+	database, err := bootstrap.OpenDatabase("sqlite:" + *dbPath)
 	if err != nil {
 		log.Fatalf("open database %q: %v", *dbPath, err)
 	}
-	defer func() {
-		if err := st.Close(); err != nil {
-			log.Printf("close database: %v", err)
-		}
-	}()
 
-	// Master data (default workspace, discussion categories; labels come
-	// with the schema) is ensured on every start so the app functions on a
-	// fresh database. Demo data stays opt-in via -seed: without it the
-	// server starts with master data only.
-	if err := st.SeedMasterData(context.Background()); err != nil {
+	// Master data (default workspace, discussion categories, shared labels)
+	// is ensured on every start so the app functions on a fresh database.
+	// Demo data stays opt-in via -seed: without it the server starts with
+	// master data only.
+	if err := seeders.EnsureMasterData(database.DB.Context(context.Background())); err != nil {
 		log.Fatalf("ensure master data: %v", err)
 	}
 	if *seed {
-		if err := st.SeedDemoData(context.Background()); err != nil {
+		if err := seeders.EnsureDemoData(database.DB.Context(context.Background())); err != nil {
 			log.Fatalf("seed demo data: %v", err)
 		}
-	}
-
-	// /api/v1 mounts when either credential exists: the shared env token,
-	// or at least one per-user api_tokens row. With neither it stays
-	// fail-closed. A token issued while the server runs does not remount
-	// it — restarting re-evaluates.
-	hasAPITokens, err := st.HasAPITokens(context.Background())
-	if err != nil {
-		log.Fatalf("check api tokens: %v", err)
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -125,27 +111,32 @@ func main() {
 	}
 
 	// Live updates: every mutator records its hints in the changes table
-	// inside the mutation's own tx, and WatchChanges re-publishes new rows
-	// to the hub — so writes from other processes (the local CLI) reach
-	// the SSE endpoints too (docs/sketch/ja/live-updates.md, 案(a)). The
-	// watermark is sampled synchronously so a commit cannot slip between
-	// goroutine start and its first read.
-	hub := events.NewHub()
-	watermark, err := st.LatestChangeSeq(ctx)
+	// inside the mutation's own tx, and actions.WatchChanges re-publishes new rows
+	// to the application-owned hub — so writes from other processes (the local
+	// CLI) reach the SSE endpoints too (docs/sketch/ja/live-updates.md, 案(a)).
+	// The watermark is sampled synchronously so a commit cannot slip between
+	// app construction and the watcher's first read; rows committed meanwhile
+	// still have seq values above the watermark.
+	watermark, err := actions.LatestChangeSeq(database.DB.Context(ctx))
 	if err != nil {
 		log.Fatalf("read changes watermark: %v", err)
 	}
-	go st.WatchChanges(ctx, watermark, hub.Publish)
 
-	legacyHandler := web.New(st, web.WithAPIToken(*apiToken), web.WithAPIEnabled(*apiToken != "" || hasAPITokens), web.WithHub(hub), web.WithRepo(repo))
-	var pullRepo laravelapp.PullRepo
+	var pullRepo gitrepo.PullOperations
 	if repo != nil {
 		pullRepo = repo
 	}
-	laravelApp, err := laravelapp.New(st, legacyHandler, pullRepo, hub)
+	server, err := bootstrap.NewServer(bootstrap.ServerDependencies{
+		Database: database,
+		Repo:     pullRepo,
+		APIToken: *apiToken,
+	})
 	if err != nil {
 		log.Fatalf("build Laravel Go experiment: %v", err)
 	}
+	laravelApp := server.App
+	hub := services.From(laravelApp.Context(ctx)).Hub
+	go actions.WatchChanges(database.DB.Context(ctx), watermark, hub.Publish)
 	defer func() {
 		if err := laravelApp.Close(); err != nil {
 			log.Printf("close Laravel Go experiment: %v", err)
@@ -154,7 +145,7 @@ func main() {
 
 	srv := &http.Server{
 		Addr:              *addr,
-		Handler:           laravelapp.FrontController(laravelApp, legacyHandler),
+		Handler:           server.Handler,
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		// WriteTimeout covers SSE too, but the front controller lifts it for
@@ -211,7 +202,7 @@ func initDB(path string, seed bool) {
 
 	// log.Fatalf exits without running deferred calls, so the store is
 	// closed explicitly on every path.
-	st, err := store.Open(path)
+	database, err := bootstrap.OpenDatabase("sqlite:" + path)
 	if err != nil {
 		log.Fatalf("open database %q: %v", path, err)
 	}
@@ -221,27 +212,31 @@ func initDB(path string, seed bool) {
 	// discussion via the local CLI. Demo data is mock data and stays
 	// opt-in, matching the server's -seed flag.
 	ctx := context.Background()
-	if err := st.SeedMasterData(ctx); err != nil {
-		st.Close()
+	if err := seeders.EnsureMasterData(database.DB.Context(ctx)); err != nil {
+		database.Close()
 		log.Fatalf("ensure master data in %q: %v", path, err)
 	}
 	if seed {
-		if err := st.SeedDemoData(ctx); err != nil {
-			st.Close()
+		if err := seeders.EnsureDemoData(database.DB.Context(ctx)); err != nil {
+			database.Close()
 			log.Fatalf("seed demo data in %q: %v", path, err)
 		}
 	}
-	if err := st.Analyze(ctx); err != nil {
-		st.Close()
+	if err := bootstrap.PrepareDatabase(database); err != nil {
+		database.Close()
+		log.Fatalf("prepare database in %q: %v", path, err)
+	}
+	if err := actions.AnalyzeDatabase(database.DB.Context(ctx)); err != nil {
+		database.Close()
 		log.Fatalf("analyze database %q: %v", path, err)
 	}
-	tables, indexes, err := st.SchemaObjects(ctx)
+	tables, indexes, err := actions.SchemaObjects(database.DB.Context(ctx))
 	if err != nil {
-		st.Close()
+		database.Close()
 		log.Fatalf("inspect schema of %q: %v", path, err)
 	}
-	if err := st.Close(); err != nil {
-		log.Fatalf("close database %q: %v", path, err)
+	if err := database.Close(); err != nil {
+		log.Fatalf("close database in %q: %v", path, err)
 	}
 
 	fmt.Printf("initialized database at %s (%s)\n", path, state)

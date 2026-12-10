@@ -1,5 +1,4 @@
-// Accounts: users and sessions (schema version 2, see migrations in
-// store.go). Authentication here means identification only — every page
+// Accounts: users and sessions (schema version 2, see database/legacyschema). Authentication here means identification only — every page
 // stays usable while logged out, and a NULL author_id means "anonymous".
 package store
 
@@ -9,35 +8,28 @@ import (
 	"errors"
 	"time"
 
-	"github.com/podhmo/go-classic-mpa-sample/internal/auth"
+	"github.com/podhmo/go-classic-mpa-sample/internal/legacybcrypt"
+	"github.com/podhmo/go-classic-mpa-sample/internal/legacycontract"
+	"github.com/podhmo/go-classic-mpa-sample/support/passwordauth"
 
 	sqliteDriver "modernc.org/sqlite"
 	sqlite3 "modernc.org/sqlite/lib"
 )
 
-// ErrDuplicateName reports a user name that is already taken (names are
-// unique case-insensitively via COLLATE NOCASE).
-var ErrDuplicateName = errors.New("store: user name already taken")
+var ErrDuplicateName = legacycontract.ErrDuplicateName
+var ErrInvalidCredentials = legacycontract.ErrInvalidCredentials
 
-// ErrInvalidCredentials reports a failed login. The same error covers
-// "no such user" and "wrong password" so callers cannot enumerate names.
-var ErrInvalidCredentials = errors.New("store: invalid name or password")
+type User = legacycontract.User
 
-// User is a registered account. Name is both the login name and the
-// display name (splitting them is future work).
-type User struct {
-	ID        int64
-	Name      string
-	CreatedAt time.Time
-}
+const maxBcryptPasswordBytes = 72
 
-// CreateUser inserts a user with a pre-computed PHC password hash (see
-// internal/auth.HashPassword). Returns ErrDuplicateName when the name is
-// already taken.
+// CreateUser inserts a user with a pre-computed bcrypt password hash (see
+// legacybcrypt.HashPassword). Returns ErrDuplicateName when the name
+// is already taken.
 func (s *Store) CreateUser(ctx context.Context, name, passwordHash string) (int64, error) {
 	res, err := s.db.ExecContext(ctx,
-		"INSERT INTO users(name, password_hash, created_at) VALUES(?, ?, ?)",
-		name, passwordHash, time.Now().UTC().Unix())
+		"INSERT INTO users(name, password, created_at) VALUES(?, ?, ?)",
+		name, passwordHash, sqliteNow())
 	if err != nil {
 		var sqliteErr *sqliteDriver.Error
 		if errors.As(err, &sqliteErr) && sqliteErr.Code() == sqlite3.SQLITE_CONSTRAINT_UNIQUE {
@@ -52,7 +44,7 @@ func (s *Store) CreateUser(ctx context.Context, name, passwordHash string) (int6
 // is case-insensitive via the users.name COLLATE NOCASE unique index.
 func (s *Store) UserByName(ctx context.Context, name string) (*User, error) {
 	var u User
-	var created int64
+	var created nullSQLiteTime
 	err := s.db.QueryRowContext(ctx,
 		"SELECT id, name, created_at FROM users WHERE name = ?", name).
 		Scan(&u.ID, &u.Name, &created)
@@ -62,14 +54,14 @@ func (s *Store) UserByName(ctx context.Context, name string) (*User, error) {
 	if err != nil {
 		return nil, err
 	}
-	u.CreatedAt = time.Unix(created, 0).UTC()
+	u.CreatedAt = created.Time
 	return &u, nil
 }
 
 // UserByID returns one user, or ErrNotFound.
 func (s *Store) UserByID(ctx context.Context, id int64) (*User, error) {
 	var u User
-	var created int64
+	var created nullSQLiteTime
 	err := s.db.QueryRowContext(ctx,
 		"SELECT id, name, created_at FROM users WHERE id = ?", id).
 		Scan(&u.ID, &u.Name, &created)
@@ -79,7 +71,7 @@ func (s *Store) UserByID(ctx context.Context, id int64) (*User, error) {
 	if err != nil {
 		return nil, err
 	}
-	u.CreatedAt = time.Unix(created, 0).UTC()
+	u.CreatedAt = created.Time
 	return &u, nil
 }
 
@@ -87,20 +79,40 @@ func (s *Store) UserByID(ctx context.Context, id int64) (*User, error) {
 // ErrInvalidCredentials for both failure modes.
 func (s *Store) AuthenticateUser(ctx context.Context, name, password string) (*User, error) {
 	var u User
-	var hash string
-	var created int64
+	var legacyHash, bcryptHash sql.NullString
+	var created nullSQLiteTime
 	err := s.db.QueryRowContext(ctx,
-		"SELECT id, name, password_hash, created_at FROM users WHERE name = ?", name).
-		Scan(&u.ID, &u.Name, &hash, &created)
+		"SELECT id, name, password_hash, password, created_at FROM users WHERE name = ?", name).
+		Scan(&u.ID, &u.Name, &legacyHash, &bcryptHash, &created)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrInvalidCredentials
 	}
 	if err != nil {
 		return nil, err
 	}
-	u.CreatedAt = time.Unix(created, 0).UTC()
-	if !auth.VerifyPassword(password, hash) {
+	u.CreatedAt = created.Time
+	if bcryptHash.Valid && bcryptHash.String != "" {
+		if !legacybcrypt.VerifyPassword(password, bcryptHash.String) {
+			return nil, ErrInvalidCredentials
+		}
+		return &u, nil
+	}
+	if !legacyHash.Valid || !passwordauth.VerifyPassword(password, legacyHash.String) {
 		return nil, ErrInvalidCredentials
+	}
+	// Bcrypt cannot represent passwords longer than 72 bytes. Legacy Argon2id
+	// users above that limit keep their old hash until they change password;
+	// new registrations reject them at validation time.
+	if len(password) > maxBcryptPasswordBytes {
+		return &u, nil
+	}
+	migrated, err := legacybcrypt.HashPassword(password)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := s.db.ExecContext(ctx,
+		"UPDATE users SET password = ?, password_hash = NULL WHERE id = ?", migrated, u.ID); err != nil {
+		return nil, err
 	}
 	return &u, nil
 }
@@ -109,14 +121,14 @@ func (s *Store) AuthenticateUser(ctx context.Context, name, password string) (*U
 // token. Only the token's SHA-256 is stored; the plaintext goes to the
 // caller exactly once, for the Set-Cookie header.
 func (s *Store) CreateSession(ctx context.Context, userID int64, ttl time.Duration) (string, error) {
-	token, err := auth.NewToken()
+	token, err := passwordauth.NewToken()
 	if err != nil {
 		return "", err
 	}
 	now := time.Now().UTC()
 	if _, err := s.db.ExecContext(ctx,
 		"INSERT INTO sessions(id, user_id, created_at, expires_at) VALUES(?, ?, ?, ?)",
-		auth.HashToken(token), userID, now.Unix(), now.Add(ttl).Unix()); err != nil {
+		passwordauth.HashToken(token), userID, now.Unix(), now.Add(ttl).Unix()); err != nil {
 		return "", err
 	}
 	return token, nil
@@ -129,9 +141,10 @@ func (s *Store) CreateSession(ctx context.Context, userID int64, ttl time.Durati
 // passed to CreateSession — deriving it from the row would inflate the
 // idle window after every renewal.
 func (s *Store) SessionUser(ctx context.Context, token string, ttl time.Duration) (*User, error) {
-	tokenHash := auth.HashToken(token)
+	tokenHash := passwordauth.HashToken(token)
 	var u User
-	var userCreated, expiresAt int64
+	var userCreated nullSQLiteTime
+	var expiresAt int64
 	err := s.db.QueryRowContext(ctx,
 		`SELECT u.id, u.name, u.created_at, s.expires_at
 		 FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id = ?`,
@@ -143,7 +156,7 @@ func (s *Store) SessionUser(ctx context.Context, token string, ttl time.Duration
 	if err != nil {
 		return nil, err
 	}
-	u.CreatedAt = time.Unix(userCreated, 0).UTC()
+	u.CreatedAt = userCreated.Time
 
 	now := time.Now().UTC().Unix()
 	if expiresAt <= now {
@@ -163,7 +176,7 @@ func (s *Store) SessionUser(ctx context.Context, token string, ttl time.Duration
 // DeleteSession ends one session (logout). Missing tokens are a no-op.
 func (s *Store) DeleteSession(ctx context.Context, token string) error {
 	_, err := s.db.ExecContext(ctx,
-		"DELETE FROM sessions WHERE id = ?", auth.HashToken(token))
+		"DELETE FROM sessions WHERE id = ?", passwordauth.HashToken(token))
 	return err
 }
 
@@ -176,20 +189,20 @@ func (s *Store) DeleteExpiredSessions(ctx context.Context) error {
 }
 
 // Per-user Bearer tokens for /api/v1. They reuse the sessions primitives
-// (auth.NewToken/HashToken: only the SHA-256 is stored) but have no
+// (passwordauth.NewToken/HashToken: only the SHA-256 is stored) but have no
 // expiry — an API token lives until its row is deleted (revoked).
 
 // CreateAPIToken issues an opaque API token for userID and returns its
 // plaintext. The plaintext is shown to the caller exactly once, like a
 // session token.
 func (s *Store) CreateAPIToken(ctx context.Context, userID int64) (string, error) {
-	token, err := auth.NewToken()
+	token, err := passwordauth.NewToken()
 	if err != nil {
 		return "", err
 	}
 	if _, err := s.db.ExecContext(ctx,
 		"INSERT INTO api_tokens(id, user_id, created_at) VALUES(?, ?, ?)",
-		auth.HashToken(token), userID, time.Now().UTC().Unix()); err != nil {
+		passwordauth.HashToken(token), userID, sqliteNow()); err != nil {
 		return "", err
 	}
 	return token, nil
@@ -199,11 +212,11 @@ func (s *Store) CreateAPIToken(ctx context.Context, userID int64) (string, error
 // for an unknown or revoked token.
 func (s *Store) APITokenUser(ctx context.Context, token string) (*User, error) {
 	var u User
-	var created int64
+	var created nullSQLiteTime
 	err := s.db.QueryRowContext(ctx,
 		`SELECT u.id, u.name, u.created_at
 		 FROM api_tokens t JOIN users u ON u.id = t.user_id WHERE t.id = ?`,
-		auth.HashToken(token)).
+		passwordauth.HashToken(token)).
 		Scan(&u.ID, &u.Name, &created)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
@@ -211,7 +224,7 @@ func (s *Store) APITokenUser(ctx context.Context, token string) (*User, error) {
 	if err != nil {
 		return nil, err
 	}
-	u.CreatedAt = time.Unix(created, 0).UTC()
+	u.CreatedAt = created.Time
 	return &u, nil
 }
 
@@ -219,18 +232,11 @@ func (s *Store) APITokenUser(ctx context.Context, token string) (*User, error) {
 // tokens are a no-op.
 func (s *Store) DeleteAPIToken(ctx context.Context, token string) error {
 	_, err := s.db.ExecContext(ctx,
-		"DELETE FROM api_tokens WHERE id = ?", auth.HashToken(token))
+		"DELETE FROM api_tokens WHERE id = ?", passwordauth.HashToken(token))
 	return err
 }
 
-// APIToken is the stored metadata of a per-user API token. The plaintext
-// is never persisted — ID holds its SHA-256 hash (the primary key), so a
-// listing can only show metadata, never the token itself.
-type APIToken struct {
-	ID        string // SHA-256 hex of the plaintext
-	User      *User
-	CreatedAt time.Time
-}
+type APIToken = legacycontract.APIToken
 
 // ListAPITokens returns all issued API tokens newest first, each with its
 // owning user — the management view behind `issues auth token list`.
@@ -247,14 +253,14 @@ func (s *Store) ListAPITokens(ctx context.Context) ([]*APIToken, error) {
 	var out []*APIToken
 	for rows.Next() {
 		var t APIToken
-		var created int64
+		var created nullSQLiteTime
 		var u User
-		var ucreated int64
+		var ucreated nullSQLiteTime
 		if err := rows.Scan(&t.ID, &created, &u.ID, &u.Name, &ucreated); err != nil {
 			return nil, err
 		}
-		t.CreatedAt = time.Unix(created, 0).UTC()
-		u.CreatedAt = time.Unix(ucreated, 0).UTC()
+		t.CreatedAt = created.Time
+		u.CreatedAt = ucreated.Time
 		t.User = &u
 		out = append(out, &t)
 	}

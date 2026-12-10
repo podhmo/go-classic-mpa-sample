@@ -18,7 +18,7 @@ func TestRenderPageReadsViewsFromDisk(t *testing.T) {
 	if err := os.MkdirAll(filepath.Dir(viewsDir), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	sourceDir := filepath.Join("..", "laravelapp", "resources", "views")
+	sourceDir := filepath.Join("..", "..", "resources", "views")
 	if err := os.CopyFS(viewsDir, os.DirFS(sourceDir)); err != nil {
 		t.Fatal(err)
 	}

@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/podhmo/go-classic-mpa-sample/internal/store"
+	"github.com/podhmo/go-classic-mpa-sample/internal/legacycontract"
 )
 
 const workspaceUsage = `usage: zatu workspace <action> [flags]
@@ -78,12 +78,12 @@ func workspaceCreate(ctx context.Context, o Options, args []string) error {
 	if len(pos) < 1 {
 		return usageError{msg: "missing workspace slug"}
 	}
-	input := store.WorkspaceInput{
+	input := legacycontract.WorkspaceInput{
 		Slug:        strings.TrimSpace(pos[0]),
 		Name:        strings.TrimSpace(*name),
 		Description: strings.TrimSpace(*desc),
 	}
-	if fe := store.ValidateWorkspaceInput(input); fe.Any() {
+	if fe := legacycontract.ValidateWorkspaceInput(input); fe.Any() {
 		for f, msg := range func() map[string]string {
 			m := map[string]string{}
 			for k, v := range fe {

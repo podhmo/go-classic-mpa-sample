@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/podhmo/go-classic-mpa-sample/internal/events"
+	"github.com/podhmo/go-classic-mpa-sample/liveupdates"
 )
 
 // nextLine reads one SSE line off the stream with a deadline so a silent
@@ -29,7 +29,7 @@ func nextLine(t *testing.T, lines <-chan string, errs <-chan error) string {
 func TestIssueEventsStreamsPublishedChanges(t *testing.T) {
 	st := newFakeStore()
 	issue := st.addIssue("live", "body", "open", time.Now())
-	hub := events.NewHub()
+	hub := liveupdates.NewHub()
 	srv := httptest.NewServer(New(st, WithHub(hub)))
 	defer srv.Close()
 
@@ -61,7 +61,7 @@ func TestIssueEventsStreamsPublishedChanges(t *testing.T) {
 	}
 	nextLine(t, lines, errs) // blank line ends the frame
 
-	hub.Publish(events.Change{Topic: events.IssueTopic(issue.ID), Kind: events.KindComment, Target: 42})
+	hub.Publish(liveupdates.Change{Topic: liveupdates.IssueTopic(issue.ID), Kind: liveupdates.KindComment, Target: 42})
 	if got := nextLine(t, lines, errs); got != "id: 1" {
 		t.Fatalf("id line = %q", got)
 	}

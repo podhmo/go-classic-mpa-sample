@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"github.com/podhmo/go-classic-mpa-sample/database/legacyschema"
 	"path/filepath"
 	"testing"
 )
@@ -215,8 +216,8 @@ PRAGMA user_version = 2;
 	defer s.Close()
 
 	var v int
-	if err := s.db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&v); err != nil || v != schemaVersion {
-		t.Fatalf("user_version = %d, want %d (err=%v)", v, schemaVersion, err)
+	if err := s.db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&v); err != nil || v != legacyschema.SchemaVersion() {
+		t.Fatalf("user_version = %d, want %d (err=%v)", v, legacyschema.SchemaVersion(), err)
 	}
 
 	ls, err := s.ListLabels(ctx, 1, KindLabelIssue)

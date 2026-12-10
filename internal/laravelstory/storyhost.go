@@ -7,512 +7,301 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os"
-	"path/filepath"
 	"regexp"
-	"runtime"
 	"strconv"
 	"strings"
 	"time"
 
-	"github.com/podhmo/go-classic-mpa-sample/internal/events"
-	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
-	"github.com/podhmo/go-classic-mpa-sample/internal/laravelapp"
-	"github.com/podhmo/go-classic-mpa-sample/internal/store"
+	laraveldb "go.laravel.com/db"
+
+	"github.com/podhmo/go-classic-mpa-sample/bootstrap"
+	"github.com/podhmo/go-classic-mpa-sample/gitrepo"
+	"github.com/podhmo/go-classic-mpa-sample/models"
+	"github.com/podhmo/go-classic-mpa-sample/support/moderation"
 )
 
-var workspaces = []*store.Workspace{
-	{ID: 1, Slug: "default", Name: "default", Description: "Storybook workspace.", IssueCount: 3, DiscussionCount: 2},
-	{ID: 2, Slug: "labs", Name: "Labs", Description: "Experimental projects.", IssueCount: 12, DiscussionCount: 4},
+var workspaces = []*models.Workspace{
+	{ID: 1, Slug: "default", Name: "default", Description: "Storybook workspace.", IssuesCount: 3, DiscussionsCount: 2},
+	{ID: 2, Slug: "labs", Name: "Labs", Description: "Experimental projects.", IssuesCount: 12, DiscussionsCount: 4},
 }
 
-var fixtureDiscussionCategories = []*store.DiscussionCategory{
-	{ID: 21, Name: "General", Slug: "general", Format: store.CategoryFormatOpen},
-	{ID: 22, Name: "Q&A", Slug: "qa", Format: store.CategoryFormatQA},
+var fixtureDiscussionCategories = []*models.DiscussionCategory{
+	{ID: 21, Name: "General", Slug: "general", Format: models.DiscussionFormatOpen},
+	{ID: 22, Name: "Q&A", Slug: "qa", Format: models.DiscussionFormatQA},
 }
 
-var fixtureDiscussions = []*store.Discussion{
-	{ID: 201, WorkspaceID: 1, Category: store.DiscussionCategory{ID: 21, Name: "General", Slug: "general", Format: store.CategoryFormatOpen}, Title: "Compare discussion filters", Body: "Laravel fixture.", Answered: false, Version: 1, CreatedAt: time.Date(2026, 12, 5, 8, 0, 0, 0, time.UTC), UpdatedAt: time.Date(2026, 12, 5, 8, 0, 0, 0, time.UTC)},
-	{ID: 202, WorkspaceID: 1, Category: store.DiscussionCategory{ID: 22, Name: "Q&A", Slug: "qa", Format: store.CategoryFormatQA}, Title: "How should answer invalidation work?", Body: "Question fixture.", Answered: true, Version: 1, CreatedAt: time.Date(2026, 12, 4, 8, 0, 0, 0, time.UTC), UpdatedAt: time.Date(2026, 12, 4, 8, 0, 0, 0, time.UTC)},
+var fixtureDiscussions = []*models.Discussion{
+	{ID: 201, WorkspaceID: 1, CategoryID: 21, Title: "Compare discussion filters", Body: "Laravel fixture.", Version: 1, CreatedAt: time.Date(2026, 12, 5, 8, 0, 0, 0, time.UTC), UpdatedAt: time.Date(2026, 12, 5, 8, 0, 0, 0, time.UTC)},
+	{ID: 202, WorkspaceID: 1, CategoryID: 22, Title: "How should answer invalidation work?", Body: "Question fixture.", Version: 1, CreatedAt: time.Date(2026, 12, 4, 8, 0, 0, 0, time.UTC), UpdatedAt: time.Date(2026, 12, 4, 8, 0, 0, 0, time.UTC)},
 }
 
-var fixtureComments = []*store.Comment{
+var fixtureComments = []*models.Comment{
 	{ID: 301, IssueID: 101, Body: "A **markdown** comment fixture.", CreatedAt: time.Date(2026, 12, 5, 9, 30, 0, 0, time.UTC)},
-	{ID: 302, IssueID: 101, Body: "Hidden comment fixture.", CreatedAt: time.Date(2026, 12, 5, 9, 45, 0, 0, time.UTC), Moderation: store.Moderation{Hidden: true, HiddenReason: store.HideReasonSpam}},
+	{ID: 302, IssueID: 101, Body: "Hidden comment fixture.", CreatedAt: time.Date(2026, 12, 5, 9, 45, 0, 0, time.UTC), HiddenAt: ptr(time.Date(2026, 12, 5, 9, 45, 0, 0, time.UTC)), HiddenReason: ptr(moderation.HideReasonSpam)},
 }
 
-var fixtureDiscussionThreads = []*store.DiscussionThread{
-	{ID: 401, DiscussionID: 201, Body: "First thread fixture with **markdown**.", Version: 1, CreatedAt: time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC), Comments: []*store.DiscussionComment{
+var fixtureDiscussionThreads = []*models.DiscussionThread{
+	{ID: 401, DiscussionID: 201, Body: "First thread fixture with **markdown**.", Version: 1, CreatedAt: time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC), Comments: []models.DiscussionComment{
 		{ID: 501, ThreadID: 401, Body: "Reply fixture.", Version: 1, CreatedAt: time.Date(2026, 12, 5, 10, 15, 0, 0, time.UTC)},
-		{ID: 502, ThreadID: 401, Body: "Hidden reply fixture.", Version: 1, CreatedAt: time.Date(2026, 12, 5, 10, 20, 0, 0, time.UTC), Moderation: store.Moderation{Hidden: true, HiddenReason: store.HideReasonOutdated}},
+		{ID: 502, ThreadID: 401, Body: "Hidden reply fixture.", Version: 1, CreatedAt: time.Date(2026, 12, 5, 10, 20, 0, 0, time.UTC), HiddenAt: ptr(time.Date(2026, 12, 5, 10, 20, 0, 0, time.UTC)), HiddenReason: ptr(moderation.HideReasonOutdated)},
 	}},
 	{ID: 402, DiscussionID: 202, IsAnswer: true, Body: "Accepted answer fixture.", Version: 1, CreatedAt: time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC)},
 }
 
-var fixturePulls = []*store.PullRequest{
-	{ID: 601, BaseRef: "refs/heads/main", HeadRef: "refs/heads/feat/live-fragments", Title: "Refetch pull fragments after SSE hints", Body: "Laravel pull fixture.", Status: store.PRStatusOpen, Version: 1, CreatedAt: time.Date(2026, 12, 6, 8, 0, 0, 0, time.UTC), UpdatedAt: time.Date(2026, 12, 6, 8, 0, 0, 0, time.UTC)},
-	{ID: 602, BaseRef: "refs/heads/main", HeadRef: "refs/heads/feat/review-anchors", Title: "Anchor review comments to diff lines", Body: "Fixture.", Status: store.PRStatusMerged, Version: 2, CreatedAt: time.Date(2026, 12, 5, 8, 0, 0, 0, time.UTC), UpdatedAt: time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC)},
-	{ID: 603, BaseRef: "refs/heads/main", HeadRef: "refs/heads/feat/pin-repair", Title: "Repair stale pull pins", Body: "Fixture.", Status: store.PRStatusClosed, Version: 1, CreatedAt: time.Date(2026, 12, 4, 8, 0, 0, 0, time.UTC), UpdatedAt: time.Date(2026, 12, 4, 9, 0, 0, 0, time.UTC)},
+var fixturePulls = []*models.PullRequest{
+	{ID: 601, BaseRef: "refs/heads/main", HeadRef: "refs/heads/feat/live-fragments", Title: "Refetch pull fragments after SSE hints", Body: "Laravel pull fixture.", Status: models.PullStatusOpen, Version: 1, CreatedAt: time.Date(2026, 12, 6, 8, 0, 0, 0, time.UTC), UpdatedAt: time.Date(2026, 12, 6, 8, 0, 0, 0, time.UTC)},
+	{ID: 602, BaseRef: "refs/heads/main", HeadRef: "refs/heads/feat/review-anchors", Title: "Anchor review comments to diff lines", Body: "Fixture.", Status: models.PullStatusMerged, Version: 2, CreatedAt: time.Date(2026, 12, 5, 8, 0, 0, 0, time.UTC), UpdatedAt: time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC)},
+	{ID: 603, BaseRef: "refs/heads/main", HeadRef: "refs/heads/feat/pin-repair", Title: "Repair stale pull pins", Body: "Fixture.", Status: models.PullStatusClosed, Version: 1, CreatedAt: time.Date(2026, 12, 4, 8, 0, 0, 0, time.UTC), UpdatedAt: time.Date(2026, 12, 4, 9, 0, 0, 0, time.UTC)},
 }
 
-var fixturePRComments = []*store.PRComment{
+var fixturePRComments = []*models.PullComment{
 	{ID: 701, PRID: 601, Body: "Conversation comment fixture with **markdown**.", Version: 1, CreatedAt: time.Date(2026, 12, 6, 9, 0, 0, 0, time.UTC)},
-	{ID: 702, PRID: 601, Path: "internal/live/client.js", Line: 12, Side: "right", AnchorSHA: "abcdef0123456789abcdef0123456789abcdef01", DiffSnippet: "@@ -10,6 +10,7 @@", Body: "Anchored fixture.", Version: 1, CreatedAt: time.Date(2026, 12, 6, 9, 15, 0, 0, time.UTC)},
-	{ID: 703, PRID: 601, Body: "Hidden moderation fixture.", Version: 1, CreatedAt: time.Date(2026, 12, 6, 9, 30, 0, 0, time.UTC), Moderation: store.Moderation{Hidden: true, HiddenReason: store.HideReasonOutdated}},
+	{ID: 702, PRID: 601, Path: ptr("internal/live/client.js"), Line: ptr(int64(12)), Side: "right", AnchorSHA: ptr("abcdef0123456789abcdef0123456789abcdef01"), DiffSnippet: ptr("@@ -10,6 +10,7 @@"), Body: "Anchored fixture.", Version: 1, CreatedAt: time.Date(2026, 12, 6, 9, 15, 0, 0, time.UTC)},
+	{ID: 703, PRID: 601, Body: "Hidden moderation fixture.", Version: 1, CreatedAt: time.Date(2026, 12, 6, 9, 30, 0, 0, time.UTC), HiddenAt: ptr(time.Date(2026, 12, 6, 9, 30, 0, 0, time.UTC)), HiddenReason: ptr(moderation.HideReasonOutdated)},
 }
 
-var fixtureIssues = []*store.Issue{
-	{ID: 101, WorkspaceID: 1, Title: "Migrate the issue list", Body: "Laravel vertical slice fixture.", Status: store.StatusOpen, Version: 1, CreatedAt: time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC), UpdatedAt: time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC)},
-	{ID: 102, WorkspaceID: 1, Title: "Compare pagination contracts", Body: "Fixture.", Status: store.StatusOpen, Version: 1, CreatedAt: time.Date(2026, 12, 4, 9, 0, 0, 0, time.UTC), UpdatedAt: time.Date(2026, 12, 4, 9, 0, 0, 0, time.UTC)},
-	{ID: 103, WorkspaceID: 1, Title: "Close the migration loop", Body: "Fixture.", Status: store.StatusClosed, Version: 1, CreatedAt: time.Date(2026, 12, 3, 9, 0, 0, 0, time.UTC), UpdatedAt: time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)},
+var fixtureIssues = []*models.Issue{
+	{ID: 101, WorkspaceID: 1, Title: "Migrate the issue list", Body: "Laravel vertical slice fixture.", Status: models.IssueStatusOpen, Version: 1, CreatedAt: time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC), UpdatedAt: time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC)},
+	{ID: 102, WorkspaceID: 1, Title: "Compare pagination contracts", Body: "Fixture.", Status: models.IssueStatusOpen, Version: 1, CreatedAt: time.Date(2026, 12, 4, 9, 0, 0, 0, time.UTC), UpdatedAt: time.Date(2026, 12, 4, 9, 0, 0, 0, time.UTC)},
+	{ID: 103, WorkspaceID: 1, Title: "Close the migration loop", Body: "Fixture.", Status: models.IssueStatusClosed, Version: 1, CreatedAt: time.Date(2026, 12, 3, 9, 0, 0, 0, time.UTC), UpdatedAt: time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)},
 }
 
-func fixtureIssueList(wsID int64, f store.ListFilter) []*store.Issue {
-	search := store.ParseIssueSearchQuery(f.Query)
-	out := make([]*store.Issue, 0, len(fixtureIssues))
-	for _, issue := range fixtureIssues {
-		if issue.WorkspaceID != wsID {
-			continue
-		}
-		status := f.Status
-		if status == "" {
-			status = store.StatusOpen
-			if len(search.Statuses) > 0 {
-				status = "all"
-			}
-		}
-		if status != "all" && issue.Status != status {
-			continue
-		}
-		if len(search.Statuses) == 1 && issue.Status != search.Statuses[0] {
-			continue
-		}
-		matched := true
-		for _, term := range search.Terms {
-			if !strings.Contains(strings.ToLower(issue.Title), strings.ToLower(term)) && !strings.Contains(strings.ToLower(issue.Body), strings.ToLower(term)) {
-				matched = false
-				break
-			}
-		}
-		if !matched {
-			continue
-		}
-		copyIssue := *issue
-		for _, label := range fixtureLabels {
-			if issue.ID == 101 && label.ID == 11 {
-				copyIssue.Labels = append(copyIssue.Labels, *label)
-			}
-		}
-		if f.LabelID != 0 {
-			matched = false
-			for _, label := range copyIssue.Labels {
-				if label.ID == f.LabelID {
-					matched = true
-				}
-			}
-			if !matched {
-				continue
-			}
-		}
-		out = append(out, &copyIssue)
-	}
-	if f.Sort == "oldest" {
-		for i, j := 0, len(out)-1; i < j; i, j = i+1, j-1 {
-			out[i], out[j] = out[j], out[i]
-		}
-	}
-	return out
+var errFixtureNotFound = errors.New("storybook fixture not found")
+
+func ptr[T any](v T) *T { return &v }
+
+type fixtureIndex struct {
+	workspaces []*models.Workspace
 }
 
-type fixtureStore struct {
-	workspaces []*store.Workspace
-	labels     []*store.Label
-}
-
-func (s fixtureStore) ListWorkspaces(context.Context) ([]*store.Workspace, error) {
-	return s.workspaces, nil
-}
-
-func (s fixtureStore) WorkspaceRefBySlug(_ context.Context, slug string) (*store.Workspace, error) {
+func (s fixtureIndex) workspaceBySlug(slug string) (*models.Workspace, error) {
 	for _, ws := range s.workspaces {
 		if ws.Slug == slug {
 			return ws, nil
 		}
 	}
-	return nil, store.ErrNotFound
+	return nil, errFixtureNotFound
 }
 
-func (s fixtureStore) WorkspaceBySlug(ctx context.Context, slug string) (*store.Workspace, error) {
-	return s.WorkspaceRefBySlug(ctx, slug)
-}
-
-func (s fixtureStore) WorkspaceByID(_ context.Context, id int64) (*store.Workspace, error) {
-	for _, ws := range s.workspaces {
-		if ws.ID == id {
-			return ws, nil
-		}
-	}
-	return nil, store.ErrNotFound
-}
-
-func (s fixtureStore) CreateWorkspace(context.Context, store.WorkspaceInput) (int64, error) {
-	panic("storybook: CreateWorkspace not implemented")
-}
-
-func (s fixtureStore) DeleteWorkspace(context.Context, string) error {
-	panic("storybook: DeleteWorkspace not implemented")
-}
-
-func (s fixtureStore) ListPullRequests(_ context.Context, f store.PRListFilter) ([]*store.PullRequest, int, error) {
-	out := make([]*store.PullRequest, 0, len(fixturePulls))
-	status := f.Status
-	if status == "" {
-		status = store.PRStatusOpen
-	}
-	query := strings.ToLower(f.Query)
-	for _, pr := range fixturePulls {
-		if status != "all" && pr.Status != status {
-			continue
-		}
-		if query != "" && !strings.Contains(strings.ToLower(pr.Title), query) && !strings.Contains(strings.ToLower(pr.Body), query) {
-			continue
-		}
-		out = append(out, pr)
-	}
-	if f.Sort == "oldest" {
-		for i, j := 0, len(out)-1; i < j; i, j = i+1, j-1 {
-			out[i], out[j] = out[j], out[i]
-		}
-	}
-	total := len(out)
-	page := max(f.Page, 1)
-	perPage := f.PerPage
-	if perPage <= 0 {
-		perPage = store.DefaultListPerPage
-	}
-	start := (page - 1) * perPage
-	if start >= len(out) {
-		return []*store.PullRequest{}, total, nil
-	}
-	end := min(start+perPage, len(out))
-	return out[start:end], total, nil
-}
-
-func (s fixtureStore) GetPullRequest(_ context.Context, id int64) (*store.PullRequest, error) {
+func (s fixtureIndex) pullRequest(id int64) (*models.PullRequest, error) {
 	for _, pr := range fixturePulls {
 		if pr.ID == id {
 			return pr, nil
 		}
 	}
-	return nil, store.ErrNotFound
+	return nil, errFixtureNotFound
 }
 
-func (s fixtureStore) CreatePullRequest(context.Context, store.PRInput, int64, func(int64) error) (int64, error) {
-	panic("storybook: CreatePullRequest not implemented")
-}
-
-func (s fixtureStore) UpdatePullRequest(context.Context, int64, store.PRInput) error {
-	panic("storybook: UpdatePullRequest not implemented")
-}
-
-func (s fixtureStore) CreatePRComment(context.Context, int64, store.PRCommentInput, int64) (int64, error) {
-	panic("storybook: CreatePRComment not implemented")
-}
-
-func (s fixtureStore) ClosePullRequest(context.Context, int64, string, string) error {
-	panic("storybook: ClosePullRequest not implemented")
-}
-
-func (s fixtureStore) ReopenPullRequest(context.Context, int64) error {
-	panic("storybook: ReopenPullRequest not implemented")
-}
-
-func (s fixtureStore) ReserveMerge(context.Context, int64) (int64, error) {
-	panic("storybook: ReserveMerge not implemented")
-}
-
-func (s fixtureStore) ReleaseMerge(context.Context, int64, int64) error {
-	panic("storybook: ReleaseMerge not implemented")
-}
-
-func (s fixtureStore) MarkMergedWithReservation(context.Context, int64, store.PRMergeInfo, int64) error {
-	panic("storybook: MarkMergedWithReservation not implemented")
-}
-
-func (s fixtureStore) ListPRComments(_ context.Context, prID int64) ([]*store.PRComment, error) {
-	out := make([]*store.PRComment, 0, len(fixturePRComments))
-	for _, comment := range fixturePRComments {
-		if comment.PRID == prID {
-			out = append(out, comment)
-		}
-	}
-	return out, nil
-}
-
-func (s fixtureStore) UpdatePRCommentVersion(context.Context, int64, int64, string, int64) error {
-	panic("storybook: UpdatePRCommentVersion not implemented")
-}
-
-func (s fixtureStore) DeletePRComment(context.Context, int64, int64) error {
-	panic("storybook: DeletePRComment not implemented")
-}
-
-func (s fixtureStore) SetPRCommentHidden(context.Context, int64, int64, string) error {
-	panic("storybook: SetPRCommentHidden not implemented")
-}
-
-var fixtureLabels = []*store.Label{
-	{ID: 11, WorkspaceID: 1, Kind: store.KindLabelIssue, Name: "bug", Color: "#d73a4a", Version: 1},
-	{ID: 12, WorkspaceID: 0, Kind: store.KindLabelIssue, Name: "documentation", Color: "#0075ca", Version: 1},
-	{ID: 13, WorkspaceID: 1, Kind: store.KindLabelDiscussion, Name: "question", Color: "#d4a72c", Version: 1},
-	{ID: 14, WorkspaceID: 1, Kind: store.KindLabelIssue, Name: "wontfix", Color: "#8250df", Version: 1, Archived: true},
-}
-
-func listFixtureLabels(labels []*store.Label, wsID int64, kind string, archived bool) []*store.Label {
-	out := make([]*store.Label, 0, len(labels))
-	for _, label := range labels {
-		if label.Kind == kind && label.Archived == archived && (label.WorkspaceID == 0 || label.WorkspaceID == wsID) {
-			out = append(out, label)
-		}
-	}
-	return out
-}
-
-func (s fixtureStore) ListLabels(_ context.Context, wsID int64, kind string) ([]*store.Label, error) {
-	return listFixtureLabels(s.labels, wsID, kind, false), nil
-}
-func (s fixtureStore) ListArchivedLabels(_ context.Context, wsID int64, kind string) ([]*store.Label, error) {
-	return listFixtureLabels(s.labels, wsID, kind, true), nil
-}
-func (s fixtureStore) GetLabel(_ context.Context, id int64) (*store.Label, error) {
-	for _, label := range s.labels {
-		if label.ID == id {
-			return label, nil
-		}
-	}
-	return nil, store.ErrNotFound
-}
-func (fixtureStore) CreateLabel(context.Context, int64, string, store.LabelInput) (int64, error) {
-	return 0, errors.New("storybook fixture is read-only")
-}
-func (fixtureStore) UpdateLabel(context.Context, int64, store.LabelInput) error {
-	return errors.New("storybook fixture is read-only")
-}
-func (fixtureStore) ArchiveLabel(context.Context, int64, bool) error {
-	return errors.New("storybook fixture is read-only")
-}
-
-func (fixtureStore) ListIssues(_ context.Context, wsID int64, f store.ListFilter) ([]*store.Issue, int, error) {
-	issues := fixtureIssueList(wsID, f)
-	return issues, len(issues), nil
-}
-func (fixtureStore) GetIssue(_ context.Context, id int64) (*store.Issue, error) {
-	for _, issue := range fixtureIssues {
-		if issue.ID == id {
-			return issue, nil
-		}
-	}
-	return nil, store.ErrNotFound
-}
-func (fixtureStore) GetIssueInWorkspace(_ context.Context, wsID, id int64) (*store.Issue, error) {
+func (s fixtureIndex) issueInWorkspace(wsID, id int64) (*models.Issue, error) {
 	for _, issue := range fixtureIssues {
 		if issue.WorkspaceID == wsID && issue.ID == id {
 			return issue, nil
 		}
 	}
-	return nil, store.ErrNotFound
-}
-func (fixtureStore) CreateIssue(context.Context, int64, store.IssueInput, int64) (int64, error) {
-	return 0, errors.New("storybook fixture is read-only")
-}
-func (fixtureStore) UpdateIssue(context.Context, int64, store.IssueInput) error {
-	return errors.New("storybook fixture is read-only")
-}
-func (fixtureStore) DeleteIssue(context.Context, int64) error {
-	return errors.New("storybook fixture is read-only")
-}
-func (fixtureStore) SetIssueStatus(context.Context, int64, string) error {
-	return errors.New("storybook fixture is read-only")
-}
-func (fixtureStore) ListComments(_ context.Context, issueID int64) ([]*store.Comment, error) {
-	out := make([]*store.Comment, 0, len(fixtureComments))
-	for _, comment := range fixtureComments {
-		if comment.IssueID == issueID {
-			out = append(out, comment)
-		}
-	}
-	return out, nil
-}
-func (fixtureStore) CreateComment(context.Context, int64, string, int64) (int64, error) {
-	return 0, errors.New("storybook fixture is read-only")
-}
-func (fixtureStore) GetComment(_ context.Context, issueID, commentID int64) (*store.Comment, error) {
-	for _, comment := range fixtureComments {
-		if comment.IssueID == issueID && comment.ID == commentID {
-			return comment, nil
-		}
-	}
-	return nil, store.ErrNotFound
-}
-func (fixtureStore) UpdateCommentVersion(context.Context, int64, int64, string, int64) error {
-	return errors.New("storybook fixture is read-only")
-}
-func (fixtureStore) DeleteComment(context.Context, int64, int64) error {
-	return errors.New("storybook fixture is read-only")
-}
-func (fixtureStore) SetCommentHidden(context.Context, int64, int64, string) error {
-	return errors.New("storybook fixture is read-only")
+	return nil, errFixtureNotFound
 }
 
-func (fixtureStore) ListDiscussionCategories(context.Context) ([]*store.DiscussionCategory, error) {
-	return fixtureDiscussionCategories, nil
-}
-func (fixtureStore) ListDiscussions(_ context.Context, wsID int64, f store.DiscussionListFilter) ([]*store.Discussion, int, error) {
-	out := make([]*store.Discussion, 0, len(fixtureDiscussions))
-	for _, discussion := range fixtureDiscussions {
-		if discussion.WorkspaceID != wsID || (f.CategorySlug != "" && discussion.Category.Slug != f.CategorySlug) ||
-			(f.Answered == "yes" && !discussion.Answered) || (f.Answered == "no" && discussion.Answered) {
-			continue
-		}
-		if f.Query != "" {
-			q := strings.ToLower(f.Query)
-			if !strings.Contains(strings.ToLower(discussion.Title), q) && !strings.Contains(strings.ToLower(discussion.Body), q) {
-				continue
-			}
-		}
-		copyDiscussion := *discussion
-		if discussion.ID == 202 {
-			copyDiscussion.Labels = []store.Label{*fixtureLabels[2]}
-		}
-		out = append(out, &copyDiscussion)
-	}
-	if f.Sort == "oldest" {
-		for i, j := 0, len(out)-1; i < j; i, j = i+1, j-1 {
-			out[i], out[j] = out[j], out[i]
-		}
-	}
-	return out, len(out), nil
-}
-func (fixtureStore) GetDiscussion(_ context.Context, id int64) (*store.Discussion, error) {
+func (s fixtureIndex) discussion(id int64) (*models.Discussion, error) {
 	for _, discussion := range fixtureDiscussions {
 		if discussion.ID == id {
 			return discussion, nil
 		}
 	}
-	return nil, store.ErrNotFound
-}
-func (fixtureStore) DeleteDiscussion(context.Context, int64) error {
-	return errors.New("storybook fixture is read-only")
-}
-func (fixtureStore) CreateDiscussion(context.Context, int64, store.DiscussionInput, int64) (int64, error) {
-	return 0, errors.New("storybook fixture is read-only")
-}
-func (fixtureStore) UpdateDiscussion(context.Context, int64, store.DiscussionInput) error {
-	return errors.New("storybook fixture is read-only")
-}
-func (fixtureStore) ListDiscussionThreads(_ context.Context, discussionID int64) ([]*store.DiscussionThread, error) {
-	out := make([]*store.DiscussionThread, 0, len(fixtureDiscussionThreads))
-	for _, thread := range fixtureDiscussionThreads {
-		if thread.DiscussionID == discussionID {
-			out = append(out, thread)
-		}
-	}
-	return out, nil
-}
-func (fixtureStore) CreateDiscussionThread(context.Context, int64, string, int64) (int64, error) {
-	return 0, errors.New("storybook fixture is read-only")
-}
-func (fixtureStore) CreateDiscussionComment(context.Context, int64, int64, string, int64) (int64, error) {
-	return 0, errors.New("storybook fixture is read-only")
-}
-func (fixtureStore) SetThreadAnswer(context.Context, int64, int64, bool) error {
-	return errors.New("storybook fixture is read-only")
-}
-func (fixtureStore) UpdateDiscussionThreadVersion(context.Context, int64, int64, string, int64) error {
-	return errors.New("storybook fixture is read-only")
-}
-func (fixtureStore) DeleteDiscussionThread(context.Context, int64, int64) error {
-	return errors.New("storybook fixture is read-only")
-}
-func (fixtureStore) SetDiscussionThreadHidden(context.Context, int64, int64, string) error {
-	return errors.New("storybook fixture is read-only")
-}
-func (fixtureStore) UpdateDiscussionCommentVersion(context.Context, int64, int64, int64, string, int64) error {
-	return errors.New("storybook fixture is read-only")
-}
-func (fixtureStore) DeleteDiscussionComment(context.Context, int64, int64, int64) error {
-	return errors.New("storybook fixture is read-only")
-}
-func (fixtureStore) SetDiscussionCommentHidden(context.Context, int64, int64, int64, string) error {
-	return errors.New("storybook fixture is read-only")
+	return nil, errFixtureNotFound
 }
 
-func (s fixtureStore) SessionUser(context.Context, string, time.Duration) (*store.User, error) {
-	return nil, store.ErrNotFound
+var fixtureLabels = []*models.Label{
+	{ID: 11, WorkspaceID: ptr(int64(1)), Kind: models.LabelKindIssue, Name: "bug", Color: "#d73a4a", Version: 1},
+	{ID: 12, Kind: models.LabelKindIssue, Name: "documentation", Color: "#0075ca", Version: 1},
+	{ID: 13, WorkspaceID: ptr(int64(1)), Kind: models.LabelKindDiscussion, Name: "question", Color: "#d4a72c", Version: 1},
+	{ID: 14, WorkspaceID: ptr(int64(1)), Kind: models.LabelKindIssue, Name: "wontfix", Color: "#8250df", Version: 1, Archived: true},
 }
 
-func (fixtureStore) AuthenticateUser(context.Context, string, string) (*store.User, error) {
-	return nil, store.ErrInvalidCredentials
-}
-func (fixtureStore) CreateUser(context.Context, string, string) (int64, error) {
-	return 0, errors.New("storybook fixture is read-only")
-}
-func (fixtureStore) CreateSession(context.Context, int64, time.Duration) (string, error) {
-	return "", errors.New("storybook fixture is read-only")
-}
-func (fixtureStore) DeleteSession(context.Context, string) error {
-	return errors.New("storybook fixture is read-only")
-}
-
-func fixture(name string) []*store.Workspace {
+func fixture(name string) []*models.Workspace {
 	if name == "empty" {
 		return nil
 	}
 	return workspaces
 }
 
-func storybookBasePath() (string, error) {
-	var candidates []string
-	if _, file, _, ok := runtime.Caller(0); ok {
-		candidates = append(candidates, filepath.Join(filepath.Dir(file), "..", "laravelapp"))
-	}
-	if wd, err := os.Getwd(); err == nil {
-		for dir := wd; ; dir = filepath.Dir(dir) {
-			candidates = append(candidates, filepath.Join(dir, "internal", "laravelapp"))
-			parent := filepath.Dir(dir)
-			if parent == dir {
-				break
-			}
-		}
-	}
-	for _, candidate := range candidates {
-		basePath, err := filepath.Abs(candidate)
-		if err != nil {
-			continue
-		}
-		if info, err := os.Stat(filepath.Join(basePath, "resources", "views")); err == nil && info.IsDir() {
-			return basePath, nil
-		}
-	}
-	return "", errors.New("storybook: cannot locate internal/laravelapp/resources/views")
-}
-
-func appFor(fixtureName string) (*laravelappShim, error) {
-	basePath, err := storybookBasePath()
+func storybookDatabase(fixtureName string) (*bootstrap.Database, error) {
+	database, err := bootstrap.OpenDatabase("sqlite::memory:")
 	if err != nil {
 		return nil, err
 	}
-	return appForBasePath(fixtureName, basePath)
+	if err := seedStorybookWorkspaceModels(database, fixtureName); err != nil {
+		_ = database.Close()
+		return nil, err
+	}
+	return database, nil
+}
+
+func insertStorybookRow(ctx context.Context, table string, values laraveldb.Values) error {
+	return laraveldb.Table(table).Insert(ctx, values)
+}
+
+func storybookBoolInt(value bool) int {
+	if value {
+		return 1
+	}
+	return 0
+}
+
+func storybookNullableString(value *string) any {
+	if value == nil {
+		return nil
+	}
+	return *value
+}
+
+func seedStorybookWorkspaceModels(database *bootstrap.Database, fixtureName string) error {
+	ctx := database.DB.Context(context.Background())
+	return laraveldb.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
+		if _, err := laraveldb.Table("workspaces").Delete(ctx); err != nil {
+			return err
+		}
+		if fixtureName == "empty" {
+			return nil
+		}
+
+		for _, category := range fixtureDiscussionCategories {
+			if err := insertStorybookRow(ctx, "discussion_categories", laraveldb.Values{
+				"id": category.ID, "name": category.Name, "slug": category.Slug, "description": "", "format": category.Format,
+			}); err != nil {
+				return err
+			}
+		}
+		storyTime := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC).Format("2006-01-02 15:04:05")
+		for _, ws := range workspaces {
+			if err := insertStorybookRow(ctx, "workspaces", laraveldb.Values{
+				"id": ws.ID, "slug": ws.Slug, "name": ws.Name, "description": ws.Description, "created_at": storyTime,
+			}); err != nil {
+				return err
+			}
+		}
+		for _, label := range fixtureLabels {
+			if err := insertStorybookRow(ctx, "labels", laraveldb.Values{
+				"id": label.ID, "workspace_id": label.WorkspaceID, "kind": label.Kind, "name": label.Name, "color": label.Color, "version": label.Version, "archived": storybookBoolInt(label.Archived),
+			}); err != nil {
+				return err
+			}
+		}
+		for _, issue := range fixtureIssues {
+			if err := insertStorybookRow(ctx, "issues", laraveldb.Values{
+				"id": issue.ID, "workspace_id": issue.WorkspaceID, "title": issue.Title, "body": issue.Body, "status": issue.Status, "version": issue.Version, "created_at": storyTime, "updated_at": storyTime,
+			}); err != nil {
+				return err
+			}
+		}
+		if err := insertStorybookRow(ctx, "issue_labels", laraveldb.Values{"issue_id": 101, "label_id": 11}); err != nil {
+			return err
+		}
+		for id := int64(1000); id < 1000+12; id++ {
+			if err := insertStorybookRow(ctx, "issues", laraveldb.Values{
+				"id": id, "workspace_id": 2, "title": fmt.Sprintf("Labs fixture issue %d", id), "body": "", "status": "open", "version": 1, "created_at": storyTime, "updated_at": storyTime,
+			}); err != nil {
+				return err
+			}
+		}
+		for _, discussion := range fixtureDiscussions {
+			if err := insertStorybookRow(ctx, "discussions", laraveldb.Values{
+				"id": discussion.ID, "workspace_id": discussion.WorkspaceID, "category_id": discussion.CategoryID, "title": discussion.Title, "body": discussion.Body, "version": discussion.Version, "created_at": storyTime, "updated_at": storyTime,
+			}); err != nil {
+				return err
+			}
+		}
+		for id := int64(2000); id < 2000+4; id++ {
+			if err := insertStorybookRow(ctx, "discussions", laraveldb.Values{
+				"id": id, "workspace_id": 2, "category_id": 21, "title": fmt.Sprintf("Labs fixture discussion %d", id), "body": "", "version": 1, "created_at": storyTime, "updated_at": storyTime,
+			}); err != nil {
+				return err
+			}
+		}
+		if err := insertStorybookRow(ctx, "discussion_labels", laraveldb.Values{"discussion_id": 202, "label_id": 13}); err != nil {
+			return err
+		}
+		for _, thread := range fixtureDiscussionThreads {
+			createdAt := thread.CreatedAt.UTC().Format("2006-01-02 15:04:05")
+			if err := insertStorybookRow(ctx, "discussion_threads", laraveldb.Values{
+				"id": thread.ID, "discussion_id": thread.DiscussionID, "is_answer": storybookBoolInt(thread.IsAnswer), "body": thread.Body, "version": thread.Version, "created_at": createdAt,
+			}); err != nil {
+				return err
+			}
+			for _, reply := range thread.Comments {
+				replyCreatedAt := reply.CreatedAt.UTC().Format("2006-01-02 15:04:05")
+				var hiddenAt, hiddenReason any
+				if reply.Hidden() {
+					hiddenAt = replyCreatedAt
+					hiddenReason = storybookNullableString(reply.HiddenReason)
+				}
+				if err := insertStorybookRow(ctx, "discussion_comments", laraveldb.Values{
+					"id": reply.ID, "thread_id": reply.ThreadID, "body": reply.Body, "version": reply.Version, "created_at": replyCreatedAt, "hidden_at": hiddenAt, "hidden_reason": hiddenReason,
+				}); err != nil {
+					return err
+				}
+			}
+		}
+
+		for _, pull := range fixturePulls {
+			createdAt := pull.CreatedAt.UTC().Format("2006-01-02 15:04:05")
+			updatedAt := pull.UpdatedAt.UTC().Format("2006-01-02 15:04:05")
+			if err := insertStorybookRow(ctx, "pull_requests", laraveldb.Values{
+				"id": pull.ID, "base_ref": pull.BaseRef, "head_ref": pull.HeadRef, "title": pull.Title, "body": pull.Body, "status": pull.Status, "version": pull.Version, "created_at": createdAt, "updated_at": updatedAt,
+			}); err != nil {
+				return err
+			}
+		}
+		for _, comment := range fixturePRComments {
+			createdAt := comment.CreatedAt.UTC().Format("2006-01-02 15:04:05")
+			var path, line, anchorSHA, diffSnippet, hiddenAt, hiddenReason any
+			if comment.PathValue() != "" {
+				path = comment.PathValue()
+				line = int64(comment.LineValue())
+			}
+			if comment.AnchorSHAValue() != "" {
+				anchorSHA = comment.AnchorSHAValue()
+			}
+			if comment.DiffSnippetValue() != "" {
+				diffSnippet = comment.DiffSnippetValue()
+			}
+			if comment.Hidden() {
+				hiddenAt = createdAt
+				hiddenReason = storybookNullableString(comment.HiddenReason)
+			}
+			side := comment.Side
+			if side == "" {
+				side = "right"
+			}
+			if err := insertStorybookRow(ctx, "pr_comments", laraveldb.Values{
+				"id": comment.ID, "pr_id": comment.PRID, "path": path, "line": line, "side": side, "anchor_sha": anchorSHA, "diff_snippet": diffSnippet, "body": comment.Body, "version": comment.Version, "created_at": createdAt, "hidden_at": hiddenAt, "hidden_reason": hiddenReason,
+			}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+func appFor(fixtureName string) (*laravelappShim, error) {
+	return appForBasePath(fixtureName, "")
 }
 
 func appForBasePath(fixtureName, basePath string) (*laravelappShim, error) {
-	app, err := laravelapp.NewStorybook(fixtureStore{workspaces: fixture(fixtureName), labels: fixtureLabels}, http.NotFoundHandler(), fixturePullRepo{}, events.NewHub(), slog.New(slog.NewTextHandler(io.Discard, nil)), basePath)
+	database, err := storybookDatabase(fixtureName)
 	if err != nil {
+		return nil, err
+	}
+	var app appHandle
+	if basePath == "" {
+		app, err = bootstrap.NewStorybook(fixturePullRepo{}, database)
+	} else {
+		app, err = bootstrap.NewStorybookWithBasePath(fixturePullRepo{}, database, basePath)
+	}
+	if err != nil {
+		_ = database.Close()
 		return nil, err
 	}
 	return &laravelappShim{app: app}, nil
@@ -614,22 +403,24 @@ func (fixturePullRepo) PinHead(context.Context, int64, string) error {
 	return nil
 }
 
+func (fixturePullRepo) Unpin(context.Context, int64) error {
+	return nil
+}
+
+type appHandle interface {
+	ServeHTTP(http.ResponseWriter, *http.Request)
+	Close() error
+}
+
 // laravelappShim hides the concrete framework type inside the host boundary.
 type laravelappShim struct {
-	app interface {
-		ServeHTTP(http.ResponseWriter, *http.Request)
-		Close() error
-	}
+	app appHandle
 }
 
 // RenderPage renders one GET path through the real Laravel application and
 // returns the response body for a print story.
 func RenderPage(path, fixtureName string) string {
-	basePath, err := storybookBasePath()
-	if err != nil {
-		panic(err)
-	}
-	return renderPageWithBasePath(path, fixtureName, basePath)
+	return renderPageWithBasePath(path, fixtureName, "")
 }
 
 const storybookFixtureQuery = "__storybook_fixture"
@@ -720,8 +511,8 @@ func isLiveFixturePath(r *http.Request) bool {
 		if err != nil {
 			return false
 		}
-		st := fixtureStore{workspaces: fixture(requestFixtureName(r)), labels: fixtureLabels}
-		if _, err := st.GetPullRequest(r.Context(), id); err != nil {
+		st := fixtureIndex{workspaces: fixture(requestFixtureName(r))}
+		if _, err := st.pullRequest(id); err != nil {
 			return false
 		}
 		if len(parts) == 3 && parts[2] == "events" {
@@ -732,8 +523,8 @@ func isLiveFixturePath(r *http.Request) bool {
 	if len(parts) < 4 || parts[0] != "w" {
 		return false
 	}
-	st := fixtureStore{workspaces: fixture(requestFixtureName(r)), labels: fixtureLabels}
-	ws, err := st.WorkspaceBySlug(r.Context(), parts[1])
+	st := fixtureIndex{workspaces: fixture(requestFixtureName(r))}
+	ws, err := st.workspaceBySlug(parts[1])
 	if err != nil {
 		return false
 	}
@@ -755,11 +546,11 @@ func isLiveFixturePath(r *http.Request) bool {
 		return false
 	}
 	if kind == "issues" {
-		if _, err := st.GetIssueInWorkspace(r.Context(), ws.ID, id); err != nil {
+		if _, err := st.issueInWorkspace(ws.ID, id); err != nil {
 			return false
 		}
 	} else {
-		discussion, err := st.GetDiscussion(r.Context(), id)
+		discussion, err := st.discussion(id)
 		if err != nil || discussion.WorkspaceID != ws.ID {
 			return false
 		}

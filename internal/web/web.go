@@ -5,12 +5,8 @@
 package web
 
 import (
-	"bytes"
-	"compress/gzip"
 	"context"
-	"crypto/sha256"
 	"embed"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"html/template"
@@ -19,234 +15,31 @@ import (
 	"mime"
 	"net/http"
 	"net/url"
-	"path"
-	"sort"
 	"strconv"
-	"strings"
-	"sync"
 	"time"
 
+	"github.com/podhmo/go-classic-mpa-sample/gitrepo"
 	"github.com/podhmo/go-classic-mpa-sample/internal/api"
-	"github.com/podhmo/go-classic-mpa-sample/internal/events"
-	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
+	"github.com/podhmo/go-classic-mpa-sample/liveupdates"
+	"github.com/podhmo/go-classic-mpa-sample/resources"
+	"github.com/podhmo/go-classic-mpa-sample/support/inputlimits"
+	"github.com/podhmo/go-classic-mpa-sample/support/securityheaders"
 )
 
 //go:embed templates/*.html
 var templateFS embed.FS
 
-//go:embed static
-var staticFS embed.FS
-
-type staticAsset struct {
-	body        []byte
-	gzipBody    []byte
-	etag        string
-	gzipETag    string
-	contentType string
-}
-
-var staticAssets sync.Map
-
-var staticManifest struct {
-	once    sync.Once
-	version string
-	jsNames []string
-	imports map[string][]string
-}
-
-// loadStaticManifest hashes every embedded asset into one deployment
-// version. Entrypoint URLs use that version in a query string; keeping the
-// file path stable preserves the storybook's live /static/ overlay, while
-// changing any asset still busts the browser cache for the whole module
-// graph.
-func loadStaticManifest() {
-	entries, err := staticFS.ReadDir("static")
-	if err != nil {
-		panic(err)
-	}
-	names := make([]string, 0, len(entries))
-	for _, entry := range entries {
-		if !entry.IsDir() {
-			names = append(names, entry.Name())
-		}
-	}
-	sort.Strings(names)
-	h := sha256.New()
-	jsNames := make([]string, 0, len(names))
-	bodies := make(map[string][]byte, len(names))
-	for _, name := range names {
-		body, err := staticFS.ReadFile("static/" + name)
-		if err != nil {
-			panic(err)
-		}
-		h.Write([]byte(name))
-		h.Write([]byte{0})
-		h.Write(body)
-		h.Write([]byte{0})
-		if path.Ext(name) == ".js" {
-			jsNames = append(jsNames, name)
-			bodies[name] = body
-		}
-	}
-	imports := make(map[string][]string, len(jsNames))
-	for _, name := range jsNames {
-		seen := map[string]bool{}
-		for _, line := range bytes.Split(bodies[name], []byte("\n")) {
-			line = bytes.TrimSpace(line)
-			if !bytes.HasPrefix(line, []byte("import ")) && !bytes.HasPrefix(line, []byte("export ")) {
-				continue
-			}
-			for _, dep := range jsNames {
-				if name == dep || seen[dep] {
-					continue
-				}
-				if bytes.Contains(line, []byte(`"./`+dep+`"`)) || bytes.Contains(line, []byte(`'./`+dep+`'`)) {
-					seen[dep] = true
-					imports[name] = append(imports[name], dep)
-				}
-			}
-		}
-	}
-	sum := h.Sum(nil)
-	staticManifest.version = hex.EncodeToString(sum[:8])
-	staticManifest.jsNames = jsNames
-	staticManifest.imports = imports
-}
-
-// ModulePreloads exposes JS module preloads to the Laravel view layer.
-func ModulePreloads(entry string) []string { return modulePreloads(entry) }
-
-// modulePreloads returns the direct and transitive relative imports of an
-// entry module in deterministic dependency-first order. The static directory
-// is flat, so matching embedded "./name.js" specifiers is enough for the
-// module graph this app serves.
-func modulePreloads(entry string) []string {
-	staticBuildVersion()
-	seen := map[string]bool{}
-	var out []string
-	var visit func(string)
-	visit = func(name string) {
-		for _, dep := range staticManifest.imports[name] {
-			if seen[dep] {
-				continue
-			}
-			seen[dep] = true
-			visit(dep)
-			out = append(out, dep)
-		}
-	}
-	visit(entry)
-	return out
-}
-
 func staticBuildVersion() string {
-	staticManifest.once.Do(loadStaticManifest)
-	return staticManifest.version
+	return resources.StaticBuildVersion()
 }
 
 func staticURL(name string) string {
-	return "/static/" + name + "?v=" + staticBuildVersion()
+	return resources.StaticURL(name)
 }
 
-// StaticURL returns the content-versioned embedded static asset URL for
-// renderers outside the legacy template set.
-func StaticURL(name string) string {
-	return staticURL(name)
-}
-
-func versionedStaticBody(name string, body []byte) []byte {
-	if path.Ext(name) != ".js" {
-		return body
-	}
-	staticBuildVersion()
-	out := append([]byte(nil), body...)
-	for _, dep := range staticManifest.jsNames {
-		for _, quote := range []string{`"`, `'`} {
-			plain := quote + "./" + dep + quote
-			versioned := quote + "./" + dep + "?v=" + staticManifest.version + quote
-			out = bytes.ReplaceAll(out, []byte(plain), []byte(versioned))
-		}
-	}
-	return out
-}
-
-// loadStaticAsset reads and pre-compresses an embedded static file once.
-// The embedded files change only across deploys, so their hashes are stable
-// strong ETags for the process lifetime. Versioned module entrypoints get
-// version-pinned imports; unversioned fallback URLs keep the raw source so
-// an old cached fallback graph cannot start requesting rejected stale
-// versions after a deploy.
-func loadStaticAsset(name string, versioned bool) (*staticAsset, error) {
-	cacheKey := name
-	if versioned {
-		cacheKey += "\x00versioned"
-	}
-	if cached, ok := staticAssets.Load(cacheKey); ok {
-		return cached.(*staticAsset), nil
-	}
-	body, err := staticFS.ReadFile("static/" + name)
-	if err != nil {
-		return nil, err
-	}
-	if versioned {
-		body = versionedStaticBody(name, body)
-	}
-	sum := sha256.Sum256(body)
-	var compressed bytes.Buffer
-	zw := gzip.NewWriter(&compressed)
-	if _, err := zw.Write(body); err != nil {
-		return nil, err
-	}
-	if err := zw.Close(); err != nil {
-		return nil, err
-	}
-	gzipSum := sha256.Sum256(compressed.Bytes())
-	asset := &staticAsset{
-		body:        body,
-		gzipBody:    compressed.Bytes(),
-		etag:        `"` + hex.EncodeToString(sum[:16]) + `"`,
-		gzipETag:    `"` + hex.EncodeToString(gzipSum[:16]) + `"`,
-		contentType: mime.TypeByExtension(path.Ext(name)),
-	}
-	staticAssets.Store(cacheKey, asset)
-	return asset, nil
-}
-
-func acceptsGzip(header string) bool {
-	for part := range strings.SplitSeq(header, ",") {
-		name, params, _ := strings.Cut(part, ";")
-		if !strings.EqualFold(strings.TrimSpace(name), "gzip") {
-			continue
-		}
-		q := 1.0
-		for param := range strings.SplitSeq(params, ";") {
-			k, v, ok := strings.Cut(strings.TrimSpace(param), "=")
-			if ok && strings.EqualFold(k, "q") {
-				parsed, err := strconv.ParseFloat(v, 64)
-				if err != nil {
-					q = 0
-				} else {
-					q = parsed
-				}
-			}
-		}
-		if q > 0 {
-			return true
-		}
-	}
-	return false
-}
-
-func ifNoneMatch(header, etag string) bool {
-	for part := range strings.SplitSeq(header, ",") {
-		candidate := strings.TrimSpace(part)
-		candidate = strings.TrimPrefix(candidate, "W/")
-		if candidate == "*" || candidate == etag {
-			return true
-		}
-	}
-	return false
+func modulePreloads(entry string) []string {
+	return resources.ModulePreloads(entry)
 }
 
 // Store is the persistence contract the web layer depends on. It matches the
@@ -329,7 +122,7 @@ type Store interface {
 
 const (
 	// MaxFormBytes caps POST request bodies (forms only send a few fields).
-	MaxFormBytes = 1 << 20 // 1 MiB
+	MaxFormBytes = inputlimits.MaxFormBytes
 	// maxFormBytes caps POST request bodies (forms only send a few fields).
 	maxFormBytes = MaxFormBytes
 	perPage      = 20
@@ -341,7 +134,7 @@ type Option func(*config)
 type config struct {
 	apiToken   string
 	apiEnabled bool
-	hub        *events.Hub
+	hub        *liveupdates.Hub
 	repo       *gitrepo.Repo
 	clock      func() time.Time
 }
@@ -371,10 +164,10 @@ func WithAPIEnabled(on bool) Option {
 // WithHub supplies the change hub the /{issues,discussions}/{id}/events
 // SSE endpoints broadcast from. It must be the same hub the store's
 // change watcher publishes to — main wires both sides via
-// (*store.Store).WatchChanges(ctx, watermark, hub.Publish). Callers that skip the
+// actions.WatchChanges(ctx, watermark, hub.Publish). Callers that skip the
 // option (tests, the storybook) get a private quiet hub: the endpoints
 // exist but never emit.
-func WithHub(hub *events.Hub) Option {
+func WithHub(hub *liveupdates.Hub) Option {
 	return func(c *config) { c.hub = hub }
 }
 
@@ -436,14 +229,28 @@ func renderCurrentPath(r *http.Request) string {
 	return r.URL.RequestURI()
 }
 
-// New returns the root http.Handler for the application.
+// New returns the root http.Handler for the standalone classic application.
+// The Laravel front controller uses NewFallback instead; this full browser
+// handler remains for the classic implementation and its storybook corpus.
 func New(st Store, opts ...Option) http.Handler {
+	return newRoot(st, false, opts...)
+}
+
+// NewFallback returns the production legacy fallback behind the Laravel front
+// controller. Browser HTML routes and static assets are intentionally absent
+// there: the fallback owns the styled 404. bootstrap composes public assets
+// and the JSON compatibility surface in front of it.
+func NewFallback(st Store, opts ...Option) http.Handler {
+	return newRoot(st, true, opts...)
+}
+
+func newRoot(st Store, fallbackOnly bool, opts ...Option) http.Handler {
 	var cfg config
 	for _, o := range opts {
 		o(&cfg)
 	}
 	if cfg.hub == nil {
-		cfg.hub = events.NewHub()
+		cfg.hub = liveupdates.NewHub()
 	}
 	if cfg.clock == nil {
 		cfg.clock = time.Now
@@ -451,224 +258,112 @@ func New(st Store, opts ...Option) http.Handler {
 	h := &handler{store: st, r: NewRendererWithPulls(cfg.repo != nil), hub: cfg.hub, repo: cfg.repo, clock: cfg.clock}
 
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /{$}", h.home)
-	mux.HandleFunc("GET /register", h.registerForm)
-	mux.HandleFunc("POST /register", h.register)
-	mux.HandleFunc("GET /login", h.loginForm)
-	mux.HandleFunc("POST /login", h.login)
-	mux.HandleFunc("POST /logout", h.logout)
-	mux.HandleFunc("POST /preview", h.scopedMarkdownPreview)
-	// Workspace management (docs/sketch/ja/workspaces.md).
-	mux.HandleFunc("GET /workspaces", h.listWorkspaces)
-	mux.HandleFunc("GET /workspaces/new", h.newWorkspace)
-	mux.HandleFunc("POST /workspaces", h.createWorkspace)
-	mux.HandleFunc("GET /w/{ws}/delete", h.scopedWithCounts(h.confirmDeleteWorkspace))
-	mux.HandleFunc("POST /w/{ws}/delete", h.scoped(h.deleteWorkspace))
-	// Canonical resource URLs live under /w/{slug}; the workspace-less
-	// /issues and /discussions paths stay as redirects at the bottom.
-	mux.HandleFunc("POST /w/{ws}/preview", h.scoped(h.markdownPreview))
-	mux.HandleFunc("GET /w/{ws}/issues", h.scoped(h.listIssues))
-	mux.HandleFunc("GET /w/{ws}/issues/new", h.scoped(h.newIssue))
-	mux.HandleFunc("POST /w/{ws}/issues", h.scoped(h.createIssue))
-	mux.HandleFunc("GET /w/{ws}/issues/{id}", h.scoped(h.showIssue))
-	mux.HandleFunc("GET /w/{ws}/issues/{id}/markdown", h.scoped(h.issueMarkdown))
-	mux.HandleFunc("GET /w/{ws}/issues/{id}/edit", h.scoped(h.editIssue))
-	mux.HandleFunc("POST /w/{ws}/issues/{id}/edit", h.scoped(h.updateIssue))
-	mux.HandleFunc("POST /w/{ws}/issues/{id}/status", h.scoped(h.setStatus))
-	mux.HandleFunc("GET /w/{ws}/issues/{id}/delete", h.scoped(h.confirmDelete))
-	mux.HandleFunc("POST /w/{ws}/issues/{id}/delete", h.scoped(h.deleteIssue))
-	mux.HandleFunc("POST /w/{ws}/issues/{id}/comments", h.scoped(h.createComment))
-	// Comment moderation (internal/web/comments.go): edit via a dedicated
-	// page, delete via a GET confirmation page, hide/unhide as in-place
-	// POSTs — the same shapes the issue resource itself uses.
-	mux.HandleFunc("GET /w/{ws}/issues/{id}/comments/{cid}/edit", h.scoped(h.editCommentForm))
-	mux.HandleFunc("POST /w/{ws}/issues/{id}/comments/{cid}/edit", h.scoped(h.updateComment))
-	mux.HandleFunc("GET /w/{ws}/issues/{id}/comments/{cid}/delete", h.scoped(h.confirmDeleteComment))
-	mux.HandleFunc("POST /w/{ws}/issues/{id}/comments/{cid}/delete", h.scoped(h.deleteComment))
-	mux.HandleFunc("POST /w/{ws}/issues/{id}/comments/{cid}/hide", h.scoped(h.hideComment))
-	mux.HandleFunc("POST /w/{ws}/issues/{id}/comments/{cid}/unhide", h.scoped(h.unhideComment))
-	// Label management (docs/ja/decisions.md — labels are DB-managed, not
-	// constants): /w/{ws}/labels administers both the workspace's own
-	// labels and the shared master labels.
-	mux.HandleFunc("GET /w/{ws}/labels", h.scoped(h.listLabels))
-	mux.HandleFunc("POST /w/{ws}/labels", h.scoped(h.createLabel))
-	mux.HandleFunc("GET /w/{ws}/labels/{id}/edit", h.scoped(h.editLabel))
-	mux.HandleFunc("POST /w/{ws}/labels/{id}/edit", h.scoped(h.updateLabel))
-	mux.HandleFunc("POST /w/{ws}/labels/{id}/archive", h.scoped(h.archiveLabel))
-	mux.HandleFunc("GET /w/{ws}/discussions", h.scoped(h.listDiscussions))
-	mux.HandleFunc("GET /w/{ws}/discussions/new", h.scoped(h.newDiscussion))
-	mux.HandleFunc("POST /w/{ws}/discussions", h.scoped(h.createDiscussion))
-	mux.HandleFunc("GET /w/{ws}/discussions/{id}", h.scoped(h.showDiscussion))
-	mux.HandleFunc("GET /w/{ws}/discussions/{id}/markdown", h.scoped(h.discussionMarkdown))
-	mux.HandleFunc("GET /w/{ws}/discussions/{id}/edit", h.scoped(h.editDiscussion))
-	mux.HandleFunc("POST /w/{ws}/discussions/{id}/edit", h.scoped(h.updateDiscussion))
-	mux.HandleFunc("GET /w/{ws}/discussions/{id}/delete", h.scoped(h.confirmDeleteDiscussion))
-	mux.HandleFunc("POST /w/{ws}/discussions/{id}/delete", h.scoped(h.deleteDiscussion))
-	mux.HandleFunc("POST /w/{ws}/discussions/{id}/comments", h.scoped(h.createDiscussionComment))
-	mux.HandleFunc("POST /w/{ws}/discussions/{id}/comments/{cid}/answer", h.scoped(h.setCommentAnswer))
-	// Thread and reply moderation — the same edit/delete/hide shapes as
-	// issue comments (internal/web/comments.go). Threads own the
-	// threads/{tid} tree; replies live one level under it.
-	mux.HandleFunc("GET /w/{ws}/discussions/{id}/threads/{tid}/edit", h.scoped(h.editThreadForm))
-	mux.HandleFunc("POST /w/{ws}/discussions/{id}/threads/{tid}/edit", h.scoped(h.updateThread))
-	mux.HandleFunc("GET /w/{ws}/discussions/{id}/threads/{tid}/delete", h.scoped(h.confirmDeleteThread))
-	mux.HandleFunc("POST /w/{ws}/discussions/{id}/threads/{tid}/delete", h.scoped(h.deleteThread))
-	mux.HandleFunc("POST /w/{ws}/discussions/{id}/threads/{tid}/hide", h.scoped(h.hideThread))
-	mux.HandleFunc("POST /w/{ws}/discussions/{id}/threads/{tid}/unhide", h.scoped(h.unhideThread))
-	mux.HandleFunc("GET /w/{ws}/discussions/{id}/threads/{tid}/comments/{cid}/edit", h.scoped(h.editReplyForm))
-	mux.HandleFunc("POST /w/{ws}/discussions/{id}/threads/{tid}/comments/{cid}/edit", h.scoped(h.updateReply))
-	mux.HandleFunc("GET /w/{ws}/discussions/{id}/threads/{tid}/comments/{cid}/delete", h.scoped(h.confirmDeleteReply))
-	mux.HandleFunc("POST /w/{ws}/discussions/{id}/threads/{tid}/comments/{cid}/delete", h.scoped(h.deleteReply))
-	mux.HandleFunc("POST /w/{ws}/discussions/{id}/threads/{tid}/comments/{cid}/hide", h.scoped(h.hideReply))
-	mux.HandleFunc("POST /w/{ws}/discussions/{id}/threads/{tid}/comments/{cid}/unhide", h.scoped(h.unhideReply))
-	// Live updates (docs/sketch/ja/live-updates.md): SSE change channels
-	// plus the fragment endpoints live-updates.js refetches after a hint.
-	mux.HandleFunc("GET /w/{ws}/issues/{id}/events", h.scoped(h.issueEvents))
-	mux.HandleFunc("GET /w/{ws}/issues/{id}/fragments/comments", h.scoped(h.issueCommentsFragment))
-	mux.HandleFunc("GET /w/{ws}/issues/{id}/fragments/article", h.scoped(h.issueArticleFragment))
-	mux.HandleFunc("GET /w/{ws}/discussions/{id}/events", h.scoped(h.discussionEvents))
-	mux.HandleFunc("GET /w/{ws}/discussions/{id}/fragments/threads", h.scoped(h.discussionThreadsFragment))
-	mux.HandleFunc("GET /w/{ws}/discussions/{id}/fragments/replies", h.scoped(h.discussionRepliesFragment))
-	mux.HandleFunc("GET /w/{ws}/discussions/{id}/fragments/article", h.scoped(h.discussionArticleFragment))
-	// Legacy workspace-less URLs redirect into a workspace: collections
-	// land in the default workspace, {id} paths in the resource's real
-	// one (GET/HEAD → 302, other methods → 307 keeps method and body). They must be
-	// method-scoped like the 404 catch-alls below: a method-less
-	// "/issues/{rest...}" would conflict with "GET /" (more general path,
-	// fewer methods). GET covers HEAD; other verbs get the mux's 405.
-	for _, m := range []string{"GET", "POST", "PUT", "PATCH", "DELETE"} {
-		mux.HandleFunc(m+" /issues", h.legacyCollection("issues"))
-		mux.HandleFunc(m+" /issues/{rest...}", h.legacySub("issues"))
-		mux.HandleFunc(m+" /discussions", h.legacyCollection("discussions"))
-		mux.HandleFunc(m+" /discussions/{rest...}", h.legacySub("discussions"))
+	if !fallbackOnly {
+		mux.HandleFunc("GET /{$}", h.home)
+		mux.HandleFunc("GET /register", h.registerForm)
+		mux.HandleFunc("POST /register", h.register)
+		mux.HandleFunc("GET /login", h.loginForm)
+		mux.HandleFunc("POST /login", h.login)
+		mux.HandleFunc("POST /logout", h.logout)
+		mux.HandleFunc("POST /preview", h.scopedMarkdownPreview)
+		// Workspace management (docs/sketch/ja/workspaces.md).
+		mux.HandleFunc("GET /workspaces", h.listWorkspaces)
+		mux.HandleFunc("GET /workspaces/new", h.newWorkspace)
+		mux.HandleFunc("POST /workspaces", h.createWorkspace)
+		mux.HandleFunc("GET /w/{ws}/delete", h.scopedWithCounts(h.confirmDeleteWorkspace))
+		mux.HandleFunc("POST /w/{ws}/delete", h.scoped(h.deleteWorkspace))
+		// Canonical resource URLs live under /w/{slug}; the workspace-less
+		// /issues and /discussions paths stay as redirects at the bottom.
+		mux.HandleFunc("POST /w/{ws}/preview", h.scoped(h.markdownPreview))
+		mux.HandleFunc("GET /w/{ws}/issues", h.scoped(h.listIssues))
+		mux.HandleFunc("GET /w/{ws}/issues/new", h.scoped(h.newIssue))
+		mux.HandleFunc("POST /w/{ws}/issues", h.scoped(h.createIssue))
+		mux.HandleFunc("GET /w/{ws}/issues/{id}", h.scoped(h.showIssue))
+		mux.HandleFunc("GET /w/{ws}/issues/{id}/markdown", h.scoped(h.issueMarkdown))
+		mux.HandleFunc("GET /w/{ws}/issues/{id}/edit", h.scoped(h.editIssue))
+		mux.HandleFunc("POST /w/{ws}/issues/{id}/edit", h.scoped(h.updateIssue))
+		mux.HandleFunc("POST /w/{ws}/issues/{id}/status", h.scoped(h.setStatus))
+		mux.HandleFunc("GET /w/{ws}/issues/{id}/delete", h.scoped(h.confirmDelete))
+		mux.HandleFunc("POST /w/{ws}/issues/{id}/delete", h.scoped(h.deleteIssue))
+		mux.HandleFunc("POST /w/{ws}/issues/{id}/comments", h.scoped(h.createComment))
+		// Comment moderation (internal/web/comments.go): edit via a dedicated
+		// page, delete via a GET confirmation page, hide/unhide as in-place
+		// POSTs — the same shapes the issue resource itself uses.
+		mux.HandleFunc("GET /w/{ws}/issues/{id}/comments/{cid}/edit", h.scoped(h.editCommentForm))
+		mux.HandleFunc("POST /w/{ws}/issues/{id}/comments/{cid}/edit", h.scoped(h.updateComment))
+		mux.HandleFunc("GET /w/{ws}/issues/{id}/comments/{cid}/delete", h.scoped(h.confirmDeleteComment))
+		mux.HandleFunc("POST /w/{ws}/issues/{id}/comments/{cid}/delete", h.scoped(h.deleteComment))
+		mux.HandleFunc("POST /w/{ws}/issues/{id}/comments/{cid}/hide", h.scoped(h.hideComment))
+		mux.HandleFunc("POST /w/{ws}/issues/{id}/comments/{cid}/unhide", h.scoped(h.unhideComment))
+		// Label management (docs/ja/decisions.md — labels are DB-managed, not
+		// constants): /w/{ws}/labels administers both the workspace's own
+		// labels and the shared master labels.
+		mux.HandleFunc("GET /w/{ws}/labels", h.scoped(h.listLabels))
+		mux.HandleFunc("POST /w/{ws}/labels", h.scoped(h.createLabel))
+		mux.HandleFunc("GET /w/{ws}/labels/{id}/edit", h.scoped(h.editLabel))
+		mux.HandleFunc("POST /w/{ws}/labels/{id}/edit", h.scoped(h.updateLabel))
+		mux.HandleFunc("POST /w/{ws}/labels/{id}/archive", h.scoped(h.archiveLabel))
+		mux.HandleFunc("GET /w/{ws}/discussions", h.scoped(h.listDiscussions))
+		mux.HandleFunc("GET /w/{ws}/discussions/new", h.scoped(h.newDiscussion))
+		mux.HandleFunc("POST /w/{ws}/discussions", h.scoped(h.createDiscussion))
+		mux.HandleFunc("GET /w/{ws}/discussions/{id}", h.scoped(h.showDiscussion))
+		mux.HandleFunc("GET /w/{ws}/discussions/{id}/markdown", h.scoped(h.discussionMarkdown))
+		mux.HandleFunc("GET /w/{ws}/discussions/{id}/edit", h.scoped(h.editDiscussion))
+		mux.HandleFunc("POST /w/{ws}/discussions/{id}/edit", h.scoped(h.updateDiscussion))
+		mux.HandleFunc("GET /w/{ws}/discussions/{id}/delete", h.scoped(h.confirmDeleteDiscussion))
+		mux.HandleFunc("POST /w/{ws}/discussions/{id}/delete", h.scoped(h.deleteDiscussion))
+		mux.HandleFunc("POST /w/{ws}/discussions/{id}/comments", h.scoped(h.createDiscussionComment))
+		mux.HandleFunc("POST /w/{ws}/discussions/{id}/comments/{cid}/answer", h.scoped(h.setCommentAnswer))
+		// Thread and reply moderation — the same edit/delete/hide shapes as
+		// issue comments (internal/web/comments.go). Threads own the
+		// threads/{tid} tree; replies live one level under it.
+		mux.HandleFunc("GET /w/{ws}/discussions/{id}/threads/{tid}/edit", h.scoped(h.editThreadForm))
+		mux.HandleFunc("POST /w/{ws}/discussions/{id}/threads/{tid}/edit", h.scoped(h.updateThread))
+		mux.HandleFunc("GET /w/{ws}/discussions/{id}/threads/{tid}/delete", h.scoped(h.confirmDeleteThread))
+		mux.HandleFunc("POST /w/{ws}/discussions/{id}/threads/{tid}/delete", h.scoped(h.deleteThread))
+		mux.HandleFunc("POST /w/{ws}/discussions/{id}/threads/{tid}/hide", h.scoped(h.hideThread))
+		mux.HandleFunc("POST /w/{ws}/discussions/{id}/threads/{tid}/unhide", h.scoped(h.unhideThread))
+		mux.HandleFunc("GET /w/{ws}/discussions/{id}/threads/{tid}/comments/{cid}/edit", h.scoped(h.editReplyForm))
+		mux.HandleFunc("POST /w/{ws}/discussions/{id}/threads/{tid}/comments/{cid}/edit", h.scoped(h.updateReply))
+		mux.HandleFunc("GET /w/{ws}/discussions/{id}/threads/{tid}/comments/{cid}/delete", h.scoped(h.confirmDeleteReply))
+		mux.HandleFunc("POST /w/{ws}/discussions/{id}/threads/{tid}/comments/{cid}/delete", h.scoped(h.deleteReply))
+		mux.HandleFunc("POST /w/{ws}/discussions/{id}/threads/{tid}/comments/{cid}/hide", h.scoped(h.hideReply))
+		mux.HandleFunc("POST /w/{ws}/discussions/{id}/threads/{tid}/comments/{cid}/unhide", h.scoped(h.unhideReply))
+		// Live updates (docs/sketch/ja/live-updates.md): SSE change channels
+		// plus the fragment endpoints live-updates.js refetches after a hint.
+		mux.HandleFunc("GET /w/{ws}/issues/{id}/events", h.scoped(h.issueEvents))
+		mux.HandleFunc("GET /w/{ws}/issues/{id}/fragments/comments", h.scoped(h.issueCommentsFragment))
+		mux.HandleFunc("GET /w/{ws}/issues/{id}/fragments/article", h.scoped(h.issueArticleFragment))
+		mux.HandleFunc("GET /w/{ws}/discussions/{id}/events", h.scoped(h.discussionEvents))
+		mux.HandleFunc("GET /w/{ws}/discussions/{id}/fragments/threads", h.scoped(h.discussionThreadsFragment))
+		mux.HandleFunc("GET /w/{ws}/discussions/{id}/fragments/replies", h.scoped(h.discussionRepliesFragment))
+		mux.HandleFunc("GET /w/{ws}/discussions/{id}/fragments/article", h.scoped(h.discussionArticleFragment))
+		// Legacy workspace-less URLs redirect into a workspace: collections
+		// land in the default workspace, {id} paths in the resource's real
+		// one (GET/HEAD → 302, other methods → 307 keeps method and body). They must be
+		// method-scoped like the 404 catch-alls below: a method-less
+		// "/issues/{rest...}" would conflict with "GET /" (more general path,
+		// fewer methods). GET covers HEAD; other verbs get the mux's 405.
+		for _, m := range []string{"GET", "POST", "PUT", "PATCH", "DELETE"} {
+			mux.HandleFunc(m+" /issues", h.legacyCollection("issues"))
+			mux.HandleFunc(m+" /issues/{rest...}", h.legacySub("issues"))
+			mux.HandleFunc(m+" /discussions", h.legacyCollection("discussions"))
+			mux.HandleFunc(m+" /discussions/{rest...}", h.legacySub("discussions"))
+		}
 	}
-	if cfg.apiEnabled {
+	if cfg.apiEnabled && !fallbackOnly {
 		// Method-scoped subtree patterns: a method-less "/api/v1/" would
 		// conflict with the catch-all "GET /" (more general path, fewer
 		// methods). Other verbs (PUT, OPTIONS, ...) keep the mux's 405.
-		apiHandler := api.New(st, cfg.apiToken, cfg.repo)
+		var apiRepo gitrepo.PullOperations
+		if cfg.repo != nil {
+			apiRepo = cfg.repo
+		}
+		apiHandler := api.NewClassic(st, cfg.apiToken, apiRepo)
 		for _, method := range []string{"GET", "POST", "PATCH", "DELETE"} {
 			mux.Handle(method+" /api/v1/", apiHandler)
 		}
 	}
-	// Static files: explicit per-file routes — a bare "GET /static/" file
-	// server would expose a directory listing and unstyled plaintext 404s.
-	// Rendered pages reference them with ?v=<content hash> and those URLs
-	// are immutable. Unversioned URLs remain as compatibility fallbacks
-	// with the older one-hour cache lifetime.
-	staticMux := http.NewServeMux()
-	staticPaths := map[string]bool{}
-	serveStatic := func(name, contentType string) http.HandlerFunc {
-		return func(w http.ResponseWriter, r *http.Request) {
-			version := r.URL.Query().Get("v")
-			if version != "" && version != staticBuildVersion() {
-				http.NotFound(w, r)
-				return
-			}
-			versioned := version == staticBuildVersion()
-			asset, err := loadStaticAsset(name, versioned)
-			if err != nil {
-				http.NotFound(w, r)
-				return
-			}
-			body := asset.body
-			etag := asset.etag
-			useGzip := acceptsGzip(r.Header.Get("Accept-Encoding"))
-			if useGzip {
-				body = asset.gzipBody
-				etag = asset.gzipETag
-			}
-			cacheControl := "public, max-age=3600"
-			if versioned {
-				cacheControl = "public, max-age=31536000, immutable"
-			}
-			h := w.Header()
-			h.Set("Cache-Control", cacheControl)
-			h.Set("ETag", etag)
-			h.Add("Vary", "Accept-Encoding")
-			ct := contentType
-			if ct == "" {
-				ct = asset.contentType
-			}
-			if ct != "" {
-				h.Set("Content-Type", ct)
-			}
-			if ifNoneMatch(r.Header.Get("If-None-Match"), etag) {
-				w.WriteHeader(http.StatusNotModified)
-				return
-			}
-			if useGzip {
-				h.Set("Content-Encoding", "gzip")
-			}
-			http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(body))
-		}
-	}
-	registerStatic := func(route, name string, contentTypes ...string) {
-		contentType := ""
-		if len(contentTypes) > 0 {
-			contentType = contentTypes[0]
-		}
-		staticPaths[route] = true
-		staticMux.HandleFunc("GET "+route, serveStatic(name, contentType))
-	}
-	registerStatic("/static/app.css", "app.css")
-	registerStatic("/static/i18n.js", "i18n.js")
-	// External speculation rules for the issue list (Speculation-Rules
-	// response header). The spec requires this exact media type; .json's
-	// application/json default would make the browser ignore the file.
-	registerStatic("/static/speculation-rules.json", "speculation-rules.json", "application/speculationrules+json")
-	// Search-term highlighting on the list page (CSS Custom Highlight API).
-	registerStatic("/static/search-highlight.js", "search-highlight.js")
-	// Comment permalink copy buttons on the detail page.
-	registerStatic("/static/copy-permalink.js", "copy-permalink.js")
-	// "Copy as markdown" action on the article rows (imported by
-	// page-detail.js).
-	registerStatic("/static/copy-markdown.js", "copy-markdown.js")
-	// Shared clipboard write + tip feedback used by the copy-* modules
-	// (imported, not loaded as a script tag).
-	registerStatic("/static/clipboard.js", "clipboard.js")
-	// Ctrl/Cmd+Enter form submission from textareas.
-	registerStatic("/static/enter-submit.js", "enter-submit.js")
-	// Direction-tagging for cross-document view transitions between
-	// paginated list pages.
-	registerStatic("/static/pagination-transition.js", "pagination-transition.js")
-	registerStatic("/static/nav-menu.js", "nav-menu.js")
-	// aria-invalid ↔ :user-invalid sync + polite error announcements on
-	// pages with forms (detail comment form, issue create/edit form).
-	registerStatic("/static/form-errors.js", "form-errors.js")
-	// Shared polite live region used by the form-error and partial-submit
-	// modules (imported, not loaded as a script tag).
-	registerStatic("/static/announcer.js", "announcer.js")
-	// Comment forms' partial-update submission (fetch → fragment → DOM
-	// swap) on the issue/discussion detail pages.
-	registerStatic("/static/partial-submit.js", "partial-submit.js")
-	// Visual toast notifications shown on partial-post success (imported
-	// by partial-submit.js, not loaded as a script tag).
-	registerStatic("/static/toast.js", "toast.js")
-	// Disable comment submit buttons while the textarea is empty (module;
-	// also imported by partial-submit.js to re-sync after a partial post).
-	registerStatic("/static/comment-submit-disabled.js", "comment-submit-disabled.js")
-	// beforeunload guard against losing unsaved form input.
-	registerStatic("/static/leave-guard.js", "leave-guard.js")
-	registerStatic("/static/markdown-editor.js", "markdown-editor.js")
-	// Shared element-lifecycle registry (attach/detach on DOM mutations) —
-	// a module, fetched only as an import dependency.
-	registerStatic("/static/dom-hooks.js", "dom-hooks.js")
-	// Fragment parsing + scoped-transition helpers shared by
-	// partial-submit.js and live-updates.js (imported, not a script tag).
-	registerStatic("/static/fragments.js", "fragments.js")
-	// EventSource client that refetches fragments on pushed change hints
-	// (imported by page-detail.js).
-	registerStatic("/static/live-updates.js", "live-updates.js")
-	// Workspace-list EventSource client used by the Laravel migration slice.
-	registerStatic("/static/live-workspaces.js", "live-workspaces.js")
-	registerStatic("/static/live-list.js", "live-list.js")
-	registerStatic("/static/live-issues.js", "live-issues.js")
-	registerStatic("/static/live-discussions.js", "live-discussions.js")
-	// Per-page-type module entries: the single <script type="module"> tag
-	// on the detail pages and the create/edit form pages.
-	registerStatic("/static/page-detail.js", "page-detail.js")
-	registerStatic("/static/page-form.js", "page-form.js")
 	// Catch-alls: unknown GET/POST paths render the styled 404 page instead
 	// of the mux's plaintext default. They are method-scoped on purpose — a
 	// method-less "/" pattern would match PUT/DELETE too and swallow the
@@ -686,8 +381,8 @@ func New(st Store, opts ...Option) http.Handler {
 	// a plain GET).
 	authedMux := withUser(h, mux)
 	root := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if staticPaths[r.URL.Path] {
-			staticMux.ServeHTTP(w, r)
+		if !fallbackOnly && resources.IsStaticPath(r.URL.Path) {
+			resources.StaticHandler().ServeHTTP(w, r)
 			return
 		}
 		authedMux.ServeHTTP(renderPathWriter{ResponseWriter: w, req: r}, r)
@@ -695,75 +390,11 @@ func New(st Store, opts ...Option) http.Handler {
 	return securityHeaders(withLocale(http.NewCrossOriginProtection().Handler(root)))
 }
 
-// contentSecurityPolicy is the enforced CSP for every response. The app
-// serves every byte itself — one stylesheet plus a data: favicon — so the
-// policy can be near-default-deny. script-src is 'self' rather than 'none':
-// JavaScript is allowed once its behavior is verifiable via the storybook
-// (see docs/ja/decisions.md), but only from same-origin files under
-// /static/ — inline <script> stays blocked.
-//
-// The one deliberate hole is style-src-attr 'unsafe-inline': label badges
-// carry their DB-driven color in a style="--label-color: ..." attribute, and
-// CSP offers no nonce/hash mechanism for style attribute values. The hole is
-// narrow — <style> elements stay blocked under style-src 'self', and CSS
-// url() loads can't exfiltrate because img-src allows no remote origin.
-// Browsers too old for style-src-attr fall back to style-src for the
-// attribute and simply render badges in the muted fallback color instead of
-// breaking layout.
-//
-// prefetch-src is deliberately absent: Chromium does not implement that
-// draft directive (it logs "Unrecognized Content-Security-Policy
-// directive"), and same-origin document prefetches triggered by the
-// Speculation-Rules header are not blocked by default-src 'none' —
-// verified in real Chromium on the issue list.
-//
-// img-src is 'self' data: on purpose: goldmark renders user-posted
-// ![i](https://...) as <img>, and remote images in user content are a
-// tracking-pixel channel. data: is needed only for our own favicon.
-//
-// Deliberately absent: require-trusted-types-for (the app has no DOM
-// script sinks to guard), upgrade-insecure-requests (the app is served over
-// plain HTTP and the directive would rewrite every URL to https), report-to
-// (no reporting endpoint exists), and HSTS (ignored over HTTP; this is a
-// localhost app with no TLS).
-//
-// connect-src 'self' covers the fetch() calls partial-submit.js makes for
-// comment posting; without it the request is blocked before reaching the
-// network (fetch obeys connect-src, not script-src).
-const contentSecurityPolicy = "default-src 'none'; " +
-	"script-src 'self'; " +
-	"connect-src 'self'; " +
-	"style-src 'self'; " +
-	// style-src-elem 'unsafe-inline' allows inline <style> elements: layout.html
-	// carries the @view-transition navigation:auto opt-in there because Chrome
-	// may check the opt-in before the external stylesheet finishes loading,
-	// and Chrome also materializes a transition's capture styles as <style>
-	// at runtime. Attribute styles stay governed by style-src-attr below.
-	"style-src-elem 'self' 'unsafe-inline'; " +
-	"style-src-attr 'unsafe-inline'; " +
-	"img-src 'self' data:; " +
-	"object-src 'none'; " +
-	"base-uri 'none'; " +
-	"form-action 'self'; " +
-	"frame-ancestors 'none'"
-
-// permissionsPolicy denies powerful features the app never uses; CSP has no
-// directive covering them.
-const permissionsPolicy = "accelerometer=(), camera=(), geolocation=(), " +
-	"gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()"
-
 // ApplySecurityHeaders writes the application's defense-in-depth response
-// headers. Vary is left to the caller: the standard net/http middleware adds
-// it, while Laravel fallback responses already receive it from the legacy
-// handler itself.
+// headers. The policy itself is owned by support/securityheaders so the
+// production Laravel server and this classic implementation cannot drift.
 func ApplySecurityHeaders(h http.Header) {
-	h.Set("Content-Security-Policy", contentSecurityPolicy)
-	h.Set("X-Content-Type-Options", "nosniff")
-	h.Set("X-Frame-Options", "DENY")
-	h.Set("Referrer-Policy", "same-origin")
-	h.Set("Cross-Origin-Opener-Policy", "same-origin-allow-popups")
-	h.Set("Cross-Origin-Resource-Policy", "same-origin")
-	h.Set("Permissions-Policy", permissionsPolicy)
+	securityheaders.Apply(h)
 }
 
 // securityHeaders adds defense-in-depth response headers. Vary mirrors the
@@ -786,7 +417,7 @@ func securityHeaders(next http.Handler) http.Handler {
 type handler struct {
 	store Store
 	r     *Renderer
-	hub   *events.Hub
+	hub   *liveupdates.Hub
 	repo  *gitrepo.Repo
 	clock func() time.Time
 }

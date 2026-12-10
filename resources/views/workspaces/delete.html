@@ -1,0 +1,14 @@
+{{template "layout" .}}
+
+{{define "title"}}{{DeleteWorkspace .Workspace.Slug}}{{end}}
+
+{{define "content"}}
+<h1>{{DeleteWorkspaceH .Workspace.Slug}}</h1>
+<p>{{DeleteWorkspaceDHTML .Workspace.Slug .Workspace.IssuesCount .Workspace.DiscussionsCount}}</p>
+{{if .LastWorkspaceError}}<p class="field-error">{{DeleteLastWorkspace}}</p>{{else}}<p>{{DeleteLastWorkspace}}</p>{{end}}
+<form method="post" action="{{routePath "workspaces.destroy" "workspace" .Workspace.Slug}}" class="form-actions">
+  {{csrfField}}
+  <a class="btn btn-quiet" href="{{routePath "workspaces.index"}}">{{BtnCancel}}</a>
+  <button type="submit" class="btn btn-danger">{{BtnDeleteWorkspace}}</button>
+</form>
+{{end}}

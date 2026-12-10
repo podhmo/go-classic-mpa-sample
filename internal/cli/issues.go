@@ -8,8 +8,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/podhmo/go-classic-mpa-sample/internal/export"
-	"github.com/podhmo/go-classic-mpa-sample/internal/store"
+	"github.com/podhmo/go-classic-mpa-sample/internal/legacycontract"
+	"github.com/podhmo/go-classic-mpa-sample/internal/legacyconv"
 )
 
 const issueUsage = `usage: zatu issue <action> [flags]
@@ -95,12 +95,12 @@ func issueList(ctx context.Context, o Options, args []string) error {
 	if stateSet {
 		status = *state
 	}
-	f := store.ListFilter{
+	f := legacycontract.ListFilter{
 		Status: status, Query: strings.TrimSpace(*query),
 		Sort: *sort, Page: *page, PerPage: *limit,
 	}
 	if *label != "" {
-		ids, err := resolveLabelIDs(ctx, b, store.KindLabelIssue, []string{*label})
+		ids, err := resolveLabelIDs(ctx, b, legacycontract.KindLabelIssue, []string{*label})
 		if err != nil {
 			return err
 		}
@@ -164,7 +164,7 @@ func issueView(ctx context.Context, o Options, args []string) error {
 	if err != nil {
 		return err
 	}
-	var cs []*store.Comment
+	var cs []*legacycontract.Comment
 	if *comments || *markdown {
 		cs, err = b.ListComments(ctx, id)
 		if err != nil {
@@ -172,7 +172,7 @@ func issueView(ctx context.Context, o Options, args []string) error {
 		}
 	}
 	if *markdown {
-		fmt.Fprint(o.Stdout, export.IssueMarkdown(issue, cs, bf.wsSlug()))
+		fmt.Fprint(o.Stdout, legacyconv.IssueMarkdown(issue, cs, bf.wsSlug()))
 		return nil
 	}
 	out := func(v any) error {
@@ -246,13 +246,13 @@ func issueCreate(ctx context.Context, o Options, args []string) error {
 	}
 	defer closeQuietly(closer)
 
-	labelIDs, err := resolveLabelIDs(ctx, b, store.KindLabelIssue, labels)
+	labelIDs, err := resolveLabelIDs(ctx, b, legacycontract.KindLabelIssue, labels)
 	if err != nil {
 		return err
 	}
 	// The actor is anonymous locally; remotely it is whoever the API
 	// token resolves to — the authorID arg is ignored over HTTP.
-	in := store.IssueInput{
+	in := legacycontract.IssueInput{
 		Title: strings.TrimSpace(*title), Body: strings.TrimSpace(bodyText), LabelIDs: labelIDs,
 	}
 	// The local backend doesn't validate; apply the same rules the
@@ -297,7 +297,7 @@ func issueEdit(ctx context.Context, o Options, args []string) error {
 	if err != nil {
 		return err
 	}
-	in := store.IssueInput{Title: issue.Title, Body: issue.Body}
+	in := legacycontract.IssueInput{Title: issue.Title, Body: issue.Body}
 	for _, l := range issue.Labels {
 		in.LabelIDs = append(in.LabelIDs, l.ID)
 	}
@@ -313,7 +313,7 @@ func issueEdit(ctx context.Context, o Options, args []string) error {
 		}
 	})
 	if len(labels) > 0 {
-		in.LabelIDs, err = resolveLabelIDs(ctx, b, store.KindLabelIssue, labels)
+		in.LabelIDs, err = resolveLabelIDs(ctx, b, legacycontract.KindLabelIssue, labels)
 		if err != nil {
 			return err
 		}
@@ -352,9 +352,9 @@ func issueStateChange(ctx context.Context, o Options, action string, args []stri
 
 	switch action {
 	case "close", "reopen":
-		status := store.StatusClosed
+		status := legacycontract.StatusClosed
 		if action == "reopen" {
-			status = store.StatusOpen
+			status = legacycontract.StatusOpen
 		}
 		if err := b.SetIssueStatus(ctx, id, status); err != nil {
 			return err
@@ -428,7 +428,7 @@ func (o Options) readCommentBody(body, bodyFile string) (string, error) {
 		return "", err
 	}
 	bodyText = strings.TrimSpace(bodyText)
-	if fe := store.ValidateCommentBody(bodyText); fe.Code != "" {
+	if fe := legacycontract.ValidateCommentBody(bodyText); fe.Code != "" {
 		if bodyText == "" {
 			return "", usageError{msg: "--body is required (or --body-file)"}
 		}
@@ -536,15 +536,15 @@ func commentHide(ctx context.Context, o Options, args []string, hide bool) error
 	reason := ""
 	hint := "N C"
 	if hide {
-		fs.StringVar(&reason, "reason", "", "hide reason: "+strings.Join(store.HideReasons, "|"))
+		fs.StringVar(&reason, "reason", "", "hide reason: "+strings.Join(legacycontract.HideReasons, "|"))
 		hint = "N C --reason R"
 	}
 	rest, err := o.parseLeaf(fs, hint, args, 2)
 	if err != nil {
 		return err
 	}
-	if hide && !store.ValidHideReason(reason) {
-		return usageError{msg: "--reason is required: " + strings.Join(store.HideReasons, ", ")}
+	if hide && !legacycontract.ValidHideReason(reason) {
+		return usageError{msg: "--reason is required: " + strings.Join(legacycontract.HideReasons, ", ")}
 	}
 	id, cid, err := commentTarget(rest)
 	if err != nil {
@@ -604,7 +604,7 @@ func labelKindFlag(fs *flag.FlagSet) *string {
 }
 
 func checkKind(k string) error {
-	if k != store.KindLabelIssue && k != store.KindLabelDiscussion {
+	if k != legacycontract.KindLabelIssue && k != legacycontract.KindLabelDiscussion {
 		return usageError{msg: fmt.Sprintf("--kind must be issue|discussion, got %q", k)}
 	}
 	return nil
@@ -674,8 +674,8 @@ func labelCreate(ctx context.Context, o Options, args []string) error {
 	if err := checkKind(*kind); err != nil {
 		return err
 	}
-	in := store.LabelInput{Name: strings.TrimSpace(rest[0]), Color: strings.TrimSpace(*color)}
-	if fe := store.ValidateLabelInput(in); len(fe) > 0 {
+	in := legacycontract.LabelInput{Name: strings.TrimSpace(rest[0]), Color: strings.TrimSpace(*color)}
+	if fe := legacycontract.ValidateLabelInput(in); len(fe) > 0 {
 		keys := make([]string, 0, len(fe))
 		for k := range fe {
 			keys = append(keys, k)
@@ -734,7 +734,7 @@ func labelDelete(ctx context.Context, o Options, args []string) error {
 	// Prefer this workspace's own label when the name exists in both
 	// scopes — the union shows both, and archiving the shared row is the
 	// less reversible, wider-reaching choice.
-	var target *store.Label
+	var target *legacycontract.Label
 	for _, l := range labels {
 		if l.Name != name {
 			continue
@@ -765,8 +765,8 @@ func (o Options) openPage(bf *backendFlags, prefix string, id int64) error {
 // validateIssueInput applies the shared validation rules (the same
 // ValidateIssueInput the web/API handlers use) — the local store backend
 // does not validate on its own.
-func validateIssueInput(in store.IssueInput) error {
-	fe := store.ValidateIssueInput(in)
+func validateIssueInput(in legacycontract.IssueInput) error {
+	fe := legacycontract.ValidateIssueInput(in)
 	if !fe.Any() {
 		return nil
 	}
@@ -796,7 +796,7 @@ func jsonObject(v any) (map[string]any, error) {
 	return m, nil
 }
 
-func labelNames(labels []store.Label) string {
+func labelNames(labels []legacycontract.Label) string {
 	names := make([]string, 0, len(labels))
 	for _, l := range labels {
 		names = append(names, l.Name)

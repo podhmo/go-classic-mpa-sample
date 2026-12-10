@@ -9,22 +9,76 @@ import (
 	"testing"
 	"time"
 
+	"go.laravel.com/db"
+	"go.laravel.com/db/sqlite"
+
+	"go.laravel.com/model"
+
+	"github.com/podhmo/go-classic-mpa-sample/actions"
+	"github.com/podhmo/go-classic-mpa-sample/database/migrations"
+	"github.com/podhmo/go-classic-mpa-sample/database/seeders"
 	"github.com/podhmo/go-classic-mpa-sample/internal/api"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
+	"github.com/podhmo/go-classic-mpa-sample/models"
 )
 
-// newFixture stands up a real API (real store in a temp DB) behind httptest
-// and returns a client pointed at it — the remote mode path end to end.
-func newFixture(t *testing.T, token string) (*Client, *store.Store) {
+// clientFixture is the test-only production fixture owner behind the remote
+// API harness. Method names mirror the small frozen-store convenience surface
+// the tests use, but writes/reads go through production actions and seeders.
+type clientFixture struct {
+	database *db.DB
+}
+
+func (f *clientFixture) ctx(ctx context.Context) context.Context {
+	return f.database.Context(ctx)
+}
+
+func (f *clientFixture) SeedDemoData(ctx context.Context) error {
+	return seeders.EnsureDemoData(f.ctx(ctx))
+}
+
+func (f *clientFixture) CreateUser(ctx context.Context, name, passwordHash string) (int64, error) {
+	user, err := actions.CreateUser(f.ctx(ctx), name, passwordHash)
+	if err != nil {
+		return 0, err
+	}
+	return user.ID, nil
+}
+
+func (f *clientFixture) CreateAPIToken(ctx context.Context, userID int64) (string, error) {
+	return actions.CreateAPIToken(f.ctx(ctx), userID)
+}
+
+func (f *clientFixture) CreateIssue(ctx context.Context, wsID int64, in store.IssueInput, authorID int64) (int64, error) {
+	issue, err := actions.CreateIssue(f.ctx(ctx), wsID, actions.IssueInput{Title: in.Title, Body: in.Body, LabelIDs: in.LabelIDs}, authorID)
+	if err != nil {
+		return 0, err
+	}
+	return issue.ID, nil
+}
+
+func (f *clientFixture) ListDiscussionCategories(ctx context.Context) ([]models.DiscussionCategory, error) {
+	return model.Query[models.DiscussionCategory]().OrderBy("name").Get(f.ctx(ctx))
+}
+
+// newFixture stands up the production /api/v1 adapter on a Laravel-migrated
+// temp DB behind httptest and returns a client pointed at it.
+func newFixture(t *testing.T, token string) (*Client, *clientFixture) {
 	t.Helper()
-	st, err := store.Open(t.TempDir() + "/test.db")
+	database, err := db.Open(db.Config{URL: "sqlite:" + t.TempDir() + "/test.db"}, sqlite.Driver)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { st.Close() })
-	srv := httptest.NewServer(api.New(st, token, nil))
+	t.Cleanup(func() { database.Close() })
+	if _, err := (db.Migrator{DB: database, Migrations: migrations.All}).Migrate(context.Background()); err != nil {
+		t.Fatalf("migrate fixture database: %v", err)
+	}
+	if err := seeders.EnsureMasterData(database.Context(context.Background())); err != nil {
+		t.Fatalf("seed fixture master data: %v", err)
+	}
+	srv := httptest.NewServer(api.NewLaravel(token, nil, database))
 	t.Cleanup(srv.Close)
-	return New(srv.URL, token).In("default"), st
+	return New(srv.URL, token).In("default"), &clientFixture{database: database}
 }
 
 func TestClientIssueLifecycle(t *testing.T) {

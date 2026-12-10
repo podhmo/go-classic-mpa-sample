@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/podhmo/go-classic-mpa-sample/internal/store"
+	"github.com/podhmo/go-classic-mpa-sample/internal/legacycontract"
 )
 
 // apiMaxPerPage mirrors the server's cap on ?per_page= (api.maxPerPage);
@@ -29,14 +29,14 @@ const apiMaxPerPage = 100
 // one API request for the given API page and returns (items, total).
 func listWindow[E any](ctx context.Context, page, perPage int,
 	fetch func(apiPage, apiPerPage int) ([]*E, int, error)) ([]*E, int, error) {
-	if page < 1 || page > store.MaxListPage {
+	if page < 1 || page > legacycontract.MaxListPage {
 		page = 1
 	}
 	if perPage <= apiMaxPerPage {
 		return fetch(page, perPage)
 	}
-	if perPage > store.MaxListPerPage {
-		perPage = store.MaxListPerPage
+	if perPage > legacycontract.MaxListPerPage {
+		perPage = legacycontract.MaxListPerPage
 	}
 	start := int64(page-1) * int64(perPage)
 	skip := int(start % apiMaxPerPage)
@@ -44,8 +44,8 @@ func listWindow[E any](ctx context.Context, page, perPage int,
 	var acc []*E
 	total := 0
 	for apiPage := start/apiMaxPerPage + 1; len(acc) < need; apiPage++ {
-		if apiPage > store.MaxListPage {
-			return nil, 0, fmt.Errorf("list window exceeds the API's maximum page %d", store.MaxListPage)
+		if apiPage > legacycontract.MaxListPage {
+			return nil, 0, fmt.Errorf("list window exceeds the API's maximum page %d", legacycontract.MaxListPage)
 		}
 		items, t, err := fetch(int(apiPage), apiMaxPerPage)
 		if err != nil {
@@ -127,7 +127,7 @@ func (c *Client) wsPath(p string) string {
 }
 
 // Error is a non-2xx API response with the server's error message.
-// A 404 satisfies errors.Is(err, store.ErrNotFound) only when the calling
+// A 404 satisfies errors.Is(err, legacycontract.ErrNotFound) only when the calling
 // method marked the endpoint as one whose 404 means a missing record.
 // Endpoints that may not be mounted at all — /pulls* on a repo-less
 // server — never get that mark, so a missing route is not misclassified.
@@ -140,10 +140,10 @@ type Error struct {
 }
 
 func (e *Error) Is(target error) bool {
-	if target == store.ErrVersionConflict {
+	if target == legacycontract.ErrVersionConflict {
 		return e.Status == http.StatusPreconditionFailed
 	}
-	return target == store.ErrNotFound &&
+	return target == legacycontract.ErrNotFound &&
 		e.Status == http.StatusNotFound && e.notFoundIsMissingRecord
 }
 

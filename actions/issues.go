@@ -1,0 +1,199 @@
+package actions
+
+import (
+	"context"
+	"database/sql"
+	"time"
+
+	"go.laravel.com/db"
+	"go.laravel.com/model"
+
+	"github.com/podhmo/go-classic-mpa-sample/liveupdates"
+	"github.com/podhmo/go-classic-mpa-sample/models"
+)
+
+// IssueInput carries validated form values for create/update. Positive
+// ExpectedVersion makes update conditional.
+type IssueInput struct {
+	Title           string
+	Body            string
+	LabelIDs        []int64
+	ExpectedVersion int64
+}
+
+// IssuePatch is a partial issue update. Nil Title/Body leave the stored value
+// unchanged; SetLabels controls whether LabelIDs replaces the label set.
+type IssuePatch struct {
+	Title           *string
+	Body            *string
+	LabelIDs        []int64
+	SetLabels       bool
+	ExpectedVersion int64
+}
+
+// CreateIssue creates an open issue, replaces its valid label links, and
+// records list/workspace-count invalidation hints atomically.
+func CreateIssue(ctx context.Context, wsID int64, input IssueInput, authorID int64) (*models.Issue, error) {
+	return db.TransactionValueWithAttempts(ctx, 3, func(ctx context.Context) (*models.Issue, error) {
+		issue := &models.Issue{
+			Title:    input.Title,
+			Body:     input.Body,
+			Status:   models.IssueStatusOpen,
+			AuthorID: nullableID(authorID),
+		}
+		workspace := &models.Workspace{ID: wsID}
+		if err := model.CreateRelated(ctx, workspace, "issues", issue); err != nil {
+			return nil, err
+		}
+		if err := replaceIssueLabelLinks(ctx, issue.ID, wsID, input.LabelIDs); err != nil {
+			return nil, err
+		}
+		if err := RecordChange(ctx, liveupdates.Change{Topic: liveupdates.IssuesTopic, Kind: liveupdates.KindNew, Target: issue.ID}); err != nil {
+			return nil, err
+		}
+		if err := RecordChange(ctx, liveupdates.Change{Topic: liveupdates.WorkspacesTopic, Kind: liveupdates.KindEdit, Target: wsID}); err != nil {
+			return nil, err
+		}
+		return issue, nil
+	})
+}
+
+// UpdateIssue replaces title/body/labels with legacy optimistic-concurrency
+// semantics and records detail/list invalidation hints atomically.
+func UpdateIssue(ctx context.Context, id int64, input IssueInput) error {
+	return db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
+		query := model.Query[models.Issue]().WhereEq("id", id).
+			When(input.ExpectedVersion > 0, func(q *model.Builder[models.Issue]) *model.Builder[models.Issue] {
+				return q.WhereEq("version", input.ExpectedVersion)
+			})
+		affected, err := query.Update(ctx, db.Values{
+			"title":   input.Title,
+			"body":    input.Body,
+			"version": db.Raw("version + 1"),
+		})
+		if err != nil {
+			return err
+		}
+		if affected == 0 {
+			_, findErr := model.Find[models.Issue](ctx, id)
+			if db.IsNotFound(findErr) {
+				return sql.ErrNoRows
+			}
+			if findErr != nil {
+				return findErr
+			}
+			if input.ExpectedVersion > 0 {
+				return ErrVersionConflict
+			}
+			return sql.ErrNoRows
+		}
+
+		issue, err := model.Find[models.Issue](ctx, id)
+		if err != nil {
+			return err
+		}
+		if err := replaceIssueLabelLinks(ctx, issue.ID, issue.WorkspaceID, input.LabelIDs); err != nil {
+			return err
+		}
+		if err := RecordChange(ctx, liveupdates.Change{Topic: liveupdates.IssueTopic(issue.ID), Kind: liveupdates.KindEdit, Target: issue.ID}); err != nil {
+			return err
+		}
+		return RecordChange(ctx, liveupdates.Change{Topic: liveupdates.IssuesTopic, Kind: liveupdates.KindEdit, Target: issue.ID})
+	})
+}
+
+func workspaceIssueQuery(wsID int64) *model.Builder[models.Issue] {
+	return model.Related[models.Issue](&models.Workspace{ID: wsID}, "issues")
+}
+
+// PatchIssue applies a partial workspace-scoped update with the legacy API's
+// optimistic-concurrency and quiet label-filtering semantics.
+func PatchIssue(ctx context.Context, wsID, id int64, patch IssuePatch) error {
+	return db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
+		values := db.Values{
+			"version": db.Raw("version + 1"),
+		}
+		if patch.Title != nil {
+			values["title"] = *patch.Title
+		}
+		if patch.Body != nil {
+			values["body"] = *patch.Body
+		}
+		query := workspaceIssueQuery(wsID).WhereEq("id", id).
+			When(patch.ExpectedVersion > 0, func(q *model.Builder[models.Issue]) *model.Builder[models.Issue] {
+				return q.WhereEq("version", patch.ExpectedVersion)
+			})
+		affected, err := query.Update(ctx, values)
+		if err != nil {
+			return err
+		}
+		if affected == 0 {
+			exists, err := workspaceIssueQuery(wsID).WhereEq("id", id).Exists(ctx)
+			if err != nil {
+				return err
+			}
+			if !exists {
+				return sql.ErrNoRows
+			}
+			if patch.ExpectedVersion > 0 {
+				return ErrVersionConflict
+			}
+			return sql.ErrNoRows
+		}
+		if patch.SetLabels {
+			if err := replaceIssueLabelLinks(ctx, id, wsID, patch.LabelIDs); err != nil {
+				return err
+			}
+		}
+		if err := RecordChange(ctx, liveupdates.Change{Topic: liveupdates.IssueTopic(id), Kind: liveupdates.KindEdit, Target: id}); err != nil {
+			return err
+		}
+		return RecordChange(ctx, liveupdates.Change{Topic: liveupdates.IssuesTopic, Kind: liveupdates.KindEdit, Target: id})
+	})
+}
+
+// DeleteIssue removes an issue and records detail/list/workspace-count
+// invalidation hints in the same transaction. Comments and label links are
+// removed by the schema's cascades.
+func DeleteIssue(ctx context.Context, id int64) error {
+	return db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
+		issue, err := model.Find[models.Issue](ctx, id)
+		if db.IsNotFound(err) {
+			return sql.ErrNoRows
+		}
+		if err != nil {
+			return err
+		}
+		if err := model.Delete(ctx, &issue); err != nil {
+			return err
+		}
+		if err := RecordChange(ctx, liveupdates.Change{Topic: liveupdates.IssueTopic(issue.ID), Kind: liveupdates.KindDelete, Target: issue.ID}); err != nil {
+			return err
+		}
+		if err := RecordChange(ctx, liveupdates.Change{Topic: liveupdates.IssuesTopic, Kind: liveupdates.KindDelete, Target: issue.ID}); err != nil {
+			return err
+		}
+		return RecordChange(ctx, liveupdates.Change{Topic: liveupdates.WorkspacesTopic, Kind: liveupdates.KindEdit, Target: issue.WorkspaceID})
+	})
+}
+
+// SetIssueStatus opens or closes an issue. updated_at only changes when the
+// status really changes, matching the legacy no-op-post contract.
+func SetIssueStatus(ctx context.Context, id int64, status string) error {
+	return db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
+		affected, err := model.Query[models.Issue]().WhereEq("id", id).Update(ctx, db.Values{
+			"status":     status,
+			"updated_at": db.Raw("CASE WHEN status != ? THEN ? ELSE updated_at END", status, time.Now().UTC()),
+		})
+		if err != nil {
+			return err
+		}
+		if affected == 0 {
+			return sql.ErrNoRows
+		}
+		if err := RecordChange(ctx, liveupdates.Change{Topic: liveupdates.IssueTopic(id), Kind: liveupdates.KindStatus, Target: id}); err != nil {
+			return err
+		}
+		return RecordChange(ctx, liveupdates.Change{Topic: liveupdates.IssuesTopic, Kind: liveupdates.KindStatus, Target: id})
+	})
+}

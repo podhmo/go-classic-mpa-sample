@@ -4,19 +4,18 @@
 // A story is an exported func StoryXxx() — or a handler-shaped
 // func StoryHttpXxx(w, r) — in a file guarded by a build tag (default
 // "story"), so the go toolchain never builds it into the real binary. The
-// story calls the renderer with dummy view models; storybook interprets
-// internal/web with that tag enabled and captures what the story prints
-// to stdout, or what it writes to a recorder. Story discovery and the
-// render loop live in github.com/podhmo/minigo/x/storybook; this command
-// adds the binds this application needs (see bindApp) and static-asset
-// serving.
+// classic lane interprets internal/web with that tag enabled, while the
+// Laravel lane interprets only thin stories and keeps the application behind
+// the compiled internal/laravelstory boundary. Story discovery and the render
+// loop live in github.com/podhmo/minigo/x/storybook; this command adds the
+// binds this application needs (see bindApp) and static-asset serving.
 //
 //	storybook -list ./internal/web          # list stories
 //	storybook ./internal/web StoryIssueList # print one story's body
 //	storybook -o out ./internal/web         # write out/index.html + one page per story
 //	storybook -http :6006 ./internal/web    # serve them, re-interpreting on every request
 //	storybook -http :6006 -watch ./internal/web # …and reload open previews on change
-//	storybook -http :6006 -watch -book classic=./internal/web -book laravel=./internal/laravelapp -app-fallback classic
+//	storybook -http :6006 -watch -book classic=./internal/web -book laravel=./stories/laravel -app-fallback classic
 //	                                          # serve both corpora behind one library index
 package main
 
@@ -30,6 +29,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -173,6 +173,21 @@ type libraryOptions struct {
 	staticDir    string
 }
 
+func applicationStaticDir(bookDir string) string {
+	if abs, err := filepath.Abs(bookDir); err == nil {
+		candidate := filepath.Join(filepath.Dir(filepath.Dir(abs)), "resources", "static")
+		if info, err := os.Stat(candidate); err == nil && info.IsDir() {
+			return candidate
+		}
+	}
+	for _, candidate := range []string{"../../resources/static", "resources/static"} {
+		if info, err := os.Stat(candidate); err == nil && info.IsDir() {
+			return candidate
+		}
+	}
+	return "../../resources/static"
+}
+
 func newLibrary(specs bookSpecs, tag string, src []string, fallbackName string) (*storybook.Library, error) {
 	entries := make([]storybook.LibraryEntry, 0, len(specs))
 	books := make(map[string]*Book, len(specs))
@@ -183,7 +198,11 @@ func newLibrary(specs bookSpecs, tag string, src []string, fallbackName string) 
 		if books[spec.name] != nil {
 			return nil, fmt.Errorf("duplicate book name %q", spec.name)
 		}
-		b := &Book{Book: &storybook.Book{Dir: spec.dir, Tag: tag, Setup: bindApp}}
+		book := &storybook.Book{Dir: spec.dir, Tag: tag, Setup: bindApp}
+		if spec.name == "classic" {
+			book.Static = applicationStaticDir(spec.dir)
+		}
+		b := &Book{Book: book}
 		b.Src = src
 		entries = append(entries, storybook.LibraryEntry{Name: spec.name, Book: b.Book})
 		books[spec.name] = b

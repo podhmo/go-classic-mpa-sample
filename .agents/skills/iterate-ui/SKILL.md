@@ -1,6 +1,6 @@
 ---
 name: iterate-ui
-description: Use when changing go-classic-mpa-sample UI (`internal/web/templates/`, `internal/web/static/`, `story_pages.go`, or web handlers/pages) to iterate in the homemade storybook without the app DB/server. Switch to `verify-ui` for real-app behavior.
+description: Use when changing go-classic-mpa-sample UI (`internal/web/templates/`, `resources/static/`, `story_pages.go`, or web handlers/pages) to iterate in the homemade storybook without the app DB/server. Switch to `verify-ui` for real-app behavior.
 ---
 
 # Iterate on the UI without the backend
@@ -23,7 +23,7 @@ copying details here.
 2. Edit templates, static assets, fixtures/stories, or renderer/view-model
    code. Classic stories and Laravel views/stories are reread per request,
    so a browser reload is enough. Restart is expected only for compiled host
-   Go code (`internal/laravelapp` handlers or `internal/laravelstory`).
+   Go code (`stories/laravel` or `internal/laravelstory`).
 3. Check the narrowest relevant surface first:
    - existing page → its story plus the group's variants grid
    - new state → add a print story in `internal/web/story_pages.go`

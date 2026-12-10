@@ -2,18 +2,21 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
-	"github.com/podhmo/go-classic-mpa-sample/internal/auth"
+	"github.com/podhmo/go-classic-mpa-sample/internal/legacybcrypt"
+	"github.com/podhmo/go-classic-mpa-sample/support/passwordauth"
 )
 
 func TestCreateUserAndAuthenticate(t *testing.T) {
 	s := newTestStore(t)
 	ctx := context.Background()
 
-	hash, err := auth.HashPassword("correct horse")
+	hash, err := legacybcrypt.HashPassword("correct horse")
 	if err != nil {
 		t.Fatalf("HashPassword: %v", err)
 	}
@@ -56,7 +59,7 @@ func TestCreateUserAndAuthenticate(t *testing.T) {
 func TestCreateUserDuplicateName(t *testing.T) {
 	s := newTestStore(t)
 	ctx := context.Background()
-	hash, _ := auth.HashPassword("pw")
+	hash, _ := legacybcrypt.HashPassword("pw")
 
 	if _, err := s.CreateUser(ctx, "Bob", hash); err != nil {
 		t.Fatalf("CreateUser: %v", err)
@@ -71,7 +74,7 @@ func TestCreateUserDuplicateName(t *testing.T) {
 func TestSessionLifecycle(t *testing.T) {
 	s := newTestStore(t)
 	ctx := context.Background()
-	hash, _ := auth.HashPassword("pw")
+	hash, _ := legacybcrypt.HashPassword("pw")
 	uid, err := s.CreateUser(ctx, "carol", hash)
 	if err != nil {
 		t.Fatalf("CreateUser: %v", err)
@@ -91,7 +94,7 @@ func TestSessionLifecycle(t *testing.T) {
 		t.Error("plaintext token must not be stored")
 	}
 	if err := s.db.QueryRowContext(ctx,
-		"SELECT COUNT(*) FROM sessions WHERE id = ?", auth.HashToken(token)).Scan(&rowCount); err != nil {
+		"SELECT COUNT(*) FROM sessions WHERE id = ?", passwordauth.HashToken(token)).Scan(&rowCount); err != nil {
 		t.Fatalf("count sessions: %v", err)
 	}
 	if rowCount != 1 {
@@ -120,13 +123,13 @@ func TestSessionLifecycle(t *testing.T) {
 func TestSessionExpiryAndRenewal(t *testing.T) {
 	s := newTestStore(t)
 	ctx := context.Background()
-	hash, _ := auth.HashPassword("pw")
+	hash, _ := legacybcrypt.HashPassword("pw")
 	uid, _ := s.CreateUser(ctx, "dave", hash)
 	insert := func(token string, createdAt, expiresAt time.Time) {
 		t.Helper()
 		if _, err := s.db.ExecContext(ctx,
 			"INSERT INTO sessions(id, user_id, created_at, expires_at) VALUES(?, ?, ?, ?)",
-			auth.HashToken(token), uid, createdAt.Unix(), expiresAt.Unix()); err != nil {
+			passwordauth.HashToken(token), uid, createdAt.Unix(), expiresAt.Unix()); err != nil {
 			t.Fatalf("insert session: %v", err)
 		}
 	}
@@ -139,7 +142,7 @@ func TestSessionExpiryAndRenewal(t *testing.T) {
 	}
 	var n int
 	s.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM sessions WHERE id = ?",
-		auth.HashToken("expired")).Scan(&n)
+		passwordauth.HashToken("expired")).Scan(&n)
 	if n != 0 {
 		t.Error("expired session should be deleted on lookup")
 	}
@@ -156,7 +159,7 @@ func TestSessionExpiryAndRenewal(t *testing.T) {
 	}
 	var expiresAt int64
 	if err := s.db.QueryRowContext(ctx,
-		"SELECT expires_at FROM sessions WHERE id = ?", auth.HashToken("renew")).Scan(&expiresAt); err != nil {
+		"SELECT expires_at FROM sessions WHERE id = ?", passwordauth.HashToken("renew")).Scan(&expiresAt); err != nil {
 		t.Fatalf("read expires_at: %v", err)
 	}
 	want := time.Now().UTC().Add(12 * time.Hour)
@@ -171,7 +174,7 @@ func TestSessionExpiryAndRenewal(t *testing.T) {
 	}
 	var expiresAt2 int64
 	if err := s.db.QueryRowContext(ctx,
-		"SELECT expires_at FROM sessions WHERE id = ?", auth.HashToken("renew")).Scan(&expiresAt2); err != nil {
+		"SELECT expires_at FROM sessions WHERE id = ?", passwordauth.HashToken("renew")).Scan(&expiresAt2); err != nil {
 		t.Fatalf("read expires_at: %v", err)
 	}
 	if expiresAt2 != expiresAt {
@@ -184,7 +187,7 @@ func TestSessionExpiryAndRenewal(t *testing.T) {
 		t.Fatalf("SessionUser: %v", err)
 	}
 	if err := s.db.QueryRowContext(ctx,
-		"SELECT expires_at FROM sessions WHERE id = ?", auth.HashToken("fresh")).Scan(&expiresAt); err != nil {
+		"SELECT expires_at FROM sessions WHERE id = ?", passwordauth.HashToken("fresh")).Scan(&expiresAt); err != nil {
 		t.Fatalf("read expires_at: %v", err)
 	}
 	if expiresAt != before {
@@ -195,7 +198,7 @@ func TestSessionExpiryAndRenewal(t *testing.T) {
 func TestUserByName(t *testing.T) {
 	s := newTestStore(t)
 	ctx := context.Background()
-	hash, _ := auth.HashPassword("pw")
+	hash, _ := legacybcrypt.HashPassword("pw")
 	if _, err := s.CreateUser(ctx, "dave", hash); err != nil {
 		t.Fatalf("CreateUser: %v", err)
 	}
@@ -218,7 +221,7 @@ func TestUserByName(t *testing.T) {
 func TestAPITokenLifecycle(t *testing.T) {
 	s := newTestStore(t)
 	ctx := context.Background()
-	hash, _ := auth.HashPassword("pw")
+	hash, _ := legacybcrypt.HashPassword("pw")
 	uid, err := s.CreateUser(ctx, "erin", hash)
 	if err != nil {
 		t.Fatalf("CreateUser: %v", err)
@@ -242,7 +245,7 @@ func TestAPITokenLifecycle(t *testing.T) {
 		t.Error("plaintext token must not be stored")
 	}
 	if err := s.db.QueryRowContext(ctx,
-		"SELECT COUNT(*) FROM api_tokens WHERE id = ?", auth.HashToken(token)).Scan(&rowCount); err != nil {
+		"SELECT COUNT(*) FROM api_tokens WHERE id = ?", passwordauth.HashToken(token)).Scan(&rowCount); err != nil {
 		t.Fatalf("count api_tokens: %v", err)
 	}
 	if rowCount != 1 {
@@ -277,7 +280,7 @@ func TestAPITokenLifecycle(t *testing.T) {
 func TestListAndDeleteAPITokenByID(t *testing.T) {
 	s := newTestStore(t)
 	ctx := context.Background()
-	hash, _ := auth.HashPassword("pw")
+	hash, _ := legacybcrypt.HashPassword("pw")
 	uid, err := s.CreateUser(ctx, "frank", hash)
 	if err != nil {
 		t.Fatalf("CreateUser: %v", err)
@@ -300,7 +303,7 @@ func TestListAndDeleteAPITokenByID(t *testing.T) {
 		t.Fatalf("ListAPITokens = %d rows, want 2", len(tokens))
 	}
 	// The id is the stored SHA-256 hash — never the plaintext.
-	wantIDs := map[string]bool{auth.HashToken(t1): true, auth.HashToken(t2): true}
+	wantIDs := map[string]bool{passwordauth.HashToken(t1): true, passwordauth.HashToken(t2): true}
 	for _, tok := range tokens {
 		if tok.User == nil || tok.User.ID != uid {
 			t.Errorf("token %s resolved to user %+v, want %d", tok.ID[:8], tok.User, uid)
@@ -322,5 +325,88 @@ func TestListAndDeleteAPITokenByID(t *testing.T) {
 	}
 	if err := s.DeleteAPITokenByID(ctx, "not-a-real-hash"); !errors.Is(err, ErrNotFound) {
 		t.Errorf("DeleteAPITokenByID unknown: err = %v, want ErrNotFound", err)
+	}
+}
+
+func TestAuthenticateMigratesLegacyArgonPassword(t *testing.T) {
+	s := newTestStore(t)
+	ctx := context.Background()
+	legacy, err := passwordauth.HashPassword("correct horse")
+	if err != nil {
+		t.Fatalf("legacy HashPassword: %v", err)
+	}
+	res, err := s.db.ExecContext(ctx,
+		"INSERT INTO users(name, password_hash, created_at) VALUES('legacy', ?, ?)", legacy, sqliteNow())
+	if err != nil {
+		t.Fatalf("insert legacy user: %v", err)
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := s.AuthenticateUser(ctx, "legacy", "wrong"); !errors.Is(err, ErrInvalidCredentials) {
+		t.Fatalf("wrong legacy password err = %v", err)
+	}
+	u, err := s.AuthenticateUser(ctx, "legacy", "correct horse")
+	if err != nil {
+		t.Fatalf("legacy login: %v", err)
+	}
+	if u.ID != id {
+		t.Fatalf("legacy login id = %d, want %d", u.ID, id)
+	}
+	var migrated, old sql.NullString
+	if err := s.db.QueryRowContext(ctx, "SELECT password, password_hash FROM users WHERE id = ?", id).Scan(&migrated, &old); err != nil {
+		t.Fatal(err)
+	}
+	if !migrated.Valid || !legacybcrypt.VerifyPassword("correct horse", migrated.String) {
+		t.Fatalf("migrated bcrypt password = %q", migrated.String)
+	}
+	if old.Valid {
+		t.Fatalf("legacy hash remains after migration: %q", old.String)
+	}
+	if _, err := s.AuthenticateUser(ctx, "legacy", "correct horse"); err != nil {
+		t.Fatalf("bcrypt login after migration: %v", err)
+	}
+}
+
+func TestAuthenticateLegacyPasswordLongerThanBcryptLimitDoesNotMigrate(t *testing.T) {
+	s := newTestStore(t)
+	ctx := context.Background()
+	password := strings.Repeat("x", maxBcryptPasswordBytes+1)
+	legacy, err := passwordauth.HashPassword(password)
+	if err != nil {
+		t.Fatalf("legacy HashPassword: %v", err)
+	}
+	if _, err := s.db.ExecContext(ctx,
+		"INSERT INTO users(name, password_hash, created_at) VALUES('long-legacy', ?, ?)", legacy, sqliteNow()); err != nil {
+		t.Fatalf("insert legacy user: %v", err)
+	}
+
+	if _, err := s.AuthenticateUser(ctx, "long-legacy", password); err != nil {
+		t.Fatalf("long legacy password login: %v", err)
+	}
+	var migrated, old sql.NullString
+	if err := s.db.QueryRowContext(ctx,
+		"SELECT password, password_hash FROM users WHERE name = 'long-legacy'").Scan(&migrated, &old); err != nil {
+		t.Fatal(err)
+	}
+	if migrated.Valid {
+		t.Fatalf("overlong legacy password was migrated to bcrypt: %q", migrated.String)
+	}
+	if !old.Valid {
+		t.Fatal("overlong legacy password lost its Argon2id hash")
+	}
+}
+
+func TestFreshUsersHaveLaravelRememberToken(t *testing.T) {
+	s := newTestStore(t)
+	var count int
+	if err := s.db.QueryRowContext(context.Background(),
+		"SELECT COUNT(*) FROM pragma_table_info('users') WHERE name = 'remember_token'").Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	if count != 1 {
+		t.Fatalf("users.remember_token columns = %d, want 1", count)
 	}
 }

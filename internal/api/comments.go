@@ -9,26 +9,16 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/podhmo/go-classic-mpa-sample/internal/store"
+	"github.com/podhmo/go-classic-mpa-sample/internal/legacycontract"
 )
 
 // hideReasonField is the shared 422 field map for an out-of-set reason
 // — the allowed values ride along so CLI/API callers can self-correct.
 func hideReasonField() map[string]string {
-	return map[string]string{"reason": "Unknown hide reason. Valid values: " + strings.Join(store.HideReasons, ", ")}
+	return map[string]string{"reason": "Unknown hide reason. Valid values: " + strings.Join(legacycontract.HideReasons, ", ")}
 }
 
-// Moderation is the moderation triple embedded inline in the three
-// post DTOs: edited_at appears once the body changed, hidden +
-// hidden_reason describe the minimized state. Exported so the CLI's
-// --json views can build the same wire shape from store rows.
-type Moderation struct {
-	EditedAt     *string `json:"edited_at,omitempty"`
-	Hidden       bool    `json:"hidden"`
-	HiddenReason string  `json:"hidden_reason,omitempty"`
-}
-
-func moderationDTO(m store.Moderation) Moderation {
+func moderationDTO(m legacycontract.Moderation) Moderation {
 	var out Moderation
 	if m.Edited() {
 		s := fmtTime(m.EditedAt)
@@ -41,8 +31,8 @@ func moderationDTO(m store.Moderation) Moderation {
 
 // findIssueComment re-reads one comment after a mutation (the DTO the
 // response carries); nil when the list cannot be read or the id is gone.
-func (h *handler) findIssueComment(r *http.Request, issueID, commentID int64) *store.Comment {
-	c, err := h.store.GetComment(r.Context(), issueID, commentID)
+func (h *handler) findIssueComment(r *http.Request, issueID, commentID int64) *legacycontract.Comment {
+	c, err := h.issueCommentRead(r, issueID, commentID)
 	if err != nil {
 		return nil
 	}
@@ -52,7 +42,7 @@ func (h *handler) findIssueComment(r *http.Request, issueID, commentID int64) *s
 // requireIssueComment resolves /issues/{id}/comments/{cid}: parent
 // issue, workspace scope, and the comment itself. Any failure already
 // wrote its response.
-func (h *handler) requireIssueComment(w http.ResponseWriter, r *http.Request, ws *store.Workspace) (*store.Comment, bool) {
+func (h *handler) requireIssueComment(w http.ResponseWriter, r *http.Request, ws *legacycontract.Workspace) (*legacycontract.Comment, bool) {
 	id, ok := h.pathID(w, r, "id")
 	if !ok {
 		return nil, false
@@ -61,12 +51,8 @@ func (h *handler) requireIssueComment(w http.ResponseWriter, r *http.Request, ws
 	if !ok {
 		return nil, false
 	}
-	issue, err := h.store.GetIssue(r.Context(), id)
-	if err != nil {
+	if _, err := h.issueInWorkspaceRead(r, ws.ID, id); err != nil {
 		h.storeError(w, err)
-		return nil, false
-	}
-	if !h.requireScope(w, ws, issue.WorkspaceID) {
 		return nil, false
 	}
 	c := h.findIssueComment(r, id, cid)
@@ -79,7 +65,7 @@ func (h *handler) requireIssueComment(w http.ResponseWriter, r *http.Request, ws
 
 // requireThread resolves /discussions/{id}/threads/{tid} the same way
 // and returns the discussion id for the follow-up store call.
-func (h *handler) requireThread(w http.ResponseWriter, r *http.Request, ws *store.Workspace) (int64, *store.DiscussionThread, bool) {
+func (h *handler) requireThread(w http.ResponseWriter, r *http.Request, ws *legacycontract.Workspace) (int64, *legacycontract.DiscussionThread, bool) {
 	id, ok := h.pathID(w, r, "id")
 	if !ok {
 		return 0, nil, false
@@ -88,15 +74,11 @@ func (h *handler) requireThread(w http.ResponseWriter, r *http.Request, ws *stor
 	if !ok {
 		return 0, nil, false
 	}
-	d, err := h.store.GetDiscussion(r.Context(), id)
-	if err != nil {
+	if _, err := h.discussionInWorkspaceRead(r, ws.ID, id); err != nil {
 		h.storeError(w, err)
 		return 0, nil, false
 	}
-	if !h.requireScope(w, ws, d.WorkspaceID) {
-		return 0, nil, false
-	}
-	t := findDiscussionThread(h.store, r, id, tid)
+	t := findDiscussionThread(h, r, id, tid)
 	if t == nil {
 		writeError(w, http.StatusNotFound, "Not found.", nil)
 		return 0, nil, false
@@ -105,7 +87,7 @@ func (h *handler) requireThread(w http.ResponseWriter, r *http.Request, ws *stor
 }
 
 // requireReply resolves /discussions/{id}/threads/{tid}/comments/{cid}.
-func (h *handler) requireReply(w http.ResponseWriter, r *http.Request, ws *store.Workspace) (int64, *store.DiscussionComment, bool) {
+func (h *handler) requireReply(w http.ResponseWriter, r *http.Request, ws *legacycontract.Workspace) (int64, *legacycontract.DiscussionComment, bool) {
 	id, t, ok := h.requireThread(w, r, ws)
 	if !ok {
 		return 0, nil, false
@@ -132,7 +114,7 @@ func decodeHideBody(w http.ResponseWriter, r *http.Request) (string, bool) {
 	if !decodeBody(w, r, &in) {
 		return "", false
 	}
-	if !store.ValidHideReason(in.Reason) {
+	if !legacycontract.ValidHideReason(in.Reason) {
 		writeError(w, http.StatusUnprocessableEntity, "Validation failed.", hideReasonField())
 		return "", false
 	}
@@ -148,7 +130,7 @@ func decodeEditBody(w http.ResponseWriter, r *http.Request) (string, bool) {
 		return "", false
 	}
 	body := strings.TrimSpace(in.Body)
-	if fe := store.ValidateCommentBody(body); fe.Code != "" {
+	if fe := legacycontract.ValidateCommentBody(body); fe.Code != "" {
 		writeError(w, http.StatusUnprocessableEntity, "Validation failed.", map[string]string{"body": fe.Message})
 		return "", false
 	}
@@ -158,7 +140,7 @@ func decodeEditBody(w http.ResponseWriter, r *http.Request) (string, bool) {
 // PATCH /api/v1/w/{ws}/issues/{id}/comments/{cid} {"body"} → 200 {"comment"}
 // Like updateIssue the body decodes before the resource chain resolves:
 // a malformed payload is a 400/422, not a 404.
-func (h *handler) updateComment(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
+func (h *handler) updateComment(w http.ResponseWriter, r *http.Request, ws *legacycontract.Workspace) {
 	body, ok := decodeEditBody(w, r)
 	if !ok {
 		return
@@ -171,7 +153,7 @@ func (h *handler) updateComment(w http.ResponseWriter, r *http.Request, ws *stor
 	if !ok {
 		return
 	}
-	if err := h.store.UpdateCommentVersion(r.Context(), c.IssueID, c.ID, body, expected); err != nil {
+	if err := h.updateCommentWrite(r, c.IssueID, c.ID, body, expected); err != nil {
 		h.storeError(w, err)
 		return
 	}
@@ -183,12 +165,12 @@ func (h *handler) updateComment(w http.ResponseWriter, r *http.Request, ws *stor
 }
 
 // DELETE /api/v1/w/{ws}/issues/{id}/comments/{cid} → 204
-func (h *handler) deleteComment(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
+func (h *handler) deleteComment(w http.ResponseWriter, r *http.Request, ws *legacycontract.Workspace) {
 	c, ok := h.requireIssueComment(w, r, ws)
 	if !ok {
 		return
 	}
-	if err := h.store.DeleteComment(r.Context(), c.IssueID, c.ID); err != nil {
+	if err := h.deleteCommentWrite(r, c.IssueID, c.ID); err != nil {
 		h.storeError(w, err)
 		return
 	}
@@ -196,16 +178,16 @@ func (h *handler) deleteComment(w http.ResponseWriter, r *http.Request, ws *stor
 }
 
 // POST .../comments/{cid}/hide {"reason"} → 200 {"comment"}
-func (h *handler) hideComment(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
+func (h *handler) hideComment(w http.ResponseWriter, r *http.Request, ws *legacycontract.Workspace) {
 	h.setCommentHidden(w, r, ws, true)
 }
 
 // POST .../comments/{cid}/unhide → 200 {"comment"}
-func (h *handler) unhideComment(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
+func (h *handler) unhideComment(w http.ResponseWriter, r *http.Request, ws *legacycontract.Workspace) {
 	h.setCommentHidden(w, r, ws, false)
 }
 
-func (h *handler) setCommentHidden(w http.ResponseWriter, r *http.Request, ws *store.Workspace, hide bool) {
+func (h *handler) setCommentHidden(w http.ResponseWriter, r *http.Request, ws *legacycontract.Workspace, hide bool) {
 	reason := ""
 	if hide {
 		var ok bool
@@ -217,7 +199,7 @@ func (h *handler) setCommentHidden(w http.ResponseWriter, r *http.Request, ws *s
 	if !ok {
 		return
 	}
-	if err := h.store.SetCommentHidden(r.Context(), c.IssueID, c.ID, reason); err != nil {
+	if err := h.setCommentHiddenWrite(r, c.IssueID, c.ID, reason); err != nil {
 		h.storeError(w, err)
 		return
 	}
@@ -229,7 +211,7 @@ func (h *handler) setCommentHidden(w http.ResponseWriter, r *http.Request, ws *s
 }
 
 // PATCH /api/v1/w/{ws}/discussions/{id}/threads/{tid} {"body"} → 200 {"thread"}
-func (h *handler) updateThread(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
+func (h *handler) updateThread(w http.ResponseWriter, r *http.Request, ws *legacycontract.Workspace) {
 	body, ok := decodeEditBody(w, r)
 	if !ok {
 		return
@@ -242,11 +224,11 @@ func (h *handler) updateThread(w http.ResponseWriter, r *http.Request, ws *store
 	if !ok {
 		return
 	}
-	if err := h.store.UpdateDiscussionThreadVersion(r.Context(), id, t.ID, body, expected); err != nil {
+	if err := h.updateDiscussionThreadWrite(r, id, t.ID, body, expected); err != nil {
 		h.storeError(w, err)
 		return
 	}
-	if t := findDiscussionThread(h.store, r, id, t.ID); t != nil {
+	if t := findDiscussionThread(h, r, id, t.ID); t != nil {
 		writeJSON(w, http.StatusOK, map[string]any{"thread": discussionThreadDTO(t)})
 		return
 	}
@@ -255,12 +237,12 @@ func (h *handler) updateThread(w http.ResponseWriter, r *http.Request, ws *store
 
 // DELETE /api/v1/w/{ws}/discussions/{id}/threads/{tid} → 204 — the
 // thread's replies go with it (ON DELETE CASCADE).
-func (h *handler) deleteThread(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
+func (h *handler) deleteThread(w http.ResponseWriter, r *http.Request, ws *legacycontract.Workspace) {
 	id, t, ok := h.requireThread(w, r, ws)
 	if !ok {
 		return
 	}
-	if err := h.store.DeleteDiscussionThread(r.Context(), id, t.ID); err != nil {
+	if err := h.deleteDiscussionThreadWrite(r, id, t.ID); err != nil {
 		h.storeError(w, err)
 		return
 	}
@@ -268,16 +250,16 @@ func (h *handler) deleteThread(w http.ResponseWriter, r *http.Request, ws *store
 }
 
 // POST .../threads/{tid}/hide {"reason"} → 200 {"thread"}
-func (h *handler) hideThread(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
+func (h *handler) hideThread(w http.ResponseWriter, r *http.Request, ws *legacycontract.Workspace) {
 	h.setThreadHidden(w, r, ws, true)
 }
 
 // POST .../threads/{tid}/unhide → 200 {"thread"}
-func (h *handler) unhideThread(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
+func (h *handler) unhideThread(w http.ResponseWriter, r *http.Request, ws *legacycontract.Workspace) {
 	h.setThreadHidden(w, r, ws, false)
 }
 
-func (h *handler) setThreadHidden(w http.ResponseWriter, r *http.Request, ws *store.Workspace, hide bool) {
+func (h *handler) setThreadHidden(w http.ResponseWriter, r *http.Request, ws *legacycontract.Workspace, hide bool) {
 	reason := ""
 	if hide {
 		var ok bool
@@ -289,11 +271,11 @@ func (h *handler) setThreadHidden(w http.ResponseWriter, r *http.Request, ws *st
 	if !ok {
 		return
 	}
-	if err := h.store.SetDiscussionThreadHidden(r.Context(), id, t.ID, reason); err != nil {
+	if err := h.setDiscussionThreadHiddenWrite(r, id, t.ID, reason); err != nil {
 		h.storeError(w, err)
 		return
 	}
-	if t := findDiscussionThread(h.store, r, id, t.ID); t != nil {
+	if t := findDiscussionThread(h, r, id, t.ID); t != nil {
 		writeJSON(w, http.StatusOK, map[string]any{"thread": discussionThreadDTO(t)})
 		return
 	}
@@ -301,7 +283,7 @@ func (h *handler) setThreadHidden(w http.ResponseWriter, r *http.Request, ws *st
 }
 
 // PATCH .../threads/{tid}/comments/{cid} {"body"} → 200 {"comment"}
-func (h *handler) updateReply(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
+func (h *handler) updateReply(w http.ResponseWriter, r *http.Request, ws *legacycontract.Workspace) {
 	body, ok := decodeEditBody(w, r)
 	if !ok {
 		return
@@ -314,11 +296,11 @@ func (h *handler) updateReply(w http.ResponseWriter, r *http.Request, ws *store.
 	if !ok {
 		return
 	}
-	if err := h.store.UpdateDiscussionCommentVersion(r.Context(), id, c.ThreadID, c.ID, body, expected); err != nil {
+	if err := h.updateDiscussionReplyWrite(r, id, c.ThreadID, c.ID, body, expected); err != nil {
 		h.storeError(w, err)
 		return
 	}
-	if t := findDiscussionThread(h.store, r, id, c.ThreadID); t != nil {
+	if t := findDiscussionThread(h, r, id, c.ThreadID); t != nil {
 		if c := findDiscussionComment(t, c.ID); c != nil {
 			writeJSON(w, http.StatusOK, map[string]any{"comment": discussionCommentDTO(c)})
 			return
@@ -328,12 +310,12 @@ func (h *handler) updateReply(w http.ResponseWriter, r *http.Request, ws *store.
 }
 
 // DELETE .../threads/{tid}/comments/{cid} → 204
-func (h *handler) deleteReply(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
+func (h *handler) deleteReply(w http.ResponseWriter, r *http.Request, ws *legacycontract.Workspace) {
 	id, c, ok := h.requireReply(w, r, ws)
 	if !ok {
 		return
 	}
-	if err := h.store.DeleteDiscussionComment(r.Context(), id, c.ThreadID, c.ID); err != nil {
+	if err := h.deleteDiscussionReplyWrite(r, id, c.ThreadID, c.ID); err != nil {
 		h.storeError(w, err)
 		return
 	}
@@ -341,16 +323,16 @@ func (h *handler) deleteReply(w http.ResponseWriter, r *http.Request, ws *store.
 }
 
 // POST .../threads/{tid}/comments/{cid}/hide {"reason"} → 200 {"comment"}
-func (h *handler) hideReply(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
+func (h *handler) hideReply(w http.ResponseWriter, r *http.Request, ws *legacycontract.Workspace) {
 	h.setReplyHidden(w, r, ws, true)
 }
 
 // POST .../threads/{tid}/comments/{cid}/unhide → 200 {"comment"}
-func (h *handler) unhideReply(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
+func (h *handler) unhideReply(w http.ResponseWriter, r *http.Request, ws *legacycontract.Workspace) {
 	h.setReplyHidden(w, r, ws, false)
 }
 
-func (h *handler) setReplyHidden(w http.ResponseWriter, r *http.Request, ws *store.Workspace, hide bool) {
+func (h *handler) setReplyHidden(w http.ResponseWriter, r *http.Request, ws *legacycontract.Workspace, hide bool) {
 	reason := ""
 	if hide {
 		var ok bool
@@ -362,11 +344,11 @@ func (h *handler) setReplyHidden(w http.ResponseWriter, r *http.Request, ws *sto
 	if !ok {
 		return
 	}
-	if err := h.store.SetDiscussionCommentHidden(r.Context(), id, c.ThreadID, c.ID, reason); err != nil {
+	if err := h.setDiscussionReplyHiddenWrite(r, id, c.ThreadID, c.ID, reason); err != nil {
 		h.storeError(w, err)
 		return
 	}
-	if t := findDiscussionThread(h.store, r, id, c.ThreadID); t != nil {
+	if t := findDiscussionThread(h, r, id, c.ThreadID); t != nil {
 		if c := findDiscussionComment(t, c.ID); c != nil {
 			writeJSON(w, http.StatusOK, map[string]any{"comment": discussionCommentDTO(c)})
 			return

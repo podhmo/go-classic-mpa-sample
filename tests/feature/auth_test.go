@@ -1,0 +1,537 @@
+package feature_test
+
+import (
+	"net/http"
+	"net/url"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"golang.org/x/crypto/bcrypt"
+
+	"go.laravel.com/db"
+	"go.laravel.com/hash"
+	"go.laravel.com/model"
+
+	"github.com/podhmo/go-classic-mpa-sample/actions"
+	"github.com/podhmo/go-classic-mpa-sample/database/factories"
+	"github.com/podhmo/go-classic-mpa-sample/internal/store"
+	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
+	"github.com/podhmo/go-classic-mpa-sample/models"
+	"github.com/podhmo/go-classic-mpa-sample/support/passwordauth"
+	"github.com/podhmo/go-classic-mpa-sample/tests"
+)
+
+func TestLaravelValidationSessionUsesDatabaseTable(t *testing.T) {
+	client := tests.New(t)
+	client.Get("/register").AssertOK()
+
+	client.From("/register?next="+url.QueryEscape("/w/default/issues")).Post("/register", url.Values{
+		"name":     {"db-session-user"},
+		"password": {"short"},
+	}).AssertRedirectBackWithErrors("password")
+
+	count, err := db.Table("laravel_sessions").Count(client.Context())
+	if err != nil {
+		t.Fatalf("count laravel_sessions: %v", err)
+	}
+	if count == 0 {
+		t.Fatal("validation redirect-back did not persist a database session")
+	}
+}
+
+func TestLaravelRegisterFlowIssuesLaravelSession(t *testing.T) {
+	client := tests.New(t)
+
+	client.Get("/register?next=" + url.QueryEscape("/w/default/issues/3")).AssertOK().
+		AssertSee(`action="/register?next=%2Fw%2Fdefault%2Fissues%2F3"`).
+		AssertSee(`name="next" value="/w/default/issues/3"`).
+		AssertSee(`autocomplete="new-password"`).
+		AssertSee(`autocomplete="username"`).
+		AssertSee(`minlength="8"`).
+		AssertSee(`maxlength="72"`).
+		AssertSee(`href="/login?next=%2Fw%2Fdefault%2Fissues%2F3"`)
+
+	res := client.WithoutRedirects().Post("/register", url.Values{
+		"name":     {"  alice  "},
+		"password": {strings.Repeat("ぱ", 24)},
+		"next":     {"/w/default/issues/3"},
+	})
+	res.AssertRedirect("/w/default/issues/3").AssertCookiePresent("zatudan_laravel_session")
+	client.AssertDatabaseHas("users", db.Values{"name": "alice"})
+	cookie := res.Cookie("zatudan_laravel_session")
+	if cookie.Value == "" || !cookie.HttpOnly || cookie.Secure || cookie.SameSite != http.SameSiteLaxMode || cookie.MaxAge != 0 {
+		t.Errorf("session cookie attributes mismatch: %#v", cookie)
+	}
+
+	client.Get("/workspaces").AssertOK().AssertSee("@alice")
+	client.WithoutRedirects().Get("/register?next=" + url.QueryEscape("/workspaces")).AssertRedirect("/workspaces")
+}
+
+func TestLaravelRegisterRejectsUnsafeNext(t *testing.T) {
+	client := tests.New(t)
+	client.Get("/register").AssertOK()
+
+	client.WithoutRedirects().Post("/register", url.Values{
+		"name":     {"mallory"},
+		"password": {"ぱ1234567"},
+		"next":     {"https://evil.example/"},
+	}).AssertRedirect("/issues")
+}
+
+func TestLaravelRegisterValidationContract(t *testing.T) {
+	client := tests.New(t)
+	client.Create(factories.User, func(user *models.User) { user.Name = "alice" })
+	client.Get("/register?next=" + url.QueryEscape("/w/default/issues")).AssertOK()
+
+	for _, tt := range []struct {
+		name     string
+		field    string
+		form     url.Values
+		want     string
+		oldName  string
+		password string
+	}{
+		{
+			name:  "trimmed whitespace name is required",
+			field: "name",
+			form:  url.Values{"name": {"   "}, "password": {"password123"}, "next": {"https://evil.example/"}},
+			want:  "Name is required.",
+		},
+		{
+			name:     "short password",
+			field:    "password",
+			form:     url.Values{"name": {"  bob  "}, "password": {strings.Repeat("あ", 7)}, "next": {"https://evil.example/"}},
+			want:     "Password must be 8 characters or more.",
+			oldName:  "bob",
+			password: strings.Repeat("あ", 7),
+		},
+		{
+			name:     "long password",
+			field:    "password",
+			form:     url.Values{"name": {"bob"}, "password": {strings.Repeat("ぱ", 25)}, "next": {"/w/default/issues"}},
+			want:     "Password must be 72 bytes or fewer.",
+			password: strings.Repeat("ぱ", 25),
+		},
+		{
+			name:    "long unicode name",
+			field:   "name",
+			form:    url.Values{"name": {strings.Repeat("名", 101)}, "password": {"password123"}, "next": {"/w/default/issues"}},
+			want:    "Name must be 100 characters or fewer.",
+			oldName: strings.Repeat("名", 101),
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			client := tests.New(t)
+			registerURL := "/register?next=" + url.QueryEscape("/w/default/issues")
+			client.Get(registerURL).AssertOK()
+
+			res := client.From(registerURL).Post("/register", tt.form).AssertRedirectBackWithErrors(tt.field)
+			res.AssertSee(tt.want)
+			if tt.oldName != "" {
+				res.AssertSee(`value="` + tt.oldName + `"`)
+			}
+			if tt.password != "" {
+				res.AssertDontSee(`value="` + tt.password + `"`)
+			}
+			res.AssertSee(`name="next" value="/w/default/issues"`)
+		})
+	}
+
+	client.From("/register?next="+url.QueryEscape("/w/default/issues")).Post("/register", url.Values{
+		"name":     {"ALICE"},
+		"password": {"password123"},
+		"next":     {"/w/default/issues"},
+	}).AssertRedirectBackWithErrors("name").AssertSee("That name is already taken.")
+}
+
+func TestLaravelLoginIssuesLaravelSession(t *testing.T) {
+	client := tests.New(t)
+	costTwelveHash, err := (hash.Hasher{Rounds: 12}).Make("password")
+	if err != nil {
+		t.Fatalf("cost twelve fixture hash: %v", err)
+	}
+	client.Create(factories.User, func(user *models.User) {
+		user.Name = "alice"
+		user.Password = &costTwelveHash
+	})
+
+	client.Get("/login?next=" + url.QueryEscape("/w/default/issues")).AssertOK().
+		AssertSee(`autocomplete="current-password"`).
+		AssertSee(`autocomplete="username"`)
+
+	res := client.WithoutRedirects().Post("/login", url.Values{
+		"name":     {"alice"},
+		"password": {"password"},
+		"next":     {"/w/default/issues"},
+	})
+	res.AssertRedirect("/w/default/issues").AssertCookiePresent("zatudan_laravel_session")
+	sessionCookie := res.Cookie("zatudan_laravel_session")
+	if sessionCookie.Value == "" || !sessionCookie.HttpOnly || sessionCookie.SameSite != http.SameSiteLaxMode {
+		t.Fatalf("session cookie = %#v, want Laravel session cookie", sessionCookie)
+	}
+
+	client.Get("/workspaces").AssertOK().AssertSee("@alice")
+	alice, err := model.Query[models.User]().Where("name", "=", "alice").First(client.Context())
+	if err != nil {
+		t.Fatalf("reload alice: %v", err)
+	}
+	if alice.Password == nil {
+		t.Fatal("alice password missing after login")
+	}
+	if cost, err := bcrypt.Cost([]byte(*alice.Password)); err != nil || cost != 4 {
+		t.Fatalf("bcrypt cost after login = %d (err %v), want configured test cost 4", cost, err)
+	}
+}
+
+func TestLaravelLoginRememberMeReauthenticatesAfterSessionEnds(t *testing.T) {
+	srv, database := newExperimentServer(t)
+	defer srv.Close()
+	client := experimentClient(t)
+
+	hash, err := (hash.Hasher{Rounds: 12}).Make("password")
+	if err != nil {
+		t.Fatalf("HashPassword: %v", err)
+	}
+	if _, err := actions.CreateUser(database.DB.Context(t.Context()), "alice", hash); err != nil {
+		t.Fatalf("CreateUser: %v", err)
+	}
+
+	res, err := client.Get(srv.URL + "/login")
+	if err != nil {
+		t.Fatalf("GET login: %v", err)
+	}
+	token := csrfToken(t, readBody(t, res))
+	res, err = client.PostForm(srv.URL+"/login", url.Values{
+		"_token":   {token},
+		"name":     {"alice"},
+		"password": {"password"},
+		"next":     {"/workspaces"},
+		"remember": {"1"},
+	})
+	if err != nil {
+		t.Fatalf("POST login: %v", err)
+	}
+	_ = readBody(t, res)
+	var rememberCookie *http.Cookie
+	for _, cookie := range res.Cookies() {
+		if cookie.Name == "remember_web" {
+			rememberCookie = cookie
+		}
+	}
+	if rememberCookie == nil || rememberCookie.Value == "" || !rememberCookie.HttpOnly || rememberCookie.MaxAge <= 0 {
+		t.Fatalf("remember cookie = %#v, want persistent HttpOnly remember_web", rememberCookie)
+	}
+
+	withoutSession := &http.Client{CheckRedirect: func(req *http.Request, via []*http.Request) error {
+		return http.ErrUseLastResponse
+	}}
+	req, err := http.NewRequest(http.MethodGet, srv.URL+"/workspaces", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.AddCookie(rememberCookie)
+	res, err = withoutSession.Do(req)
+	if err != nil {
+		t.Fatalf("GET workspaces with remember cookie: %v", err)
+	}
+	body := readBody(t, res)
+	if !strings.Contains(body, "@alice") {
+		t.Errorf("remember cookie did not reauthenticate the user")
+	}
+}
+
+func TestLaravelLoginValidationAndFailureUseRedirectBack(t *testing.T) {
+	client := tests.New(t)
+	client.Create(factories.User, func(user *models.User) { user.Name = "alice" })
+	client.Get("/login").AssertOK()
+
+	client.From("/login").Post("/login", url.Values{
+		"name":     {"alice"},
+		"password": {"wrong"},
+		"next":     {"https://evil.example/"},
+		"remember": {"1"},
+	}).AssertRedirectBack().
+		AssertSee("Name or password is incorrect.").
+		AssertSee(`value="alice"`).
+		AssertSee(`value="1" checked`).
+		AssertDontSee(`value="wrong"`).
+		AssertSee(`name="next" value="/issues"`)
+}
+
+func TestLaravelLogoutEndsLaravelSession(t *testing.T) {
+	client := tests.New(t)
+	client.Create(factories.User, func(user *models.User) { user.Name = "alice" })
+
+	client.Get("/login").AssertOK()
+	client.WithoutRedirects().Post("/login", url.Values{
+		"name":     {"alice"},
+		"password": {"password"},
+		"next":     {"/workspaces"},
+	}).AssertRedirect("/workspaces")
+
+	client.WithoutRedirects().Post("/logout", nil).
+		AssertStatus(http.StatusSeeOther).
+		AssertRedirect("/issues")
+	client.Get("/workspaces").AssertOK().
+		AssertDontSee("@alice")
+}
+
+func TestLaravelLogoutKeepsTokenlessSameOriginContract(t *testing.T) {
+	client := tests.New(t)
+	client.Create(factories.User, func(user *models.User) { user.Name = "alice" })
+
+	login := func() {
+		t.Helper()
+		client.Get("/login").AssertOK()
+		client.WithoutRedirects().Post("/login", url.Values{
+			"name":     {"alice"},
+			"password": {"password"},
+			"next":     {"/workspaces"},
+		}).AssertRedirect("/workspaces")
+	}
+	visibleUser := func() bool {
+		t.Helper()
+		return strings.Contains(client.Get("/workspaces").Body, "@alice")
+	}
+
+	login()
+	client.WithoutRedirects().Post("/logout", nil).AssertRedirect("/issues")
+	if visibleUser() {
+		t.Fatal("tokenless same-origin logout did not end the Laravel session")
+	}
+
+	login()
+	client.WithHeader("Sec-Fetch-Site", "cross-site").WithoutRedirects().Post("/logout", nil).AssertForbidden()
+	if !visibleUser() {
+		t.Fatal("cross-site logout ended the Laravel session")
+	}
+}
+
+func loginLaravel(t *testing.T, client *http.Client, baseURL, name, password string) {
+	t.Helper()
+	res, err := client.Get(baseURL + "/login")
+	if err != nil {
+		t.Fatalf("GET login: %v", err)
+	}
+	token := csrfToken(t, readBody(t, res))
+	res, err = client.PostForm(baseURL+"/login", url.Values{
+		"_token":   {token},
+		"name":     {name},
+		"password": {password},
+		"next":     {"/workspaces"},
+	})
+	if err != nil {
+		t.Fatalf("POST login: %v", err)
+	}
+	_ = readBody(t, res)
+	if res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("POST login status = %d, want 303", res.StatusCode)
+	}
+}
+
+func TestLegacySessionCookieDoesNotAuthenticate(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "test.db")
+	srv, database := newExperimentServerWithDatabase(t, dbPath)
+	defer srv.Close()
+	client := experimentClient(t)
+
+	hash, err := (hash.Hasher{Rounds: 12}).Make("password")
+	if err != nil {
+		t.Fatalf("bcrypt fixture hash: %v", err)
+	}
+	user, err := actions.CreateUser(database.DB.Context(t.Context()), "alice", hash)
+	if err != nil {
+		t.Fatalf("CreateUser: %v", err)
+	}
+	// Production drops the legacy sessions table. Explicitly enter the
+	// classic compatibility path to create one valid legacy cookie, then
+	// prove the Laravel production server still ignores it.
+	classicStore, err := store.FromDB(database.DB.Pool())
+	if err != nil {
+		t.Fatalf("store.FromDB: %v", err)
+	}
+	legacyToken, err := classicStore.CreateSession(t.Context(), user.ID, legacyweb.SessionTTL)
+	if err != nil {
+		t.Fatalf("CreateSession: %v", err)
+	}
+
+	req, err := http.NewRequest(http.MethodGet, srv.URL+"/workspaces", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.AddCookie(&http.Cookie{Name: "session", Value: legacyToken})
+	res, err := client.Do(req)
+	if err != nil {
+		t.Fatalf("GET workspaces with legacy session cookie: %v", err)
+	}
+	body := readBody(t, res)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("GET workspaces status = %d, want 200", res.StatusCode)
+	}
+	if strings.Contains(body, "@alice") || strings.Contains(body, `action="/logout"`) {
+		t.Fatal("legacy session cookie authenticated the browser request")
+	}
+
+	req, err = http.NewRequest(http.MethodGet, srv.URL+"/missing-fallback-route", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.AddCookie(&http.Cookie{Name: "session", Value: legacyToken})
+	res, err = client.Do(req)
+	if err != nil {
+		t.Fatalf("GET fallback route with legacy session cookie: %v", err)
+	}
+	_ = readBody(t, res)
+	if res.StatusCode != http.StatusNotFound {
+		t.Fatalf("fallback route status = %d, want 404", res.StatusCode)
+	}
+}
+
+func TestLaravelSessionSurvivesServerRestart(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "test.db")
+	first, database := newExperimentServerAt(t, dbPath)
+	client := experimentClient(t)
+
+	hash, err := (hash.Hasher{Rounds: 12}).Make("password")
+	if err != nil {
+		t.Fatalf("bcrypt fixture hash: %v", err)
+	}
+	if _, err := actions.CreateUser(database.DB.Context(t.Context()), "alice", hash); err != nil {
+		t.Fatalf("CreateUser: %v", err)
+	}
+	loginLaravel(t, client, first.URL, "alice", "password")
+	res, err := client.Get(first.URL + "/workspaces")
+	if err != nil {
+		t.Fatalf("GET workspaces before restart: %v", err)
+	}
+	_ = readBody(t, res)
+	var sessionCookie *http.Cookie
+	for _, cookie := range res.Cookies() {
+		if cookie.Name == "zatudan_laravel_session" && cookie.Value != "" {
+			copy := *cookie
+			sessionCookie = &copy
+		}
+	}
+	if sessionCookie == nil {
+		t.Fatal("no Laravel session cookie before restart")
+	}
+	first.Close()
+
+	second, _ := newExperimentServerAt(t, dbPath)
+	defer second.Close()
+	req, err := http.NewRequest(http.MethodGet, second.URL+"/workspaces", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.AddCookie(sessionCookie)
+	res, err = experimentClient(t).Do(req)
+	if err != nil {
+		t.Fatalf("GET workspaces after restart: %v", err)
+	}
+	body := readBody(t, res)
+	if !strings.Contains(body, "@alice") {
+		t.Error("Laravel session did not survive server restart")
+	}
+}
+
+func TestLaravelErrorPageResolvesCurrentUser(t *testing.T) {
+	client := tests.New(t)
+	user := client.Create(factories.User, func(user *models.User) { user.Name = "alice" })
+
+	client.ActingAs(&user).Get("/w/missing/issues").
+		AssertNotFound().
+		AssertSee("@alice")
+}
+
+func TestLegacyFallbackNotFoundUsesLaravelCurrentUser(t *testing.T) {
+	srv, database := newExperimentServer(t)
+	defer srv.Close()
+	client := experimentClient(t)
+
+	hash, err := (hash.Hasher{Rounds: 12}).Make("password")
+	if err != nil {
+		t.Fatalf("bcrypt fixture hash: %v", err)
+	}
+	if _, err := actions.CreateUser(database.DB.Context(t.Context()), "alice", hash); err != nil {
+		t.Fatalf("CreateUser: %v", err)
+	}
+	loginLaravel(t, client, srv.URL, "alice", "password")
+
+	res, err := client.Get(srv.URL + "/missing-fallback-route")
+	if err != nil {
+		t.Fatalf("GET missing fallback route: %v", err)
+	}
+	body := readBody(t, res)
+	if res.StatusCode != http.StatusNotFound {
+		t.Fatalf("fallback route status = %d, want 404", res.StatusCode)
+	}
+	if !strings.Contains(body, "@alice") {
+		t.Error("styled fallback 404 did not resolve the Laravel-authenticated user")
+	}
+}
+
+func TestLaravelLoginMigratesLegacyArgonPasswordThroughModelAction(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "test.db")
+	srv, database := newExperimentServerWithDatabase(t, dbPath)
+	defer srv.Close()
+	client := experimentClient(t)
+
+	legacy, err := passwordauth.HashPassword("correct horse")
+	if err != nil {
+		t.Fatalf("HashPassword: %v", err)
+	}
+	legacyUser := models.User{Name: "legacy", LegacyPassword: &legacy}
+	if err := model.Create(database.DB.Context(t.Context()), &legacyUser); err != nil {
+		t.Fatalf("insert legacy user: %v", err)
+	}
+
+	loginLaravel(t, client, srv.URL, "legacy", "correct horse")
+	res, err := client.Get(srv.URL + "/workspaces")
+	if err != nil {
+		t.Fatalf("GET workspaces: %v", err)
+	}
+	if body := readBody(t, res); !strings.Contains(body, "@legacy") {
+		t.Error("legacy user did not log in through the Laravel auth flow")
+	}
+
+	migratedUser, err := model.Query[models.User]().Where("name", "=", "legacy").First(database.DB.Context(t.Context()))
+	if err != nil {
+		t.Fatalf("read migrated user: %v", err)
+	}
+	if migratedUser.Password == nil || !strings.HasPrefix(*migratedUser.Password, "$2y$") {
+		t.Errorf("migrated bcrypt password = %#v, want $2y$ hash", migratedUser.Password)
+	}
+	if migratedUser.LegacyPassword != nil {
+		t.Errorf("legacy password hash remains after login migration: %q", *migratedUser.LegacyPassword)
+	}
+}
+
+func TestLaravelLoginSkipsMigrationForLegacyPasswordBeyondBcryptLimit(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "test.db")
+	srv, database := newExperimentServerWithDatabase(t, dbPath)
+	defer srv.Close()
+	client := experimentClient(t)
+	password := strings.Repeat("x", 73)
+
+	legacy, err := passwordauth.HashPassword(password)
+	if err != nil {
+		t.Fatalf("HashPassword: %v", err)
+	}
+	legacyUser := models.User{Name: "long-legacy", LegacyPassword: &legacy}
+	if err := model.Create(database.DB.Context(t.Context()), &legacyUser); err != nil {
+		t.Fatalf("insert legacy user: %v", err)
+	}
+
+	loginLaravel(t, client, srv.URL, "long-legacy", password)
+	legacyUserRow, err := model.Query[models.User]().Where("name", "=", "long-legacy").First(database.DB.Context(t.Context()))
+	if err != nil {
+		t.Fatalf("read legacy user: %v", err)
+	}
+	if legacyUserRow.Password != nil {
+		t.Errorf("overlong legacy password was migrated to bcrypt: %q", *legacyUserRow.Password)
+	}
+	if legacyUserRow.LegacyPassword == nil {
+		t.Error("overlong legacy password hash was cleared")
+	}
+}

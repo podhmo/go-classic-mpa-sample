@@ -1,0 +1,68 @@
+// Package discussionthreadhides owns visibility transitions for discussion posts.
+package discussionthreadhides
+
+import (
+	"errors"
+	"fmt"
+	"net/http"
+
+	lweb "go.laravel.com/web"
+
+	"github.com/podhmo/go-classic-mpa-sample/actions"
+	"github.com/podhmo/go-classic-mpa-sample/support/apperror"
+	"github.com/podhmo/go-classic-mpa-sample/support/discussionload"
+	"github.com/podhmo/go-classic-mpa-sample/support/moderation"
+	"github.com/podhmo/go-classic-mpa-sample/support/partial"
+	"github.com/podhmo/go-classic-mpa-sample/support/routepath"
+	"github.com/podhmo/go-classic-mpa-sample/support/viewdata"
+	"github.com/podhmo/go-classic-mpa-sample/support/workspace"
+)
+
+func Store(r *lweb.Request) *lweb.Response {
+	return setHidden(r, true)
+}
+
+func Destroy(r *lweb.Request) *lweb.Response {
+	return setHidden(r, false)
+}
+
+func setHidden(r *lweb.Request, hide bool) *lweb.Response {
+	page, err := discussionload.LoadThread(r)
+	if err != nil {
+		return workspace.Error(err)
+	}
+	reason := ""
+	if hide {
+		form, err := r.Validate[moderation.HideForm]()
+		if err != nil {
+			var inputErr *lweb.InputError
+			if errors.As(err, &inputErr) {
+				return apperror.Failure(http.StatusBadRequest, "ErrBadRequestH", "ErrHideReason", nil)
+			}
+			return lweb.Fail(err)
+		}
+		reason = form.Reason
+	}
+	if err := actions.SetDiscussionThreadHidden(r, page.Discussion.ID, page.Thread.ID, reason); err != nil {
+		if errors.Is(err, actions.ErrInvalidHideReason) {
+			return apperror.Failure(http.StatusBadRequest, "ErrBadRequestH", "ErrHideReason", err)
+		}
+		return workspace.Error(err)
+	}
+	detailURL, err := routepath.Path(r, "discussions.show", "workspace", page.Workspace, "id", page.Discussion.ID)
+	if err != nil {
+		return lweb.Fail(err)
+	}
+	if !partial.Wants(r) {
+		return lweb.Redirect(detailURL).WithFragment(fmt.Sprintf("thread-%d", page.Thread.ID)).WithStatus(http.StatusSeeOther)
+	}
+	page, err = discussionload.LoadThread(r)
+	if err != nil {
+		return workspace.Error(err)
+	}
+	return lweb.View("discussions.show", viewdata.Dict(
+		"Discussion", page.Discussion,
+		"Workspace", page.Workspace,
+		"C", page.Thread,
+	)).Fragment("discussion_comment")
+}

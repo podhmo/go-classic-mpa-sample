@@ -63,4 +63,4 @@ Notes:
   endpoint, mirroring the HTML app's action routes.
 - The `/markdown` endpoints answer `text/markdown; charset=utf-8` with
   `Content-Disposition: inline` — the same document the web twins serve,
-  rendered by `internal/export`.
+  rendered by `export`.

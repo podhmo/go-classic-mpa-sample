@@ -31,27 +31,27 @@ setup-minigo: ensure-minigo
 
 ## storybook: serve the internal/web stories on :6006 (needs `make setup-minigo` first)
 storybook: setup-minigo
-	cd cmd/storybook && go run . -http 127.0.0.1:6006 ../../internal/web
+	cd cmd/storybook && go run . -http 127.0.0.1:6006 -static ../../resources/static ../../internal/web
 
 ## storybook-watch: storybook + live reload (open pages refresh on file changes)
 storybook-watch: setup-minigo
-	cd cmd/storybook && go run . -http 127.0.0.1:6006 -watch ../../internal/web
+	cd cmd/storybook && go run . -http 127.0.0.1:6006 -watch -static ../../resources/static ../../internal/web
 
 ## storybook-library: serve classic and Laravel stories in one index on :6006
 storybook-library: setup-minigo
-	cd cmd/storybook && go run . -http 127.0.0.1:6006 -book classic=../../internal/web -book laravel=../../internal/laravelapp -app-fallback classic
+	cd cmd/storybook && go run . -http 127.0.0.1:6006 -book classic=../../internal/web -book laravel=../../stories/laravel -app-fallback classic
 
 ## storybook-library-watch: unified storybook library + live reload
 storybook-library-watch: setup-minigo
-	cd cmd/storybook && go run . -http 127.0.0.1:6006 -watch -book classic=../../internal/web -book laravel=../../internal/laravelapp -app-fallback classic
+	cd cmd/storybook && go run . -http 127.0.0.1:6006 -watch -book classic=../../internal/web -book laravel=../../stories/laravel -app-fallback classic
 
 ## storybook-laravel: serve only the Laravel migration stories on :6007
 storybook-laravel: setup-minigo
-	cd cmd/storybook && go run . -http 127.0.0.1:6007 ../../internal/laravelapp
+	cd cmd/storybook && go run . -http 127.0.0.1:6007 -static ../../resources/static ../../stories/laravel
 
 ## storybook-laravel-watch: Laravel storybook + live reload
 storybook-laravel-watch: setup-minigo
-	cd cmd/storybook && go run . -http 127.0.0.1:6007 -watch ../../internal/laravelapp
+	cd cmd/storybook && go run . -http 127.0.0.1:6007 -watch -static ../../resources/static ../../stories/laravel
 
 ## todo-gc: move [x] entries from TODO.md to TODO-archive.md, one line per item
 todo-gc:

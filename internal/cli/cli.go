@@ -1,7 +1,8 @@
 // Package cli implements the gh-like command surface of the cmd/zatu
 // binary (docs/sketch/ja/cli-and-web-api.md, Phase 1 and 3). The commands
-// only know the Backend interface: locally it is *store.Store over -db,
-// remotely it is *client.Client over /api/v1 (--server/--token).
+// only know the Backend interface: locally it is production model/action
+// persistence over -db, remotely it is *client.Client over /api/v1
+// (--server/--token).
 //
 // Command grammar (gh-style):
 //
@@ -34,37 +35,51 @@ import (
 	"strconv"
 	"strings"
 
+	laraveldb "go.laravel.com/db"
+	"go.laravel.com/db/sqlite"
+
+	"github.com/podhmo/go-classic-mpa-sample/actions"
+	"github.com/podhmo/go-classic-mpa-sample/database/migrations"
+	"github.com/podhmo/go-classic-mpa-sample/database/seeders"
+	"github.com/podhmo/go-classic-mpa-sample/gitrepo"
 	"github.com/podhmo/go-classic-mpa-sample/internal/client"
-	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
-	"github.com/podhmo/go-classic-mpa-sample/internal/store"
+	"github.com/podhmo/go-classic-mpa-sample/internal/legacycontract"
+	"github.com/podhmo/go-classic-mpa-sample/internal/legacyconv"
+	"github.com/podhmo/go-classic-mpa-sample/models"
+	"github.com/podhmo/go-classic-mpa-sample/support/discussionload"
+	"github.com/podhmo/go-classic-mpa-sample/support/issueload"
+	"github.com/podhmo/go-classic-mpa-sample/support/labelload"
+	"github.com/podhmo/go-classic-mpa-sample/support/pullload"
+	workspaceLookup "github.com/podhmo/go-classic-mpa-sample/support/workspace"
 )
 
-// Backend is the persistence contract the CLI needs — the same "service
-// contract" web.Store and api.Store already are (the design memo's 同一契約
-// の 2 実装). *store.Store satisfies it directly; *client.Client satisfies
-// it over HTTP. Commands never learn which one they are talking to.
+// Backend is the persistence contract the CLI needs — the same frozen
+// service contract web.Store and api.Store already are (the design memo's
+// 同一契約 の 2 実装). *client.Client satisfies it over HTTP, while the
+// production local backend below implements it through Laravel models,
+// loads, and actions. Commands never learn which one they are talking to.
 type Backend interface {
-	ListIssues(ctx context.Context, f store.ListFilter) ([]*store.Issue, int, error)
-	GetIssue(ctx context.Context, id int64) (*store.Issue, error)
-	CreateIssue(ctx context.Context, in store.IssueInput, authorID int64) (int64, error)
-	UpdateIssue(ctx context.Context, id int64, in store.IssueInput) error
+	ListIssues(ctx context.Context, f legacycontract.ListFilter) ([]*legacycontract.Issue, int, error)
+	GetIssue(ctx context.Context, id int64) (*legacycontract.Issue, error)
+	CreateIssue(ctx context.Context, in legacycontract.IssueInput, authorID int64) (int64, error)
+	UpdateIssue(ctx context.Context, id int64, in legacycontract.IssueInput) error
 	SetIssueStatus(ctx context.Context, id int64, status string) error
 	DeleteIssue(ctx context.Context, id int64) error
-	ListComments(ctx context.Context, issueID int64) ([]*store.Comment, error)
+	ListComments(ctx context.Context, issueID int64) ([]*legacycontract.Comment, error)
 	CreateComment(ctx context.Context, issueID int64, body string, authorID int64) (int64, error)
 	UpdateComment(ctx context.Context, issueID, commentID int64, body string) error
 	DeleteComment(ctx context.Context, issueID, commentID int64) error
 	SetCommentHidden(ctx context.Context, issueID, commentID int64, reason string) error
-	ListLabels(ctx context.Context, kind string) ([]*store.Label, error)
-	CreateLabel(ctx context.Context, kind string, in store.LabelInput, master bool) (int64, error)
+	ListLabels(ctx context.Context, kind string) ([]*legacycontract.Label, error)
+	CreateLabel(ctx context.Context, kind string, in legacycontract.LabelInput, master bool) (int64, error)
 	ArchiveLabel(ctx context.Context, id int64, archived bool) error
 
-	ListDiscussions(ctx context.Context, f store.DiscussionListFilter) ([]*store.Discussion, int, error)
-	GetDiscussion(ctx context.Context, id int64) (*store.Discussion, error)
-	CreateDiscussion(ctx context.Context, in store.DiscussionInput, authorID int64) (int64, error)
-	UpdateDiscussion(ctx context.Context, id int64, in store.DiscussionInput) error
+	ListDiscussions(ctx context.Context, f legacycontract.DiscussionListFilter) ([]*legacycontract.Discussion, int, error)
+	GetDiscussion(ctx context.Context, id int64) (*legacycontract.Discussion, error)
+	CreateDiscussion(ctx context.Context, in legacycontract.DiscussionInput, authorID int64) (int64, error)
+	UpdateDiscussion(ctx context.Context, id int64, in legacycontract.DiscussionInput) error
 	DeleteDiscussion(ctx context.Context, id int64) error
-	ListDiscussionThreads(ctx context.Context, discussionID int64) ([]*store.DiscussionThread, error)
+	ListDiscussionThreads(ctx context.Context, discussionID int64) ([]*legacycontract.DiscussionThread, error)
 	CreateDiscussionThread(ctx context.Context, discussionID int64, body string, authorID int64) (int64, error)
 	CreateDiscussionComment(ctx context.Context, discussionID, threadID int64, body string, authorID int64) (int64, error)
 	SetThreadAnswer(ctx context.Context, discussionID, threadID int64, answer bool) error
@@ -74,31 +89,464 @@ type Backend interface {
 	UpdateDiscussionComment(ctx context.Context, discussionID, threadID, commentID int64, body string) error
 	DeleteDiscussionComment(ctx context.Context, discussionID, threadID, commentID int64) error
 	SetDiscussionCommentHidden(ctx context.Context, discussionID, threadID, commentID int64, reason string) error
-	ListDiscussionCategories(ctx context.Context) ([]*store.DiscussionCategory, error)
+	ListDiscussionCategories(ctx context.Context) ([]*legacycontract.DiscussionCategory, error)
 
 	// Pull requests — workspace-independent (docs/sketch/ja/
 	// pull-requests.md §7). `zatu pr` drives these; local mode does the
 	// git work itself and calls the store-level verbs, remote mode maps
 	// them onto /api/v1/pulls*.
-	ListPullRequests(ctx context.Context, f store.PRListFilter) ([]*store.PullRequest, int, error)
-	GetPullRequest(ctx context.Context, id int64) (*store.PullRequest, error)
-	CreatePullRequest(ctx context.Context, in store.PRInput, authorID int64, pin func(int64) error) (int64, error)
-	UpdatePullRequest(ctx context.Context, id int64, in store.PRInput) error
+	ListPullRequests(ctx context.Context, f legacycontract.PRListFilter) ([]*legacycontract.PullRequest, int, error)
+	GetPullRequest(ctx context.Context, id int64) (*legacycontract.PullRequest, error)
+	CreatePullRequest(ctx context.Context, in legacycontract.PRInput, authorID int64, pin func(int64) error) (int64, error)
+	UpdatePullRequest(ctx context.Context, id int64, in legacycontract.PRInput) error
 	DeletePullRequest(ctx context.Context, id int64) error
 	ClosePullRequest(ctx context.Context, id int64, headSHA, mergeBaseSHA string) error
 	ReopenPullRequest(ctx context.Context, id int64) error
-	MarkMerged(ctx context.Context, id int64, mi store.PRMergeInfo) error
-	ListPRComments(ctx context.Context, prID int64) ([]*store.PRComment, error)
-	CreatePRComment(ctx context.Context, prID int64, in store.PRCommentInput, authorID int64) (int64, error)
+	MarkMerged(ctx context.Context, id int64, mi legacycontract.PRMergeInfo) error
+	ListPRComments(ctx context.Context, prID int64) ([]*legacycontract.PRComment, error)
+	CreatePRComment(ctx context.Context, prID int64, in legacycontract.PRCommentInput, authorID int64) (int64, error)
 	UpdatePRComment(ctx context.Context, prID, commentID int64, body string) error
 	DeletePRComment(ctx context.Context, prID, commentID int64) error
 	SetPRCommentHidden(ctx context.Context, prID, commentID int64, reason string) error
 
 	// Workspace management is unscoped — the same backend serves them
 	// regardless of which workspace it was opened for.
-	ListWorkspaces(ctx context.Context) ([]*store.Workspace, error)
-	CreateWorkspace(ctx context.Context, in store.WorkspaceInput) (int64, error)
+	ListWorkspaces(ctx context.Context) ([]*legacycontract.Workspace, error)
+	CreateWorkspace(ctx context.Context, in legacycontract.WorkspaceInput) (int64, error)
 	DeleteWorkspace(ctx context.Context, slug string) error
+}
+
+// localBackend implements the CLI's frozen backend contract through
+// production Laravel loads/actions on one SQLite pool opened by the Laravel
+// driver. It intentionally has no legacy store fallback: every Backend
+// method is implemented here so mixed writes share the production semantics.
+type localBackend struct {
+	conn *laraveldb.DB
+	wsID int64
+}
+
+func (b localBackend) ListIssues(ctx context.Context, f legacycontract.ListFilter) ([]*legacycontract.Issue, int, error) {
+	issues, total, err := issueload.ListIssues(b.conn.Context(ctx), b.wsID, legacyconv.IssueFilter(f))
+	return legacyconv.Issues(issues), total, err
+}
+
+func (b localBackend) GetIssue(ctx context.Context, id int64) (*legacycontract.Issue, error) {
+	issue, err := issueload.IssueInWorkspace(b.conn.Context(ctx), b.wsID, id)
+	return legacyconv.Issue(issue), err
+}
+
+func (b localBackend) ListComments(ctx context.Context, issueID int64) ([]*legacycontract.Comment, error) {
+	if _, err := b.GetIssue(ctx, issueID); err != nil {
+		return nil, err
+	}
+	comments, err := issueload.ListComments(b.conn.Context(ctx), issueID)
+	return legacyconv.Comments(comments), err
+}
+
+func (b localBackend) ListLabels(ctx context.Context, kind string) ([]*legacycontract.Label, error) {
+	labels, err := labelload.Visible(b.conn.Context(ctx), b.wsID, kind, false)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*legacycontract.Label, 0, len(labels))
+	for _, label := range labels {
+		out = append(out, cliLegacyLabel(label))
+	}
+	return out, nil
+}
+
+func cliLegacyLabel(label *models.Label) *legacycontract.Label {
+	var workspaceID int64
+	if label.WorkspaceID != nil {
+		workspaceID = *label.WorkspaceID
+	}
+	return &legacycontract.Label{ID: label.ID, WorkspaceID: workspaceID, Kind: label.Kind, Name: label.Name, Color: label.Color, Version: label.Version, Archived: label.Archived}
+}
+
+func (b localBackend) CreateLabel(ctx context.Context, kind string, in legacycontract.LabelInput, master bool) (int64, error) {
+	wsID := b.wsID
+	if master {
+		wsID = 0
+	}
+	label, err := actions.CreateLabel(b.conn.Context(ctx), wsID, kind, actions.LabelInput{Name: in.Name, Color: in.Color, ExpectedVersion: in.ExpectedVersion})
+	if err != nil {
+		return 0, err
+	}
+	return label.ID, nil
+}
+
+func (b localBackend) ArchiveLabel(ctx context.Context, id int64, archived bool) error {
+	if b.wsID != 0 {
+		label, err := labelload.ByID(b.conn.Context(ctx), id)
+		if err != nil {
+			return err
+		}
+		if label.WorkspaceID != nil && *label.WorkspaceID != b.wsID {
+			return legacycontract.ErrNotFound
+		}
+	}
+	return actions.ArchiveLabel(b.conn.Context(ctx), id, archived)
+}
+
+func (b localBackend) ListDiscussions(ctx context.Context, f legacycontract.DiscussionListFilter) ([]*legacycontract.Discussion, int, error) {
+	discussions, total, err := discussionload.ListDiscussions(b.conn.Context(ctx), b.wsID, legacyconv.DiscussionFilter(f))
+	return legacyconv.Discussions(discussions), total, err
+}
+
+func (b localBackend) GetDiscussion(ctx context.Context, id int64) (*legacycontract.Discussion, error) {
+	discussion, err := discussionload.DiscussionInWorkspace(b.conn.Context(ctx), b.wsID, id)
+	return legacyconv.Discussion(discussion), err
+}
+
+func (b localBackend) ListDiscussionThreads(ctx context.Context, discussionID int64) ([]*legacycontract.DiscussionThread, error) {
+	_, threads, err := discussionload.DetailInWorkspace(b.conn.Context(ctx), b.wsID, discussionID)
+	return legacyconv.DiscussionThreads(threads), err
+}
+
+func (b localBackend) ListDiscussionCategories(ctx context.Context) ([]*legacycontract.DiscussionCategory, error) {
+	categories, err := discussionload.ListCategories(b.conn.Context(ctx))
+	return legacyconv.DiscussionCategories(categories), err
+}
+
+func (b localBackend) CreateIssue(ctx context.Context, in legacycontract.IssueInput, authorID int64) (int64, error) {
+	issue, err := actions.CreateIssue(b.conn.Context(ctx), b.wsID, legacyconv.IssueInput(in), authorID)
+	if err != nil {
+		return 0, err
+	}
+	return issue.ID, nil
+}
+
+func (b localBackend) UpdateIssue(ctx context.Context, id int64, in legacycontract.IssueInput) error {
+	if _, err := b.GetIssue(ctx, id); err != nil {
+		return err
+	}
+	return actions.UpdateIssue(b.conn.Context(ctx), id, legacyconv.IssueInput(in))
+}
+
+func (b localBackend) SetIssueStatus(ctx context.Context, id int64, status string) error {
+	if _, err := b.GetIssue(ctx, id); err != nil {
+		return err
+	}
+	return actions.SetIssueStatus(b.conn.Context(ctx), id, status)
+}
+
+func (b localBackend) DeleteIssue(ctx context.Context, id int64) error {
+	if _, err := b.GetIssue(ctx, id); err != nil {
+		return err
+	}
+	return actions.DeleteIssue(b.conn.Context(ctx), id)
+}
+
+func (b localBackend) CreateComment(ctx context.Context, issueID int64, body string, authorID int64) (int64, error) {
+	if _, err := b.GetIssue(ctx, issueID); err != nil {
+		return 0, err
+	}
+	comment, err := actions.CreateComment(b.conn.Context(ctx), issueID, body, authorID)
+	if err != nil {
+		return 0, err
+	}
+	return comment.ID, nil
+}
+
+func (b localBackend) UpdateComment(ctx context.Context, issueID, commentID int64, body string) error {
+	if _, err := b.GetIssue(ctx, issueID); err != nil {
+		return err
+	}
+	return actions.UpdateComment(b.conn.Context(ctx), issueID, commentID, body, 0)
+}
+
+func (b localBackend) DeleteComment(ctx context.Context, issueID, commentID int64) error {
+	if _, err := b.GetIssue(ctx, issueID); err != nil {
+		return err
+	}
+	return actions.DeleteComment(b.conn.Context(ctx), issueID, commentID)
+}
+
+func (b localBackend) SetCommentHidden(ctx context.Context, issueID, commentID int64, reason string) error {
+	if _, err := b.GetIssue(ctx, issueID); err != nil {
+		return err
+	}
+	return actions.SetCommentHidden(b.conn.Context(ctx), issueID, commentID, reason)
+}
+
+func (b localBackend) CreateDiscussion(ctx context.Context, in legacycontract.DiscussionInput, authorID int64) (int64, error) {
+	discussion, err := actions.CreateDiscussion(b.conn.Context(ctx), b.wsID, legacyconv.DiscussionInput(in), authorID)
+	if err != nil {
+		return 0, err
+	}
+	return discussion.ID, nil
+}
+
+func (b localBackend) UpdateDiscussion(ctx context.Context, id int64, in legacycontract.DiscussionInput) error {
+	if _, err := b.GetDiscussion(ctx, id); err != nil {
+		return err
+	}
+	return actions.UpdateDiscussion(b.conn.Context(ctx), id, legacyconv.DiscussionInput(in))
+}
+
+func (b localBackend) DeleteDiscussion(ctx context.Context, id int64) error {
+	if _, err := b.GetDiscussion(ctx, id); err != nil {
+		return err
+	}
+	return actions.DeleteDiscussion(b.conn.Context(ctx), id)
+}
+
+func (b localBackend) CreateDiscussionThread(ctx context.Context, discussionID int64, body string, authorID int64) (int64, error) {
+	if _, err := b.GetDiscussion(ctx, discussionID); err != nil {
+		return 0, err
+	}
+	thread, err := actions.CreateDiscussionThread(b.conn.Context(ctx), discussionID, body, authorID)
+	if err != nil {
+		return 0, err
+	}
+	return thread.ID, nil
+}
+
+func (b localBackend) CreateDiscussionComment(ctx context.Context, discussionID, threadID int64, body string, authorID int64) (int64, error) {
+	if _, err := b.GetDiscussion(ctx, discussionID); err != nil {
+		return 0, err
+	}
+	reply, err := actions.CreateDiscussionReply(b.conn.Context(ctx), discussionID, threadID, body, authorID)
+	if err != nil {
+		return 0, err
+	}
+	return reply.ID, nil
+}
+
+func (b localBackend) SetThreadAnswer(ctx context.Context, discussionID, threadID int64, answer bool) error {
+	if _, err := b.GetDiscussion(ctx, discussionID); err != nil {
+		return err
+	}
+	return actions.SetThreadAnswer(b.conn.Context(ctx), discussionID, threadID, answer)
+}
+
+func (b localBackend) UpdateDiscussionThread(ctx context.Context, discussionID, threadID int64, body string) error {
+	if _, err := b.GetDiscussion(ctx, discussionID); err != nil {
+		return err
+	}
+	return actions.UpdateDiscussionThread(b.conn.Context(ctx), discussionID, threadID, body, 0)
+}
+
+func (b localBackend) DeleteDiscussionThread(ctx context.Context, discussionID, threadID int64) error {
+	if _, err := b.GetDiscussion(ctx, discussionID); err != nil {
+		return err
+	}
+	return actions.DeleteDiscussionThread(b.conn.Context(ctx), discussionID, threadID)
+}
+
+func (b localBackend) SetDiscussionThreadHidden(ctx context.Context, discussionID, threadID int64, reason string) error {
+	if _, err := b.GetDiscussion(ctx, discussionID); err != nil {
+		return err
+	}
+	return actions.SetDiscussionThreadHidden(b.conn.Context(ctx), discussionID, threadID, reason)
+}
+
+func (b localBackend) UpdateDiscussionComment(ctx context.Context, discussionID, threadID, commentID int64, body string) error {
+	if _, err := b.GetDiscussion(ctx, discussionID); err != nil {
+		return err
+	}
+	return actions.UpdateDiscussionReply(b.conn.Context(ctx), discussionID, threadID, commentID, body, 0)
+}
+
+func (b localBackend) DeleteDiscussionComment(ctx context.Context, discussionID, threadID, commentID int64) error {
+	if _, err := b.GetDiscussion(ctx, discussionID); err != nil {
+		return err
+	}
+	return actions.DeleteDiscussionReply(b.conn.Context(ctx), discussionID, threadID, commentID)
+}
+
+func (b localBackend) SetDiscussionCommentHidden(ctx context.Context, discussionID, threadID, commentID int64, reason string) error {
+	if _, err := b.GetDiscussion(ctx, discussionID); err != nil {
+		return err
+	}
+	return actions.SetDiscussionReplyHidden(b.conn.Context(ctx), discussionID, threadID, commentID, reason)
+}
+
+func (b localBackend) ListPullRequests(ctx context.Context, f legacycontract.PRListFilter) ([]*legacycontract.PullRequest, int, error) {
+	pulls, total, err := pullload.ListPullRequests(b.conn.Context(ctx), legacyconv.PullFilter(f))
+	return legacyconv.Pulls(pulls), total, err
+}
+
+func (b localBackend) GetPullRequest(ctx context.Context, id int64) (*legacycontract.PullRequest, error) {
+	pull, err := pullload.PullByID(b.conn.Context(ctx), id)
+	return legacyconv.Pull(pull), err
+}
+
+func (b localBackend) ListPRComments(ctx context.Context, prID int64) ([]*legacycontract.PRComment, error) {
+	if _, err := b.GetPullRequest(ctx, prID); err != nil {
+		return nil, err
+	}
+	comments, err := pullload.ListComments(b.conn.Context(ctx), prID)
+	return legacyconv.PullComments(comments), err
+}
+
+func (b localBackend) CreatePullRequest(ctx context.Context, in legacycontract.PRInput, authorID int64, pin func(int64) error) (int64, error) {
+	return actions.CreatePull(b.conn.Context(ctx), legacyconv.PullInput(in), authorID, pin)
+}
+
+func (b localBackend) UpdatePullRequest(ctx context.Context, id int64, in legacycontract.PRInput) error {
+	if _, err := b.GetPullRequest(ctx, id); err != nil {
+		return err
+	}
+	return actions.UpdatePull(b.conn.Context(ctx), id, legacyconv.PullInput(in))
+}
+
+func (b localBackend) DeletePullRequest(ctx context.Context, id int64) error {
+	if _, err := b.GetPullRequest(ctx, id); err != nil {
+		return err
+	}
+	return actions.DeletePull(b.conn.Context(ctx), id)
+}
+
+func (b localBackend) ClosePullRequest(ctx context.Context, id int64, headSHA, mergeBaseSHA string) error {
+	if _, err := b.GetPullRequest(ctx, id); err != nil {
+		return err
+	}
+	return actions.ClosePullRecord(b.conn.Context(ctx), id, headSHA, mergeBaseSHA)
+}
+
+func (b localBackend) ReopenPullRequest(ctx context.Context, id int64) error {
+	if _, err := b.GetPullRequest(ctx, id); err != nil {
+		return err
+	}
+	return actions.ReopenPull(b.conn.Context(ctx), id)
+}
+
+func (b localBackend) MarkMerged(ctx context.Context, id int64, mi legacycontract.PRMergeInfo) error {
+	if _, err := b.GetPullRequest(ctx, id); err != nil {
+		return err
+	}
+	return actions.MarkMerged(b.conn.Context(ctx), id, legacyconv.PullMergeInfo(mi))
+}
+
+func (b localBackend) ReserveMerge(ctx context.Context, id int64) (int64, error) {
+	if _, err := b.GetPullRequest(ctx, id); err != nil {
+		return 0, err
+	}
+	return actions.ReservePullMerge(b.conn.Context(ctx), id)
+}
+
+func (b localBackend) ReleaseMerge(ctx context.Context, id int64, token int64) error {
+	return actions.ReleasePullMerge(b.conn.Context(ctx), id, token)
+}
+
+func (b localBackend) MarkMergedWithReservation(ctx context.Context, id int64, mi legacycontract.PRMergeInfo, token int64) error {
+	return actions.MarkPullMergedWithReservation(b.conn.Context(ctx), id, legacyconv.PullMergeInfo(mi), token)
+}
+
+func (b localBackend) CreatePRComment(ctx context.Context, prID int64, in legacycontract.PRCommentInput, authorID int64) (int64, error) {
+	if _, err := b.GetPullRequest(ctx, prID); err != nil {
+		return 0, err
+	}
+	comment, err := actions.CreatePRComment(b.conn.Context(ctx), prID, legacyconv.PullCommentInput(in), authorID)
+	if err != nil {
+		return 0, err
+	}
+	return comment.ID, nil
+}
+
+func (b localBackend) UpdatePRComment(ctx context.Context, prID, commentID int64, body string) error {
+	if _, err := b.GetPullRequest(ctx, prID); err != nil {
+		return err
+	}
+	return actions.UpdatePRComment(b.conn.Context(ctx), prID, commentID, body, 0)
+}
+
+func (b localBackend) DeletePRComment(ctx context.Context, prID, commentID int64) error {
+	if _, err := b.GetPullRequest(ctx, prID); err != nil {
+		return err
+	}
+	return actions.DeletePRComment(b.conn.Context(ctx), prID, commentID)
+}
+
+func (b localBackend) SetPRCommentHidden(ctx context.Context, prID, commentID int64, reason string) error {
+	if _, err := b.GetPullRequest(ctx, prID); err != nil {
+		return err
+	}
+	return actions.SetPRCommentHidden(b.conn.Context(ctx), prID, commentID, reason)
+}
+
+func (b localBackend) ListWorkspaces(ctx context.Context) ([]*legacycontract.Workspace, error) {
+	workspaces, err := workspaceLookup.List(b.conn.Context(ctx))
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*legacycontract.Workspace, 0, len(workspaces))
+	for _, ws := range workspaces {
+		out = append(out, cliLegacyWorkspace(ws))
+	}
+	return out, nil
+}
+
+func cliLegacyWorkspace(ws *models.Workspace) *legacycontract.Workspace {
+	return &legacycontract.Workspace{
+		ID:              ws.ID,
+		Slug:            ws.Slug,
+		Name:            ws.Name,
+		Description:     ws.Description,
+		CreatedAt:       ws.CreatedAt,
+		IssueCount:      ws.IssuesCount,
+		DiscussionCount: ws.DiscussionsCount,
+	}
+}
+
+func (b localBackend) CreateWorkspace(ctx context.Context, in legacycontract.WorkspaceInput) (int64, error) {
+	workspace, err := actions.CreateWorkspace(b.conn.Context(ctx), actions.WorkspaceInput{Slug: in.Slug, Name: in.Name, Description: in.Description})
+	if err != nil {
+		return 0, err
+	}
+	return workspace.ID, nil
+}
+
+func (b localBackend) DeleteWorkspace(ctx context.Context, slug string) error {
+	return actions.DeleteWorkspace(b.conn.Context(ctx), slug)
+}
+
+type localTokenStore struct {
+	conn *laraveldb.DB
+}
+
+func (s localTokenStore) UserByName(ctx context.Context, name string) (*legacycontract.User, error) {
+	user, err := actions.UserByName(s.conn.Context(ctx), name)
+	if err != nil {
+		return nil, err
+	}
+	return legacyconv.User(user), nil
+}
+
+func cliLegacyUser(user *models.User) *legacycontract.User {
+	if user == nil {
+		return nil
+	}
+	return &legacycontract.User{ID: user.ID, Name: user.Name, CreatedAt: user.CreatedAt}
+}
+
+func (s localTokenStore) CreateAPIToken(ctx context.Context, userID int64) (string, error) {
+	return actions.CreateAPIToken(s.conn.Context(ctx), userID)
+}
+
+func (s localTokenStore) ListAPITokens(ctx context.Context) ([]*legacycontract.APIToken, error) {
+	tokens, err := actions.ListAPITokens(s.conn.Context(ctx))
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*legacycontract.APIToken, 0, len(tokens))
+	for _, token := range tokens {
+		out = append(out, &legacycontract.APIToken{ID: token.ID, CreatedAt: token.CreatedAt, User: legacyconv.User(token.User)})
+	}
+	return out, nil
+}
+
+func (s localTokenStore) DeleteAPIToken(ctx context.Context, token string) error {
+	return actions.DeleteAPIToken(s.conn.Context(ctx), token)
+}
+
+func (s localTokenStore) DeleteAPITokenByID(ctx context.Context, hash string) error {
+	return actions.DeleteAPITokenByID(s.conn.Context(ctx), hash)
+}
+
+func (s localTokenStore) Close() error {
+	return s.conn.Close()
 }
 
 // TokenStore is the extra contract "auth token" needs. Token management
@@ -106,9 +554,9 @@ type Backend interface {
 // directly instead of going through HTTP, so it needs the concrete
 // store, not just Backend.
 type TokenStore interface {
-	UserByName(ctx context.Context, name string) (*store.User, error)
+	UserByName(ctx context.Context, name string) (*legacycontract.User, error)
 	CreateAPIToken(ctx context.Context, userID int64) (string, error)
-	ListAPITokens(ctx context.Context) ([]*store.APIToken, error)
+	ListAPITokens(ctx context.Context) ([]*legacycontract.APIToken, error)
 	DeleteAPIToken(ctx context.Context, token string) error
 	DeleteAPITokenByID(ctx context.Context, hash string) error
 	Close() error
@@ -116,7 +564,7 @@ type TokenStore interface {
 
 // Options carries the invocation environment. The zero value is usable:
 // nil fields fall back to os.Stdout/os.Stderr/os.Stdin, os.Getenv, the real
-// store/client constructors, and the platform's browser opener.
+// local/remote backend constructors, and the platform's browser opener.
 type Options struct {
 	Args   []string // argv after the program name; Args[0] is the resource group
 	Stdout io.Writer
@@ -124,8 +572,7 @@ type Options struct {
 	Stdin  io.Reader
 	Getenv func(string) string
 
-	// Factory seams for tests (and for keeping package cli independent of
-	// *store.Store's concrete type). Defaults hit the real implementations.
+	// Factory seams for tests. Defaults hit the real implementations.
 	// ResolveRepo opens the git repo for local `pr` commands; nil (repo
 	// undetected) is the "not a git repository" exit path, an error only
 	// for an explicit --repo. Unused in remote mode.
@@ -204,6 +651,18 @@ func isHelpArg(s string) bool {
 	return s == "help" || s == "--help" || s == "-h"
 }
 
+// prepareLocalDatabase applies the same Laravel-owned schema and master-data
+// preparation as the server to a database opened directly by the CLI. The legacy store used to
+// be opened only for this migration side effect (and for an embedded fallback
+// that every method now overrides); legacy sessions are no longer repaired or
+// swept here because production browser auth uses laravel_sessions.
+func prepareLocalDatabase(ctx context.Context, database *laraveldb.DB) error {
+	if _, err := (laraveldb.Migrator{DB: database, Migrations: migrations.All}).Migrate(ctx); err != nil {
+		return err
+	}
+	return seeders.EnsureMasterData(database.Context(ctx))
+}
+
 func (o Options) withDefaults() Options {
 	if o.Stdout == nil {
 		o.Stdout = os.Stdout
@@ -219,16 +678,24 @@ func (o Options) withDefaults() Options {
 	}
 	if o.OpenLocal == nil {
 		o.OpenLocal = func(ctx context.Context, dbPath, ws string) (Backend, io.Closer, error) {
-			st, err := store.Open(dbPath)
+			database, err := laraveldb.Open(laraveldb.Config{URL: "sqlite:" + dbPath}, sqlite.Driver)
 			if err != nil {
 				return nil, nil, err
 			}
-			be, err := st.In(ctx, ws)
-			if err != nil {
-				st.Close()
+			if err := prepareLocalDatabase(ctx, database); err != nil {
+				database.Close()
 				return nil, nil, err
 			}
-			return be, st, nil
+			wsID := int64(0)
+			if ws != "" {
+				workspace, err := workspaceLookup.RefBySlug(database.Context(ctx), ws)
+				if err != nil {
+					database.Close()
+					return nil, nil, err
+				}
+				wsID = workspace.ID
+			}
+			return localBackend{conn: database, wsID: wsID}, database, nil
 		}
 	}
 	if o.ResolveRepo == nil {
@@ -247,7 +714,15 @@ func (o Options) withDefaults() Options {
 	}
 	if o.OpenTokenStore == nil {
 		o.OpenTokenStore = func(dbPath string) (TokenStore, error) {
-			return store.Open(dbPath)
+			database, err := laraveldb.Open(laraveldb.Config{URL: "sqlite:" + dbPath}, sqlite.Driver)
+			if err != nil {
+				return nil, err
+			}
+			if err := prepareLocalDatabase(context.Background(), database); err != nil {
+				database.Close()
+				return nil, err
+			}
+			return localTokenStore{conn: database}, nil
 		}
 	}
 	if o.OpenBrowser == nil {
@@ -320,7 +795,7 @@ func (o Options) addBackendFlags(fs *flag.FlagSet) *backendFlags {
 // every fresh database starts with.
 func (b *backendFlags) wsSlug() string {
 	if b.ws == "" {
-		return store.DefaultWorkspaceSlug
+		return legacycontract.DefaultWorkspaceSlug
 	}
 	return b.ws
 }

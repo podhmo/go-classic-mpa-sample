@@ -359,7 +359,7 @@ func TestMergeReservationAcrossConnections(t *testing.T) {
 	if err := s2.MarkMerged(ctx, id, info); !errors.Is(err, ErrMergeInProgress) {
 		t.Fatalf("tokenless mark during active lease err = %v", err)
 	}
-	if _, err := s1.db.ExecContext(ctx, "UPDATE pull_requests SET merging_at = ? WHERE id = ?", time.Now().Add(-mergeLease-time.Second).UnixNano(), id); err != nil {
+	if _, err := s1.db.ExecContext(ctx, "UPDATE pull_requests SET merge_token = ?, merge_expires_at = ? WHERE id = ?", int64(1), formatSQLiteTime(time.Now().Add(-time.Second)), id); err != nil {
 		t.Fatal(err)
 	}
 	if err := s2.MarkMerged(ctx, id, info); err != nil {
@@ -377,7 +377,7 @@ func TestMergeReservationAcrossConnections(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s1.db.ExecContext(ctx, "UPDATE pull_requests SET merging_at = ? WHERE id = ?", time.Now().Add(-mergeLease-time.Second).UnixNano(), id2); err != nil {
+	if _, err := s1.db.ExecContext(ctx, "UPDATE pull_requests SET merge_token = ?, merge_expires_at = ? WHERE id = ?", int64(1), formatSQLiteTime(time.Now().Add(-time.Second)), id2); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s2.ReserveMerge(ctx, id2); err != nil {

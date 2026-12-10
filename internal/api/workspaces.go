@@ -6,20 +6,10 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/podhmo/go-classic-mpa-sample/internal/store"
+	"github.com/podhmo/go-classic-mpa-sample/internal/legacycontract"
 )
 
-type Workspace struct {
-	ID              int64  `json:"id"`
-	Slug            string `json:"slug"`
-	Name            string `json:"name"`
-	Description     string `json:"description"`
-	IssueCount      int    `json:"issue_count"`
-	DiscussionCount int    `json:"discussion_count"`
-	CreatedAt       string `json:"created_at"`
-}
-
-func workspaceDTO(ws *store.Workspace) Workspace {
+func workspaceDTO(ws *legacycontract.Workspace) Workspace {
 	return Workspace{
 		ID: ws.ID, Slug: ws.Slug, Name: ws.Name, Description: ws.Description,
 		IssueCount: ws.IssueCount, DiscussionCount: ws.DiscussionCount,
@@ -29,7 +19,7 @@ func workspaceDTO(ws *store.Workspace) Workspace {
 
 // GET /api/v1/workspaces → {"workspaces": [...]}
 func (h *handler) listWorkspaces(w http.ResponseWriter, r *http.Request) {
-	wss, err := h.store.ListWorkspaces(r.Context())
+	wss, err := h.listWorkspacesRead(r)
 	if err != nil {
 		h.storeError(w, err)
 		return
@@ -53,20 +43,20 @@ func (h *handler) createWorkspace(w http.ResponseWriter, r *http.Request) {
 	if !decodeBody(w, r, &in) {
 		return
 	}
-	input := store.WorkspaceInput{
+	input := legacycontract.WorkspaceInput{
 		Slug:        strings.TrimSpace(deref(in.Slug)),
 		Name:        strings.TrimSpace(deref(in.Name)),
 		Description: strings.TrimSpace(deref(in.Description)),
 	}
-	if fe := store.ValidateWorkspaceInput(input); fe.Any() {
+	if fe := legacycontract.ValidateWorkspaceInput(input); fe.Any() {
 		writeError(w, http.StatusUnprocessableEntity, "Validation failed.", fields(fe))
 		return
 	}
-	if _, err := h.store.CreateWorkspace(r.Context(), input); err != nil {
+	if _, err := h.createWorkspaceWrite(r, input); err != nil {
 		h.storeError(w, err)
 		return
 	}
-	ws, err := h.store.WorkspaceBySlug(r.Context(), input.Slug)
+	ws, err := h.workspaceBySlugRead(r, input.Slug)
 	if err != nil {
 		h.storeError(w, err)
 		return
@@ -76,7 +66,7 @@ func (h *handler) createWorkspace(w http.ResponseWriter, r *http.Request) {
 
 // GET /api/v1/workspaces/{slug} → {"workspace": {...}}
 func (h *handler) getWorkspace(w http.ResponseWriter, r *http.Request) {
-	ws, err := h.store.WorkspaceBySlug(r.Context(), r.PathValue("slug"))
+	ws, err := h.workspaceBySlugRead(r, r.PathValue("slug"))
 	if err != nil {
 		h.storeError(w, err)
 		return
@@ -86,7 +76,7 @@ func (h *handler) getWorkspace(w http.ResponseWriter, r *http.Request) {
 
 // DELETE /api/v1/workspaces/{slug} → 204 — contents included.
 func (h *handler) deleteWorkspace(w http.ResponseWriter, r *http.Request) {
-	if err := h.store.DeleteWorkspace(r.Context(), r.PathValue("slug")); err != nil {
+	if err := h.deleteWorkspaceWrite(r, r.PathValue("slug")); err != nil {
 		h.storeError(w, err)
 		return
 	}

@@ -1,5 +1,5 @@
-// Workspaces: GitHub-repository-like containers (see schemaDDL in
-// store.go). Every issue and discussion belongs to exactly one workspace; deleting a workspace cascades to its contents like a
+// Workspaces: GitHub-repository-like containers (see the frozen baseline in
+// database/legacyschema). Every issue and discussion belongs to exactly one workspace; deleting a workspace cascades to its contents like a
 // GitHub repository deletion. Design: docs/sketch/ja/workspaces.md.
 package store
 
@@ -7,45 +7,22 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"time"
 
-	"github.com/podhmo/go-classic-mpa-sample/internal/events"
+	"github.com/podhmo/go-classic-mpa-sample/internal/legacycontract"
+	"github.com/podhmo/go-classic-mpa-sample/liveupdates"
 	sqliteDriver "modernc.org/sqlite"
 	sqlite3 "modernc.org/sqlite/lib"
 )
 
-// ErrDuplicateSlug reports a workspace slug that is already taken (slugs
-// are unique — they are the URL path segment of the workspace).
-var ErrDuplicateSlug = errors.New("store: workspace slug already taken")
+// Frozen compatibility vocabulary lives in legacycontract. Aliases keep the
+// classic store API stable while API/CLI boundaries migrate to the owner.
+var ErrDuplicateSlug = legacycontract.ErrDuplicateSlug
+var ErrLastWorkspace = legacycontract.ErrLastWorkspace
 
-// ErrLastWorkspace reports a delete attempt on the only remaining
-// workspace — a tracker with no container cannot accept content.
-var ErrLastWorkspace = errors.New("store: cannot delete the last workspace")
+const DefaultWorkspaceSlug = legacycontract.DefaultWorkspaceSlug
 
-// DefaultWorkspaceSlug is the slug of the workspace the schema creates
-// and EnsureDefaultWorkspace re-creates when no workspace exists.
-const DefaultWorkspaceSlug = "default"
-
-// Workspace is a container of issues and discussions. IssueCount and
-// DiscussionCount are populated only by ListWorkspaces and the BySlug/ByID
-// lookups — 0 on a freshly created workspace or a WorkspaceRefBySlug lookup.
-type Workspace struct {
-	ID              int64
-	Slug            string
-	Name            string
-	Description     string
-	CreatedAt       time.Time
-	IssueCount      int
-	DiscussionCount int
-}
-
-// WorkspaceInput carries validated form values for creation. An empty Name
-// falls back to the slug (it is the display name, not the identity).
-type WorkspaceInput struct {
-	Slug        string
-	Name        string
-	Description string
-}
+type Workspace = legacycontract.Workspace
+type WorkspaceInput = legacycontract.WorkspaceInput
 
 // ListWorkspaces returns every workspace ordered by slug, each with its
 // issue and discussion counts populated.
@@ -127,7 +104,7 @@ func (s *Store) CreateWorkspace(ctx context.Context, in WorkspaceInput) (int64, 
 
 	res, err := tx.ExecContext(ctx,
 		"INSERT INTO workspaces(slug, name, description, created_at) VALUES(?, ?, ?, ?)",
-		in.Slug, name, in.Description, time.Now().UTC().Unix())
+		in.Slug, name, in.Description, sqliteNow())
 	if err != nil {
 		var sqliteErr *sqliteDriver.Error
 		if errors.As(err, &sqliteErr) && sqliteErr.Code() == sqlite3.SQLITE_CONSTRAINT_UNIQUE {
@@ -139,7 +116,7 @@ func (s *Store) CreateWorkspace(ctx context.Context, in WorkspaceInput) (int64, 
 	if err != nil {
 		return 0, err
 	}
-	if err := s.commitTx(ctx, tx, events.Change{Topic: events.WorkspacesTopic, Kind: events.KindNew, Target: id}); err != nil {
+	if err := s.commitTx(ctx, tx, liveupdates.Change{Topic: liveupdates.WorkspacesTopic, Kind: liveupdates.KindNew, Target: id}); err != nil {
 		return 0, err
 	}
 	return id, nil
@@ -174,7 +151,7 @@ func (s *Store) DeleteWorkspace(ctx context.Context, slug string) error {
 	if _, err := tx.ExecContext(ctx, "DELETE FROM workspaces WHERE id = ?", id); err != nil {
 		return err
 	}
-	return s.commitTx(ctx, tx, events.Change{Topic: events.WorkspacesTopic, Kind: events.KindDelete, Target: id})
+	return s.commitTx(ctx, tx, liveupdates.Change{Topic: liveupdates.WorkspacesTopic, Kind: liveupdates.KindDelete, Target: id})
 }
 
 // EnsureDefaultWorkspace creates the 'default' workspace, but only when
@@ -185,27 +162,27 @@ func (s *Store) EnsureDefaultWorkspace(ctx context.Context) error {
 	_, err := s.db.ExecContext(ctx, `
 INSERT INTO workspaces(slug, name, description, created_at)
 	SELECT 'default', 'default', 'Default workspace.', ?
-	WHERE NOT EXISTS (SELECT 1 FROM workspaces)`, time.Now().UTC().Unix())
+	WHERE NOT EXISTS (SELECT 1 FROM workspaces)`, sqliteNow())
 	return err
 }
 
 func scanWorkspaceRef(s scanner) (*Workspace, error) {
 	var w Workspace
-	var ts int64
+	var ts nullSQLiteTime
 	if err := s.Scan(&w.ID, &w.Slug, &w.Name, &w.Description, &ts); err != nil {
 		return nil, err
 	}
-	w.CreatedAt = time.Unix(ts, 0).UTC()
+	w.CreatedAt = ts.Time
 	return &w, nil
 }
 
 func scanWorkspace(s scanner) (*Workspace, error) {
 	var w Workspace
-	var ts int64
+	var ts nullSQLiteTime
 	if err := s.Scan(&w.ID, &w.Slug, &w.Name, &w.Description, &ts,
 		&w.IssueCount, &w.DiscussionCount); err != nil {
 		return nil, err
 	}
-	w.CreatedAt = time.Unix(ts, 0).UTC()
+	w.CreatedAt = ts.Time
 	return &w, nil
 }

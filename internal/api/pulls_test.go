@@ -15,14 +15,17 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
+	laraveldb "go.laravel.com/db"
+	"go.laravel.com/db/sqlite"
+
+	"github.com/podhmo/go-classic-mpa-sample/gitrepo"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 )
 
 // newPullServer boots the API over a store + a real git repo (main with
 // one commit, feat/x branched off it) and returns everything a test
 // needs.
-func newPullServer(t *testing.T) (*httptest.Server, *store.Store, *gitrepo.Repo) {
+func newPullRepo(t *testing.T) *gitrepo.Repo {
 	t.Helper()
 	dir := t.TempDir()
 	git := func(args ...string) {
@@ -54,14 +57,82 @@ func newPullServer(t *testing.T) (*httptest.Server, *store.Store, *gitrepo.Repo)
 	if err != nil || repo == nil {
 		t.Fatalf("gitrepo.Resolve: repo=%v err=%v", repo, err)
 	}
+	return repo
+}
+
+func newPullServer(t *testing.T) (*httptest.Server, *store.Store, *gitrepo.Repo) {
+	t.Helper()
+	repo := newPullRepo(t)
 	st, err := store.Open(filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatalf("store.Open: %v", err)
 	}
 	t.Cleanup(func() { st.Close() })
-	srv := httptest.NewServer(New(st, testToken, repo))
+	srv := httptest.NewServer(NewClassic(st, testToken, repo))
 	t.Cleanup(srv.Close)
 	return srv, st, repo
+}
+
+func TestPullsAPIUseLaravelModelsWhenDatabaseIsBound(t *testing.T) {
+	repo := newPullRepo(t)
+	database, err := laraveldb.Open(laraveldb.Config{URL: "sqlite:" + filepath.Join(t.TempDir(), "test.db")}, sqlite.Driver)
+	if err != nil {
+		t.Fatalf("db.Open: %v", err)
+	}
+	t.Cleanup(func() { database.Close() })
+	prepareAPIFixtureDatabase(t, database)
+	srv := httptest.NewServer(NewLaravel(testToken, repo, database))
+	t.Cleanup(srv.Close)
+
+	status, body := do(t, srv, "POST", "/api/v1/pulls", `{"base":"main","head":"feat/x","title":"model pull","body":"before"}`)
+	if status != http.StatusCreated {
+		t.Fatalf("create pull = %d %#v, want 201", status, body)
+	}
+	pr := body["pull_request"].(map[string]any)
+	id := int64(pr["id"].(float64))
+	path := fmt.Sprintf("/api/v1/pulls/%d", id)
+	if status, body := do(t, srv, "GET", "/api/v1/pulls", ""); status != http.StatusOK || len(body["pulls"].([]any)) != 1 {
+		t.Fatalf("list pulls = %d %#v, want one pull", status, body)
+	}
+	if status, body := do(t, srv, "PATCH", path, `{"body":"after"}`); status != http.StatusOK {
+		t.Fatalf("patch pull = %d %#v, want 200", status, body)
+	}
+	status, body = do(t, srv, "POST", path+"/comments", `{"body":"conversation"}`)
+	if status != http.StatusCreated {
+		t.Fatalf("create pull comment = %d %#v, want 201", status, body)
+	}
+	comment := body["comment"].(map[string]any)
+	commentID := int64(comment["id"].(float64))
+	commentPath := fmt.Sprintf("%s/comments/%d", path, commentID)
+	if status, body := do(t, srv, "PATCH", commentPath, `{"body":"edited conversation"}`); status != http.StatusOK {
+		t.Fatalf("patch pull comment = %d %#v, want 200", status, body)
+	}
+	if status, _ := do(t, srv, "POST", commentPath+"/hide", `{"reason":"spam"}`); status != http.StatusOK {
+		t.Fatalf("hide pull comment = %d, want 200", status)
+	}
+	if status, _ := do(t, srv, "POST", commentPath+"/unhide", `{}`); status != http.StatusOK {
+		t.Fatalf("unhide pull comment = %d, want 200", status)
+	}
+	if status, _ := do(t, srv, "DELETE", commentPath, ""); status != http.StatusNoContent {
+		t.Fatalf("delete pull comment = %d, want 204", status)
+	}
+	if status, body := do(t, srv, "POST", path+"/status", `{"status":"closed"}`); status != http.StatusOK {
+		t.Fatalf("close pull = %d %#v, want 200", status, body)
+	}
+	if status, body := do(t, srv, "POST", path+"/status", `{"status":"open"}`); status != http.StatusOK {
+		t.Fatalf("reopen pull = %d %#v, want 200", status, body)
+	}
+	if status, body := do(t, srv, "POST", path+"/merge", `{"method":"merge"}`); status != http.StatusOK {
+		t.Fatalf("merge pull = %d %#v, want 200", status, body)
+	} else if merged := body["pull_request"].(map[string]any); merged["status"] != "merged" {
+		t.Fatalf("merged pull status = %#v", merged)
+	}
+	if status, body := do(t, srv, "GET", path, ""); status != http.StatusOK || body["pull_request"].(map[string]any)["status"] != "merged" {
+		t.Fatalf("get merged pull = %d %#v", status, body)
+	}
+	if status, _ := do(t, srv, "DELETE", path, ""); status != http.StatusNoContent {
+		t.Fatalf("delete pull = %d, want 204", status)
+	}
 }
 
 func writeTestFile(path, content string) error {

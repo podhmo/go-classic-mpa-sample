@@ -1,0 +1,19 @@
+{{template "layout" .}}
+
+{{define "title"}}{{DeleteDiscussion .Discussion.ID}}{{end}}
+
+{{define "content"}}
+<div class="page-head">
+  <h1>{{DeleteDiscussion .Discussion.ID}}</h1>
+</div>
+
+<div class="card">
+  <p>{{DeleteConfirmHTML .Discussion.Title}}</p>
+  <p class="muted">{{DiscussionDeleteWarn}}</p>
+  <form method="post" action="{{routePath "discussions.destroy" "workspace" .Workspace.Slug "id" .Discussion.ID}}" class="form-actions">
+    {{csrfField}}
+    <a class="btn btn-quiet" href="{{routePath "discussions.show" "workspace" .Workspace.Slug "id" .Discussion.ID}}">{{BtnCancel}}</a>
+    <button type="submit" class="btn btn-danger">{{BtnDeleteDiscussion}}</button>
+  </form>
+</div>
+{{end}}

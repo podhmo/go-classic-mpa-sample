@@ -8,14 +8,14 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/podhmo/go-classic-mpa-sample/internal/api"
-	"github.com/podhmo/go-classic-mpa-sample/internal/store"
+	api "github.com/podhmo/go-classic-mpa-sample/internal/apiwire"
+	"github.com/podhmo/go-classic-mpa-sample/internal/legacycontract"
 )
 
 // ListIssues maps the filter onto the list endpoint's query parameters.
 // The API filters labels by name, so a LabelID filter resolves through
 // ListLabels.
-func (c *Client) ListIssues(ctx context.Context, f store.ListFilter) ([]*store.Issue, int, error) {
+func (c *Client) ListIssues(ctx context.Context, f legacycontract.ListFilter) ([]*legacycontract.Issue, int, error) {
 	q := url.Values{}
 	if f.Status != "" {
 		q.Set("status", f.Status)
@@ -34,7 +34,7 @@ func (c *Client) ListIssues(ctx context.Context, f store.ListFilter) ([]*store.I
 	}
 
 	return listWindow(ctx, f.Page, f.PerPage,
-		func(apiPage, apiPerPage int) ([]*store.Issue, int, error) {
+		func(apiPage, apiPerPage int) ([]*legacycontract.Issue, int, error) {
 			q.Set("page", strconv.Itoa(apiPage))
 			if apiPerPage > 0 {
 				q.Set("per_page", strconv.Itoa(apiPerPage))
@@ -45,7 +45,7 @@ func (c *Client) ListIssues(ctx context.Context, f store.ListFilter) ([]*store.I
 		})
 }
 
-func (c *Client) listIssuesPage(ctx context.Context, q url.Values) ([]*store.Issue, int, error) {
+func (c *Client) listIssuesPage(ctx context.Context, q url.Values) ([]*legacycontract.Issue, int, error) {
 	var res struct {
 		Issues []api.Issue `json:"issues"`
 		Total  int         `json:"total"`
@@ -53,14 +53,14 @@ func (c *Client) listIssuesPage(ctx context.Context, q url.Values) ([]*store.Iss
 	if err := c.doWorkspaceRecordEndpoint(ctx, "GET", c.wsPath("issues")+"?"+q.Encode(), nil, &res); err != nil {
 		return nil, 0, err
 	}
-	issues := make([]*store.Issue, 0, len(res.Issues))
+	issues := make([]*legacycontract.Issue, 0, len(res.Issues))
 	for _, i := range res.Issues {
 		issues = append(issues, issueFromDTO(i))
 	}
 	return issues, res.Total, nil
 }
 
-func (c *Client) GetIssue(ctx context.Context, id int64) (*store.Issue, error) {
+func (c *Client) GetIssue(ctx context.Context, id int64) (*legacycontract.Issue, error) {
 	var res struct {
 		Issue api.Issue `json:"issue"`
 	}
@@ -73,15 +73,15 @@ func (c *Client) GetIssue(ctx context.Context, id int64) (*store.Issue, error) {
 // ListComments reads comments off the detail endpoint — there is no
 // dedicated comments GET (cli-and-web-api.md: bundled with the issue).
 // A missing issue surfaces as *Error{Status:404} that satisfies
-// errors.Is(err, store.ErrNotFound).
-func (c *Client) ListComments(ctx context.Context, issueID int64) ([]*store.Comment, error) {
+// errors.Is(err, legacycontract.ErrNotFound).
+func (c *Client) ListComments(ctx context.Context, issueID int64) ([]*legacycontract.Comment, error) {
 	var res struct {
 		Comments []api.Comment `json:"comments"`
 	}
 	if err := c.doWorkspaceRecordEndpoint(ctx, "GET", c.wsPath("issues/")+fmt.Sprint(issueID), nil, &res); err != nil {
 		return nil, err
 	}
-	out := make([]*store.Comment, 0, len(res.Comments))
+	out := make([]*legacycontract.Comment, 0, len(res.Comments))
 	for _, cm := range res.Comments {
 		out = append(out, commentFromDTO(cm, issueID))
 	}
@@ -90,7 +90,7 @@ func (c *Client) ListComments(ctx context.Context, issueID int64) ([]*store.Comm
 
 // CreateIssue posts the issue; the server resolves the author from the
 // token, so authorID is ignored here.
-func (c *Client) CreateIssue(ctx context.Context, in store.IssueInput, _ int64) (int64, error) {
+func (c *Client) CreateIssue(ctx context.Context, in legacycontract.IssueInput, _ int64) (int64, error) {
 	var res struct {
 		Issue api.Issue `json:"issue"`
 	}
@@ -103,7 +103,7 @@ func (c *Client) CreateIssue(ctx context.Context, in store.IssueInput, _ int64) 
 	return res.Issue.ID, nil
 }
 
-func (c *Client) UpdateIssue(ctx context.Context, id int64, in store.IssueInput) error {
+func (c *Client) UpdateIssue(ctx context.Context, id int64, in legacycontract.IssueInput) error {
 	labelIDs := in.LabelIDs
 	if labelIDs == nil {
 		// JSON null means "leave labels unchanged" to the API, but the
@@ -169,8 +169,8 @@ func (c *Client) SetCommentHidden(ctx context.Context, issueID, commentID int64,
 		body, nil)
 }
 
-func issueFromDTO(i api.Issue) *store.Issue {
-	out := &store.Issue{
+func issueFromDTO(i api.Issue) *legacycontract.Issue {
+	out := &legacycontract.Issue{
 		ID: i.ID, Version: i.Version, Title: i.Title, Body: i.Body, Status: i.Status,
 		Author:    userFromDTO(i.Author),
 		CreatedAt: parseTime(i.CreatedAt), UpdatedAt: parseTime(i.UpdatedAt),
@@ -181,8 +181,8 @@ func issueFromDTO(i api.Issue) *store.Issue {
 	return out
 }
 
-func commentFromDTO(c api.Comment, issueID int64) *store.Comment {
-	return &store.Comment{
+func commentFromDTO(c api.Comment, issueID int64) *legacycontract.Comment {
+	return &legacycontract.Comment{
 		ID: c.ID, Version: c.Version, IssueID: issueID, Body: c.Body,
 		Author:     userFromDTO(c.Author),
 		CreatedAt:  parseTime(c.CreatedAt),
@@ -191,20 +191,20 @@ func commentFromDTO(c api.Comment, issueID int64) *store.Comment {
 }
 
 // moderationFromDTO maps the shared moderation triple the DTOs carry
-// inline (edited_at / hidden / hidden_reason) onto store.Moderation.
-func moderationFromDTO(hidden bool, reason string, editedAt *string) store.Moderation {
-	m := store.Moderation{Hidden: hidden, HiddenReason: reason}
+// inline (edited_at / hidden / hidden_reason) onto legacycontract.Moderation.
+func moderationFromDTO(hidden bool, reason string, editedAt *string) legacycontract.Moderation {
+	m := legacycontract.Moderation{Hidden: hidden, HiddenReason: reason}
 	if editedAt != nil {
 		m.EditedAt = parseTime(*editedAt)
 	}
 	return m
 }
 
-func userFromDTO(u *api.User) *store.User {
+func userFromDTO(u *api.User) *legacycontract.User {
 	if u == nil {
 		return nil
 	}
-	return &store.User{ID: u.ID, Name: u.Name}
+	return &legacycontract.User{ID: u.ID, Name: u.Name}
 }
 
 func parseTime(s string) time.Time {

@@ -1,22 +1,64 @@
 # 決定事項（Decisions）
 
+## Laravel Go らしいリアーキテクチャ方針（2026-12-09）
+
+- **PR #158 は Laravel Go 導入の第一段階として扱い、次は skeleton layout / resource-oriented handlers / services/actions へ寄せる**: 詳細な計画は `docs/sketch/ja/laravel-go-rearchitecture.md` を正とする。`internal/laravelapp` の monolith を behavior unchanged で `bootstrap/`、`routes/`、`handlers/`、root `resources/` へ分けてから、persistence/auth/API の ownership を再設計する。
+- **既存の cost-aware な判断は固定扱いしない**: Laravel ORM/model、users/sessions/password hash、JSON API、`/static/` の owner についての従来判断は再検討対象。ただし即時撤回ではなく、構造移行後に schema conversion matrix と compatibility contract を作って判断する。
+- **services/actions は薄い wrapper を量産せず noisy multi-step operationだけを actions に置く**: pull merge/repair/statusや pull comment anchorのように git/persistence/validationを跨ぐ処理は `actions/` へ寄せる。single persistence mutationとrenderだけの edit/delete/hide には action層を作らない。strangler期間の store/git/hub construction は API/static/seed/watchも使う infrastructure compositionなので `cmd/zatudan` に残し、persistence移行後に再評価する。
+- **legacy browser session から Laravel session への upgrade bridge は撤回する**: zatudan は未リリースの local appで、greenfieldでLaravel Goを使っていたら存在しない互換層だったため、`support/authbridge` と logout時の legacy session cleanup を production から削除する。legacy `session` cookieは認証しない stale cookieとして扱い、legacy `sessions` tableはclassic comparison corpusとschema owner移行が残る間だけ残す。
+- **persistence/auth は Laravel model/auth/session を目標に移行し、timestamp を先に Laravel compatible datetime text へ正規化する**: cost を考慮しないリアーキテクチャ方針に基づき、`internal/store` の integer unix timestamp と hand-written SQL を長期維持する前提を撤回する。argon2id → bcrypt は login-time migration、legacy browser session は Laravel session への橋渡し middlewareで移行する。詳細な変換 matrix は `docs/sketch/ja/laravel-go-persistence-auth.md` を正とする。
+- **Laravel session encryption key は `APP_KEY` 優先・未設定時は per-database key file**: zatudan は `.env` 前提のhosted appではなく裸のlocal serverとして起動できる必要がある。`<db>.key` を0600で初回生成し、再起動で login session が消えることを避ける。keyはDBに保存しない。
+- **古典的 SSR とモダンブラウザ機能の利用だけは維持する**: Inertia/React へ寄せることは laravel-go らしさの目標に含めない。no-JS PRG、`X-Partial` fragment、SSE invalidation、View Transitions、Speculation Rules は保持する。
+- **application code は root package 側へ寄せ、infrastructure は必要な間 `internal/` に残せる**: upstream skeleton は root `bootstrap/routes/handlers/models/services/resources` を前提とする。persistence 実装や git infrastructure を `internal` に残すことと、Laravel application code 全体を `internal/laravelapp` に閉じ込めることは分けて考える。
+
+- **resource mutationと `changes` hintは Laravel transaction callback ctxでatomicに書く**: legacy storeの `commitTx` を写すのではなく、移行したresourceでは `model.Create/Delete` などと `changes` insertを同じ `db.TransactionWithAttempts` に入れる。最初の適用は browser workspace create/delete。`changes` はSSE invalidation hintのwrite-through logであり、framework eventへ分離しない。
+- **optimistic concurrencyは unconditional model writeへ退化させない**: versioned resourceをLaravelへ移すとき、`WHERE version = expected` を失う `model.Save` だけでは legacy contractを保てない。labelのようにconditional updateが必要な場所では Laravel query builderを使い、missing rowとversion conflictを区別する。
+
+## production service/bootstrap ownership（2026-12-09）
+
+- **SSE invalidation hubは `services.New` が構築するshared serviceにする**: upstream `services.md` はstartup時に一度構築するshared in-process stateを `Services` に置く指針で、`internal/events.Hub` はmutex付きのin-process fan-outなので正にこの形状である。bootstrap/cmdがhubを外部注入する必要はなく、cmdはapp構築後に `services.From(app.Context(ctx)).Hub` をwatcherへ渡す。
+- **`internal/events` はupstreamのframework event/listenerと同一概念に寄せない**: zatudanのhubは `changes` tableをwrite-through logとするSSE invalidation hint配送で、upstream `events/` + `listeners.All` + `event.Dispatch` のdomain event機構ではない。古典的SSR + SSE invalidationを固定軸にする以上、このcontractはframework eventへ分離しない。
+- **pull git repoのconstructionはcmd/bootstrap境界に残す**: `-repo` flag、`-db`近傍auto-detect、`off`、explicit pathのstartup errorはprocess CLI contractで、`services.New`はerrorを返せずenvしか読まないupstream shapeに乗らない。accessは引き続き `services.From(r).Pulls` に統一するが、optionalな外部serviceとしてbootstrapが `Pulls` fieldへ注入する。
+- **`services.New` はupstreamと同じ2引数shapeへ戻し、variadic dependency hackを撤去する**: pull repoだけ必要なbootstrap closureが `services.New` の返り値へ `Pulls` を代入する。integration実装は `internal/gitrepo` ownerに残し、`services` がinterfaceを通して依存する方向は変えない。
+- **pull repo interfaceは `services` packageに置かずintegration owner側へ寄せる**: upstream `services.md` は `services/` をthin wiringに保ち、integration interfaceはintegration package側へ置く例を示す。zatudanでもpull workflowが必要とするgit operation集合は `internal/gitrepo.PullOperations` が持ち、`services` はfield typeとして参照するだけにする。construction境界を変えないまま、action/handlerが `services` をinterface定義のためだけにimportする依存は外す。
+
+## bootstrap constructor surface（2026-12-09）
+
+- **upstream skeleton の正は no-argument `bootstrap.Options()` であり、zatudan の constructor inventory を static baseline / production composition / test-comparison / storybook に分ける**: `bootstrap.Options()` はstatic wiringだけのupstream shapeとして公開し、production は `OpenDatabase` + `NewServer(ServerDependencies{Database, Repo, APIToken})`、test/comparison は caller-supplied fallbackを受け取る `NewComparison` / `NewComparisonWithDatabase`、storybook fixture は `NewStorybook` / `NewStorybookWithBasePath` を使う。generic な `New` / `NewWithDatabase` は production constructor に見えるため残さない。
+- **`startupDependencies` から `Legacy` を外し、production web routesは `routes.Web` のplain functionへ寄せる**: production の startup input は database、pull repo、API handlerだけに縮める。styled/static fallbackはconstructor injectionではなく、`support/fallback.WithStatic(fallback.NotFound())` として production route table側に静的合成する。app内fallbackはrequest contextの `services.From` からpull nav有無を読み、outer trailing-slash compatibility pathだけがLaravel service scopeを持たないためbool注入の `fallback.NotFoundHandler` を使う。comparison fallbackは routes wiringへ入る必要は残るが、bootstrap の production dependency struct ではなく comparison constructorの明示引数として扱う。
+- **`cmd/zatudan init` は `bootstrap.PrepareDatabase` を呼び、app constructorをmigration side effectのために組み立てない**: `PrepareDatabase` はper-database app keyの存在保証とLaravel-owned migrationだけを行い、database pool ownershipはcallerに残す。これに合わせて `laravel_sessions` migrationもframeworkのconfig-dependent helperではなくexplicit table nameで書き、app contextなしのoperational migrationで同じDDLになるようにした。
+- **storybook fixture constructorはcomparison fallbackを受け取らない**: `NewStorybook(repo, database)` / `NewStorybookWithBasePath(repo, database, basePath)` はUI fixture専用で、unmatched routeはplain 404に固定する。classic corpusとの比較が必要なtestだけが `NewComparison*` へfallbackを渡す。
+- **no-argument `bootstrap.Options()` はstatic baselineとして成立させ、production固有差分だけ `NewServer` に残す**: `/static/` exact embedded asset servingはstdlib handler ownershipを保ったままproduction route tableの静的合成へ移せた。driver/migrationsもDB有無でconditionalにせずstatic wiringへ置く。一方 `/api/v1` frozen adapterは「token発行後はrestartまでremountしない」startup semantics、pull repoは `-repo` flag/auto-detect/error policyを持つprocess startup input、database poolはlegacy baselineと `sqlite::memory:` test doubleを同じpoolへ載せるownershipなので、production compositionはframeworkのenv-only configだけでは解決できない。middleware/error rendering/view funcs/production `routes.Web` は `Options()` 側の静的 wiringとし、zatudan固有の残りはcmd/bootstrap境界に明示する。
+- **zatudan config customizationはprebuilt `Config`ではなく `Configure` hookへ置く**: upstream `laraveltest` が `APP_ENV` 等をoverrideしてからconfigをbuildできるよう、`Options.Config` はnilにする。zatudanは `APP_ENV` 未指定時だけlocalへ倒し、explicit `APP_ENV`/`APP_DEBUG` はframeworkどおり尊重する。session cookie/lifetime、database session table、per-database fallback key、storybook base pathは `Configure` compositionで適用する。
+- **`database/seeders` は `laravel.Seeder` registryを持ち、`bootstrap.Options()` へ登録する**: production startupはstore.Open-style operational contractのためmaster dataを自動適用し続けるが、test/db:seedからは `master` / `demo` のnamed seederとして呼べるようにする。demo dataはopt-inのまま `SeedOnce("master")` には含めない。
+- **`tests.New` はcanonical production routeのfeature test baselineとし、compatibility boundaryはcustom harnessへ残す**: trailing slash preservation、outer stdlib API adapter、classic comparison corpus、pull repo startup overrideは `bootstrap.Options()` のstatic baselineに乗らない。`/workspaces` のようなcanonical routeとfragmentは `laraveltest` assertionへ順次移し、legacy contract専用testまで置き換え対象を広げない。
+- **form/CSRF/auth testの移行境界はrequest headerとpersistence要件で分ける**: canonical form validationはwebtestの `Sec-Fetch-Site: same-origin`・redirect追跡・session error bag assertionに乗るため `_token` scrapingをやめて移す。CSRF negativeはcross-site contractとして `WithHeader("Sec-Fetch-Site", "cross-site")` にreframeできるが、fetch metadata欠落そのものを意図するtestはcustom harnessに残す。register/login/logoutのbrowser flowはfactory userとcookie assertionで順次移せる一方、file DB restart、remember cookieの永続性、legacy fallback/current user互換は `laraveltest` のin-memory isolated DB/static baselineに乗らないのでcustom harnessへ残す。
+- **`zatu` local backendはlegacy storeをembedせず production load/actionでfrozen CLI contractを満たす**: localBackendは全Backend methodを実装済みなのでwide embedded fallbackは削除する。direct DB open時のschema side effectも `store.FromDB` ではなく `migrations.All` のLaravel migration chainとし、legacy `sessions` tableをrepair/sweepしない。CLI output/input DTOはfrozen `legacycontract` のままだが、production persistence semanticsはserverと同じmodel/actionへ揃える。
+- **`zatu` local command testsはdefault production backendを使い、classic storeはfixture setup専用に寄せる**: localOptionsが `store.Open` backendを注入しているとCLIの本番経路を検証できない。output/error contractは同じfrozen vocabularyなので、command testsはdefault localBackend seamを固定して回し、差分が出たものだけ個別にlegacy compatibilityかproduction semanticsかを判断する。
+- **`/api/v1` wire handlerはproduction/classic constructorを同居させ、package splitは現時点で行わない**: `internal/api` は既に `internal/store` へpackage dependencyを持たず、productionは `NewLaravel` + `internal/laravelapi` adapters、classic comparisonは `NewClassic` + `ClassicStore` adaptersというconstructor boundaryに縮まっている。完全分離には6つのnarrow backend interfaceのexportかtest package移動が必要で、frozen wire handlerを2箇所から正確に共有する利点より churn が大きい。代わりにclassic専用contract名を `ClassicStore` へ明示し、未使用のhandler `store` fieldを残さない。
+
 ## Laravel shell home/locale slice（2026-12-09、Laravel Go 移植実験）
 
 - **`/` と `/locale` の production ownership は Laravel front controller に移す**: root は default workspace → first workspace → `/workspaces` の redirect、`/locale` は normalized lang cookie + same-origin Referer への 303 を legacy と同じにする。legacy 側 implementation は direct mount/storybook 互換のためまだ残す。
 - **stateless redirect endpoint では Laravel session/CSRF middleware を外す**: web middleware group に入れただけの GET redirect でも `zatudan_laravel_session` と `XSRF-TOKEN` が新規発行され、legacy にない Set-Cookie になった。`/`` と `/locale` は `StartSession` / `ValidateCSRFToken` を外し、`lang` cookie だけを返す。
 - **locale normalize rule は legacy catalog 側の helper を共有する**: Laravel 側へ `en`/`ja` list を写さず、`legacyweb.NormalizeLang` を使う。plaintext cookie contract は `EncryptCookies` の `lang` exception が既に担う。
 
+## legacy browser fallback解体の終了条件（2026-12-09、Laravel Go リアーキテクチャ）
+
+- **productionのlegacy browser fallbackはstyled 404だけのnarrow adapterとして解体完了とみなす**: workspaceless compatibility redirectはLaravel handler、browser resource pageはLaravel routes、`/static`は `resources` + `bootstrap.MountStatic`、`/api/v1`は `internal/api` + `bootstrap.MountAPI` へ分離済み。`web.NewFallback` が残るのはstyled 404とstdlib trailing slash/405 semanticsを保つためで、browser feature ownershipではない。
+- **classic `internal/web` renderer/template/storyはproduction fallbackではなくcomparison corpusとして残す**: unified storybookのclassic laneとlegacy contract testが参照する。削除はLaravel側のUI coverageがclassic corpusを不要にすると判断できたときの別タスクとし、リアーキテクチャ上のproduction構造からは切り離されたものとして扱う。
+
 ## Laravel shell/static/API boundary（2026-12-09、Laravel Go 移植実験）
 
 - **home と `/locale` は Laravel へ移す**: どちらも browser shell の small endpoint で、workspace lookup、Referer sanitization、plaintext lang cookie の parity を feature test で固定できる。legacy 側実装は strangler 期間の direct mount/storybook 互換のため一旦残す。
-- **`/static/` は legacy/stdlib ownership に残す**: 現行実装は embedded asset、exact path allowlist、content hash query、immutable cache、ETag/304、gzip variant、`application/speculationrules+json` を組み合わせている。Laravel の public directory serving は物理ファイル前提でこの契約をそのまま担わず、framework route へ移しても薄い wrapper 以上の価値がない。
+- **`/static/` の asset ownership は root `resources` へ移し、serving は framework外のstdlib handlerに残す**: 現行実装は embedded asset、exact path allowlist、content hash query、immutable cache、ETag/304、gzip variant、`application/speculationrules+json` を組み合わせている。Laravel の public directory serving は物理ファイル前提でこの契約をそのまま担わないため framework route化はしないが、legacy browser fallbackの所有物ではなく `resources.StaticHandler` + `bootstrap.MountStatic` に分離する。
 - **JSON API は Laravel へ移さず `internal/api` ownership に残す**: `/api/v1` は token auth、versioned wire contract、JSON error shape、CLI client compatibility を持つ大きな surface で、browser MPA 移行の検証対象ではない。Laravel API routes の JSON error rendering が使えるとしても、移行コストに対して実験上の新情報が少ない。
-- **404 fallback は static/API が legacy に残る間は legacy shell ownershipに残す**: `route.Handle("/{fallback...}", legacy)` は temporary scaffold ではなく、stdlib mux の trailing slash/405/styled 404/static/API contract を保つ adapter と位置付ける。migrated Laravel route 自体が返す framework generic error page は別途 error page parity slice で扱う。
+- **404 fallback は legacy shell ownership、`/api/v1` composition は bootstrap infrastructure ownershipに分ける**: `web.NewFallback` は styled 404だけを持ち、`bootstrap.MountStatic` / `bootstrap.MountAPI` が `/static` と `/api/v1` をそれぞれのownerへ先回ししてからlegacy fallbackへ渡す。`route.Handle("/{fallback...}", infrastructure)` は stdlib mux の trailing slash/styled 404/static contractを保つ adapterで、migrated Laravel route自体の error page parityは別途扱う。
 
 ## Laravel pulls legacy browser cleanup boundary（2026-12-09、Laravel Go 移植実験）
 
 - **browser `/pulls` routes は Laravel 専有にし、legacy の pulls HTML handlers/routes/templates/renderers/stories は削除する**: production は必ず `laravelapp.FrontController` 経由なので、legacy fallback 側へ同じ path を残す必要はない。legacy handler を直接立てた test/storybook mount では `/pulls` が 404 になることを明示的に固定する。
-- **API/CLI ownership は変更しない**: JSON API は legacy handler 内で mount された `internal/api`、CLI は `internal/client` 経由のまま。`internal/web.Store` に PR methods が残るのは browser のためではなく、`api.New(st, ...)` へ同じ interface 値を渡している静的型制約のため。分離するかは残存 shell/static/API 境界の判断へ送る。
+- **API/CLI ownership は `internal/api` / `internal/client` に残し、mountだけ legacy handler から分離する**: JSON API wire contractは変えないが、production compositionでは `bootstrap.MountAPI` が `api.New(st, ...)` をlegacy fallbackの前に置く。`internal/web.Store` にPR methodsが残るのは full classic comparison corpus側の制約で、production fallbackの所有物ではない。
 - **diff parsing/annotation は package 抽出せず Laravel 側を唯一の実装にする**: API diff endpoint は raw diff を返し HTML 行分解を使わないため、共有化の利用者がいない。legacy 側 copy だけを消し、`splitUnifiedDiffs` の order regression test は Laravel package へ移した。
 - **`navWorkspace` は unscoped markdown preview 用に残し、default workspace 優先へ修正する**: pulls pages からの利用は消えたが `/preview` が使う。comment と実装が食い違っていた bug #44 はこのタイミングで解消する。
 
@@ -38,9 +80,9 @@
 
 ## Laravel auth/session ownership（2026-12-05、Laravel Go 移植実験）
 
-- **strangler 期間の認証 system of record は legacy `users`/`sessions` に残す**: Laravel `auth.Session` と ORM users へ移すには password hash 形式（argon2 → bcrypt）と session schema の同時移行が必要で、fallback 側と login state が分かれる。Laravel 側は `/login`/`/logout` の browser route と view だけを持ち、credential check・session issuance/revocation は `internal/store` の既存 API を使う。
-- **最初の auth slice は login/logout**: session 表示は workspace slice で済んでおり、register より小さく session 発行・safe next redirect・revocation・CSRF を検証できる。register は残課題。
-- **shared cookie contract は変えない**: `session` は plaintext、HttpOnly、SameSite=Lax、Secure なし、browser-session cookie。Laravel `EncryptCookies` 例外のままにし、legacy/laravel どちらの renderer でも同じ login state を表示する。
+- **strangler 期間の認証 system of record は Laravel `auth.Session` へ移す**: 以前は legacy `users`/`sessions` に残す判断だったが、bcrypt login-time migrationと `authbridge` による既存 session upgradeができたため撤回する。users table自体は共有しつつ、browser login stateは Laravel sessionを authoritativeにする。legacy `sessions` tableは移行期間の読み捨て用にだけ残る。
+- **login/register/logout は Laravel session を直接発行・失効させる**: credential verification/user creationだけは users tableを持つ legacy store経由に残るが、成功後は `model.Find[models.User]` で password hash込みの modelを読み、`auth.Login` する。logoutは `auth.Logout` に加えて残存 legacy cookie/sessionを cleanupする。
+- **browser login cookie contract は Laravel encrypted session idへ変わる**: legacy plaintext `session` cookieは新規発行しない。`zatudan_laravel_session` は encrypted session idで、session payloadは database driver使用時 `laravel_sessions` tableに入る。再起動後も復号できるよう keyは `APP_KEY` または per-database key fileを使う。既存 plaintext cookieを持つ browserは `authbridge` が一度だけ Laravel sessionへ upgradeし、legacy cookieを失効させる。
 
 ## Laravel issues list scope（2026-12-05、Laravel Go 移植実験）
 
@@ -102,7 +144,7 @@
 - **ラベル取得**: issue一覧に対し `IN (?,?,...)` のグループ化クエリ1本で付与（N+1 回避）。
 - **web.Store**: `internal/web` が9メソッドのインターフェースを定義し `*store.Store` が構造的に充足。テストは map ベース fake。
 - **環境変数**: `ISSUES_ADDR` / `ISSUES_DB`（フラグ `-addr`/`-db` が優先）。
-- **静的ファイル**: `internal/web/static/` を `embed.FS` + `http.FileServerFS` で `/static/` 配信。
+- **静的ファイル**: `resources/static/` を `embed.FS` + exact-path stdlib handlerで `/static/` 配信。
 - **サーバータイムアウト**: ReadHeader 10s / Read 15s / Write 15s / Idle 60s。
 - **remote client timeout**: `client.HTTPClient` は 30s の `http.Client.Timeout` を持つ。これは response body 読み取りまで含む全体 deadline で、応答を開始した長大な diff/markdown も 30s で打ち切る。CLI が無応答サーバーへ固まらないことを優先し、長時間転送が必要なら用途別 client を分ける。
 - **merge 後の pin 更新失敗**: git 側 merge は既に確定しているため API/CLI/web は merge 自体を成功として扱い、pin 更新失敗だけを観測可能にする。web/API はサーバーログ、CLI は stderr warning に出し、close 時の pin 更新失敗は archived SHA が壊れるため従来通りエラーにする。
@@ -995,9 +1037,9 @@ go-spa-sample#23 で修正された SPA 側の comment mutation regression を M
 ## Laravel auth slice は login/logout/register の browser routeだけを移す（2026-12-05）
 
 - **users/sessions/password hash は legacy store に残す**: Laravel Go 標準 auth へ寄せると password hash 形式と session schema を同時移行する必要があるため、strangler 期間は Laravel が browser route/view/CSRF だけを所有し、credential check・user creation・session issuance/revocation は legacy store API を呼ぶ。
-- **register の入力 contract は legacy と同じ境界値にする**: name は trim して100文字まで、password は Unicode rune で8–256文字、duplicate name は store の case-insensitive な一意制約に任せる。境界値は `internal/web` の exported constant を Laravel validation から参照し、2箇所で数値を写さない。
+- **register の入力 contract は Laravel/bcrypt 側へ寄せ、旧256 rune上限は撤回する**: name は trim して100文字まで、password は Unicode rune で8文字以上かつ bcrypt が扱える72バイト以内、duplicate name は store の case-insensitive な一意制約に任せる。文字数上限とバイト数上限は別物なので、Laravel validation では `rule.Min` に加えて `hash.Password` を使う。
 - **register validation error は Laravel の redirect-back + old input に寄せる**: legacy は422即時描画だったが、login slice で採用した Laravel 側 contract と揃える。framework は raw request input を flash するため、name は trim 後、next は sanitize 後だけを handler から flash し直す。password は framework の standard excluded fieldなので session/old input に残さない。
-- **register 成功は即時 login 状態を作る**: legacy と同じく argon2 hash で user を作り、fresh session row を発行し、plaintext `session` cookie（HttpOnly、SameSite=Lax、Secureなし、browser-session cookie）を返して safe same-site `next` へ303する。unsafe/empty next は `/issues`。
+- **register 成功は即時 login 状態を作る**: 新規 user は Laravel compatible な bcrypt hash（`$2y$`、cost 12）で作り、fresh legacy session row を発行し、plaintext `session` cookie（HttpOnly、SameSite=Lax、Secureなし、browser-session cookie）を返して safe same-site `next` へ303する。unsafe/empty next は `/issues`。
 
 ## discussions list も issues list と同じ invalidation-only live update にする（2026-12-05）
 
@@ -1128,7 +1170,7 @@ store 側は create/delete だけでなく、list row に表示される title/c
 ## Laravel error page parity slice（2026-12-09、Laravel Go 移植実験）
 
 - migrated Laravel route の browser HTML error は `web.Errors.Render` で legacy styled error page へ寄せる。`errors/4xx.html` などの automatic error view は `web.ErrorPage` だけを受け取り、legacy が持つ localized heading/message と login user header を application data として組み立てられないため採用しない。
-- error page data は legacy と同じく workspace nav state を持たず、site header は anonymous/error context 相当にする。ただし legacy `renderError` と同じく有効な legacy session user だけは header に保持する。locale は cookie/Accept-Language から解決し、404/409/422/413/500 の基準 copy を localized catalog から取る。
+- error page data は legacy と同じく workspace nav state を持たず、site header は anonymous/error context 相当にする。ただし legacy `renderError` と同じく authenticated user だけは header に保持し、解決は Laravel `auth.ID` を優先して legacy session lookupへ fallbackする。locale は cookie/Accept-Language から解決し、404/409/422/413/500 の基準 copy を localized catalog から取る。
 - domain-specific error copy は handler で文字列化せず、message key と cause を持つ `localizedError` で error chain に運ぶ。pulls の duplicate/same-ref/version/transition/merge/pin/anchor errors と、shared optimistic-concurrency missing token、representative 400系（status/hide/archive/id/answer）を exact legacy copy へ寄せる。残りの 400/403 は status か public message の generic copy に留める。
 - validation `InputError` は custom error renderer へ回さず framework の redirect-back handling に任せる。form validation を styled 422 page にすると既存 no-JS PRG/flash contract を壊すため、error parity の対象は handler が明示的に abort/fail した page-level error に限る。
 - `ExpectsJSON` は framework default の JSON error に任せる。JSON API は引き続き legacy `/api/v1` ownership であり、この custom renderer は browser HTML surface の parity 用である。CSRF mismatch の `X-CSRF-Error` のような error header は custom render 側で保持する。
@@ -1141,3 +1183,1046 @@ store 側は create/delete だけでなく、list row に表示される title/c
 - 技術的に conversion は可能だが、採用判断にはならない。store の核心は単純 CRUD ではなく、optimistic concurrency の conditional update、moderation timestamp state machine、merge reservation lease、label join/aggregation、search query、mutation と `changes` hint の atomic transaction、cross-process CLI watcher を含む。これらは model へ移しても raw SQL/query builder か専用 transaction 設計が残り、ORM の boilerplate 削減効果が薄い。
 - partial migration も採用しない。Laravel DB connection と既存 store pool が分かれると mutation と `changes` hint を同じ transaction に入れられず、`db.From(ctx)` 前提へ store 全体を再設計する必要がある。users/sessions/password hash を legacy store に残す既決定とも依存が強く、workspaces/labels だけ model 化する利益より ownership の混在が増える。
 - 将来再検討する場合の入口は、全 timestamp column の canonical text datetime conversion と `TimePrecision=time.Second` 相当の方針を決めたうえで、依存の少ない read model から試すこと。ただし現行の strangler/MPA migration 完了後も、`internal/store` を thin service として残す構成を既定とする。
+
+## Laravel ORM/model 非移行判断は撤回し、production persistence は model/action へ寄せる（2026-12-09）
+
+- 同日の「system of record は既存 `internal/store` に残し、Laravel ORM/model へは移行しない」判断は、このリアーキテクチャ方針に従って撤回する。users/workspaces/labels/issues/discussions/pulls/API tokens/changes の production read/write は `models`、`actions`、`support/*load`、Laravel query builder へ移した。
+- `internal/store` は production の service registry から外れ、classic comparison corpus、legacy schema baseline、API/CLI test compatibility adapter として残る。production runtimeが直接store writeへfall backするのは、Laravel database bindingを持たないstandalone/test構成だけに限る。
+- timestamp text変換、conditional update、`changes` hintのatomic write、merge reservationはraw SQL/query builderを併用しながらLaravel transaction上に置く。ORMへ寄せられない部分を理由に全体をlegacy storeへ残す判断はしない。
+
+## production schema bootstrap は Laravel migrations を正とし、legacy sessions は production から drop する（2026-12-09）
+
+- `bootstrap.OpenDatabase` は legacy store migrationを直接呼ばず、Laravel migration tableで記録される `SchemaBaseline` だけを先に実行する。baselineは既存DB互換のため legacy `user_version` chainへdelegateする `NoTransaction` migrationであり、今後のschema変更はこのchainへ足さず forward-only Laravel migrationとして書く。
+- framework table migrationはapplication configをcontextから読むことがあるため、bootstrap段階ではdomain baselineだけを実行し、`laravel.New` 後のstartup migrationで残りを実行する。session tableは `SESSION_TABLE=laravel_sessions` のconfig反映後に作る。
+- production browser authはLaravel sessionのみなので、legacy `sessions` tableはstartup migrationでdropする。classic comparison corpusが同じDB fileを直接 `store.Open` した場合だけ、`store.FromDB` がlegacy session schemaをrepairする。productionの `store.FromMigratedDB` はlegacy session sweepをしない。
+
+## legacy schema baseline は root `database/legacyschema` へ移し、`internal/store` は schema owner にしない（2026-12-09）
+
+- legacy `user_version` migration chainとsquashed DDLを `internal/store` から root `database/legacyschema` へ移した。productionのLaravel baseline migrationとclassic comparison corpusの両方が同じ frozen baseline を呼ぶが、DDLのownerはpersistence implementationではなくdatabase packageである。
+- このchainは frozen baseline とし、今後のschema変更は `database/migrations` のforward-only Laravel migrationへ書く。migration内部testもlegacyschema packageへ移し、store testは公開済みschema versionだけを確認する。
+- legacy `sessions` repairだけはcomparison corpus用の別入口 `EnsureLegacySessions` に残す。production migrationはbaseline後にtableをdropし、このrepair pathを通らない。
+
+## opt-in demo data も root `database` 側へ移し、production は store seeding を呼ばない（2026-12-09）
+
+- demo issues/comments/discussions/demo user はmaster dataではないが、schema/store implementationでもない。plain-SQL corpusを `database/demoseed` へ移し、production entry pointは `database/seeders.EnsureDemoData` とする。
+- classic comparison corpusとの重複を避けるため、`Store.SeedDemoData`/`SeedCategories` はthin wrapperとして残す。production startup/initはlegacy store methodを通らず、Laravel database contextから `EnsureDemoData` を呼ぶ。
+- demo corpusは複雑なnested fixtureと固定された相対timestampを持つため、model factory化よりも明示的なSQL corpusを優先する。master dataは引き続き `EnsureMasterData`、demo dataはopt-in `EnsureDemoData` と責務を分ける。
+
+## database factories は test/future fixture の既定にし、fixed demo corpusとは分ける（2026-12-09）
+
+- upstream skeletonの `database/factories` を採用し、User/Workspace/Issue/Discussion/thread/reply/label/pull/pull commentのfactoryを置く。factoryの親子関係はmodelの `belongs_to` relationshipを正にし、必要なchild modelには対応するrelationship fieldを持たせる。
+- factoryは主にtestと将来の柔軟なfixture生成の既定である。deterministicなmaster data、fixed timestampを持つopt-in demo corpus、classic comparison corpusのlegacy contract fixtureまで一律に置き換えない。新規のLaravel側testでは生SQLやlegacy `Store` helperよりfactoryを優先する。
+
+## production JSON API の constructor は Laravel database 専用にする（2026-12-09）
+
+- `/api/v1` は引き続き `internal/api` のmachine-facing compatibility surfaceだが、production compositionでは `api.NewLaravel` を使い、legacy `Store` をconstructorへ渡さない。API内部のmodel/action/query-builder分岐はdatabase bound経路だけがproductionで使われる。
+- classic standalone/direct mount向けには `api.NewClassic` を残す。これはcomparison corpusであり、productionの正ではない。transitionalだった `internal/web.WithDatabase` bridgeは利用箇所がなく、classic appをproduction persistenceへ半分接続するだけの中途半端な境界なので撤去する。
+
+## production bootstrap は legacy Store を組み立てない（2026-12-09）
+
+- `bootstrap.OpenDatabase` は Laravel database handleとbaseline migrationだけを返し、legacy `*store.Store` をfieldに持たない。production server/API/seed/authは既にstoreを必要としないため、testやclassic comparison corpusが必要な場合だけ `store.FromMigratedDB` / `store.FromDB` で明示的にadapterを作る。
+- styled fallback 404ではlegacy session lookupを行わない。Laravel front controller経由のfallbackはsession/auth middlewareを通し、`handlers/compatibility.CurrentUser` を `web.WithUserResolver` で注入する。legacy `session` cookieを持つrequestは無視されるが、table不存在で500にはならない。full classic appだけが従来通りlegacy sessionを解決する。
+- `zatudan init` の `ANALYZE` とschema object listingはstore methodではなくroot `actions` のdatabase maintenance functionから呼ぶ。`Store.Analyze`/`SchemaObjects` はclassic comparisonとschema parity test用に残す。
+
+## production not-found error は sql.ErrNoRows に寄せる（2026-12-09）
+
+- Laravel Goの `db.NotFoundError` は `sql.ErrNoRows` にmatchするため、production actions/support/handlersではmissing row/resourceのcanonical errorをlegacy `store.ErrNotFound` ではなく `sql.ErrNoRows` にする。Laravel model/queryのnot foundとも自然に統合できる。
+- `/api/v1` compatibilityはclassic standaloneとproductionの両方を抱えるため、error mappingだけは `sql.ErrNoRows` とlegacy `store.ErrNotFound` の両方を受けるadapterに留める。classic branch内でscope mismatchを表すために返すsentinelはlegacy側だけに残す。
+
+## production domain sentinel error は actions が所有する（2026-12-09）
+
+- version conflict、duplicate系、moderation、discussion category/thread、pull transition/anchor/pinのsentinel errorはproduction `actions` が返すerrorとし、browser handlers/supportは `actions.Err...` を見る。legacy `store.Err...` はclassic comparison implementation側のfrozen contractとして残し、両者をaliasで結ばない。
+- これは一時的な重複だが、productionがclassic storeへ逆向きに依存するよりstrangler boundaryとして明快である。`/api/v1` は両implementationをserveするcompatibility layerなので、mappingだけ `actions.Err...` と `store.Err...` のdual checkに留める。legacy corpus削除時にはstore側が消え、重複も解消する。
+
+## workspace は production で models.Workspace を直接使う（2026-12-09）
+
+- browser handlers/layout/workspace lookupはlegacy `store.Workspace` DTOへ変換せず、count aggregate付きの `models.Workspace` を直接使う。production templateもLaravel relation aggregate名 `IssuesCount` / `DiscussionsCount` を参照し、legacy singular field名へは寄せない。
+- workspace create inputは `actions.WorkspaceInput` が所有し、default slugは `models.DefaultWorkspaceSlug`、slug regexはworkspace handlerのvalidationルールとして持つ。`/api/v1` と `zatu` local backendは外部wire contractがlegacy shapeのままなので、boundaryで明示的にlegacy DTOへ変換する。
+
+## label management/picker は production で models.Label を直接使う（2026-12-09）
+
+- label managementとissue/discussion form pickerはlegacy `store.Label` DTOへ変換せず、shared scopeを `workspace_id NULL` のまま持つ `models.Label` を使う。production template helperはnilをshared scopeとして解釈し、legacyの `0` sentinelをproduction modelへ持ち込まない。
+- label create/update inputは `actions.LabelInput` が所有する。`/api/v1` と `zatu` local backendは外部contractがlegacy shapeなのでboundaryで `store.Label` へ変換する。issue/discussionにattach済みのlabel projectionはentity自体がlegacy shapeを脱げていないため、まだstore DTO conversionを残す。
+
+## user/API token metadata は production で models.User ベースにする（2026-12-09）
+
+- layout/error pageのcurrent userはlegacy `store.User` projectionへ変換せず、`models.CurrentUser` で得た `models.User` を直接使う。未移行のcomment/discussion projectionへ埋め込む箇所だけ `handlers/compatibility.LegacyUser` で明示変換する。
+- token administrationの `APITokenUser` / `UserByName` / `ListAPITokens` はproduction actionsが `models.User` またはactions-owned metadata projectionを返す。`/api/v1` bearer authと `zatu` local backendはlegacy shapeを外部contract/interfaceに使うため、boundaryで変換する。
+
+## issue list/detail/comment read は production で models.Issue/Comment を直接使う（2026-12-09）
+
+- issue browser projectionはlegacy `store.Issue`/`store.Comment` DTOへ変換せず、author/labels eager-load済みの `models.Issue` と `models.Comment` を使う。comment作成直後のpartial appendもaction返却modelへcurrent userを載せてrenderする。
+- moderationのDB表現（`edited_at`/`hidden_at` nullable timestamp）はtemplate向けに `Hidden()`/`Edited()` methodで読み替える。`hidden_reason` pointerはproduction template helperが吸収し、legacy embedded `store.Moderation` をmodelへ持ち込まない。
+- `/api/v1`、`zatu` local backend、既存markdown exporterはlegacy wire/domain shapeを要求するため、`internal/legacyconv` で境界変換する。production read自体にlegacy conversionを混ぜない。
+
+## discussion list/detail/thread/reply read は production で models.Discussion graphを直接使う（2026-12-09）
+
+- discussion browser projectionはlegacy `store.Discussion`/`DiscussionThread`/`DiscussionComment` DTOへ変換せず、category/author/labels/threads/replies eager-load済みのLaravel model graphを使う。`WithExists` のanswered aggregateはplain boolにし、未load検知よりtemplate/APIで自然な真偽値を優先する。
+- nested thread/reply sliceはLaravel model同様value sliceのままtemplateへ渡す。pointerが必要な選択関数だけslice index経由で要素を返し、range variableのcopyを返さない。
+- `/api/v1`、`zatu` local backend、既存markdown exporterはlegacy shapeを要求するため、`internal/legacyconv` のdiscussion conversionで境界変換する。category選択などwrite inputはまだlegacy input typeを使う。
+
+## markdown export は production model を正にし、legacy wrapperを境界へ限定する（2026-12-09）
+
+- issue/discussion markdown export本体は `models.Issue`/`models.Comment`/`models.Discussion` graphを受け取る。browser markdown endpointはlegacy DTO conversionを挟まず、production readのmodel projectionをそのままrenderする。
+- classic comparison app、`/api/v1`、`zatu` はfrozen `store` shapeを保持するため、`LegacyIssueMarkdown`/`LegacyDiscussionMarkdown` wrapper内でlegacy DTOからmodel表現へ寄せる。pull request exportはまだlegacy shapeなので、shared helperだけstore moderation/userを逆変換して利用する。
+
+## pull list/detail/comment read は production で models.PullRequest/PullComment を直接使う（2026-12-09）
+
+- pull browser projectionはlegacy `store.PullRequest`/`store.PRComment` DTOへ変換せず、author eager-load済みの `models.PullRequest` / `models.PullComment` を使う。git diff helper、merge/repair-pin/closeのaction入口も同じmodel projectionを受け取る。
+- nullable SHA/anchor/path/line/snippetはDB表現のpointerをそのままtemplateやgit helperへ漏らさず、modelの `Open()`/`Anchored()`/`Hidden()`/`Edited()` と `*Value()` accessorで読む。legacy zero anchorとの互換はboundary conversionでだけ行う。
+- `/api/v1`・`zatu` local backendはfrozen `store` shapeを外部contractに持つため、`internal/legacyconv` のpull conversionで境界変換する。pull markdown export本体はmodel projectionを受け取り、classic/API/CLI向けの `LegacyPullRequestMarkdown` wrapperだけlegacy DTOを受ける。
+
+## issue/discussion input/filter/patch/status constants は production owner を持つ（2026-12-09）
+
+- issue write input/patchは `actions.IssueInput`/`actions.IssuePatch`、discussion write inputは `actions.DiscussionInput` が所有する。browser handlerはlegacy `store` inputへ変換せず、そのままproduction actionへ渡す。
+- issue/discussion list filterはread ownerである `support/issueload.ListFilter`/`support/discussionload.ListFilter` が持つ。issueの `is:`/`label:`/`author:` search parserもproduction `support/issueload` へ移し、legacy parserはclassic comparisonのfrozen copyとして残す。
+- issue statusは `models.IssueStatusOpen/Closed`、discussion category formatは既存の `models.DiscussionFormatOpen/QA`、label kindは `models.LabelKindIssue/Discussion` をproduction側の定数とする。list pagination boundsは `support/pager` に置き、legacy `store` の同名定数はclassic/API compatibility用のfrozen copyとする。
+- `/api/v1` と `zatu` local backendは引き続きlegacy `store` input/filter/patchを外部contractに使う。境界では `internal/legacyconv` のinput/filter conversionでproduction typeへ明示変換し、暗黙のstruct一致に依存しない。
+
+## upstream laravel/go v0.3.0 の skeleton/docs は現方針と一致する（2026-12-09）
+
+- `laravel/go` working tree `b112e2d`（2026-12-08）と bundled skills、projectが使う `go.laravel.com v0.3.0` のMarkdown docsを再確認した。root `bootstrap/`、`routes/`、`handlers/`、`models/`、`services/`、`database/factories/`、`resources/`、`tests/feature/`、resource-oriented CRUD handler、custom verbのsub-resource化、multi-step operationの `actions/` 化という今回の再配置方向はupstreamの推奨と一致する。
+- skeletonのdefault UIはInertia + Reactだが、`views.md` はserver-rendered HTML pagesとnamed block `Fragment` を公式機能として扱う。したがって固定軸の古典的SSR/MPA + modern browser featuresはLaravel Goのsupported subsetであり、Inertia/Reactへ寄せない判断はupstream contradictではない。
+- intentional divergenceは引き続き明示する。SQLite/legacy schema、versioned `/api/v1` compatibility、classic comparison corpus、embedded static assets、SSR向けX-Partial/SSE clientはupstream skeletonにはないapp固有のcontractなので、upstream patternをそのまま適用せず境界ごとにownerを分ける。
+
+## pull input/filter/status constants も production owner を持つ（2026-12-09）
+
+- pull create/update inputは `actions.PullInput`、list filterはread ownerの `support/pullload.ListFilter` が持つ。browser handlerはlegacy `store.PRInput`/`store.PRListFilter` を組み立てず、production typeを直接使う。
+- pull statusは `models.PullStatusOpen/Closed/Merged` がproductionの正であり、legacy `store.PRStatus*` はfrozen wire/test fixture側の値として残す。pagination boundsはissue/discussionと同じく `support/pager` を使う。
+- `/api/v1` と `zatu` local backendはlegacy input/filterを外部contractに保持するため、`internal/legacyconv.PullInput`/`PullFilter` でproduction typeへ明示変換する。
+
+## pull comment input/merge metadata も production owner を持つ（2026-12-09）
+
+- pull comment inputは `actions.PullCommentInput`、merge metadataは `actions.PullMergeInfo`、merge git timeoutは `actions.MergeGitTimeout` がproductionの正である。browser handler/actionはlegacy `store.PRCommentInput`/`store.PRMergeInfo` を使わない。
+- `/api/v1` と `zatu` local backendはfrozen legacy input/metadataを外部contractに保持するため、`internal/legacyconv.PullCommentInput`/`PullMergeInfo` でproduction action inputへ明示変換する。legacy timeoutはclassic compatibility implementationに残し、production browser merge pathはactions側のtimeoutを使う。
+
+## validation limits/moderation reasons は production support package を正にする（2026-12-09）
+
+- browser form/action/template helperが共有するlength limitsは `support/inputlimits`、hide reasonsは `support/moderation` が持つ。`store.Max*Runes`/`store.HideReasons` はfrozen classic/API/CLI compatibility側の同一値として残す。
+- production browserはLaravel Go validation rulesにproduction constantsを渡し、moderation actionsは `support/moderation.ValidHideReason` と `actions.ErrInvalidHideReason` を使う。legacy `store.Validate*` implementationはclassic/API/CLIのwire validation ownerとして残し、このsliceでは複製しない。
+
+## production handler/support の direct legacy store import は compatibility bridge に限定する（2026-12-09）
+
+- label kind constantsは `models.LabelKindIssue/Discussion` を正とし、label management handlerはlegacy `store.KindLabel*` を参照しない。
+- template `authorName` はproduction modelとlegacy DTOの両方を受けうるboundary helperなので、conversionは `internal/legacyconv.UserLike` に集約する。これによりproduction handler/support packageが直接 `internal/store` をimportするのはintentionalな `handlers/compatibility` bridgeだけになる。
+
+## production bootstrap dependency surface の startup contract 分類（2026-12-09）
+
+- upstream `laravel/go` skeleton（`b112e2d`）では `bootstrap.Options()` が routes/middleware/views/drivers/migrations/services を statically に組み立て、`services.New(env, app)` が startup 時一度だけ shared dependency を構築する。version-matched `services.md` も env/client/shared in-process stateはservicesへ寄せ、stateless logicはplain functionへ置く方針。zatudan側は `cmd/zatudan` が `internal/api`、`internal/web`、`handlers/compatibility`、`services` を直接importしてinfrastructureを組み立て、`bootstrap.Options` が `Legacy/Repo/Logger/DatabaseURL/Database/AppKey/Configure` の大きな依存束を受けている。これはupstream形よりconstruction detailがcmdとbootstrap両方へ漏れている。
+- **Legacy**: production startup contractではない。styled 404 fallback、workspace-less compatibility redirectの最終fallback、`/api/v1` compatibility、`/static` mountはapplication infrastructureなのでbootstrap側へ寄せる。classic `internal/web.New` を使うtest/comparison corpusだけが任意handler注入を必要とし、production constructorの引数に残さない方向にする。
+- **Logger**: production startup contractではない。upstreamは `LOG_CHANNEL`/`LOG_LEVEL` からframeworkがloggerを構築し、zatudanにもCLI flagはない。storybookがログを捨てたいだけなので、storybook専用constructor内部のimplementation detailへ寄せ、`NewWithLogger` は撤去する。
+- **DatabaseURL/Database**: startup contractとして必要なのはdatabase選択（`-db`/`ZATUDAN_DB`）と、seeder/API/change watcherが同じpoolを使うこと。upstream docsもruntimeに開いた `*db.DB` を `Options.DB` へ渡す形を認めているが、URLとpoolを別々に注入する必要はない。`bootstrap.Database{URL, DB}` を1単位として扱い、`Options` の公開dependencyには重複した `DatabaseURL`/`Database` fieldを出さない。
+- **Database ownership**: framework sourceでは `App.Close` が injected `Options.DB` も含めてDB poolをcloseする。したがって `OpenDatabase` のcaller ownershipはappへ渡すまでの短期間だけで、`NewWithDatabase` へ渡した後はappがownerという契約を明文化する。init/testで両方をcloseする現状は縮小対象。
+- **BasePath**: production startup contractではない。productionはembedded `resources.Views` + `Debug=false` なのでdisk pathを必要とせず、storybookのlive template reloadだけがrepository rootを必要とする。callerがroot探索を行うのではなくstorybook bootstrap側へ寄せる。
+- **Repo**: startup contractとして残す。`-repo`/`ZATUDAN_REPO`/DB path近傍auto-detectとexplicit failure semanticsはCLI startup policyで、`services.New` からhiddenに解決しない。ただしbrowser serviceには `gitrepo.PullOperations` として渡し、production compositionではAPI compatibilityが必要とするconcrete repoとの違いをbootstrap内で明示する。
+- **API token**: startup contractとして残す。`-api-token`/envのshared credentialはoperator inputなのでcmd/bootstrap境界で渡す。一方、DB内user tokenの有無によるmount判定はproduction compositionの内部判定へ寄せられる。
+
+## logger は production bootstrap constructor の dependency にしない（2026-12-09）
+
+- `NewWithLogger` を撤去し、production側の `New` / `NewWithDatabase` はframeworkのlogging configurationに任せる。zatudanにはloggerを差し替えるCLI contractがなく、upstream docsも `LOG_CHANNEL`/`LOG_LEVEL` ベースのframework constructionを正としている。
+- storybookはrequest log noiseを避けるためdiscard loggerを必要とするが、これはtest/storybook implementation detailなので `NewStorybook` 内部で組み立てる。callerが `slog` handlerを知る必要はない。最終的な `bootstrap.Options` shape整理までは `Dependencies.logger` のunexported fieldとして隔離する。
+
+## database dependency は bootstrap.Database 1単位で渡す（2026-12-09）
+
+- `bootstrap.Options` の入力では `DatabaseURL` と `*db.DB` を別々に受けず、`bootstrap.Database{URL, DB}` だけを保持する。database-backed session、migration driver、`Options.DB`、persistent app keyはすべてこの1単位から導く。URLなしでpoolだけ、またはpoolなしでURLだけ渡す不整合な状態はconstructor内部で作らない。
+- `NewWithDatabase` / `NewStorybook` 成功時はframework sourceの `App.Close` ownershipに合わせ、database poolはappがcloseする。`cmd/zatudan` と `initDB` ではappへの引き渡し後に `database.Close` を重ねない。constructor失敗時やappを作らないraw use（CLI client、factory/seeder/unit test）だけcallerがcloseする。
+- `tests/feature` の一部にはappへ渡したdatabaseをさらにcloseする移行期のcleanupが残る。ただし `TestMigratedServerErrorUsesStyledGenericPage` はDB closeを障害注入として使うため、通常のcleanupルールとは区別する。
+
+## storybook BasePath は bootstrap 側で推定する（2026-12-09）
+
+- 通常のstorybook constructionではcallerがrepository rootを探索しない。`bootstrap.NewStorybook` がbootstrap source位置とworking directory ancestorsから `resources/views` を持つrootを推定し、disk-backed debug view loader用の `cfg.App.BasePath` へ入れる。production constructorにはBasePathを出さない。
+- viewをtemp dirへcopyして差分を確認するtestだけは例外的に `NewStorybookWithBasePath` を使う。これはroot探索をcallerへ戻すものではなく、test fixtureのoverride専用hookとして通常constructorと分ける。
+
+## production legacy/API/static adapter は bootstrap.NewServer が組み立てる（2026-12-09）
+
+- `cmd/zatudan` はstartup input（database、resolved git repo、API token）だけを `bootstrap.ServerDependencies` として渡す。styled 404 fallback、`/api/v1` compatibility mount、`/static` exact-path mount、front controller compositionは `bootstrap.NewServer` の内部に寄せ、cmdは `internal/web` / `internal/api` / `handlers/compatibility` をimportしない。
+- API mount判定に必要な `api_tokens` 存在確認はoperator inputではなくdatabaseから導ける状態なのでcomposition内部で行う。tokenをserver running中に発行してもremountしない従来契約は維持する。
+- このslice時点ではbrowser pull serviceが `gitrepo.PullOperations`、JSON compatibility APIが `*gitrepo.Repo` を要求する mismatch が残り、`NewServer` が同じresolved concrete repoをbridgeしていた。これは直後の「pull repository interface は API/browser で共有する」で解消した。
+- pull routeの通常feature testは `NewServer` 経由に寄せた。merge stubのようにbrowser serviceだけを差し替えるtestは低level constructorを残す。
+
+## pull repository interface は API/browser で共有する（2026-12-09）
+
+- `internal/api` が必要とする `Unpin` だけが `gitrepo.PullOperations` から欠けていたため、interfaceへ追加し、`api.NewLaravel` / `api.NewClassic` はconcrete `*gitrepo.Repo` ではなく `gitrepo.PullOperations` を受け取る。browser serviceとJSON compatibility APIは同じpull repository abstractionを共有し、`bootstrap.NewServer` はconcrete bridgeを持たない。
+- optional repoをinterface化するとtyped nilがnon-nil interfaceになるGoの罠がある。cmdとclassic web mountでは `repo != nil` のときだけinterface変数へ代入し、API constructorとbootstrap constructorの両方でもconcrete `*gitrepo.Repo` のtyped nilをnilへ正規化する。
+- これにより `ServerDependencies.Repo` はstartup時にresolveされたrepository abstractionそのものになり、testはmerge stubのようなinterface implementationをproduction compositionへそのまま渡せる。低level manual compositionを残す必要はあるが、型の不整合を理由にはしない。
+
+## bootstrap.Options の migration dependency bag は公開しない（2026-12-09）
+
+- exported `bootstrap.Options` / `Dependencies` は外部から使われていなかったため公開面から外し、内部でも小さな `startupDependencies{Legacy, Repo, Database}` へ縮小した。production callerは `ServerDependencies` を `NewServer` へ渡す形を正とし、test/comparisonだけ低level constructorのlegacy injectionを使う。
+- storybook silent logger、generated persistent app key、storybook debug/basePath configのようなconstructor固有の調整はstartup dependencyではないので `constructorOverrides` へ分離した。framework options本体にはstartup inputだけを渡し、static wiringとconstructor overrideを混ぜない。
+- upstreamのno-argument `bootstrap.Options()` に完全に揃うには、legacy fallback injectionとrepo有無によるconditional pull route registrationをroutesのstatic wiringから外す必要がある。これはstrangler migration完了前のtest/comparison contractと衝突するため現時点では内部の小さなstartup dependencyに留める。
+
+## production legacy type dependency の inventory と owner 分類（2026-12-09）
+
+upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `database-and-models` / `validation-and-input` skills、version-matched `structure.md` / `services.md` / `models.md` / `validation.md` を再確認した。upstreamではmodelはplain struct、write inputはhandler/action側のdedicated input、shared value object/errorは `support/`、multi-step operationだけ `actions/` に置く。したがってproductionがlegacy `store` DTOやclassic helperを型レベルで共有する必要はなく、machine-facing compatibilityだけがfrozen shapeを持つのが自然である。
+
+`go list` のdependency inventoryでは、production `actions`/`services`/`models`/`database` 本体は既に `internal/store` へ到達しない。残る経路は次の5系統である。
+
+1. `handlers/{issues,discussions} -> internal/export -> internal/store`: markdown export本体はmodel化済みだが、classic/API/CLI向けwrapperとstore-shaped conversionが同じpackageにいるため、production handlerまでtransitive dependencyが広がっている。
+2. `support/viewfuncs -> internal/legacyconv -> internal/store`: production templateのauthor表示だけのためにlegacy conversion packageへ依存している。production viewはmodel authorを直接読める。
+3. `handlers/*`、`support/{apperror,comments,i18n}`、`bootstrap`、`routes` -> `internal/web -> internal/store`: message catalog、locale、markdown renderer、auth validation constants、form limit、security header、styled fallbackをclassic web packageから借りている。
+4. `handlers/compatibility -> internal/store`: styled fallbackのuser resolverが `store.User` shapeを返すため、bootstrap/routesもtransitiveにstoreへ到達する。
+5. `internal/laravelstory -> internal/store`: SQL fixtureへ移った後もfixture定義だけがlegacy DTOを使っている。production startupではないが、Laravel側storybookのownershipとしては残存依存である。
+
+移せるものと残すものは次の通り。
+
+- **production ownershipへ移す**: markdown export本体のmodel-only package分離、locale/message catalogとview helper、markdown renderer、form body limit、auth input/delay/next URL helper、security header policy、styled fallbackのnarrow adapter、storybook fixture shape。これらはbrowser/SSRの表示・validation policyであり、wire compatibilityではない。
+- **`legacyconv` へ残す/寄せる**: store-shaped markdown export wrapper、API/CLI boundaryのentity/input/filter変換。production modelからfrozen legacy DTOへの変換はここに集約し、production packageが変換のためにstoreをimportしない。
+- **`internal/store` に残す**: `store.Validate*` / `FieldError` / error codes、`IssueInput`/`IssuePatch`/`DiscussionInput`/`PRInput`/`PRListFilter`/`PRCommentInput`/`PRMergeInfo`、entity DTO、classic persistence implementation本体。これらは `/api/v1`、`zatu` local backend、classic comparison corpusのexternal compatibility contractであり、greenfield production ownershipへ移さない。
+- **`internal/api` / `internal/client` / `internal/cli` / `internal/web` のstore依存はintentional**: machine compatibilityとclassic standalone implementationなので narrowing対象外。ただしproduction handler/support/bootstrapがそれらを経由してstoreへ到達する経路は順次切る。
+- **database packageのstore参照はtest-only compatibility check**: schema migration後もclassic storeが開けることを確認するためのもので、production dependencyではない。必要ならtest helper側へ寄せるが、application dependency graphの分類には含めない。
+
+## markdown export の legacy wrapper は legacyconv が持つ（2026-12-09）
+
+- `internal/export` はproduction model projectionだけを受け取るpure rendererにする。store-shaped classic/API/CLI compatibility wrapperとlegacy→model conversionは `internal/legacyconv` へ移し、`internal/export -> internal/store` のpackage dependencyを切った。
+- `/api/v1`、`zatu` local backend、classic browser markdown endpointは引き続きfrozen `store` DTOを外部contractに使うが、呼び出し側で `legacyconv.IssueMarkdown` / `DiscussionMarkdown` / `PullRequestMarkdown` を明示する。production browser handlerは従来通りmodel projectionを `internal/export` へ直接渡す。
+
+## markdown/form/auth/security helper は production support 側を正にする（2026-12-09）
+
+- markdown renderer、cache、issue-ref linkifyは `support/markdown` が持つ。`internal/web` はclassic templateが使うthin wrapperだけを残し、production preview/viewfuncsは `support/markdown` を直接呼ぶ。workspace-aware cache keyやcode/link内をlinkifyしない挙動は移動時に変えない。
+- form body limitは `support/inputlimits.MaxFormBytes`、auth input bounds/delay/next URL helperは `support/authflow`、security response header policyは `support/securityheaders` が持つ。classic `internal/web` はfrozen compatibilityとして同じentry pointをwrapper/aliasで公開し、値やpolicyを別実装へforkさせない。
+- bootstrap/routes/handlersはこれらのhelper目的では `internal/web` をimportしない。security headerはLaravel middleware、static mount、legacy standard middlewareの3箇所で同じpolicyを適用するため、policy ownerをsupportへ置くことでdriftを防ぐ。
+
+## UI message catalog/locale resolution は support/uimessages を正にする（2026-12-09）
+
+- message catalog struct、en/ja catalog、message/field label lookup、dynamic template funcs、JS dictionary、locale resolution/cookie、Accept-Language判定は `support/uimessages` が持つ。`internal/web` はclassic rendererが必要とするstore-shaped `authorName` wrapper、frozen `store.FieldError` validation message conversion、薄いlocale wrapperだけを残す。
+- production handler/support/viewfuncsは `uimessages.MessageText` / `FieldLabel` / locale helpersを直接使う。`support/viewfuncs` の `authorName` はproduction modelを優先し、nil/unknownだけ `uimessages.AnonymousName` へ落とすため、`internal/legacyconv` を経由しない。
+- このsliceで `handlers/issues`、`handlers/auth`、`support/viewfuncs`、`support/i18n` から `internal/store` へのpackage dependencyは消えた。production root側に残るstore依存は styled fallback user shapeを持つ `handlers/compatibility` と、それを使う `bootstrap`/`routes` だけである。
+
+## styled fallback は production narrow adapter が持つ（2026-12-09）
+
+- production styled 404 fallbackは `support/fallback.NotFoundHandler` が持ち、classic `internal/web.NewFallback` と `store.User` conversionをstartup compositionから外した。adapterは `resources/views/layout.html` と `resources/views/errors/error.html` を使い、locale/cookie、security headers、匿名/ログインheader、pulls nav状態をproduction model/helperだけでrenderする。
+- `handlers/compatibility` はworkspace-less redirectの失敗時fallbackとしてこのstandard handlerを受け取るだけにし、`store.User` adapterを削除した。これで `routes` と `handlers/compatibility` から `internal/store` へのpackage dependencyは消えた。
+- `bootstrap` はAPI compatibility mountのために `internal/api` 経由ではstoreへ到達するが、これは `/api/v1` machine contractのintentional dependencyであり、styled fallback user shapeとは分ける。classic `internal/web` 側の `WithUserResolver` はproduction adapter専用だったため削除した。
+
+## Laravel storybook fixtureは production model shape を正にする（2026-12-09）
+
+- `internal/laravelstory` のfixtureはfrozen `store` DTOではなく `models` / `support/moderation` のproduction vocabularyで書く。route claim用の簡易lookupもstore互換interfaceではなくfixture専用の `fixtureIndex` に縮めた。
+- production modelではshared labelの `WorkspaceID`、moderationの `HiddenAt/HiddenReason`、pull review anchorの `Path/Line/AnchorSHA/DiffSnippet` がnullableなので、SQL fixture投入時にnil/zeroの差を保つ。legacy DTOのzero-value shapeへ寄せる変換層は作らない。
+- storybook app自体はbootstrap経由でAPI compatibility compositionを含むため、package dependency上は `internal/api` 経由でstoreへ到達しうる。これはfixture ownershipとは別の `/api/v1` machine contractのintentional dependencyとして残す。
+
+## API/CLI compatibility package boundary の inventory と owner 分類（2026-12-09）
+
+- `internal/api` には3種類が同居している。wire response DTO（`Workspace`/`Issue`/`Comment`/`Discussion`/`PullRequest`など）、production Laravel database/actions adapter (`NewLaravel`)、classic comparison backend (`NewClassic` + store-backed interface) である。`internal/client` と `zatu` outputはwire DTOだけを必要とするのにserver implementation packageをimportし、結果として `internal/store` までpackage-levelで到達する。
+- 移せるもの: JSON wire response DTOはserver implementationから独立したfrozen compatibility contract packageへ移せる。これは `/api/v1` response shapeを変えず、`internal/client` がserver construction/auth/routingへ依存しないようにするための整理である。
+- 残すもの: `store.Validate*`、`store.FieldError`、entity/input/filter DTO、classic sentinel errorsは現時点ではfrozen classic/API contractとして `internal/store` に残す。production adapter側ではmodel/action/supportへ変換済みだが、classic backendとwire input validationを同時に書き換えるとsliceが大きくなりすぎる。
+- 今後の分離候補: `NewClassic` とstore-backed interfaceはclassic comparison専用adapter、`NewLaravel`はproduction machine compatibility adapterとして分けられる。Laravel `routes/api.go` 化はbearer auth、CSRF除外、wrong-method 405、JSON 404、bodyを読まないmount contractを個別に確認してから判断する。
+
+## JSON wire response DTO は apiwire が持つ（2026-12-09）
+
+- `/api/v1` response shapeは `internal/apiwire` がownするfrozen compatibility contractにする。`internal/api` はserver implementation内の簡潔さのためaliasだけを持ち、DTO definitionは持たない。
+- `internal/client` と `zatu` outputは `apiwire` を直接使う。clientはlegacy `store.Store` interfaceを実装するためstore型への依存自体は残るが、server construction/routing/classic backendを経由する依存は切れた。
+- request input/filter/entity DTOとvalidation/error vocabularyはまだ `internal/store` に残る。これらをwire contractへ移すかはclassic adapter分離sliceで扱い、このsliceではresponse DTOだけに限定する。
+
+## legacy contract type owner は resource slice で抽出する（2026-12-09）
+
+- upstream `laravel/go` skeleton `b112e2d` の `writing-laravel-go-apps` skillと `go.laravel.com v0.3.0` の `routing.md` / `handlers.md` / `errors.md` を再確認した。upstreamではshared value object/errorは `support/` 系へ置き、API routeはstatelessでJSON error、standard `http.Handler` mountではframeworkがbodyを読まない。zatudanの `/api/v1` はupstream greenfield APIではなくfrozen machine compatibilityなので、production model/inputとは別にlegacy vocabulary ownerを立てるのが自然である。
+- legacy entity/input/filter/error/validation vocabularyはDB accessを持たないpure shapeであり、frozen compatibility contractとして分離できる。新しいownerは `internal/legacycontract` とし、`internal/store` はclassic implementationと既存callerのためalias/delegateを残す。error文字列が `store:` で始まるのはwire/log互換のfrozen文字列なので、package移動時に変えない。
+- adapter分離を一括で行うと `internal/api` の全resource handler、CLI backend interface、client DTO conversion、classic store implementationを同時に書き換える必要があり大きすぎる。したがってworkspace、issue/comment、label、discussion、pull、shared account/moderation/errorの順にtype ownerを抽出し、各sliceでAPI/client/CLI boundaryだけをowner package参照へ切り替える。全resourceの抽出後に `NewLaravel` production adapterと `NewClassic` classic backendのpackage boundaryを分ける。
+- `routes/api.go` 化はこのtype owner抽出とは分けて判断する。version-matched docsでは `routes/api.go` がstatelessでJSON error、unknown API pathがJSON 404、`route.Handle` がbodyを読まないstandard handler mountであることを確認済みだが、bearer authのowner、wrong-method 405と `Allow`、custom error envelope、body limitを既存contractどおり保てるかはadapter分離後に個別検証する。
+- 2026-12-09時点で全resourceの抽出が完了し、`go list -deps` 上 `internal/api` / `internal/client` / `internal/legacyconv` は `internal/store` へ到達しない。残る直接依存は `internal/cli` がlocal modeでclassic storeを開くadapter責務、およびbootstrapがcompatibility mountを組み立てる部分に限定される。次sliceはこのadapter責務のpackage boundary化である。
+- production adapter分離は全resource一括で行わず、workspace/issue/label/discussion/pull/authのnarrow backendごとに行う。production implementationのownerは `internal/laravelapi` とし、classic backendはfrozen contractを満たす既存store interfaceを直接使える範囲ではwrapしない。pull close/mergeのようにclassic側にgit orchestrationが残るresourceだけ、後続sliceでclassic adapterの要否を個別判断する。
+
+## issue/comment production API adapter は laravelapi が持つ（2026-12-09）
+
+- issue/comment backend interfaceはclassic storeが既に持つmethod名とsignatureをそのまま使う。`internal/api` 側ではproduction/classic分岐を書かず、classic backendは `*store.Store` をinterfaceへ直接渡し、production backendだけ `internal/laravelapi.Issues` がmodel/action conversionを持つ。
+- workspace-scoped readはhandler内で `GetIssue` + workspace comparisonを再実装せず、frozen contractに既にある `GetIssueInWorkspace` を使う。production側もcross-workspace idを `sql.ErrNoRows` へ写像する点を同じbackend contractとして扱う。
+- comment updateはIf-Matchなしでもversioned methodを呼ぶ既存wire contractを維持するため、narrow interfaceには unconditional `UpdateComment` ではなく `UpdateCommentVersion` だけを置く。production adapterは `expectedVersion=0` をproduction actionのunconditional updateへそのまま渡す。
+
+## label production API adapter は laravelapi が持つ（2026-12-09）
+
+- label backend interfaceもclassic storeのmethod名とsignatureを使う。`internal/api` はlabel lookup/list/create/update/archiveについてproduction/classic分岐を持たず、classic backendはstoreを直接使う。
+- production adapterではlegacy DTO conversionを `legacyconv.Label` に寄せ、`internal/api` 内にmodel専用のlabel conversion helperを残さない。visible label listとname lookupはarchivedを除くfrozen read contractなので、`labelload.Visible(..., false)` / `labelload.ByName` をそのまま使う。
+- create/update/archiveはduplicate/version conflict errorだけをwire mappingへ返し、restore-on-createやquiet validationなどの意味論はproduction actionに閉じ込める。API handlerはproduction action名を直接参照しない。
+
+## discussion production API adapter は laravelapi が持ち classic 側だけ小さな合成 adapter を置く（2026-12-09）
+
+- discussion detail/thread/reply lookupは単一のclassic store methodと1対1で対応しない。workspace scope付きdetail、thread scan、reply scanをHTTP handlerへ残すとproduction/classic分岐が戻るため、backend interfaceには `GetDiscussionInWorkspace` / `GetDiscussionDetailInWorkspace` / `GetDiscussionThread` / `GetDiscussionReply` のsemantic methodを置く。
+- classic backendは `classicDiscussionBackend` がfrozen store methodを合成する。workspace/issue/labelと違ってstoreを直接interfaceへ渡さないのは、1対1で満たせないread compositionがあるためであって、classic persistenceへ新しい意味論を足すためではない。
+- production backendは `internal/laravelapi.Discussions` が `discussionload` / `actions` / `legacyconv` を呼ぶ。API handlerはproduction class名を参照せず、validation、wire DTO conversion、HTTP status mappingだけを持つ。
+
+## pull production API adapter は laravelapi が持ち close/merge orchestration は actions owner に寄せる（2026-12-09）
+
+- pull backend interfaceにはlist/detail/comment/updateに加えて `ClosePull` / `MergePull` のsemantic methodを置く。production adapterはbrowser workflowと同じ `actions.ClosePull` / `actions.MergePull` を呼び、pin、merge reservation、git merge、merge recordingのownerをHTTP adapterからactionsへ戻す。
+- classic backendはstore interfaceを直接満たせない。legacy storeはpersistenceだけを持ち、close時のpin/head/merge-base解決とmerge時のreservation/git/pin orchestrationがないため、`classicPullBackend` が従来どおりの互換手順を合成する。これは新しいdomain ownerではなくclassic compatibility adapterである。
+- `/api/v1/pulls` のhandlerにはref validation、diff/comment anchor用のread-only git operation、wire conversion、HTTP mappingだけを残す。merge/closeのwrite orchestrationはbackend semantic methodへ移し、productionとclassicで分岐しない。
+
+## bearer token production API adapter は laravelapi が持つ（2026-12-09）
+
+- bearer token lookupもresource backendと同じくnarrow interfaceへ寄せる。`internal/api` のmiddlewareは `tokenBackend.APITokenUser` だけを呼び、production `actions.APITokenUser` かclassic storeかを知らない。
+- production adapter `internal/laravelapi.Tokens` はproduction user modelを `legacyconv.User` へ写像する。classic backendはfrozen store methodをそのまま使うため追加のclassic wrapperは不要である。
+- このsliceで `internal/api` からproduction databaseを条件分岐して直接参照するコードはなくなった。`NewLaravel` / `newHandler` はadapter constructionのために `*db.DB` を受け取るが、request handlerとauth middlewareは `database` fieldを持たず、production/classic implementation差はconstructor boundaryに閉じる。
+
+## /api/v1 canonical routing は routes/api.go が持ち frozen wire handling は stdlib adapterに残す（2026-12-09）
+
+- version-matched `go.laravel.com v0.3.0` docsでは `routes/api.go` がstatelessでCSRFを持たず、API errorはJSON、`APIPrefix` で `/api/v1` を指定でき、`route.Handle` がstandard handlerへbodyをparseさせない。したがってcanonical pathのrouting ownershipはupstreamどおり `routes/api.go` へ移せる。
+- ただしLaravel defaultのerror envelope `{"message":"Not Found"}`、framework側405、per-resource Laravel handler化はfrozen `/api/v1` contractと一致しない。wire response、validation error、wrong-method 405/`Allow`、body decode errorは引き続き `internal/api` のstdlib compatibility handlerがownする。`routes/api.go` はそのhandlerをexact prefix `/` とsubtree wildcard `/{path...}` の両方で `route.Handle` するだけにする。
+- Laravel kernelはtrailing slashをrouting前に落とすため、frozen stdlib mux semanticsだけはkernel内へ移せない。production serverはcanonical APIをLaravel routeへ通しつつ、trailing slash requestだけouter `MountAPI` compatibility pathへ残す。credentialがないときはAPI route自体を登録せず、従来どおりbrowser fallback 404へ落とす。
+
+## pull browser routes は static registration し feature availability を middleware で判定する（2026-12-09）
+
+- upstream Laravel Goではroute fileは起動時のfeature有無で分岐せず、静的なroute tableを持つ方が自然である。pull requestだけ optional git repoに依存するため、route登録は常に行い、`support/pullfeature.Enabled` middlewareが `services.From(r).Pulls == nil` を404へ写像する。
+- repoなしでも `/pulls*` がframework error renderer経由で404になるため、従来のunmounted routeによる404とbrowser observableなstatusは変えない。routesはrepo有無のbooleanを受け取らず、view templateのnav判定も `services.From(ctx).Pulls` から導く。
+- これはfeature flagをdomain serviceへ寄せる整理であり、pull routesをproductionで常時有効化する判断ではない。repoがないdeploymentでは全pull browser endpointがfail-closedのままである。
+
+## workspace-less compatibility redirect は stateless standard handler factory にする（2026-12-09）
+
+- workspace-less `/issues` / `/discussions` redirectはupstreamのresource CRUD handlerではなく、strangler期間のstdlib compatibility infrastructureである。fallback保持だけの `Handlers` struct/constructorを置く意味はないため、`compatibility.Collection(fallback, kind)` / `Sub(fallback, kind)` のpackage-level factoryにする。
+- これらはmethod/body forwardingのためLaravel input parsingへ入れないstandard handlerであり、このsliceでも `route.Handle` 経由のcontractは変えない。stateful handler structを消す整理であって、browser route ownershipやredirect先の変更ではない。
+- `routes.Web` はfallback handlerだけを受けてcompatibility factoryを組み立てる。bootstrapが別途 `compatibility.New` をconstructしないため、startup dependency bagはlegacy fallback/repo/database/APIの4入力へ縮む。
+
+
+## SSE feature test は real network harness に残す（2026-12-09）
+
+- `webtest` / `laraveltest` はfinal responseを待つ同期assertion向けであり、openな `text/event-stream` responseのincremental readには向かない。SSE frame orderingとhub publish結合は引き続き `httptest.NewServer` + real client + cancellable contextで検証する。
+- ただしSSEと同じtestに置かれていたmarkdown exportのような通常responseは分離して `laraveltest` へ移す。custom harnessが残るのはstreaming/comparison boundaryだけにする。
+
+## label link replacement は quiet-filtering SQL boundary に残す（2026-12-10）
+
+- issue/discussionのlabel replacementは、`INSERT OR IGNORE ... SELECT` とarchived link cleanupのnested subqueryが1文のatomic writeである。missing/wrong-kind/out-of-scope idをエラーにせず黙って落とすlegacy contractをquery builderへ分解すると、読み取りと挿入の間のatomic性、重複無視、shared/workspace scopeの述語を別々に検証する必要が出る。
+- 現行SQLite production pathではこのraw SQLを意図的なboundaryとして残す。simple CRUD writeはquery builderへ寄せる一方、quiet-filtering link replacementはSQL意味論そのものがcontractなので、無理にbuilder化しない。
+
+## markdown export serializer は root `export` package が持つ（2026-12-10）
+
+- markdown export本体は既にproduction model projectionだけを受け取るpure rendererであり、frozen machine compatibility wrapperは `internal/legacyconv` 側へ分離済みだった。upstream structure.mdの「integration/domain packageはrootへ置く」形に合わせ、serializer本体を `internal/export` からroot `export` へ移した。
+- `/api/v1` と `zatu` のfrozen DTO変換は引き続き `internal/legacyconv` がownし、root移動はwire contractやclassic store ownershipの変更ではない。production browser handlerも同じserializerを直接使う。
+
+## pull git integration は root `gitrepo` package が持つ（2026-12-10）
+
+- `internal/gitrepo` はlegacy implementationではなく、production pull workflow・API adapter・CLI local backendが共有するgit integrationだった。upstream structure.md/services.mdの「integration実装はrootの専用packageへ置き、`services` はthin wiringに保つ」形に合わせ、root `gitrepo` へ移した。
+- `services.Services` はこれまでどおり `gitrepo.PullOperations` interfaceをfield typeとして参照するだけにし、repo resolution/pin/merge subprocess ownershipはintegration packageへ残す。physical moveに伴うbehavior変更はない。
+
+## password credential primitive は `support/passwordauth` が持つ（2026-12-10）
+
+- Argon2id legacy hash verification、bcrypt migration hash、opaque session/API token primitiveはclassic persistenceではなくproduction auth actionとfrozen classic storeが共有するcredential primitiveである。upstream structure.mdのroot package方針に合わせ、`internal/auth` から `support/passwordauth` へ移した。
+- `support/authflow` はbrowser form/input/next URL policyを持ち、`support/passwordauth` はcryptographic primitiveだけを持つ。両者をmergeせず、legacy Argon2id compatibilityもbcrypt migration contractも変えない。
+
+## SSE invalidation contract は root `liveupdates` package が持つ（2026-12-10）
+
+- `internal/events` の `Change`/`Hub` はupstream framework event/listenerではなく、changes tableをwrite-through logとするSSE invalidation hint配送である。root `events` へ移すとframework eventと誤認するため、root `liveupdates` というdomain名へ移した。
+- production actionsとfrozen classic storeは同じhint contractを参照するが、ownershipはpersistence implementationではなくlive-update contract packageにある。`services.Services` は引き続きshared `*liveupdates.Hub` をthin wiringとして持ち、framework `event.Dispatch` / `listeners.All` へは分離しない。
+
+## demo seed production path は model/query builder が持つ（2026-12-10）
+
+- `database/demoseed` のfixed corpusはshared fixture dataだが、production `EnsureDemoData` はplain SQLへ落とさず `demoseed.SeedModels` 経由でmodel createとquery-builder pivot insertを使う。historical `created_at`/`updated_at` はdemo fixtureの意味なのでnon-zero timestampをmodelへ明示し、zero timestampの自動採番には依存しない。
+- frozen classic storeの `SeedDemoData` wrapperは引き続きplain SQL `demoseed.Seed` を使う。同じcorpusを2箇所へ複写せず、implementationだけproduction/classicで分ける。
+
+## production/internal dependency boundary は architecture test で固定する（2026-12-10）
+
+- production root packages（actions/handlers/models/routes/services/support/export/gitrepo/liveupdates/database seeders）はfrozen classic implementationやmachine compatibility internalsへ依存しない。`bootstrap` だけが `/api/v1` adapter constructionのために `internal/api` 系へ到達しうるが、`internal/store` / `internal/web` へは到達しない。
+- この境界はreview時の手作業inventoryではなく `tests/architecture_test.go` の `go list -deps` assertionで固定する。machine compatibility adapter自体はintentional dependencyなので、core production packagesの禁止対象には含めない。
+
+## CLI test fixtureは production schema/seed/action で準備する（2026-12-10）
+
+- `zatu` local modeはproduction model/action backendなので、CLI testがfixture準備やtoken検証のために `store.Open` するとlegacy schema side effect（特にlegacy sessions table）とfrozen classic semanticsをテストへ持ち込む。fixtureはLaravel migrationを適用した同じSQLiteファイルへproduction action/master seederで投入する。
+- demo dataが不要なcategory fixtureは `EnsureDemoData` ではなく `EnsureMasterData` に限定する。usage/error testが既存discussionを必要とする場合はCLI自身で最小fixtureを作り、classic demo corpusの全量投入には依存しない。
+
+## custom harness testでもfixture投入は production action を使う（2026-12-10）
+
+- real network/comparisonのために残るcustom harnessでも、browser production behaviorのfixtureはfrozen classic storeで作らない。workspace/issue/discussion/thread/reply/userはproduction actions、category lookupはproduction model queryを使う。これによりschema side effectやlegacy write semanticsをproduction testへ持ち込まない。
+- legacy storeが残るのは、comparison fallbackをconstructするためのclassic implementation、およびlegacy session cookie rejectionを検証するためのexplicit compatibility pathだけである。storeをfixture convenienceとして返すshared helperは持たない。
+- pullのrepo-dependent custom harnessは別境界として扱う。この判断はnon-pull custom harnessに限定する。
+
+## CLI local database preparationはmaster seedまで行う（2026-12-10）
+
+- `zatu` local modeはserverと同じproduction persistenceを直接開く。fresh DBでschemaだけ適用するとissue master labelはlegacy baseline由来で見えるのにdiscussion categoryがなく、resourceごとに使える状態が崩れる。したがってCLI preparationはLaravel migrations後に `seeders.EnsureMasterData` まで行う。
+- これはdemo dataの自動投入ではない。master dataはproduction reference dataでありidempotentにのみ挿入する。upstream Laravelの `migrate` / `db:seed` 分離とはずれるが、zatudanのstore.Open-styleな自動準備contractに合わせる。
+
+## pull custom harnessのfixtureもproduction action/modelで用意する（2026-12-10）
+
+- repo-dependent pull testsはSSE/pin/git subprocess/stub repo境界のためcustom harnessに残すが、fixture persistenceまでfrozen classic storeで用意する必要はない。pull/comment/merge reservationのwriteとassertion readはproduction actions/models/pullloadを使う。
+- test-only `pullFixture` は呼び出し形を小さく保つadapterであり、新しいdomain ownerではない。harness構造やgit repo依存は変えず、legacy storeへの依存だけを除去する。
+
+## fallbackを観測しないSSE harnessはclassic fallbackをconstructしない（2026-12-10）
+
+- SSE incremental readのため残るcustom harnessでも、テスト対象はLaravel routeのevent streamでありclassic fallbackではない。fallbackを実際に観測しない限り `internal/web` / `internal/store` をconstructせず、production styled fallbackを渡す。
+- classic implementationをconstructしてよいのは、comparison fallbackそのものやlegacy session rejectionのようにfrozen behaviorを対象にするtestだけである。
+
+## client API testsのfixture backendもproduction migration/actionで用意する（2026-12-10）
+
+- `internal/client` が外部へ返すDTO/error vocabularyはfrozen legacy contractのままだが、remote API harnessのdatabase準備やfixture writeにclassic store implementationを使う必要はない。API serverがproduction adapterなら、fixture DBもLaravel migrations/master seederで作り、user/token/issue/demo dataはproduction actions/seedersで投入する。
+- test-only `clientFixture` はfrozen store convenience methodの形を残すadapterであり、production domain ownerではない。wire DTOとerror mappingのcompatibility test対象は変えない。
+
+## production API adapter testsのfixtureもLaravel migration/actionで用意する（2026-12-10）
+
+- `internal/api` のproduction `NewLaravel` testsがschema/seed/fixture writeにclassic storeを使うと、legacy sessionsやlegacy write semanticsをproduction adapter testへ持ち込む。production adapter testsはLaravel migrations/master seederでDBを準備し、label/issue/comment/discussion/user/token fixtureはproduction actions/models/seedersで投入する。
+- `NewClassic` testsだけはclassic comparison backendそのものを対象にしているため、引き続きfrozen storeをconstructする。API wire DTO/error vocabularyはfrozen compatibility contractなので、このfixture変更で書き換えない。
+
+## storybook fixture DB writeもquery-builderで所有する（2026-12-10）
+
+- Laravel storybook fixtureはfixed IDとnullable columnを正確に制御する必要があるため、production actionsの高level writeには乗せない。ただしfixture投入そのものをraw SQLで持つ必要はなく、transaction内でquery-builder `db.Values`を使い、fixture ownershipだけをframework側へ寄せる。
+- これはproduction write pathの変更ではなく、storybook/dev toolingのfixture boundary整理である。fixed URLに対応するexplicit ID、nullable path/line/anchor/hidden columnsは引き続きtest fixture contractとして保持する。
+
+## exact static assetsはLaravel route tableが所有する（2026-12-10）
+
+- `/static/` はbare file serverではなく、assetsごとのexact routeとしてproduction web route tableへ登録する。immutable query version、ETag、gzip、CSP、stale version 404は引き続き `resources` のhandlerがownし、unknown `/static/*` はrouteにマッチしないためstyled browser fallbackへ落ちる。
+- これによりproduction serverのouter stdlib infrastructureはtrailing slash API/page compatibilityとSSE write deadlineだけになり、static asset ownershipはbootstrap mountではなく `routes.Web` へ移る。classic frozen `internal/web` がassetをserveしないcontractは変えない。
+
+## storybookのcompiled host boundaryは現時点でも必要（2026-12-10）
+
+- resources/handlers分離後も、Laravel storyが直接application dependency graphをsource interpretationする形には移さない。`internal/laravelstory`のcompiled bindingを外す実験では、model readが実SQLite databaseを開く地点で `sqlite.NewConnector` がminigo runtimeへ解決できず全Laravel storyがtrapした。framework/framework driver/low-level host facilityをinterpreterへ入れるより、thin storyだけをinterpretしapplicationとfixture DBをcompiled hostへ置く方が小さい。
+- この判断はclassic comparison laneを残す意味とは別である。classic laneは引き続き `internal/web` をinterpretし、Laravel laneは `stories/laravel` のthin storyだけをinterpretする。
+
+## scoped resource detail lookupはmodel.FromRouteを使う（2026-12-10）
+
+- issue/discussion/pull detailとissue/pull nested comment lookupでは、path parameterの数値parseとmissing/invalid IDの404化をhandler側のmanual `strconv.ParseInt`で持たず、Laravel `model.FromRoute` / scoped builder `FromRoute`へ寄せる。canonical workspace redirectだけはwrong-workspace GETで実workspaceを調べる必要があるため、workspace scopeを付けないglobal lookupを先に行い、既存redirect contractを維持する。
+- discussion thread/replyはdetail graphへeager-load済みのnested collectionから選ぶ読み方がcontract上も効率上も適っているため、追加queryになるだけの `FromRoute` 化はしない。
+
+## workspace slugもmodel.FromRouteByで解決する（2026-12-10）
+
+- workspace-scoped browser routesの `{workspace}` はslug keyなので、各handler/load packageが `r.PathValue("workspace")` を取り出して `workspace.BySlug` へ渡す形をやめ、`workspace.FromRoute` がcounts付きbuilderの `FromRouteBy(..., "slug")` を呼ぶ。missing/invalid workspaceの404 contractは既存どおり `sql.ErrNoRows` へ正規化する。
+- `BySlug` / `RefBySlug` はroute contextを持たないlookupやCLI/test/API boundary用に残す。
+
+## production-owned testのassertion readもframework経由にする（2026-12-10）
+
+- schema/fixtureのinteropそのものを検証するtestを除き、production-owned testでは確認用のtable clearやcolumn readにもraw SQLを使わない。empty table setupはquery-builder `Delete`、user password migration assertionは`models.User` readで行う。legacy `password_hash` column自体はcompat contractなので残し、testの読み方だけmodelへ寄せる。
+
+## workspace-scoped browser routesはprefix groupで登録する（2026-12-10）
+
+- `/w/{workspace}` はissue/discussion/label/workspace delete/preview routes共通のpath prefixなので、Laravel routingの `Prefix` groupへ寄せ、各route登録はresource-local pathだけを書く。route name、method、middleware、localized wrapper、fragment/events pathは変えない。
+- upstreamの `Resource` には寄せない。zatudanのclassical SSR contractはHTML formの `POST .../edit` / `POST .../delete` とmethod spoofingなしを前提にしており、RESTful resource routingのPUT/PATCH/DELETEへ変えるとbrowser contractが変わるためである。
+
+## pull routesはfeature middleware groupの内側でprefix group化する（2026-12-10）
+
+- pull availability middlewareはroute group全体のconcern、`/pulls` path prefixはその内側のrouting concernとして分ける。route name、method、URL、middleware適用順は変えない。classical form contractが変わらない範囲では、この種のprefix group化だけを行い、upstream `Resource` へは寄せない。
+
+## workspace resource routesもnested prefix groupで登録する（2026-12-10）
+
+- workspace scopeの内側ではissues/discussions/labelsがそれぞれ独立したpath prefixを持つ。route tableは `scoped.Prefix` のnested groupでこの構造を表し、各登録はresource-local pathだけを書く。route name、method、URL、middleware、handler ownershipは変えない。
+
+## view helper URL/ref function ownershipはsupport側に置く（2026-12-10）
+
+- `support/viewfuncs` が `handlers/issues` / `handlers/pulls` をimportすると、view supportからHTTP handlerへ逆向きの依存が生じる。filter-preserving URL builderはfilter型を持つ `support/issueload` / `support/pullload`、git ref短縮は `support/pullgit` に置き、handlerも同じsupport関数を使う。URL文字列とfilter semanticsは変えない。
+- この境界はarchitecture testで固定し、support packageがhandler packageへ依存する再発を防ぐ。
+
+## resource route namesもnested routerのName prefixで構成する（2026-12-10）
+
+- issues/discussions/labels/pullsではpath prefixと同じresource単位でroute nameにも共通prefixがある。nested routerへ `.Name("<resource>.")` を付け、個別routeは `index` / `comments.update` などlocal nameだけを書く。最終的なroute name文字列は変えず、representative namesとURI対応を `routes` testで固定する。
+
+## workspace collection routesもprefix groupで登録する（2026-12-10）
+
+- `/workspaces` collectionはworkspace resourceのcollection routeなので、path/name repetitionを `route.Prefix("/workspaces").Name("workspaces.")` へ集約する。一方、scoped `/w/{workspace}/delete` はcollection path prefixを持たないため、このgroupへ入れず既存の scoped registration とroute nameを維持する。
+
+## issue/discussion label link syncはshared helperのbuilder/model queryで行う（2026-12-10）
+
+- issue/discussionのpivot syncは同じlegacy contractを持つ。raw `INSERT OR IGNORE ... SELECT` / correlated DELETEを残す代わりに、archived label subqueryを使うbuilder delete、valid labelのmodel query、dedup済みidsのbuilder insertへ寄せる。missing/wrong-kind/out-of-scope idのquiet filtering、archived化済みlinkの保持、duplicate inputの無害化は維持する。
+- このcontractはfeature testで固定する。archive済みlabel linkがedit時に残ることは素直には読めない挙動なので、legacy compatibilityとして明示的にassertする。
+
+## schema object listingはbuilder query、ANALYZEはSQLite operational boundary（2026-12-10）
+
+- `actions.SchemaObjects` はsqlite_masterに対する単純なfiltered/sorted readなのでquery-builder `Pluck`へ寄せる。`ANALYZE` はSQLite固有のmaintenance statementで、table row CRUDではないためbuilder化せずproduction operational boundaryとして残す。
+
+## classic demo seed SQLはinternal storeのfrozen copyとして持つ（2026-12-10）
+
+- root `database/demoseed` はproductionのopt-in demo corpus ownerであり、model/query-builder implementationだけを置く。plain-SQL demo seedはclassic storeでしか使わないため、`internal/store` 内のfrozen compatibility copyへ移す。
+- demo corpusのseed dataはこの境界で意図的に重複させる。classic側はcomparison snapshotなのでproduction corpusの将来変更へ追従せず、production側はframework model ownershipへ寄せ続ける。
+
+## production demo seed implementationはdatabase/seedersに置く（2026-12-10）
+
+- classic plain-SQL copyをinternal storeへ移した後、root `database/demoseed` はproduction seedersからしか使われない薄い分離だった。upstream Laravel layoutに合わせ、demo corpusとmodel/query-builder seedingを `database/seeders` のprivate implementationへ移し、独立packageは残さない。classic frozen copyはこのproduction implementationをimportしない。
+
+## integer route parameterはRequest.PathIntでparseする（2026-12-10）
+
+- resource/sub-resource handlerが `strconv.ParseInt(r.PathValue(...))` を個別に書く必要はない。frameworkの `Request.PathInt` を使い、non-integer path parameterは既存どおり404扱いにする。positive id確認やworkspace scopingはapplication側のcontractとして残る。
+
+## resource list queryはframework paginationを使う（2026-12-10）
+
+- issues/discussions/pullsのbrowser listはfilter済みmodel builderに対するmanual count+limit/offsetではなく `Builder.Paginate` を使う。legacyのinvalid/overflow page fallbackとper-page capだけを `support/pager` のsmall adapterに残し、URL window renderingは既存SSR contractなのでframework paginatorのlink generationへは乗せない。
+
+## numeric route parameterはrouter constraintで絞る（2026-12-10）
+
+- `{id}` / `{cid}` / `{tid}` は数値route parameterなので、handlerへ入る前に `routing.Number` constraintでnon-numericを404へ落とす。workspace slugは既存database rowを締め直す危険があるためconstraintしない。`0`以下のid判定とworkspace scopingは引き続きhandler/supportのapplication contractとする。
+
+## idempotent seed writeはFirstOrCreateを使う（2026-12-10）
+
+- master labelとdemo userの「存在しなければ作る」writeはframeworkの `model.FirstOrCreate` に寄せる。categoryはtable全体がemptyなときだけseedするlegacy contractなのでFirstOrCreateへは変えず、workspaceも「他workspaceがあるならdefaultを復活させない」contractのため対象外とする。
+
+## runtime bcrypt authはframework hashを使う（2026-12-10）
+
+- login/register/legacy Argon2id migrationのbcrypt make/checkは `go.laravel.com/hash` を使い、`BCRYPT_ROUNDS` configと `$2y$` semanticsをframeworkへ寄せる。bcrypt login成功時は `NeedsRehash` を見てconfigured costへ更新する。Argon2id verificationとopaque token primitiveはzatudan固有のmigration/compatibility contractなので `support/passwordauth` に残る。
+- seeder/test fixtureがcost固定のhashを作ることは妨げない。runtime loginがconfigured costへ移すことをfeature testで確認する。
+
+## bcrypt credential checkはframework auth validationへ委譲する（2026-12-10）
+
+- zatudanのlogin identifierは `name` なので、`Options.Users` に `auth.ModelUsers[models.User]{Username: "name"}` を登録する。route-level middlewareのzero-value usernameに左右されず、session login・request guard・password validationで同じusers providerを使う。
+- bcryptのcredential checkとconfigured-cost rehashは `auth.Validate` に委譲する。zatudan固有部分はlegacy Argon2id hashのfallback verificationとbcrypt migrationだけに絞る。unknown userに対するdummy bcrypt workもframework semanticsに乗る。
+
+## bcrypt compatibility helperはfrozen internalへ分離する（2026-12-10）
+
+- runtime authがframework hash/validationへ移ったため、bcrypt make/check helperはproduction supportの責務ではない。`support/passwordauth`にはzatudan固有のlegacy Argon2id verificationとopaque token primitiveだけを残し、classic store/webが使うbcrypt helperは `internal/legacybcrypt` へ移す。
+- production-owned seeder/test fixtureは `go.laravel.com/hash` のstateless primitiveを使う。demo seed passwordはfixed fixtureなので `hash.Hasher{}` のdefault costで作り、runtime login側がconfigured costへのrehashを担当する。
+
+## pull route parameterはsupport loaderのroute bindingで解決する（2026-12-10）
+
+- pull detail/edit/status/pin repairはmanual `PathInt` + `PullByID` を重複させず、`pullload.PullFromRoute` でmodel key parsing、author eager load、not-found normalizationを共有する。`PullByID` はCLI/APIなどroute parameterを持たないcontext向けのlookupとして残す。
+- numeric constraintが先に入っているためinvalid path parameterの公開contractは変わらず、zeroやunknown IDも引き続き404である。
+
+## workspace-scoped mutation routeはscoped route bindingで解決する（2026-12-10）
+
+- issue/discussion edit/deleteとissue detail eventsのmutation系lookupはmanual `PathInt` + `*InWorkspace` を重複させず、support loaderのworkspace-scoped `FromRoute` を使う。cross-workspace IDはこれまでどおりcanonical redirectではなくnot-foundである。
+- canonical redirectが必要なbrowser detail loaderと、CLI/APIなどroute parameterを持たないmachine lookupは従来どおり別helperに残す。route binding化はscoped mutationの重複を除く範囲に限定する。
+
+## label route parameterはvisible-scope route bindingで解決する（2026-12-10）
+
+- label edit/archiveはmanual `PathInt`、ID lookup、shared/workspace scope checkを重複させず、`labelload.FromRouteVisible` に集約する。shared master labelはどのworkspace routeからも既存どおり操作でき、別workspace-owned labelはnot-foundである。
+- `labelload.ByID` はCLI/APIなどroute parameterを持たないmachine lookupとして残す。
+
+## API token persistenceはmodel ownershipに置く（2026-12-10）
+
+- `api_tokens` はmachine compatibility向けだがproduction actionsが直接所有する永続化なので、`models.APIToken` と `user` belongs_to relationshipを用意する。plaintext tokenはこれまでどおり保存せず、stored hashをprimary keyとして明示insertする。
+- token metadata listの手書きjoin projectionはrelationship eager loadへ寄せる。inner join相当のcontractを保つため、userを解決できないrowはlist/resolutionで欠損扱いにする。revoke no-op/not-found distinctionが必要な場所ではhookなしのbuilder deleteを使う。
+
+## label link insertionはrelationship attachへ寄せる（2026-12-10）
+
+- valid label IDのpivot insertは `model.Attach` を使い、issue/discussion relationship metadataにownershipを置く。入力dedupeとkind/workspace/archived validationは従来どおり先に行うため、Attachにduplicate inputやinvalid IDは渡さない。
+- `model.Sync` は使わない。zatudanはarchived label linkをreplace時にも保持する特殊contractがあり、exact syncすると既存のarchived linkまで外れるため、delete側は従来のcustom quiet retention logicに残す。
+
+## comment write queryはtype-aware model builderに置く（2026-12-10）
+
+- issue comment update/delete/hideとparent issue touchはtable名文字列ではなく `model.Query[models.Comment]` / `model.Query[models.Issue]` を使う。optimistic version predicate、edited_atのchanged-only CASE、parent scoping、affected-row not-found semanticsは変えない。
+- raw query-builderが必要なのはversion incrementやconditional timestamp expressionだけで、table/column ownershipはmodelへ寄せる。
+
+## pull comment write queryはtype-aware model builderに置く（2026-12-10）
+
+- pull comment update/delete/hideとparent pull touchはtable名文字列ではなく `model.Query[models.PullComment]` / `model.Query[models.PullRequest]` を使う。optimistic version predicate、edited_atのchanged-only CASE、pull scoping、affected-row not-found semanticsは変えない。
+
+## discussion post write queryはtype-aware model builderに置く（2026-12-10）
+
+- discussion thread/reply/answer/moderation writeはtable名文字列ではなく `model.Query[models.Discussion]` / `DiscussionThread` / `DiscussionComment` を使う。optimistic version predicate、answer move、edited_atのchanged-only CASE、affected-row not-found semanticsは変えない。
+- replyのdiscussion chainを保証するcorrelated EXISTSだけはaliased raw queryに残す。outer queryのownershipはmodel builderに置き、subqueryはrelationship constraintのSQL boundaryとして明示する。
+
+## workspace/label write queryもtype-aware model builderに置く（2026-12-10）
+
+- last workspace countとlabel optimistic updateはtable名文字列ではなく `model.Query[models.Workspace]` / `model.Query[models.Label]` を使う。labelのversion predicateとduplicate/not-found/conflict semanticsは変えない。
+
+## issue/discussion write queryはtype-aware model builderに置く（2026-12-10）
+
+- issue/discussion update/patch/statusとqa移行時のanswer clearはtable名文字列ではなくtype-aware model builderを使う。optimistic version predicate、workspace scoping、updated_atのexplicit/conditional writeはvaluesへ残し、builderのautomatic timestampに挙動を委ねない。
+- raw expressionが必要なのはversion incrementやno-op status更新時のupdated_at保持だけで、table/column ownershipはmodelへ寄せる。
+
+## pull state write queryはtype-aware model builderに置く（2026-12-10）
+
+- pull update/delete/close/reopen/merge completionはtype-aware model builderを使い、merge leaseのexpiry predicateもmodel builderのWhereGroupへ寄せる。optimistic version、status transition、merge token/expiry semanticsは変えない。
+- merge reservationのacquire/release自体はactivity timestampを更新しないraw queryに残す。model builderのautomatic timestampでmerge leaseがpull activityを更新する挙動へ変えないためである。
+
+## demo seedのissue-label pivotもrelationship attachに置く（2026-12-10）
+
+- demo seedはruntimeと同じく、label IDを検証済みのownerとして `model.Attach` でissue-label pivotへ挿入する。seed専用のtable insertを残さない。
+
+## timeline readはrelationship queryから始める（2026-12-10）
+
+- issue/pull commentとdiscussion threadのread loaderはparent foreign keyを手書きせず、parent placeholderから `model.Related` で始める。route bindingとdisplay order/eager loadは変えない。
+- write-sideのoptimistic concurrencyやdelete/update scopeはparent rowを読まないため、従来どおりforeign key predicateを持つtype-aware builderに残す。
+
+## change feed persistenceはmodelに置く（2026-12-10）
+
+- changes tableのinsert/list/purgeは `models.Change` とtype-aware model builderを使う。`seq`はentity keyではなくcross-process orderingなのでpublic eventでは従来どおりSeqと呼び、model側ではID fieldを `db:"seq"` に対応付ける。
+- high-water markの `COALESCE(MAX(seq), 0)` だけはaggregate readなのでraw queryに残す。SSE hubやretention/polling semanticsは変えない。
+
+## issue listのlabel/author filterはWhereHasに置く（2026-12-10）
+
+- issue list検索のlabel/author条件とlabel dropdown filterは、pivot/user tableのcorrelated subqueryを手書きせず `WhereHas` へ寄せる。case-insensitive label名、issue kind、shared/current workspace scope、関連rowの存在条件は変えない。
+- pivot table自体はissue-label relationship metadataが所有する。raw correlated SQLが残るのはaliasやjoinが本質的な検索ではなく、write-sideのarchived-label retentionとdiscussion chain integrityだけに限定する。
+
+## child timeline createはCreateRelatedに置く（2026-12-10）
+
+- issue/pull commentとdiscussion thread/reply creationはparent rowの存在確認後、foreign keyを手書きせず `model.CreateRelated` を使う。parent activity timestampの同一値更新、invalid thread error、optimistic edit/delete scopeは変えない。
+- write-side update/deleteはparent rowを再度読むコストを避けるためforeign key predicateを保持するが、insertではrelationship metadataをownerにする。
+
+## discussion reply chainもWhereHasに置く（2026-12-10）
+
+- reply update/delete/hideのdiscussion/thread/comment integrityはaliased `discussion_threads` subqueryを手書きせず、DiscussionCommentのthread relationshipへ `WhereHas` で委ねる。thread id自体のpredicateは残し、cross-thread idとcross-discussion idは従来どおりnot-foundである。
+
+## label retention subqueryはmodelが生成する（2026-12-10）
+
+- archived label idのsubqueryは `model.Query[models.Label].Select("id")` を使う。pivot delete自体はissue/discussionでtable名が変わるdynamic writeであり、archived-link retentionのため `model.Detach` のexact relationship semanticsに乗らないのでraw query境界に残す。
+
+## viewのpath生成はnamed routeから始める（2026-12-10）
+
+- relative pathを保つbrowser wireのため、templateではframeworkのabsolute `route` helperをそのまま使わず、named route生成後にpath/query/fragmentだけを返す `routePath` helperを使う。route名とparameter ownershipはrouterへ寄せつつ、existing HTMLのrelative URL contractは変えない。
+- auth login/register viewはこのhelperでnamed routeを参照する。extra parameterはframeworkのquery parameter ruleに従う。
+
+## layout navigationもnamed routeから生成する（2026-12-10）
+
+- layout内のresource navigation、workspace title、auth/login/registerリンク、localeリンク、logout actionは `routePath` へ寄せる。aria-currentやpull feature visibilityなどの表示条件はtemplate側に残し、path生成だけrouterへ委ねる。
+- shared layoutを手動parseするstyled fallbackには2経路ある。Laravel app内fallbackはrequest contextのrouter経由で同じ `RoutePath` を使い、outer stdlib compatibility fallbackだけはapplication scopeを持たないためlayoutで使う限定的なpath copyをfrozen boundaryとして持つ。
+
+## issue collection viewもnamed routeから生成する（2026-12-10）
+
+- issue list/form/delete viewのcollection/show/create/events/destroy pathは `routePath` へ寄せる。filter queryやfragment/live dataのapp-specific pathはまだsupport/handler ownerに残し、routerが所有するstatic resource pathだけを移す。
+
+## issue detail viewもnamed routeから生成する（2026-12-10）
+
+- issue detailのedit/status/markdown/delete/comment store/detail events pathは `routePath` へ寄せる。comment permalinkはnamed routeのpathにtemplate側のfragmentを連結し、label filter queryやshared comment actionのnested baseはquery順/共有shapeのcontractがあるため現時点では手書きpathに残す。
+
+## relative named route helperはsupport/routepathが持つ（2026-12-10）
+
+- `routePath` はtemplate専用ではなくhandler redirectにも使う横断機能なので、URL正規化を `support/routepath` へ置く。`support/viewfuncs` はtemplateへ公開するadapter、fallbackはin-app/outer境界に応じて同じhelperまたはfrozen copyを使う。
+- absolute redirectへ変えないため `web.RedirectRoute` は使わず、生成後のpath/query/fragmentだけをclassic SSR wireへ使う。
+
+## discussion collection viewもnamed routeから生成する（2026-12-10）
+
+- discussion list/form/delete viewのcollection/show/create/events/destroy pathはissueと同じく `routePath` へ寄せる。category filter queryはquery orderingを含むexisting HTML contractなのでこのsliceでは手書きpathに残す。
+
+## discussion detail viewもnamed routeから生成する（2026-12-10）
+
+- discussion detail viewのdetail/edit/markdown/delete/answer/post create pathは `routePath` へ寄せる。shared action form baseや`data-live-fragments` prefixはresource boundaryをまたぐためこのsliceでは手書きpathに残す。
+
+## workspace viewもnamed routeから生成する（2026-12-10）
+
+- workspace collection/create/events/fragment/deleteおよびworkspaceからissue collectionへの遷移は `routePath` へ寄せる。workspaceの入り口がroute tableのcanonical nameへ揃い、slugから直接pathを組み立てるtemplate依存を減らす。
+
+## label viewもnamed routeから生成する（2026-12-10）
+
+- label collection/store/edit/archive pathは `routePath` へ寄せる。label edit formの`.Action`はhandler側のmodel dataなので、このsliceではtemplate literalのみを対象にする。
+
+## pull viewもnamed routeから生成する（2026-12-10）
+
+- pull collection/show/create/files/events/edit/merge/status/repair/comment pathは `routePath` へ寄せる。shared comment action base、`data-live-fragments` prefix、login `next` query、filter/pager query URLはcross-resourceまたはquery ordering contractなのでこのsliceでは残す。
+
+## mutation redirectもserver-sideでnamed routeから生成する（2026-12-10）
+
+- templateだけでなくPRG redirectもcanonical route tableへ寄せる。issue comment create/delete/hideのようにroute paramがhandlerのmodelへ既に載っている箇所から `support/routepath` を使う。edit/delete formのactionやshared baseはmodel compositionと一緒に別sliceで扱う。
+
+## issue mutationのserver-side URLもnamed routeから生成する（2026-12-10）
+
+- issue create form action、store redirect、edit form action/cancel、destroy redirectは `routepath` 経由にする。list fragment URLはquery文字列を含むlive-update contractなのでこのsliceでは手書きpathに残す。
+
+## pull state mutation redirectもnamed routeから生成する（2026-12-10）
+
+- pull status/repair-pin/merge完了後のPRG redirectは `routepath` 経由にする。merge処理中のvalidation/error redirectはcontractごと別sliceで確認する。
+
+## pull comment mutation redirectもnamed routeから生成する（2026-12-10）
+
+- pull comment create/delete/hideのPRG redirectは `routepath` 経由にする。edit/delete form actionは`.Action` model compositionを含むため、issue側と同じく別sliceで扱う。
+
+## discussion mutationのserver-side URLもnamed routeから生成する（2026-12-10）
+
+- discussion create form action、store redirect、edit form action/cancel、destroy redirectはissueと同じく `routepath` 経由にする。filter/pager/fragment URLはquery文字列を含むためこのsliceでは手書きpathに残す。
+
+## discussion nested mutation redirectもnamed routeから生成する（2026-12-10）
+
+- discussion post/reply/answer/hide/deleteのPRG redirectは `routepath` 経由にする。thread/reply edit/delete form actionは親子3層の`.Action` compositionを含むため別sliceで扱う。
+
+## comment form actionもnamed routeから生成する（2026-12-10）
+
+- nested resourceのedit/delete form actionはpath連結ではなくcomments.update/comments.destroy routeから生成する。cancel/anchorだけはfragment付きのbrowser contractなのでdetail route生成後に `#comment-N` を付ける。まずissue commentへ適用する。
+
+## pull comment form actionもissue commentと同じ規則にする（2026-12-10）
+
+- pull comment edit/delete form actionもcomments.update/comments.destroy routeから生成する。fragment付きcancelだけdetail routeへ `#comment-N` を付ける規則はresource間で共通にする。
+
+## discussion post form actionも3層のnamed routeから生成する（2026-12-10）
+
+- discussion thread/reply edit/delete form actionはthreads.update/threads.destroy/replies.update/replies.destroy routeから生成する。detail routeと手工連結せず、workspace/discussion/thread/commentのroute parameter名をroute tableへ委ねる。
+
+## hardcoded detail URL helperは残さない（2026-12-10）
+
+- nested form/redirectのnamed route化が完了した時点で、support loaderのhardcoded detail URL helperは二重所有になる。callerが残っていないことを確認して削除し、canonical pathはroute table側だけを正にする。
+
+## label mutation URLもnamed routeから生成する（2026-12-10）
+
+- label store/update/archive redirectとedit form actionは `routepath` 経由にする。labelはshared/workspace scopeがあってもcanonical browser routeは常に現在workspace配下なので、route parameterにはvisible routeのworkspace slugを使う。
+
+## workspace entry redirectもnamed routeから生成する（2026-12-10）
+
+- workspace作成後とhomeのdefault workspace redirectは `issues.index` / `workspaces.index` routeから生成する。 slug検証済み入力でもpath連結せず、workspace entry pointの所有をroute tableへ寄せる。
+
+## pull mutationのserver-side URLもnamed routeから生成する（2026-12-10）
+
+- pull create validation fallback、store redirect、edit form action/cancelは `routepath` 経由にする。repo-dependent validation errorのHTML/status contractは変えず、URL生成だけをroute tableへ寄せる。
+
+## filter query URLもnamed routeのextra paramsから生成する（2026-12-10）
+
+- `urls.Params` はroute parameterに一致しないkeyをquery string化し、`url.Values.Encode` と同じくkey順でencodeする。既存のfilter/pager URLも同じencoderなので、query orderingを変えずにnamed routeへ移せる。empty値は従来通りmapへ入れず省略する。
+- server-side list URL builderではmissing/invalid routeはuser inputではなくprogrammer/configuration errorなので `routepath.MustPath` を使う。request path由来の値はURL生成のparameter値であり、route存在やparameter名の正しさには依存しない。
+
+## pull filter query URLもnamed routeのextra paramsから生成する（2026-12-10）
+
+- pull pager/status tabもissueと同じく `urls.Params` のquery化を使う。status/sortを常に出す既存contractと、status tabではsort/pageを出さない既存contractは変えない。
+
+## discussion filter query URLもnamed routeのextra paramsから生成する（2026-12-10）
+
+- discussion pager/filter/fragment baseも `urls.Params` のquery化を使う。empty filterを省略し、`url.Values.Encode` と同じkey順にする既存contractは変えない。
+
+## diff line open URLのbaseもnamed routeから生成する（2026-12-10）
+
+- pull filesのline comment open URLはpath/line/side queryとrow fragmentを持つ。query/fragmentはline annotationが組み立てるが、canonicalなfiles path baseは `pulls.files` routeから取る。
+
+## discussion category badgeもnamed routeのquery paramsから生成する（2026-12-10）
+
+- category badgeのfilter linkはsingle query parameterなのでorderingを変えず `routePath` へ寄せられる。issue label badgeは`status`/`label`の順序がwire contractで、`urls`のsorted queryと一致しないため手書きpathに残す。
+
+## shared comment actionはbase pathではなく個別named routeを受け取る（2026-12-10）
+
+- shared comment action templateがbaseへ`/edit`/`/hide`を連結するとroute shapeをtemplate側が所有してしまう。callerごとにcomments.edit/hide/unhide/delete routeを生成し、templateは表示とfragment targetだけを持つ。
+
+## discussion post actionもbase pathではなく個別named routeを受け取る（2026-12-10）
+
+- discussion thread/reply actionもshared comment actionと同じく、callerがthreads/repliesのedit/hide/unhide/delete routeを生成し、templateへ個別URLとして渡す。3層nested pathのshapeをtemplateへ残さない。
+
+## detail live list URLもnamed routeから生成する（2026-12-10）
+
+- detail pageのclient-side resyncが参照するcollection URLは `routePath` へ寄せる。`data-live-fragments`はJSがresource種別ごとのsuffixをjoinするbase contractでcanonical endpointではないため、このsliceでは手書きbaseに残す。
+
+## workspace destroyもroute model bindingとnamed redirectへ寄せる（2026-12-10）
+
+- workspace削除はslug文字列を再度読むのではなく `workspace.FromRoute` のslug bindingを使い、完了後redirectも `workspaces.index` から生成する。action自体は既存contract通りslugを受け取る。
+
+## pull create form actionもnamed routeから生成する（2026-12-10）
+
+- pull create formのaction/cancelは同じcollection URLだが、path連結やliteralではなく `pulls.index` から生成する。store/update系で先行したserver-side URL生成とform modelの入口を揃える。
+
+## live fragment endpointはbase path連結ではなく個別named routeを渡す（2026-12-10）
+
+- detail live-updateが必要とするarticle/comments/threads/replies endpointはすべてroute tableへ存在する。HTMLへbase pathを渡してJSへsuffix形状を所有させるより、個別endpointをdata attributeで渡す方がLaravel route ownershipに近い。ids/thread queryは従来通りclient側のincremental fetch contractとして付ける。
+
+## detail auxiliary linkのbase pathもnamed routeから生成する（2026-12-10）
+
+- issue label filterは`status`/`label`の順序がwire contractなのでquery文字列自体はtemplateに残すが、collection path baseは `issues.index` から生成する。login nextも `/login` とdetail pathの両方をnamed routeから生成し、queryのraw-slash wireだけtemplateで連結する。
+
+## production markdownのissue参照URLはnamed routeから生成する（2026-12-10）
+
+- markdown rendererは表示用HTML cacheを持つため、frozen classic rendererのcontext-free APIは残しつつ、production template/previewでは `issues.show` を使うcontext付きrendererへ分岐する。route shapeの所有はroute tableへ寄せ、legacy comparisonは従来の `/w/{slug}/issues/{id}` 文字列生成をfrozen semanticsとして保持する。cache keyにはrenderer modeを含め、escaped route outputとlegacy outputを混ぜない。
+
+## changes high-water markもmodel aggregateを使う（2026-12-10）
+
+- `changes.seq` のMAXは `COALESCE` のraw projectionではなく `model.Builder.Max[*int64]` で読み、empty tableのnilだけapplication semanticsの0へ写す。aggregate helperが返すnullable semanticsをSQLで隠さず、zero-row contractをGo側で明示する。
+
+## discussion nested route lookupは全件graphではなくrelationship queryで読む（2026-12-10）
+
+- thread/reply edit/delete/hide系はdetail表示用の全thread eager loadを必要としない。parent discussionはsummary projectionでcanonical workspace checkし、対象threadだけ `threads` relationship経由でreplies付きに読む。detail表示とvalidation error再描画は従来通り全件graphを使う。
+
+## merge reservation writeでもmodel builderを使いupdated_at self-assignmentで非touchを保つ（2026-12-10）
+
+- reservation acquire/releaseはpull rowの状態遷移ではなくlease metadataなので `updated_at` を進めないcontractがある。`db.Raw("updated_at")` のself-assignmentをvaluesへ含めるとframeworkのautomatic touchを抑止できるため、raw table queryへ降りずmodel builderのtype-aware conditional updateを使う。
+
+## canonical workspace redirectはmatched named routeから再生成する（2026-12-10）
+
+- cross-workspace canonical redirectは `/w/{correct}` と残りpathを文字列連結するのではなく、matched routeのname/parameterからworkspaceだけ差し替えて生成する。raw queryはURL encoding contractなのでroute generationへ通さず、従来通りbyte-for-byteで末尾へ保持する。
+
+## label link replacementもrelationship read/detach/attachで構成する（2026-12-10）
+
+- pivot rowをdynamic table deleteで一旦消すのではなく、ownerの `labels` relationshipから現在linkを読み、archived linkだけ保留しつつ不要なactive linkを `Detach`、未linkのvalid inputだけ `Attach` する。quiet filteringとduplicate input toleranceはaction側の入力集合正規化で保ち、`INSERT OR IGNORE` へ依存しない。
+
+## localized error classificationはURL文字列ではなくroute nameを見る（2026-12-10）
+
+- error pageのmessage key選択はbrowser contract上のroute種別判断であり、path prefix/suffixの再解釈ではない。matched routeの `RouteIs` を使い、hide/archive/status/merge/comment/fragment/workspace delete/pull系をroute tableの名前で分類する。workspace-less compatibility routeはnamed production resourceではないため、この分類の対象外に残す。
+
+## hide reasonはshared formのdeclarative validationで検査する（2026-12-10）
+
+- issue/pull/discussion comment hide endpointは同じfinite vocabularyを持つ。`support/moderation.HideForm` が `Required` + `In` ruleをownし、handlerはvalidation failureをlegacy stable 400 (`ErrHideReason`) へ写像する。action層の防御的checkはHTTP以外のcaller向けに残す。
+
+## finite vocabularyを持つmutation入力はdeclarative validationで検査する（2026-12-10）
+
+- issue/pull status、label archive、discussion answer、merge methodは固定集合への遷移入力なので `rule.Required` + `rule.In` で宣言的に検査し、failureは従来のresource固有400 (`ErrStatusValue` など) へ写像する。`gitrepo.MergeMethod.Valid` のようなdomain helperはgit/service層の契約として残し、HTTP input validationへ直接埋め込まない。
+- label archiveだけはlegacyが `FormValue` 経由でquery stringも受けていたため、binding対象をbody-onlyへ変えず、入力を集めたstructを `validation.Validate` で検査してwire互換を保つ。
+
+## fragment ids queryはpartial inputのshared parserで読む（2026-12-10）
+
+- issue/discussion/pullのlive fragment endpointは同じ `ids` contract（repeated keyとcomma-separatedを混在可、空segment無視、1未満/非数は400）を持つ。resourceごとのparser複製は置かず、`support/partial.IDSet` がこのwire-level入力形状をownする。server-side query-builderの入力型ではなくHTML fragment wireの型なので、validation errorではなく呼び出し側が `ErrInvalidIDs` へ写像する。
+
+## markdown preview endpointはworkspace-scoped routeからserver-rendered URLで受け取る（2026-12-10）
+
+- `markdown-editor.js` は `location.pathname` から `/w/{slug}` を再解釈せず、layoutがrenderした `data-preview-url` を使う。locale middlewareがmatched routeの `workspace` path parameter有無で `preview.workspace.store` / `preview.store` を選ぶため、workspaces indexのようなdefault workspaceを表示するだけのworkspace-less pageは従来どおりglobal previewを使う。legacy storybook/fallbackだけdata attributeがない場合のregex fallbackに残す。
+
+## markdown previewはframework bindingへ移さずraw form再読を残す（2026-12-10）
+
+- `TrimStrings` はglobal middlewareでroute単位の `Without` 対象外なので、preview routeだけ外してframework bindingへ寄せることはできない。`body` をglobal exceptionへ入れるとpersisted create/edit formのtrim semanticsまで変わる。markdown whitespace保持がwire contractなので、previewだけraw form再読を残し、leading-space regression testで固定する。
+
+## pull files redirectもcollection detailのsuffix連結ではなくnamed routeを使う（2026-12-10）
+
+- anchored/back=filesなcomment作成後の遷移先はpull detail URLへ `/files` を連結するのではなく `pulls.files` routeから生成し、comment anchor fragmentだけhandlerで付ける。detail/showとfilesが同じprefixを共有する現行shapeへの依存をhandlerへ残さない。
+
+## locale endpoint判定はproductionではmatched route名から渡す（2026-12-10）
+
+- `?lang=` のcleanup redirectをlocale endpoint自身へ適用しない判定はroute種別であり、URL文字列の再解釈ではない。`uimessages.ResolveLocaleForRoute` はbooleanだけを受け、Laravel middlewareは `RouteIs("locale")` を渡す。stdlib fallbackとclassic internal/webはnamed routeを持たないため `/locale` path判定をfrozen compatibilityとして残す。
+
+## production template funcはnamed routeへ移した時点で退役させる（2026-12-10）
+
+- `authURL` はclassic internal/webのcontext-free helperとして残すが、production resources viewでは `routePath` が `next` query生成まで担うため登録を続ける意味がない。未使用のproduction template funcはviewfuncsから外し、legacy側だけがfrozen helperを呼ぶ形にする。
+
+## hot scoped endpointもcountなしのroute model bindingを使う（2026-12-10）
+
+- previewはkeystrokeごとに呼ばれるためissue/discussion countは要らないが、`{workspace}` slugの解釈はhandlerへ残さない。workspace packageにcountなしの `RefFromRoute` を用意し、通常の `FromRoute` と同じ `FromRouteBy` binding経路を使う。unknown workspaceは従来通りcanonical 404で、fallback workspace選択はworkspace-less previewだけに限定する。
+
+## forgiving list queryはframework QueryIntoへ移す（2026-12-10）
+
+- HTML list queryは bookmarked/stale linkを壊さず、invalid optional valueをdefaultへ落とすlegacy semanticsを持つ。Laravel Goの `QueryInto` はoptional fieldのbind/validation失敗時にpre-populated defaultへ戻すため、この用途に合う。discussion listのanswered/sort/pageを最初の対象にし、arbitrary valueのcategoryとsearch文字列はvalidationしない。trimだけはquery inputの意味論としてhandler側に残す。
+
+## issue status queryのfallbackはsearch syntaxより先にraw presenceを見る（2026-12-10）
+
+- legacy semanticsでは `status=bogus` のようなexplicitだがinvalidなstatusはopenへ落ち、`status` 未指定で `q=is:closed` のようなsearch tokenがある時だけstatus filterを追加しない。framework bindingではinvalid optional statusがzeroへ戻るため、binding後にraw query presenceだけを見てopen fallbackを復元する。これはURL解釈の二重所有ではなく、forgiving validationとlegacy search優先順位を繋ぐadapterである。
+
+## pull unknown statusだけはbinding後のraw presenceで404へ戻す（2026-12-10）
+
+- pull listのinvalid statusはissue/discussionと違いlegacy 404である。`QueryInto` はinvalid optional valueをzeroへ落とすため、raw queryにstatusが存在しbinding後zeroならunknown statusとして従来通りnot-foundへ写像する。`sort` のcanonical default `newest` はaccepted explicit vocabularyに入れず、validation後にzeroから復元する。
+
+## list fragment URLはindex query文字列を切らず同じparamsを別routeへ渡す（2026-12-10）
+
+- list filterのquery vocabularyはindexとlive fragmentで同じだが、生成先routeだけが違う。canonical route生成後の文字列から `?` 以降を切り出して連結すると、query ownershipがroute helperからhandlerへ漏れる。filter→`urls.Params`変換を共有し、index/fragmentそれぞれのnamed routeへ同じparamsを渡す。route path parameterとquery化される残りの区別は `urls.Route` に任せる。
+
+## required query parameterもvalidation errorをwire固有の400へ写像する（2026-12-10）
+
+- discussion replies fragmentの `thread` はoptional filterではなくrequired route inputなので、`QueryInto` のforgiving fallbackには乗らずmissing/invalidはerrorになる。browser wireはgeneric validation pageではなく従来の `ErrInvalidThreadID` 400なので、handlerはframework validation errorを受けてcanonical application errorへ写像する。これによりparse/min check自体はdeclarative ruleへ移しつつ応答語彙を変えない。
+
+## child model write scopeもrelationship metadataから始める（2026-12-10）
+
+- issue commentのupdate/delete/hideでは `issue_id` foreign keyを毎回手書きせず、`model.Related(&models.Issue{ID: ...}, "comments")` からqueryを始める。createの `CreateRelated` と同じownership境界になり、foreign key名の知識がactions内に散らばらない。楽観lock用のid/version条件とupdated_at/versionのatomic expressionは従来通りqueryへ追加する。
+
+## 通常form inputのtrimはglobal TrimStringsだけに任せる（2026-12-10）
+
+- Laravel Goのglobal `TrimStrings` はrouting前にrequest inputへ適用され、zatudanではdiff anchorの `path` だけを例外にしている。auth/label formがRules内で再度 `TrimSpace` するとvalidation ruleがinput mutateを兼ねて二重所有になるため削除する。markdown previewやquery検索語などtrimしない/別意味論のinputだけが個別処理を持つ。
+
+## classic-only auth link query連結はfrozen internal/webへ置く（2026-12-10）
+
+- production resources viewはnamed routeのquery paramsでlogin/registerリンクを生成するため、context-freeな `AuthURL` はproduction contractではない。classic internal/webだけが使うfrozen helperなので実装ごとinternal/webへ移し、production `support/authflow` にはinput bounds/throttling/SafeNextのshared ruleだけを残す。
+
+## stdlib locale middleware/contextはclassic webのfrozen contract（2026-12-10）
+
+- production Laravel側は `support/i18n.State` と `shell.Locale` を使い、stdlib `uimessages.WithLocale`/`SetLocale`/context keyはclassic internal/webだけの互換機構になった。したがってこれらはproduction `support/uimessages` へ置かずinternal/webへ移す。sharedに残るのはmessage catalog、locale resolution、cookie shapeなど両側が使う純粋な語彙だけである。
+
+## pull files open-line queryはframework validation + raw-side postprocess（2026-12-10）
+
+- `path/line/side` は `QueryInto` と declarative ruleでparseする。ただしinvalid `side` はmissing `side` とwire意味が違うため、postprocessでraw queryを一度だけ見て区別する。これはframeworkへ全てを無理に載せるのではなく、legacyのforgiving semanticsを保ったまま型付きbindingを使う例である。
+
+## label archive inputもrequest binding owner（2026-12-10）
+
+- archive/restoreの `archived` enumはhidden inputなのでpartial form error表示を持たない。そのためinvalid inputはframeworkの通常error bagへ進めず、従来通りstable localized 400へ写像する。binding自体は `ValidateInto` に寄せ、manual `FormValue` + direct `validation.Validate` の二段構えを残さない。
+
+## discussion nested resourcesもrelationship route binding（2026-12-10）
+
+- discussion thread/replyの編集・moderation系はrouting constraintで数値を絞ったうえで、`model.Related(...).FromRoute` が親子scopeとpath parameterの型変換を所有する。in-memoryの `FindReply` はloaded graphを再利用するだけのhelperとして残し、canonical routeの存在確認はframework bindingに寄せる。
+
+## answer endpointの `{cid}` はwire名だけを残す（2026-12-10）
+
+- `/comments/{cid}/answer` の `{cid}` は歴史的なwire名だが実体はdiscussion threadである。parameter名を変えるとroute generationの呼び出し面だけが広く変わるため、wire名は維持し、解決だけ `model.Related(discussion,"threads").FromRoute` に寄せる。別discussionのthread idはactionへ進む前に404になる。
+
+## locale endpoint identityはcaller supplied booleanのみ（2026-12-10）
+
+- `uimessages.ResolveLocale` のpath-derived convenience wrapperはproduction supportに残さない。production error rendererはmatched route名、frozen fallback/internal webはそれぞれのstdlib boundaryでpath-derived booleanを作り、shared uimessagesには `ResolveLocaleForRoute` だけを残す。
+
+## archived label retentionはSync desired keysへ畳み込む（2026-12-10）
+
+- label replacementはactive inputだけをそのまま `Sync` するとarchived既存linkまで外れてしまう。legacy contractではarchived linkを保持するため、desired keysを「valid input + archived linked labels」として構成し、diff計算とtransactionはframework `model.Sync` に任せる。manual detach/attachをapp側へ残さない。
+
+## workspace resource creationはCreateRelatedを使う（2026-12-10）
+
+- issue/discussionは常にworkspace配下のresourceなので、insert時の `workspace_id` 代入をactionの手動field設定ではなくworkspace relationshipへ委譲する。shared/global rowを持つlabelはworkspace ID 0がnull semanticsを持つため、この判断には含めない。
+
+## workspace-scoped label creationもrelationship write（2026-12-10）
+
+- `Workspace.Labels` をinverse relationとして定義し、workspace scoped label insertは `CreateRelated` に寄せる。shared labelは `workspace_id NULL` のglobal rowで親を持たないためstandalone `model.Create` に残す。nullable foreign keyを無理に0/NULL変換するaction側logicは増やさない。
+
+## Accept-Language parserはshared internal detail（2026-12-10）
+
+- q-value解釈はproduction/frozen双方のlocale resolutionが使うshared semanticsだが、frozen webから呼ぶpublic APIではない。testだけの `WantsJapanese` exportとinternal wrapperを削除し、owner package内testへ移す。frozen webのcontract testはmiddleware/page挙動側で担保する。
+
+## page parsingのpublic helperは残さない（2026-12-10）
+
+- browser listのpage解析は `QueryInto` + validation rulesへ移ったため、manual `ParsePage` helperはproduction API surfaceに残さない。framework bindingへ移せないlegacy/API boundaryは各々のfrozen parserを持ち、shared pagerにはwindow/pagination adaptationだけを残す。
+
+## unconditional updateはbuilder automatic touchへ委譲する（2026-12-10）
+
+- title/body/category/reopenのような通常updateでは `updated_at` をactionで手動代入しない。`model.Builder.Update` がmodel metadataからtouchし、application clock/DB precisionも扱う。`closed_at` と同一instantが必要なclose/merge、status変更時だけtouchするconditional write、updated_atを触らないmerge lease、child created_atへ揃えるactivity bumpは例外として残す。
+
+## forgiving form scalarはtext unmarshalerで型付きbindingへ寄せる（2026-12-10）
+
+- issue/discussionの `label_id[]` はstrictな `[]int64` bindingへ移せない。crafted inputの malformed/non-positive valueをform全体のvalidation errorにせず静かに落とすlegacy wire semanticsがあるためである。代わりに `support/forminput.QuietPositiveID` がtext unmarshalingでinvalidをzeroへ正規化し、`PositiveIDs` がzero placeholderを落とす。valid duplicateはこれまで通りaction側のunique/syncへ委譲する。
+- discussion replyの `thread_id` もbinder scalarへ移す。empty/missingはtop-level thread、positive integerはreply target、malformed/non-positiveはinvalid sentinelである。invalidをtextareaの `body` errorとして表示する写像はlegacy form vocabularyなのでhandler側adapterに残し、frameworkのfield名へそのまま漏らさない。
+
+## database-backed form validationはdeclarative rulesへ寄せる（2026-12-10）
+
+- register usernameは `model.Unique[models.User]`、discussion `category_id` は `model.Exists[models.DiscussionCategory]` をform validationに持つ。browser formでは無駄なhashingやaction突入前に同じlocalized messageを返せ、schemaのcollation/model metadataに存在確認を委譲できる。
+- action側の `ErrDuplicateName` / `ErrInvalidCategory` は残す。declarative ruleはpreflightなのでconcurrent writeのraceを止められず、CLI/APIは同じactionをdatabase-only contextから呼ぶ。sentinel errorをbrowser adapterがvalidation vocabularyへ写像する責務は変えない。
+- `label_id[]` には `rule.Each(model.Exists)` を適用しない。unknown/wrong-scope/archived labelを静かに落とすlegacy wire semanticsと衝突し、strict validationへ変わるためである。
+
+## label name uniquenessはscope-awareなpreflightとaction invariantに分ける（2026-12-10）
+
+- label create/updateのbrowser formでは `model.Unique[models.Label]` にkindとworkspace scopeを乗せる。createではarchived行を除外する。同名archived labelの再作成はduplicateではなくrestoreするlegacy contractなので、preflightでactive duplicateだけを早期に返し、restore pathはactionへ進める。
+- updateではkind/scopeをsubmitted hidden inputから信用せず、route modelが持つimmutableな値をruleへ渡し、自分自身を `Ignore` する。archived行を含めた全行のunique indexがwrite invariantなので、update側preflightはarchivedを除外しない。
+- `ErrDuplicateLabel` とunique constraint翻訳はactionに残す。form ruleはvalidation後のconcurrent writeやCLI/API呼び出しを守れないためである。
+
+## machine datetimeはLaravel viewのdate functionを使う（2026-12-10）
+
+- `<time datetime>` のmachine-readable値はview内のGo method直呼びではなくframeworkの `date` functionでformatする。これはpresentation helperであり、storage timezoneやapplication clockの読み方を変えない。
+- 人間向け表示はlocalizedな `fmtTime` のまま残す。`date` のdefault formatや `forHumans` はzatudanのlocale文言/absolute timestamp contractと一致しないため、machine datetimeだけを対象にする。
+
+## label visibilityはmodel scopeに置く（2026-12-10）
+
+- shared master labelかそのworkspace自身のlabelかという条件は `models.LabelVisibleInWorkspace` のparameterized scopeへ集約する。picker、route lookup、issue searchのlabel filter、link replacementで同じownership semanticsを使い、query構築場所ごとのOR/group写し間違いを防ぐ。
+- kindとarchivedはscopeへ入れない。label管理ではarchived included/excludedを切り替え、link replacementではactiveだけを必要とし、issue searchではkindが固定など、呼び出し側で組合せが違うためである。scopeはworkspace visibilityだけに閉じる。
+
+## redirect fragmentはresponse helperで付ける（2026-12-10）
+
+- mutation後のPRG redirectでは、detail pathと `#comments` / `#comment-N` / `#thread-N` を1つのLocation文字列として手動連結しない。base URLはnamed routeから生成し、fragmentは `Response.WithFragment` で付ける。status 303とanchor文字列のwire contractは変えない。
+- edit/delete formのcancel linkやtemplate hrefはredirect responseではないため対象外とする。`WithFragment` はresponse composition APIなので、view modelが持つlink URLへ無理に広げず、既存のnamed route + anchor compositionを残す。
+
+## explicit ownership orderingはInOrderOfに置く（2026-12-10）
+
+- visible-scopeのlabel name lookupでworkspace own rowをshared master rowより先に返すorderingは、SQL boolean expressionの数値意味に依存せず `InOrderOf("workspace_id", wsID, nil)` で表す。同順位のtie-breakだけ `OrderBy("id")` を足し、従来どおりown row、その後shared rowの選択contractを保つ。
+- `LabelVisibleInWorkspace` が先に適用されるため、owned/shared以外のworkspace rowは候補に入らない。substring searchやcase-insensitive equalityのようにframeworkにexact equivalentがないpredicateまではraw SQLを無理に排除しない。
+
+## chronological orderingはLatest/Oldestに置く（2026-12-10）
+
+- list sort、issue/pull timeline、discussion thread/reply、API token listのように `created_at` の新旧が意味を持つorderingでは `OrderBy`/`OrderByDesc` の機械的な方向指定より `Latest`/`Oldest` を使う。list pageやtimelineの表示順は変えない。
+- deterministic pagination/timelineに必要なid tie-breakも同じ方向を明示するため `Latest("id")` / `Oldest("id")` で続ける。label nameなどchronologicalでないorderingは `OrderBy` のまま残す。
+
+## 存在確認だけならExistsを使う（2026-12-10）
+
+- optimistic-concurrency failure後のmissing/conflict判定、answer targetのthread ownership確認、API token有無、master/demo seedingのempty判定のように presence だけが必要なqueryは `Count`/`First` ではなく `Exists` に寄せる。not-foundやversion conflictのerror contractは変えない。
+- workspace削除制限のように件数そのものが意味を持つ箇所は `Count`、update対象やcategory formatのようにrow内容が必要な箇所は `First`/`Find` のまま残す。
+
+## Workspaceのroute keyはRouteKeyNameでslugへ固定する（2026-12-10）
+
+- `/w/{workspace}` のpublic keyはslugなので、`Workspace.RouteKeyName` に `"slug"` を宣言し、route lookupは列名を毎回指定する `FromRouteBy` ではなく `FromRoute` を使う。counts eager-loadの有無やcross-workspace not-found contractは変えない。
+- canonical Workspace modelを既に持つnamed route生成ではslug文字列を取り出さずmodelを渡し、URL生成にも同じroute keyを使う。`r.PathValue`、workspace作成/更新formの入力slug、markdown link resolverのように文字列だけを持つ境界はstringのまま残す。
+
+## 固定equality predicateはWhereEqに置く（2026-12-10）
+
+- production query builderでoperatorが常に `=` のpredicateは `Where`/`OrWhere` のoperator文字列を繰り返さず `WhereEq`/`OrWhereEq` を使う。model queryだけでなく `sqlite_master` のようなplain table queryでも、同じframework vocabularyを使う。
+- substring search、conditional CASE、aliased correlated EXISTSのようにexact equivalentのないpredicateやexpressionはraw/operator formのまま残す。このsliceはSQLの意味やrows affected contractを変えない。範囲比較は次sliceでcomparison helperへ寄せる。
+
+## 単純comparison predicateはcomparison helperへ置く（2026-12-10）
+
+- production query builderでoperatorが常に `<` / `>` / `<=` / `>=` のpredicateは、operator文字列を繰り返さず `WhereGt`/`WhereLt`/`WhereLe`/`OrWhereLe` などのcomparison helperを使う。merge lease expiryとchange feed pagination/purgeのSQL意味やrows affected contractは変えない。
+- `db.Query` と `model.Builder` の両方に同じhelperがあるため、plain table queryへも同じ方針を適用できる。conditional CASE、column increment、substring search、aliased correlated EXISTSのように単純comparisonでは表せないexpressionはraw/operator formのまま残す。
+
+## merge leaseの有無はmodel scopeに置く（2026-12-10）
+
+- pull delete/close/reserve/unreserved mergeで共有する「merge leaseがないか期限切れ」条件は `PullRequestMergeLeaseInactive` parameterized scopeへ集約する。`merge_expires_at IS NULL OR merge_expires_at <= at` のnull/expired semanticsと時刻比較を各actionで写し間違えないようにする。
+- scopeにはopen statusやmerge token ownershipを入れない。delete/close/reserveはopen statusやmerge tokenを持たない一方、token付きmerge completionはlease条件自体を使わないなど、callerごとの組合せが違うためである。scopeはleaseの時間的な有効性だけに閉じる。
+- `Builder.Scope` はscope内のWHEREを外側条件からgroupingしてくれる。scope本体にORを書いても外側のid/status条件へ広がらず、手動 `WhereGroup` を重ねる必要はない。
+
+## discussion answer predicateはplain scopeをaggregateとwriteで共有する（2026-12-10）
+
+- `is_answer = true` の意味は `DiscussionThreadAnswered` plain model scopeに置く。relationship aggregateの `scope=Answered` はframeworkがmethod lookupを要求するため薄いmethodを残し、実装はplain scopeへ委譲する。answer mark/clear write queryは `Scope(DiscussionThreadAnswered)` を使い、同じboolean predicateをactionへ複写しない。
+- discussion ownershipはrelationship queryのrootが持ち、QA format可否やanswer移動のtransaction手順はactionが持つ。scopeへ入れるのはthread row自体のanswered predicateだけである。
+
+## title/body検索predicateはmodel scopeに置く（2026-12-10）
+
+- issue/pull/discussion listのcase-insensitive title/body substring predicateは、modelごとの `*TitleOrBodyContains` parameterized scopeへ集約する。同じraw expressionをloaderへ複写せず、status/category/label/author filterは引き続きloaderが組み立てる。
+- frameworkの `WhereLike` には寄せない。SQL LIKEでは `%` と `_` がwildcardとして解釈され、既存のliteral substring contractを変えるためである。scope内では既存どおり `instr(lower(...), lower(?))` を使い、case foldingのASCII-only semanticsも変えない。
+- Goのgeneric method制約上、異なるmodel typeのbuilderを返す共通scopeにはできない。predicateは型ごとに薄いscopeとして置き、検索対象columnとmatching semanticsだけをmodel側の語彙へ寄せる。
+
+## 単腕conditional clauseはBuilder.Whenへ置く（2026-12-10）
+
+- expected version、optional list filter、workspace count projectionのように、runtime inputが真のときだけ1つのclauseを足すquery構築は `Builder.When` へ寄せる。builderのimmutableなchainとしてoptional clauseのownershipをquery自体へ置き、一時変数への再代入を減らす。
+- if/elseで別々のpredicateを選ぶmerge token/status分岐、loopでtermごとにclauseを足すsearch query、zero値をcanonical defaultへ正規化する前段の状態計算は対象外である。`When` は単腕conditional clause専用で、branching logicそのものを隠さない。
+- Goのfunction literalはgeneric builder型を省略できないため、closureには `*model.Builder[models.X]` を明示する。この冗長さを避けるためだけに独自helperを足さず、frameworkの語彙を優先する。
+
+## scope本体はgroupingせずBuilder.Scopeへ委譲する（2026-12-10）
+
+- `LabelVisibleInWorkspace` のような `.Scope` 専用parameterized scopeでは、本体にORがあっても手動 `WhereGroup` を入れない。`Builder.Scope` がscope追加分を外側queryから括弧で隔離するため、二重groupingを避けてownershipをframeworkへ一元化する。
+- この判断は `.Scope` を通さずbuilderへ直接ORを書く特殊caseには適用しない。production queryに残る直接ORはraw search expressionの内側など、すでに1つのraw predicateとして括弧を持つものだけである。
+
+## pull openはcapability predicateとしてmodel scopeに置く（2026-12-10）
+
+- open状態は「commentやmergeを受け付けるmutable state」というcapabilityなので `PullRequestOpen` scopeへ置き、close/reserve/merge/list defaultで共有する。これはrow method `Open` と同じ定数を見るquery側の語彙であり、status列を呼び出し側で繰り返さない。
+- closed/mergedは汎用scopeへしない。closedはreopenのtransition sourceとして一度だけ使われ、closed/mergedはlist filterのwire valueでもあるため、shared capability predicateではない。error classificationで既存rowのstatusを見る分岐もquery scopeの対象外である。
+
+## active labelはlinkable predicateとしてmodel scopeに置く（2026-12-10）
+
+- archivedでないlabelは「新しくlinkできる・名前で参照できる」というcapabilityなので `LabelActive` scopeへ置き、link validation/name lookup/demo seedingで共有する。管理画面のarchived filterはactiveとarchivedの両方を動的に選ぶwire inputなので、このscopeへ畳まず `WhereEq("archived", archived)` のまま残す。
+- duplicate preflightの `model.UniqueRule.Where("archived", false)` はquery builderではなくvalidation ruleの制約APIなので、このscopeの対象外である。rule builderへmodel scopeを渡せないboundaryを無理に越えない。
+
+## primary keyだけのdeleteはmodel.Deleteへ置く（2026-12-10）
+
+- API token revokeのようにhash idだけを持ち、追加条件やrelationship chainがないdeleteは `model.Delete` へ寄せる。primary key lookup、write hook/event lifecycleをframeworkへ委譲し、action側はendpointごとのmissing semanticsだけを翻訳する。plaintext token revokeではnot foundをnilへ潰し、stored hash revokeでは `sql.ErrNoRows` へ戻す違いはwire contractなので残す。
+- issue/pull commentやdiscussion replyのdeleteはparent chainのownership確認を兼ねるrelationship queryであり、change feed purgeは条件付きbulk deleteである。これらはprimary keyだけの `model.Delete` に置き換えない。
+
+## nullable foreign keyのexact matchはnil pointer equalityで書く（2026-12-10）
+
+- shared labelを `workspace_id NULL`、workspace labelをpositive idで表すlookupでは、`wsID == 0` のif/elseで `WhereNull`/`WhereEq` を切り替えず、`WhereEq("workspace_id", nullableID(wsID))` を使う。frameworkがnil pointer equalityを `IS NULL` へ写像するため、SQL contractを変えずに分岐を消せる。
+- 常にshared rowだけを読むseed queryのようにnullableではなくexplicit null-onlyの意味を持つqueryは `WhereNull` のまま残す。nil equalityは「0/emptyをNULL sentinelへ写像する入力境界」でだけ使う。
+
+## primary key readはBuilder.Findへ置く（2026-12-10）
+
+- primary key equality + `First` だけを行うmodel readは `Builder.Find` / `model.Find` へ寄せる。`Builder.Find` は既存builderへprimary key条件を足すため、workspace/comment/threadのrelationship scopeやeager loadingを保ったまま同じlookup vocabularyを使える。
+- update/deleteのwrite predicate、missing/conflict判定のexistence probe、slug/name/tokenなどid以外のlookupは対象外である。route parameterからのreadは `FromRoute` が既にroute key lookupを持つため、このsliceでは重ねて変えない。
+
+## label kindはresource identity predicateとしてmodel scopeに置く（2026-12-10）
+
+- label create/link validation/picker/search/demo seedingで繰り返されるkind equalityは `LabelOfKind` parameterized scopeへ置く。kindはissue/discussionどちらのlabel identityかを表す語彙なので、呼び出し側でcolumn名を繰り返さない。
+- active/visibility/workspace ownershipとは合成しない。管理画面のdynamic archived filterやcross-workspace visibilityはcallerごとの組合せとして残す。`model.UniqueRule.Where("kind", kind)` はvalidation ruleの制約APIであってmodel builder scopeを受け取れないため、form preflightでは直接条件を残す。
+
+## merge reservation ownershipはmodel scopeに置く（2026-12-10）
+
+- merge releaseとreservation付きmerge completionで共有する `merge_token` equalityは `PullRequestMergeReservationOwnedBy` parameterized scopeへ置く。tokenは「このmerge ownerがreservationを持つ」というownership predicateなので、呼び出し側でcolumn名を複写しない。
+- open statusやinactive leaseとは合成しない。releaseはownershipだけを見て冪等に解放し、tokenless merge completionだけがinactive leaseを必要とする。失敗時に既存rowの `MergeToken` / `MergeExpiresAt` を見るerror classificationはquery predicateではないためscopeの対象外とする。
+
+## workspace lookupはidentity別の語彙を使い分ける（2026-12-10）
+
+- workspace id readは `Builder.Find`、slug readはexplicit equality、route parameter readは `FromRoute` を使う。slugはcanonical route keyだがprimary keyではないので `Find` へ寄せず、3つのlookup境界をdynamic column helperへ畳まない。
+- count projectionはlookup identityではなくread modelの一部なので、共通のworkspace query builderだけを共有する。dynamic column helperはprimary key equalityを隠してframeworkのlookup vocabularyから外れるため残さない。
+
+## label lookup-or-createはFirstOrCreateに置く（2026-12-10）
+
+- `CreateLabel` のlookup attributesはkind/name/workspace_id、create-only valuesはcolor/archivedとする。workspace_idはnullable ownershipを含むlabel identityの一部なので、shared/workspaceの分岐を `CreateRelated` へ分けず、`FirstOrCreate` のattributesへ統一する。
+- `FirstOrCreate` はunique index前提のrace-safeなframework vocabularyなので、手動のread-then-createを置き換える。archived rowを新しいcolorで復活させる処理はlookup-or-createではなくdomain state transitionなので、created=falseの後にexplicit updateとして残す。
+
+## user-selectable activity orderingはmodel scopeに置く（2026-12-10）
+
+- issue/discussion/pull listで共有するnewest/oldest orderingとid tie-breakerは `IssueActivityOrder` / `DiscussionActivityOrder` / `PullRequestActivityOrder` scopeへ置く。sortはユーザー指定のread model orderingであり、paginationの安定性まで含めて呼び出し側で複写しない。
+- fixed chronological eager loadingは対象外とする。comment/threadの固定表示順はユーザー選択ではなくprojectionの一部なので既存の `Oldest` chainingを残す。frozen classic comparison storeもproduction query vocabularyの移行対象ではない。
+- 共通実装はunexported generic helperへ置き、exported scopeはmodel別に分ける。Goのtype parameterは `created_at` / `id` columnの存在を証明しないため、generic scopeを直接公開して任意modelへ適用できる形にはしない。
+
+## user login nameはidentity predicateとしてmodel scopeに置く（2026-12-10）
+
+- token administration、legacy password migration、issue author filterで共有するexact `users.name` equalityは `UserNamed` parameterized scopeへ置く。login nameはuser identityの一部なので、呼び出し側でcolumn名を複写しない。
+- password verificationやauthor `WhereHas` のrelation constraintはscopeへ入れない。`laravelauth.Validate` 内部のcredential lookupはframeworkがqueryを所有するためapp scopeを差し込めず、bcrypt migration fallbackだけがこのscopeを使う。case-insensitive検索などexact login identityではないpredicateへは流用しない。
+
+## workspace slugはpublic identity predicateとしてmodel scopeに置く（2026-12-10）
+
+- workspace delete/support lookup/demo seedingで共有するexact `workspaces.slug` equalityは `WorkspaceWithSlug` parameterized scopeへ置く。slugはworkspaceのpublic identityなので、non-route lookupの呼び出し側でcolumn名を複写しない。
+- 前段の「slug readはexplicit equality」は、slugをprimary keyのように `Builder.Find` へ寄せないという意味であり、column名の複写を残す意味ではない。route parameter readは引き続き `FromRoute`、id readは `Find`、routeを持たないexplicit slug readだけがこのscopeを使う。
+
+## loaded parent activity bumpはmodel.Updateに置く（2026-12-10）
+
+- issue/pull comment作成、discussion post/reply作成、answer移動ではparent rowを存在確認のために既にload済みなので、builderへ同じid equalityを再記述せず `model.Update` でexplicit `updated_at` を書く。parent identityはmodel key metadataへ委譲しつつ、child `created_at` へ揃えるactivity timestamp contractはvaluesで明示する。
+- conditional status write、optimistic concurrency、merge lease、multi-row answer clearのように、predicateやrows affected、atomic expression自体がcontractであるwriteはbuilder `Update` に残す。`model.Update` はdirty checking付きのsingle-model writeなので、writeの発生そのものが必要な用途へ広げない。
+
+## nested write chainのparent equalityはWhereBelongsToに置く（2026-12-10）
+
+- discussion reply write scopeはrootをthreadの `comments` relationshipで絞り、さらにそのthreadがdiscussionへ属することを `WhereHas` で確認する。その内部の `discussion_id` equalityは `WhereBelongsTo("discussion", ...)` へ寄せ、foreign key名をmodel metadataから引く。
+- `WhereBelongsTo` はthread→discussionのowner参照だけを述べる。discussion/thread/reply chain全体の存在確認、id条件、missing error翻訳はactionのnested write scopeに残し、relationship metadataへ過剰に畳まない。
+
+## 固定reference row batch createはCreateManyに置く（2026-12-10）
+
+- master/demo seedingのdiscussion categoriesはempty-table gateの中で独立したfixed rowsを一括insertするだけなので、 `model.CreateMany` でmodel write transactionとして表現する。batchがどれか失敗したときに一部だけ入る状態をseederが独自に管理しない。
+- label seedingの `FirstOrCreate`、demo discussion graphのparent-linked rows、timestampを明示的に組み立てるfixture rowsはそれぞれlookup/parent id/history contractを持つ。独立fixed rowsの一括insertだけへ `CreateMany` を限定し、これらへ広げない。
+
+## seed graphのownership writeはCreateRelatedに置く（2026-12-10）
+
+- demo seedingのworkspace→issues/discussions、issue→comments、discussion→threads、thread→commentsはhas_many ownership writeなので、child literalへparent foreign keyを書かず `model.CreateRelated` へ寄せる。parent key column名はrelationship metadataから引く。
+- discussionの `category_id` はindependent reference rowへのbelongs_to参照であり、workspaceやdiscussionがownershipを持つkeyではない。create時はload済みcategoryから `Associate` で設定し、history timestampはfixture contractとしてchild valuesに明示する。label linksは引き続き `Attach` とする。
+
+## load済みbelongs_to referenceのcreateはAssociateに置く（2026-12-10）
+
+- discussion create/seedではcategoryのexistence validationやseed lookupでcategory modelを既にload済みなので、input/lookupで得たnumeric keyをchild literalへ再記述せず `model.Associate` でbelongs_to referenceを設定する。foreign key column名とin-memory relation attachmentをframework metadataへ委譲する。
+- `Associate` はin-memory assignmentだけなので、存在確認はaction/seed lookupに残し、永続化は後続の `CreateRelated` が担う。optimistic concurrencyを持つdiscussion updateやquery predicateではbuilder SQLの `category_id` valueがcontractなので、そこへは広げない。
+
+## single-condition related filterはWhereRelationEqに置く（2026-12-10）
+
+- issue listのlabel dropdown filterはrelated labelの `id` equalityだけを持つexistence filterなので、`WhereHas` callbackを書かず `WhereRelationEq` へ寄せる。relationship経由のsingle-column predicateをframeworkの語彙で表し、callerはsubquery shapeを組み立てない。
+- free-text label searchのkind/case-insensitive name/visibility、author searchの `UserNamed` scope、discussion reply chainの `WhereBelongsTo` のように、複数条件やmodel scope/relationship ownershipを持つfilterは `WhereHas` callbackへ残す。`WhereRelationEq` はsingle equality専用へ限定する。
+
+## API token createはuser ownershipに置く（2026-12-10）
+
+- API tokenはuserがownするhas_many rowなので、child literalへ `user_id` を書かず `User.APITokens` relationship経由の `CreateRelated` で発行する。tokenのSHA-256 hashはcredential metadataのprimary keyでありrelationship keyではないので、child valuesへ明示する。
+- actionへ渡されるuser idのexistence contractは変えない。`CreateRelated` はparent keyを使うだけでparent rowを検証せず、schema foreign keyが最終防御である。token解決や管理一覧はinverse `APIToken.User` eager loadのままにし、forward relationshipをread pathへ無理に広げない。
+
+## nullable owner visibilityはshared NULLとrelationship predicateを分ける（2026-12-10）
+
+- label visibilityのworkspace-owned側はlabel→workspace belongs_to ownershipなので、`workspace_id` equalityをscope callerへ複写せず `OrWhereBelongsTo` へ寄せる。foreign key名はrelationship metadataから引く。
+- shared master rowの `workspace_id IS NULL` はowner modelを指さないのでrelationship predicateにできず、visibility contractとしてscopeへ明示する。`wsID == 0` はpositive workspaceが存在しないadapter境界の意味であって、shared rowそのもののidentityではない。
+
+## surrogate keyの生成順 orderingはOldestに置く（2026-12-10）
+
+- auto-increment idはこのappではinsertion orderの surrogate keyなので、「最初に永続化されたrowを選ぶ」意味を持つid昇順は `Oldest("id")` へ寄せる。seed workspace fallbackはcanonicalな最古workspaceを選び、label name lookupはworkspace/shared preferenceのあとで最古duplicateをdeterministicに選ぶ。
+- name/slugのlexical ordering、test fixtureやUI snapshotのように単なる出力安定化だけのorderingは `OrderBy` のままにする。`Oldest` は年代順の意味を読者へ伝える用途に限定し、全てのascending idへ機械的に広げない。
+
+## sibling fixture batch createはCreateManyRelatedに置く（2026-12-10）
+
+- demo seedingで同一parent配下のhomogeneous child rowsは、parent keyを個別loopへ複写せず `CreateManyRelated` へ寄せる。issue comments、discussion threads、thread repliesではchild sliceの順序がそのtable内のinsert orderなので、batch化してもper-table ID順は変わらない。thread idは成功後のcopybackを使ってreplyのparentへ渡す。
+- batch化によりthread群のinsertがreply群より先へまとまるが、異なるtable間のinsert interleavingはproduct contractではない。fixed timestamp、label `Attach`、category association、parent aggregate自体のper-row create/activity計算はそれぞれfixture contractやownershipが異なるので、このsliceへ混ぜない。

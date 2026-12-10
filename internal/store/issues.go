@@ -6,63 +6,21 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"time"
 
-	"github.com/podhmo/go-classic-mpa-sample/internal/events"
+	"github.com/podhmo/go-classic-mpa-sample/internal/legacycontract"
+	"github.com/podhmo/go-classic-mpa-sample/liveupdates"
 )
 
 const (
-	StatusOpen   = "open"
-	StatusClosed = "closed"
+	StatusOpen   = legacycontract.StatusOpen
+	StatusClosed = legacycontract.StatusClosed
 )
 
-// Issue is a single tracker entry belonging to one workspace. Labels is
-// populated by read methods. Author is the posting account, or nil for an
-// anonymous post.
-type Issue struct {
-	ID          int64
-	WorkspaceID int64
-	Title       string
-	Body        string
-	Status      string // StatusOpen or StatusClosed
-	Version     int64
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
-	Labels      []Label
-	Author      *User
-}
-
-// Comment is a plaintext comment on an issue, shown in chronological order.
-type Comment struct {
-	ID        int64
-	IssueID   int64
-	Body      string
-	Version   int64
-	CreatedAt time.Time
-	Author    *User
-	Moderation
-}
-
-// IssueInput carries validated form values for create/update.
-type IssueInput struct {
-	Title    string
-	Body     string
-	LabelIDs []int64
-	// ExpectedVersion is 0 for an unconditional update; positive values
-	// make the update conditional on the row still carrying that version.
-	ExpectedVersion int64
-}
-
-// ListFilter controls ListIssues. Zero values apply the defaults documented
-// per field.
-type ListFilter struct {
-	Status  string // "" means StatusOpen; "all" disables status filtering
-	Query   string // case-insensitive substring match on title OR body
-	LabelID int64  // 0 means no label filter
-	Sort    string // "newest" (default, created_at DESC) or "oldest" (ASC)
-	Page    int    // 1-based; invalid or absurd values fall back to 1
-	PerPage int    // <= 0 defaults to 20; absurd values are capped
-}
+type Issue = legacycontract.Issue
+type Comment = legacycontract.Comment
+type IssueInput = legacycontract.IssueInput
+type ListFilter = legacycontract.ListFilter
+type IssuePatch = legacycontract.IssuePatch
 
 // ListIssues returns the page of issues in workspace wsID matching f
 // (each with Labels populated) and the total number of matching issues
@@ -210,7 +168,7 @@ func (s *Store) CreateIssue(ctx context.Context, wsID int64, in IssueInput, auth
 	}
 	defer tx.Rollback()
 
-	now := time.Now().UTC().Unix()
+	now := sqliteNow()
 	res, err := tx.ExecContext(ctx,
 		"INSERT INTO issues(workspace_id, title, body, status, created_at, updated_at, author_id) VALUES(?, ?, ?, ?, ?, ?, ?)",
 		wsID, in.Title, in.Body, StatusOpen, now, now, nullID(authorID))
@@ -225,7 +183,7 @@ func (s *Store) CreateIssue(ctx context.Context, wsID int64, in IssueInput, auth
 		return 0, err
 	}
 	if err := s.commitTx(ctx, tx,
-		events.Change{Topic: events.IssuesTopic, Kind: events.KindNew, Target: id},
+		liveupdates.Change{Topic: liveupdates.IssuesTopic, Kind: liveupdates.KindNew, Target: id},
 		workspaceCountsChange(wsID)); err != nil {
 		return 0, err
 	}
@@ -242,7 +200,7 @@ func (s *Store) UpdateIssue(ctx context.Context, id int64, in IssueInput) error 
 	defer tx.Rollback()
 
 	query := "UPDATE issues SET title = ?, body = ?, version = version + 1, updated_at = ? WHERE id = ?"
-	args := []any{in.Title, in.Body, time.Now().UTC().Unix(), id}
+	args := []any{in.Title, in.Body, sqliteNow(), id}
 	if in.ExpectedVersion > 0 {
 		query += " AND version = ?"
 		args = append(args, in.ExpectedVersion)
@@ -269,24 +227,11 @@ func (s *Store) UpdateIssue(ctx context.Context, id int64, in IssueInput) error 
 		return err
 	}
 	if err := s.commitTx(ctx, tx,
-		events.Change{Topic: events.IssueTopic(id), Kind: events.KindEdit, Target: id},
-		events.Change{Topic: events.IssuesTopic, Kind: events.KindEdit, Target: id}); err != nil {
+		liveupdates.Change{Topic: liveupdates.IssueTopic(id), Kind: liveupdates.KindEdit, Target: id},
+		liveupdates.Change{Topic: liveupdates.IssuesTopic, Kind: liveupdates.KindEdit, Target: id}); err != nil {
 		return err
 	}
 	return nil
-}
-
-// IssuePatch is a partial issue update. Nil Title/Body leave the stored
-// value unchanged; SetLabels controls whether LabelIDs replaces the label
-// set (including with an empty slice).
-type IssuePatch struct {
-	Title     *string
-	Body      *string
-	LabelIDs  []int64
-	SetLabels bool
-	// ExpectedVersion is 0 for an unconditional update; positive values
-	// make the patch conditional on the row still carrying that version.
-	ExpectedVersion int64
 }
 
 func patchString(p *string) any {
@@ -310,7 +255,7 @@ func (s *Store) PatchIssueInWorkspace(ctx context.Context, wsID, id int64, patch
 	query := `UPDATE issues SET title = COALESCE(?, title), body = COALESCE(?, body),
 			version = version + 1, updated_at = ?
 			WHERE id = ? AND workspace_id = ?`
-	args := []any{patchString(patch.Title), patchString(patch.Body), time.Now().UTC().Unix(), id, wsID}
+	args := []any{patchString(patch.Title), patchString(patch.Body), sqliteNow(), id, wsID}
 	if patch.ExpectedVersion > 0 {
 		query += " AND version = ?"
 		args = append(args, patch.ExpectedVersion)
@@ -333,8 +278,8 @@ func (s *Store) PatchIssueInWorkspace(ctx context.Context, wsID, id int64, patch
 		}
 	}
 	if err := s.commitTx(ctx, tx,
-		events.Change{Topic: events.IssueTopic(id), Kind: events.KindEdit, Target: id},
-		events.Change{Topic: events.IssuesTopic, Kind: events.KindEdit, Target: id}); err != nil {
+		liveupdates.Change{Topic: liveupdates.IssueTopic(id), Kind: liveupdates.KindEdit, Target: id},
+		liveupdates.Change{Topic: liveupdates.IssuesTopic, Kind: liveupdates.KindEdit, Target: id}); err != nil {
 		return err
 	}
 	return nil
@@ -359,7 +304,7 @@ func (s *Store) SetIssueStatus(ctx context.Context, id int64, status string) err
 	// UPDATE, so RowsAffected still reports 0 only when the issue is missing.
 	res, err := tx.ExecContext(ctx,
 		"UPDATE issues SET updated_at = CASE WHEN status != ? THEN ? ELSE updated_at END, status = ? WHERE id = ?",
-		status, time.Now().UTC().Unix(), status, id)
+		status, sqliteNow(), status, id)
 	if err != nil {
 		return err
 	}
@@ -367,8 +312,8 @@ func (s *Store) SetIssueStatus(ctx context.Context, id int64, status string) err
 		return err
 	}
 	return s.commitTx(ctx, tx,
-		events.Change{Topic: events.IssueTopic(id), Kind: events.KindStatus, Target: id},
-		events.Change{Topic: events.IssuesTopic, Kind: events.KindStatus, Target: id})
+		liveupdates.Change{Topic: liveupdates.IssueTopic(id), Kind: liveupdates.KindStatus, Target: id},
+		liveupdates.Change{Topic: liveupdates.IssuesTopic, Kind: liveupdates.KindStatus, Target: id})
 }
 
 // DeleteIssue removes the issue along with its comments and label links.
@@ -394,8 +339,8 @@ func (s *Store) DeleteIssue(ctx context.Context, id int64) error {
 		return err
 	}
 	return s.commitTx(ctx, tx,
-		events.Change{Topic: events.IssueTopic(id), Kind: events.KindDelete, Target: id},
-		events.Change{Topic: events.IssuesTopic, Kind: events.KindDelete, Target: id},
+		liveupdates.Change{Topic: liveupdates.IssueTopic(id), Kind: liveupdates.KindDelete, Target: id},
+		liveupdates.Change{Topic: liveupdates.IssuesTopic, Kind: liveupdates.KindDelete, Target: id},
 		workspaceCountsChange(wsID))
 }
 
@@ -455,7 +400,7 @@ func (s *Store) CreateComment(ctx context.Context, issueID int64, body string, a
 	if err != nil {
 		return 0, err
 	}
-	now := time.Now().UTC().Unix()
+	now := sqliteNow()
 	res, err := tx.ExecContext(ctx,
 		"INSERT INTO comments(issue_id, body, created_at, author_id) VALUES(?, ?, ?, ?)",
 		issueID, body, now, nullID(authorID))
@@ -472,7 +417,7 @@ func (s *Store) CreateComment(ctx context.Context, issueID int64, body string, a
 	if err != nil {
 		return 0, err
 	}
-	if err := s.commitTx(ctx, tx, events.Change{Topic: events.IssueTopic(issueID), Kind: events.KindComment, Target: id}); err != nil {
+	if err := s.commitTx(ctx, tx, liveupdates.Change{Topic: liveupdates.IssueTopic(issueID), Kind: liveupdates.KindComment, Target: id}); err != nil {
 		return 0, err
 	}
 	return id, nil
@@ -541,31 +486,31 @@ func setIssueLabels(ctx context.Context, tx *sql.Tx, issueID, wsID int64, labelI
 
 func scanIssue(s scanner) (*Issue, error) {
 	var i Issue
-	var c, u int64
+	var c, u nullSQLiteTime
 	var aid sql.NullInt64
 	var aname sql.NullString
-	var acreated sql.NullInt64
+	var acreated nullSQLiteTime
 	if err := s.Scan(&i.ID, &i.WorkspaceID, &i.Title, &i.Body, &i.Status, &c, &u, &i.Version, &aid, &aname, &acreated); err != nil {
 		return nil, err
 	}
-	i.CreatedAt = time.Unix(c, 0).UTC()
-	i.UpdatedAt = time.Unix(u, 0).UTC()
+	i.CreatedAt = c.Time
+	i.UpdatedAt = u.Time
 	i.Author = scanUser(aid, aname, acreated)
 	return &i, nil
 }
 
 func scanComment(s scanner) (*Comment, error) {
 	var c Comment
-	var ts int64
-	var ed, hid sql.NullInt64
+	var ts nullSQLiteTime
+	var ed, hid nullSQLiteTime
 	var reason sql.NullString
 	var aid sql.NullInt64
 	var aname sql.NullString
-	var acreated sql.NullInt64
+	var acreated nullSQLiteTime
 	if err := s.Scan(&c.ID, &c.IssueID, &c.Body, &ts, &c.Version, &ed, &hid, &reason, &aid, &aname, &acreated); err != nil {
 		return nil, err
 	}
-	c.CreatedAt = time.Unix(ts, 0).UTC()
+	c.CreatedAt = ts.Time
 	c.Moderation = scanModeration(ed, hid, reason)
 	c.Author = scanUser(aid, aname, acreated)
 	return &c, nil

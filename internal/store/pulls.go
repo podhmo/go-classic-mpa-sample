@@ -8,126 +8,37 @@ package store
 
 import (
 	"context"
+	"crypto/rand"
 	"database/sql"
 	"errors"
+	"math/big"
 	"strings"
 	"time"
 
-	"github.com/podhmo/go-classic-mpa-sample/internal/events"
+	"github.com/podhmo/go-classic-mpa-sample/internal/legacycontract"
+	"github.com/podhmo/go-classic-mpa-sample/liveupdates"
 )
 
-// Pull request statuses — the status column's CHECK mirrors them.
 const (
-	PRStatusOpen   = "open"
-	PRStatusClosed = "closed"
-	PRStatusMerged = "merged"
+	PRStatusOpen   = legacycontract.PRStatusOpen
+	PRStatusClosed = legacycontract.PRStatusClosed
+	PRStatusMerged = legacycontract.PRStatusMerged
 )
 
 var (
-	// ErrDuplicatePR reports a create that would open a second PR for the
-	// same (base, head) pair — raised by the partial unique index.
-	ErrDuplicatePR = errors.New("store: an open pull request already exists for this base/head")
-	// ErrInvalidPRTransition reports a status change the PR lifecycle
-	// forbids: merged is terminal (GitHub-like), closed only reopens,
-	// and only an open PR can close or merge.
-	ErrInvalidPRTransition = errors.New("store: invalid pull request status transition")
-	// ErrMergeInProgress reports a merge attempt while another process owns
-	// the pull request's unexpired merge reservation.
-	ErrMergeInProgress = errors.New("store: pull request merge already in progress")
-	// ErrPinFailed marks a created pull request whose git pin callback failed
-	// after the database row committed. The id remains valid; callers should
-	// treat this as a warning and offer pin repair rather than rolling back.
-	ErrPinFailed = errors.New("store: pull request pin failed")
-	// ErrSameRef reports a create whose base and head normalized to the
-	// same ref — a PR with an empty range is meaningless.
-	ErrSameRef = errors.New("store: base and head are the same ref")
-	// ErrInvalidAnchor reports a review comment whose anchor fields are
-	// inconsistent — path and line must be set together or both empty.
-	ErrInvalidAnchor = errors.New("store: inconsistent comment anchor")
+	ErrDuplicatePR         = legacycontract.ErrDuplicatePR
+	ErrInvalidPRTransition = legacycontract.ErrInvalidPRTransition
+	ErrMergeInProgress     = legacycontract.ErrMergeInProgress
+	ErrPinFailed           = legacycontract.ErrPinFailed
+	ErrSameRef             = legacycontract.ErrSameRef
+	ErrInvalidAnchor       = legacycontract.ErrInvalidAnchor
 )
 
-// PullRequest is one PR row. The sha fields are "" until recorded:
-// BaseSHA is resolved at create (display aid), HeadSHA/MergeBaseSHA at
-// close or merge, MergeSHA/MergeMethod at merge only.
-type PullRequest struct {
-	ID           int64
-	BaseRef      string // normalized ref name or sha
-	HeadRef      string
-	Title        string
-	Body         string
-	Status       string // PRStatus*
-	Author       *User  // nil for an anonymous post
-	BaseSHA      string
-	HeadSHA      string
-	MergeBaseSHA string
-	MergeSHA     string
-	MergeMethod  string
-	CreatedAt    time.Time
-	Version      int64
-	UpdatedAt    time.Time
-	ClosedAt     *time.Time
-}
-
-// Open reports whether the PR accepts comments and a merge.
-func (p *PullRequest) Open() bool { return p.Status == PRStatusOpen }
-
-// PRComment is one conversation entry on a PR. A zero anchor (Path "")
-// is a plain comment; a set anchor (Path+Line, plus Side/AnchorSHA/
-// DiffSnippet) is a review comment on a specific diff line.
-type PRComment struct {
-	ID          int64
-	PRID        int64
-	Path        string // "" = conversation comment
-	Line        int    // 1-based line of AnchorSHA's blob; 0 with Path ""
-	Side        string // "right" (new side) or "left" (old/deleted side)
-	AnchorSHA   string
-	DiffSnippet string
-	Body        string
-	Version     int64
-	CreatedAt   time.Time
-	Author      *User
-	Moderation
-}
-
-// Anchored reports whether the comment is a review comment.
-func (c *PRComment) Anchored() bool { return c.Path != "" }
-
-// PRInput carries validated values for create/update. BaseRef/HeadRef are
-// already normalized (symbolic-full-name or sha) by the caller — the
-// store never runs git. BaseSHA/HeadSHA are the create-time resolutions
-// recorded for display.
-type PRInput struct {
-	BaseRef string
-	HeadRef string
-	BaseSHA string
-	HeadSHA string
-	Title   string
-	Body    string
-	// ExpectedVersion is 0 for an unconditional update; positive values
-	// make the update conditional on the row still carrying that version.
-	ExpectedVersion int64
-}
-
-// PRCommentInput carries a new comment; anchor fields are "" / 0 for a
-// plain conversation comment.
-type PRCommentInput struct {
-	Path        string
-	Line        int
-	Side        string // "" defaults to "right"
-	AnchorSHA   string
-	DiffSnippet string
-	Body        string
-}
-
-// PRListFilter controls ListPullRequests. Zero values apply the defaults
-// documented per field.
-type PRListFilter struct {
-	Status  string // "open" (default), "closed", "merged", or "all"
-	Query   string // case-insensitive substring match on title OR body
-	Sort    string // "newest" (default) or "oldest"
-	Page    int    // 1-based; invalid or absurd values fall back to 1
-	PerPage int    // <= 0 defaults to 20; absurd values are capped
-}
+type PullRequest = legacycontract.PullRequest
+type PRComment = legacycontract.PRComment
+type PRInput = legacycontract.PRInput
+type PRCommentInput = legacycontract.PRCommentInput
+type PRListFilter = legacycontract.PRListFilter
 
 // prColumns lists pull_requests in SELECT order shared by the scans.
 const prColumns = `p.id, p.base_ref, p.head_ref, p.title, p.body, p.status,
@@ -218,7 +129,7 @@ func (s *Store) CreatePullRequest(ctx context.Context, in PRInput, authorID int6
 	}
 	defer tx.Rollback()
 
-	now := time.Now().UTC().Unix()
+	now := sqliteNow()
 	res, err := tx.ExecContext(ctx,
 		`INSERT INTO pull_requests(base_ref, head_ref, title, body, base_sha, head_sha, author_id, created_at, updated_at)
 			VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -234,7 +145,7 @@ func (s *Store) CreatePullRequest(ctx context.Context, in PRInput, authorID int6
 		return 0, err
 	}
 	if err := s.commitTx(ctx, tx,
-		events.Change{Topic: events.PullsTopic, Kind: events.KindNew, Target: id}); err != nil {
+		liveupdates.Change{Topic: liveupdates.PullsTopic, Kind: liveupdates.KindNew, Target: id}); err != nil {
 		return 0, err
 	}
 	if pin != nil {
@@ -255,7 +166,7 @@ func (s *Store) UpdatePullRequest(ctx context.Context, id int64, in PRInput) err
 	}
 	defer tx.Rollback()
 	query := "UPDATE pull_requests SET title = ?, body = ?, version = version + 1, updated_at = ? WHERE id = ?"
-	args := []any{in.Title, in.Body, time.Now().UTC().Unix(), id}
+	args := []any{in.Title, in.Body, sqliteNow(), id}
 	if in.ExpectedVersion > 0 {
 		query += " AND version = ?"
 		args = append(args, in.ExpectedVersion)
@@ -273,7 +184,7 @@ func (s *Store) UpdatePullRequest(ctx context.Context, id int64, in PRInput) err
 		return err
 	}
 	return s.commitTx(ctx, tx,
-		events.Change{Topic: events.PullRequestTopic(id), Kind: events.KindEdit, Target: id})
+		liveupdates.Change{Topic: liveupdates.PullRequestTopic(id), Kind: liveupdates.KindEdit, Target: id})
 }
 
 // DeletePullRequest removes the PR and its comments (CASCADE).
@@ -283,9 +194,9 @@ func (s *Store) DeletePullRequest(ctx context.Context, id int64) error {
 		return err
 	}
 	defer tx.Rollback()
-	expiredBefore := time.Now().UTC().Add(-mergeLease).UnixNano()
+	now := formatSQLiteTime(time.Now().UTC())
 	res, err := tx.ExecContext(ctx,
-		"DELETE FROM pull_requests WHERE id = ? AND (merging_at IS NULL OR merging_at <= ?)", id, expiredBefore)
+		"DELETE FROM pull_requests WHERE id = ? AND (merge_expires_at IS NULL OR merge_expires_at <= ?)", id, now)
 	if err != nil {
 		return err
 	}
@@ -294,23 +205,23 @@ func (s *Store) DeletePullRequest(ctx context.Context, id int64) error {
 		return err
 	}
 	if n == 0 {
-		var merging sql.NullInt64
+		var expires nullSQLiteTime
 		err := tx.QueryRowContext(ctx,
-			"SELECT merging_at FROM pull_requests WHERE id = ?", id).Scan(&merging)
+			"SELECT merge_expires_at FROM pull_requests WHERE id = ?", id).Scan(&expires)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrNotFound
 		}
 		if err != nil {
 			return err
 		}
-		if merging.Valid && merging.Int64 > expiredBefore {
+		if expires.Valid && expires.Time.After(time.Now().UTC()) {
 			return ErrMergeInProgress
 		}
 		return ErrInvalidPRTransition
 	}
 	return s.commitTx(ctx, tx,
-		events.Change{Topic: events.PullRequestTopic(id), Kind: events.KindDelete, Target: id},
-		events.Change{Topic: events.PullsTopic, Kind: events.KindDelete, Target: id})
+		liveupdates.Change{Topic: liveupdates.PullRequestTopic(id), Kind: liveupdates.KindDelete, Target: id},
+		liveupdates.Change{Topic: liveupdates.PullsTopic, Kind: liveupdates.KindDelete, Target: id})
 }
 
 // ClosePullRequest records the final head/merge-base resolution and moves
@@ -323,12 +234,12 @@ func (s *Store) ClosePullRequest(ctx context.Context, id int64, headSHA, mergeBa
 		return err
 	}
 	defer tx.Rollback()
-	expiredBefore := time.Now().UTC().Add(-mergeLease).UnixNano()
+	nowText := formatSQLiteTime(time.Now().UTC())
 	res, err := tx.ExecContext(ctx,
 		`UPDATE pull_requests SET status = 'closed', head_sha = ?, merge_base_sha = ?,
 			updated_at = ?, closed_at = ? WHERE id = ? AND status = 'open'
-			AND (merging_at IS NULL OR merging_at <= ?)`,
-		headSHA, mergeBaseSHA, time.Now().UTC().Unix(), time.Now().UTC().Unix(), id, expiredBefore)
+			AND (merge_expires_at IS NULL OR merge_expires_at <= ?)`,
+		headSHA, mergeBaseSHA, nowText, nowText, id, nowText)
 	if err != nil {
 		return err
 	}
@@ -340,23 +251,23 @@ func (s *Store) ClosePullRequest(ctx context.Context, id int64, headSHA, mergeBa
 		// Existence must be probed through the tx: :memory: pins a
 		// single connection, so s.db queries would deadlock here.
 		var status string
-		var merging sql.NullInt64
+		var expires nullSQLiteTime
 		err := tx.QueryRowContext(ctx,
-			"SELECT status, merging_at FROM pull_requests WHERE id = ?", id).Scan(&status, &merging)
+			"SELECT status, merge_expires_at FROM pull_requests WHERE id = ?", id).Scan(&status, &expires)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrNotFound
 		}
 		if err != nil {
 			return err
 		}
-		if status == PRStatusOpen && merging.Valid && merging.Int64 > expiredBefore {
+		if status == PRStatusOpen && expires.Valid && expires.Time.After(time.Now().UTC()) {
 			return ErrMergeInProgress
 		}
 		return ErrInvalidPRTransition
 	}
 	return s.commitTx(ctx, tx,
-		events.Change{Topic: events.PullRequestTopic(id), Kind: events.KindStatus, Target: id},
-		events.Change{Topic: events.PullsTopic, Kind: events.KindStatus, Target: id})
+		liveupdates.Change{Topic: liveupdates.PullRequestTopic(id), Kind: liveupdates.KindStatus, Target: id},
+		liveupdates.Change{Topic: liveupdates.PullsTopic, Kind: liveupdates.KindStatus, Target: id})
 }
 
 // ReopenPullRequest moves closed → open, clearing closed_at. Merged is
@@ -370,7 +281,7 @@ func (s *Store) ReopenPullRequest(ctx context.Context, id int64) error {
 	res, err := tx.ExecContext(ctx,
 		`UPDATE pull_requests SET status = 'open', updated_at = ?, closed_at = NULL
 			WHERE id = ? AND status = 'closed'`,
-		time.Now().UTC().Unix(), id)
+		sqliteNow(), id)
 	if err != nil {
 		if isUniqueViolation(err) {
 			return ErrDuplicatePR
@@ -396,32 +307,34 @@ func (s *Store) ReopenPullRequest(ctx context.Context, id int64) error {
 		return ErrInvalidPRTransition
 	}
 	return s.commitTx(ctx, tx,
-		events.Change{Topic: events.PullRequestTopic(id), Kind: events.KindStatus, Target: id},
-		events.Change{Topic: events.PullsTopic, Kind: events.KindStatus, Target: id})
+		liveupdates.Change{Topic: liveupdates.PullRequestTopic(id), Kind: liveupdates.KindStatus, Target: id},
+		liveupdates.Change{Topic: liveupdates.PullsTopic, Kind: liveupdates.KindStatus, Target: id})
 }
 
 // mergeLease bounds a merge reservation. Callers give the git operation a
 // shorter deadline, so an unexpired reservation normally means its owner is
 // still running; expiry is the minimal crash-recovery mechanism.
 const (
-	mergeLease = 5 * time.Minute
-	// MergeGitTimeout bounds the git-side merge operation. It stays well
-	// below mergeLease so a live merge does not lose its reservation.
-	MergeGitTimeout = 2 * time.Minute
+	mergeLease      = 5 * time.Minute
+	MergeGitTimeout = legacycontract.MergeGitTimeout
 )
 
 // ReserveMerge takes the cross-process merge reservation for an open pull
-// request and returns its ownership token. The token is the reservation's
-// Unix-nano start time; collision with a prior reservation is practically
-// impossible and harmless because ownership is exercised serially.
+// request and returns its ownership token. The token is random and independent of the
+// reservation expiry, so datetime precision never affects ownership equality.
 func (s *Store) ReserveMerge(ctx context.Context, id int64) (int64, error) {
 	now := time.Now().UTC()
-	token := now.UnixNano()
-	expiredBefore := now.Add(-mergeLease).UnixNano()
+	tokenN, err := rand.Int(rand.Reader, big.NewInt(1<<62))
+	if err != nil {
+		return 0, err
+	}
+	token := tokenN.Int64() + 1
+	expires := formatSQLiteTime(now.Add(mergeLease))
+	nowText := formatSQLiteTime(now)
 	res, err := s.db.ExecContext(ctx,
-		`UPDATE pull_requests SET merging_at = ?
-			WHERE id = ? AND status = 'open' AND (merging_at IS NULL OR merging_at <= ?)`,
-		token, id, expiredBefore)
+		`UPDATE pull_requests SET merge_token = ?, merge_expires_at = ?
+			WHERE id = ? AND status = 'open' AND (merge_expires_at IS NULL OR merge_expires_at <= ?)`,
+		token, expires, id, nowText)
 	if err != nil {
 		return 0, err
 	}
@@ -433,9 +346,8 @@ func (s *Store) ReserveMerge(ctx context.Context, id int64) (int64, error) {
 		return token, nil
 	}
 	var status string
-	var merging sql.NullInt64
 	err = s.db.QueryRowContext(ctx,
-		"SELECT status, merging_at FROM pull_requests WHERE id = ?", id).Scan(&status, &merging)
+		"SELECT status FROM pull_requests WHERE id = ?", id).Scan(&status)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, ErrNotFound
 	}
@@ -452,19 +364,12 @@ func (s *Store) ReserveMerge(ctx context.Context, id int64) (int64, error) {
 // no longer owns the row, so a stale owner cannot clear a newer lease.
 func (s *Store) ReleaseMerge(ctx context.Context, id int64, token int64) error {
 	_, err := s.db.ExecContext(ctx,
-		"UPDATE pull_requests SET merging_at = NULL WHERE id = ? AND merging_at = ?",
+		"UPDATE pull_requests SET merge_token = NULL, merge_expires_at = NULL WHERE id = ? AND merge_token = ?",
 		id, token)
 	return err
 }
 
-// PRMergeInfo records the git-side merge result the caller already
-// performed (gitrepo.Merge ran before this write).
-type PRMergeInfo struct {
-	MergeSHA     string
-	MergeMethod  string
-	HeadSHA      string
-	MergeBaseSHA string
-}
+type PRMergeInfo = legacycontract.PRMergeInfo
 
 // MarkMerged moves open → merged with the merge's resulting SHAs.
 // ErrInvalidPRTransition when the PR is not open.
@@ -481,19 +386,19 @@ func (s *Store) MarkMergedWithReservation(ctx context.Context, id int64, info PR
 		return err
 	}
 	defer tx.Rollback()
-	now := time.Now().UTC().Unix()
+	now := sqliteNow()
 	query := `UPDATE pull_requests SET status = 'merged', merge_sha = ?, merge_method = ?,
-		head_sha = ?, merge_base_sha = ?, merging_at = NULL, updated_at = ?, closed_at = ?
+		head_sha = ?, merge_base_sha = ?, merge_token = NULL, merge_expires_at = NULL, updated_at = ?, closed_at = ?
 		WHERE id = ? AND status = 'open'`
 	if token == 0 {
-		query += " AND (merging_at IS NULL OR merging_at <= ?)"
+		query += " AND (merge_expires_at IS NULL OR merge_expires_at <= ?)"
 	}
 	args := []any{info.MergeSHA, info.MergeMethod, info.HeadSHA, info.MergeBaseSHA, now, now, id}
 	if token > 0 {
-		query += " AND merging_at = ?"
+		query += " AND merge_token = ?"
 		args = append(args, token)
 	} else {
-		args = append(args, time.Now().UTC().Add(-mergeLease).UnixNano())
+		args = append(args, now)
 	}
 	res, err := tx.ExecContext(ctx, query, args...)
 	if err != nil {
@@ -507,9 +412,10 @@ func (s *Store) MarkMergedWithReservation(ctx context.Context, id int64, info PR
 		// Existence must be probed through the tx: :memory: pins a
 		// single connection, so s.db queries would deadlock here.
 		var status string
-		var merging sql.NullInt64
+		var mergeToken sql.NullInt64
+		var expires nullSQLiteTime
 		err := tx.QueryRowContext(ctx,
-			"SELECT status, merging_at FROM pull_requests WHERE id = ?", id).Scan(&status, &merging)
+			"SELECT status, merge_token, merge_expires_at FROM pull_requests WHERE id = ?", id).Scan(&status, &mergeToken, &expires)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrNotFound
 		}
@@ -519,14 +425,14 @@ func (s *Store) MarkMergedWithReservation(ctx context.Context, id int64, info PR
 		if status != PRStatusOpen {
 			return ErrInvalidPRTransition
 		}
-		if (token > 0 && (!merging.Valid || merging.Int64 != token)) || (token == 0 && merging.Valid && merging.Int64 > time.Now().UTC().Add(-mergeLease).UnixNano()) {
+		if (token > 0 && (!mergeToken.Valid || mergeToken.Int64 != token)) || (token == 0 && expires.Valid && expires.Time.After(time.Now().UTC())) {
 			return ErrMergeInProgress
 		}
 		return ErrInvalidPRTransition
 	}
 	return s.commitTx(ctx, tx,
-		events.Change{Topic: events.PullRequestTopic(id), Kind: events.KindStatus, Target: id},
-		events.Change{Topic: events.PullsTopic, Kind: events.KindStatus, Target: id})
+		liveupdates.Change{Topic: liveupdates.PullRequestTopic(id), Kind: liveupdates.KindStatus, Target: id},
+		liveupdates.Change{Topic: liveupdates.PullsTopic, Kind: liveupdates.KindStatus, Target: id})
 }
 
 // prCommentColumns lists pr_comments in the order scanPRComment expects
@@ -594,7 +500,7 @@ func (s *Store) CreatePRComment(ctx context.Context, prID int64, in PRCommentInp
 	if err != nil {
 		return 0, err
 	}
-	now := time.Now().UTC().Unix()
+	now := sqliteNow()
 	res, err := tx.ExecContext(ctx,
 		`INSERT INTO pr_comments(pr_id, path, line, side, anchor_sha, diff_snippet, body, author_id, created_at)
 			VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -611,7 +517,7 @@ func (s *Store) CreatePRComment(ctx context.Context, prID int64, in PRCommentInp
 		return 0, err
 	}
 	if err := s.commitTx(ctx, tx,
-		events.Change{Topic: events.PullRequestTopic(prID), Kind: events.KindComment, Target: id}); err != nil {
+		liveupdates.Change{Topic: liveupdates.PullRequestTopic(prID), Kind: liveupdates.KindComment, Target: id}); err != nil {
 		return 0, err
 	}
 	return id, nil
@@ -634,7 +540,7 @@ func (s *Store) UpdatePRCommentVersion(ctx context.Context, prID, commentID int6
 	query := `UPDATE pr_comments SET body = ?, version = version + 1,
 			edited_at = CASE WHEN body != ? THEN ? ELSE edited_at END
 			WHERE id = ? AND pr_id = ?`
-	args := []any{body, body, time.Now().UTC().Unix(), commentID, prID}
+	args := []any{body, body, sqliteNow(), commentID, prID}
 	if expectedVersion > 0 {
 		query += " AND version = ?"
 		args = append(args, expectedVersion)
@@ -652,7 +558,7 @@ func (s *Store) UpdatePRCommentVersion(ctx context.Context, prID, commentID int6
 		return err
 	}
 	return s.commitTx(ctx, tx,
-		events.Change{Topic: events.PullRequestTopic(prID), Kind: events.KindComment, Target: commentID})
+		liveupdates.Change{Topic: liveupdates.PullRequestTopic(prID), Kind: liveupdates.KindComment, Target: commentID})
 }
 
 // DeletePRComment removes a comment permanently.
@@ -671,7 +577,7 @@ func (s *Store) DeletePRComment(ctx context.Context, prID, commentID int64) erro
 		return err
 	}
 	return s.commitTx(ctx, tx,
-		events.Change{Topic: events.PullRequestTopic(prID), Kind: events.KindRemove, Target: commentID})
+		liveupdates.Change{Topic: liveupdates.PullRequestTopic(prID), Kind: liveupdates.KindRemove, Target: commentID})
 }
 
 // SetPRCommentHidden minimizes a comment with a required reason, or
@@ -690,7 +596,7 @@ func (s *Store) SetPRCommentHidden(ctx context.Context, prID, commentID int64, r
 		return err
 	}
 	return s.commitTx(ctx, tx,
-		events.Change{Topic: events.PullRequestTopic(prID), Kind: events.KindComment, Target: commentID})
+		liveupdates.Change{Topic: liveupdates.PullRequestTopic(prID), Kind: liveupdates.KindComment, Target: commentID})
 }
 
 // nullStr maps "" to SQL NULL for the anchor fields whose CHECK needs
@@ -713,11 +619,11 @@ func nullInt(n int64) any {
 func scanPullRequest(s scanner) (*PullRequest, error) {
 	var p PullRequest
 	var baseSHA, headSHA, mbaseSHA, mergeSHA, method sql.NullString
-	var created, updated int64
-	var closed sql.NullInt64
+	var created, updated nullSQLiteTime
+	var closed nullSQLiteTime
 	var aid sql.NullInt64
 	var aname sql.NullString
-	var acreated sql.NullInt64
+	var acreated nullSQLiteTime
 	if err := s.Scan(&p.ID, &p.BaseRef, &p.HeadRef, &p.Title, &p.Body, &p.Status,
 		&baseSHA, &headSHA, &mbaseSHA, &mergeSHA, &method,
 		&created, &updated, &closed, &p.Version,
@@ -726,9 +632,9 @@ func scanPullRequest(s scanner) (*PullRequest, error) {
 	}
 	p.BaseSHA, p.HeadSHA = baseSHA.String, headSHA.String
 	p.MergeBaseSHA, p.MergeSHA, p.MergeMethod = mbaseSHA.String, mergeSHA.String, method.String
-	p.CreatedAt, p.UpdatedAt = time.Unix(created, 0).UTC(), time.Unix(updated, 0).UTC()
+	p.CreatedAt, p.UpdatedAt = created.Time, updated.Time
 	if closed.Valid {
-		t := time.Unix(closed.Int64, 0).UTC()
+		t := closed.Time
 		p.ClosedAt = &t
 	}
 	p.Author = scanUser(aid, aname, acreated)
@@ -740,12 +646,12 @@ func scanPRComment(s scanner) (*PRComment, error) {
 	var path sql.NullString
 	var line sql.NullInt64
 	var anchorSHA, snippet sql.NullString
-	var ed, hid sql.NullInt64
+	var ed, hid nullSQLiteTime
 	var reason sql.NullString
-	var ts int64
+	var ts nullSQLiteTime
 	var aid sql.NullInt64
 	var aname sql.NullString
-	var acreated sql.NullInt64
+	var acreated nullSQLiteTime
 	if err := s.Scan(&c.ID, &c.PRID, &path, &line, &c.Side, &anchorSHA, &snippet, &c.Body,
 		&ed, &hid, &reason, &ts, &c.Version,
 		&aid, &aname, &acreated); err != nil {
@@ -755,7 +661,7 @@ func scanPRComment(s scanner) (*PRComment, error) {
 	c.Line = int(line.Int64)
 	c.AnchorSHA = anchorSHA.String
 	c.DiffSnippet = snippet.String
-	c.CreatedAt = time.Unix(ts, 0).UTC()
+	c.CreatedAt = ts.Time
 	c.Moderation = scanModeration(ed, hid, reason)
 	c.Author = scanUser(aid, aname, acreated)
 	return &c, nil

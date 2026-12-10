@@ -1,15 +1,18 @@
 // Package api implements the JSON Web API under /api/v1
 // (docs/sketch/ja/cli-and-web-api.md, Phase 2). It is a thin machine-facing
-// surface over the same store the HTML app uses: DTOs are wire types kept
-// separate from the store's domain types, and authentication is Bearer
-// tokens mounted fail-closed (no usable token, no /api/v1). Two credential
-// kinds are accepted: a single shared env token (writes stay anonymous)
-// and per-user api_tokens rows (writes carry the user's author_id).
+// compatibility surface: production reads and writes through Laravel's
+// database/actions, while the standalone classic comparison implementation
+// uses the legacy store. DTOs are wire types kept separate from the store's
+// domain types, and authentication is Bearer tokens mounted fail-closed (no
+// usable token, no /api/v1). Two credential kinds are accepted: a single
+// shared env token (writes stay anonymous) and per-user api_tokens rows
+// (writes carry the user's author_id).
 package api
 
 import (
 	"context"
 	"crypto/subtle"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -20,40 +23,45 @@ import (
 	"strings"
 	"time"
 
-	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
-	"github.com/podhmo/go-classic-mpa-sample/internal/store"
+	"go.laravel.com/db"
+
+	"github.com/podhmo/go-classic-mpa-sample/actions"
+	"github.com/podhmo/go-classic-mpa-sample/gitrepo"
+	"github.com/podhmo/go-classic-mpa-sample/internal/laravelapi"
+	"github.com/podhmo/go-classic-mpa-sample/internal/legacycontract"
 )
 
-// Store is the consumer-side persistence contract the API needs.
-// *store.Store satisfies it automatically; tests may substitute a fake.
-type Store interface {
-	ListIssues(ctx context.Context, wsID int64, f store.ListFilter) ([]*store.Issue, int, error)
-	GetIssue(ctx context.Context, id int64) (*store.Issue, error)
-	GetIssueInWorkspace(ctx context.Context, wsID, id int64) (*store.Issue, error)
-	CreateIssue(ctx context.Context, wsID int64, in store.IssueInput, authorID int64) (int64, error)
-	UpdateIssue(ctx context.Context, id int64, in store.IssueInput) error
-	PatchIssueInWorkspace(ctx context.Context, wsID, id int64, patch store.IssuePatch) error
+// ClassicStore is the consumer-side persistence contract the classic standalone API
+// needs. *store.Store satisfies it automatically; the production Laravel mount
+// does not use it.
+type ClassicStore interface {
+	ListIssues(ctx context.Context, wsID int64, f legacycontract.ListFilter) ([]*legacycontract.Issue, int, error)
+	GetIssue(ctx context.Context, id int64) (*legacycontract.Issue, error)
+	GetIssueInWorkspace(ctx context.Context, wsID, id int64) (*legacycontract.Issue, error)
+	CreateIssue(ctx context.Context, wsID int64, in legacycontract.IssueInput, authorID int64) (int64, error)
+	UpdateIssue(ctx context.Context, id int64, in legacycontract.IssueInput) error
+	PatchIssueInWorkspace(ctx context.Context, wsID, id int64, patch legacycontract.IssuePatch) error
 	SetIssueStatus(ctx context.Context, id int64, status string) error
 	DeleteIssue(ctx context.Context, id int64) error
-	ListComments(ctx context.Context, issueID int64) ([]*store.Comment, error)
-	GetComment(ctx context.Context, issueID, commentID int64) (*store.Comment, error)
+	ListComments(ctx context.Context, issueID int64) ([]*legacycontract.Comment, error)
+	GetComment(ctx context.Context, issueID, commentID int64) (*legacycontract.Comment, error)
 	CreateComment(ctx context.Context, issueID int64, body string, authorID int64) (int64, error)
 	UpdateComment(ctx context.Context, issueID, commentID int64, body string) error
 	UpdateCommentVersion(ctx context.Context, issueID, commentID int64, body string, expectedVersion int64) error
 	DeleteComment(ctx context.Context, issueID, commentID int64) error
 	SetCommentHidden(ctx context.Context, issueID, commentID int64, reason string) error
-	ListLabels(ctx context.Context, wsID int64, kind string) ([]*store.Label, error)
-	GetLabel(ctx context.Context, id int64) (*store.Label, error)
-	LabelByName(ctx context.Context, wsID int64, kind, name string) (*store.Label, error)
-	CreateLabel(ctx context.Context, wsID int64, kind string, in store.LabelInput) (int64, error)
-	UpdateLabel(ctx context.Context, id int64, in store.LabelInput) error
+	ListLabels(ctx context.Context, wsID int64, kind string) ([]*legacycontract.Label, error)
+	GetLabel(ctx context.Context, id int64) (*legacycontract.Label, error)
+	LabelByName(ctx context.Context, wsID int64, kind, name string) (*legacycontract.Label, error)
+	CreateLabel(ctx context.Context, wsID int64, kind string, in legacycontract.LabelInput) (int64, error)
+	UpdateLabel(ctx context.Context, id int64, in legacycontract.LabelInput) error
 	ArchiveLabel(ctx context.Context, id int64, archived bool) error
-	ListDiscussions(ctx context.Context, wsID int64, f store.DiscussionListFilter) ([]*store.Discussion, int, error)
-	GetDiscussion(ctx context.Context, id int64) (*store.Discussion, error)
-	CreateDiscussion(ctx context.Context, wsID int64, in store.DiscussionInput, authorID int64) (int64, error)
-	UpdateDiscussion(ctx context.Context, id int64, in store.DiscussionInput) error
+	ListDiscussions(ctx context.Context, wsID int64, f legacycontract.DiscussionListFilter) ([]*legacycontract.Discussion, int, error)
+	GetDiscussion(ctx context.Context, id int64) (*legacycontract.Discussion, error)
+	CreateDiscussion(ctx context.Context, wsID int64, in legacycontract.DiscussionInput, authorID int64) (int64, error)
+	UpdateDiscussion(ctx context.Context, id int64, in legacycontract.DiscussionInput) error
 	DeleteDiscussion(ctx context.Context, id int64) error
-	ListDiscussionThreads(ctx context.Context, discussionID int64) ([]*store.DiscussionThread, error)
+	ListDiscussionThreads(ctx context.Context, discussionID int64) ([]*legacycontract.DiscussionThread, error)
 	CreateDiscussionThread(ctx context.Context, discussionID int64, body string, authorID int64) (int64, error)
 	CreateDiscussionComment(ctx context.Context, discussionID, threadID int64, body string, authorID int64) (int64, error)
 	SetThreadAnswer(ctx context.Context, discussionID, threadID int64, answer bool) error
@@ -65,30 +73,30 @@ type Store interface {
 	UpdateDiscussionCommentVersion(ctx context.Context, discussionID, threadID, commentID int64, body string, expectedVersion int64) error
 	DeleteDiscussionComment(ctx context.Context, discussionID, threadID, commentID int64) error
 	SetDiscussionCommentHidden(ctx context.Context, discussionID, threadID, commentID int64, reason string) error
-	ListDiscussionCategories(ctx context.Context) ([]*store.DiscussionCategory, error)
-	ListWorkspaces(ctx context.Context) ([]*store.Workspace, error)
-	WorkspaceRefBySlug(ctx context.Context, slug string) (*store.Workspace, error)
-	WorkspaceBySlug(ctx context.Context, slug string) (*store.Workspace, error)
-	CreateWorkspace(ctx context.Context, in store.WorkspaceInput) (int64, error)
+	ListDiscussionCategories(ctx context.Context) ([]*legacycontract.DiscussionCategory, error)
+	ListWorkspaces(ctx context.Context) ([]*legacycontract.Workspace, error)
+	WorkspaceRefBySlug(ctx context.Context, slug string) (*legacycontract.Workspace, error)
+	WorkspaceBySlug(ctx context.Context, slug string) (*legacycontract.Workspace, error)
+	CreateWorkspace(ctx context.Context, in legacycontract.WorkspaceInput) (int64, error)
 	DeleteWorkspace(ctx context.Context, slug string) error
-	APITokenUser(ctx context.Context, token string) (*store.User, error)
+	APITokenUser(ctx context.Context, token string) (*legacycontract.User, error)
 
 	// Pull requests — workspace-independent (docs/sketch/ja/
 	// pull-requests.md §6). These mount only with a *gitrepo.Repo.
-	ListPullRequests(ctx context.Context, f store.PRListFilter) ([]*store.PullRequest, int, error)
-	GetPullRequest(ctx context.Context, id int64) (*store.PullRequest, error)
-	CreatePullRequest(ctx context.Context, in store.PRInput, authorID int64, pin func(prID int64) error) (int64, error)
-	UpdatePullRequest(ctx context.Context, id int64, in store.PRInput) error
+	ListPullRequests(ctx context.Context, f legacycontract.PRListFilter) ([]*legacycontract.PullRequest, int, error)
+	GetPullRequest(ctx context.Context, id int64) (*legacycontract.PullRequest, error)
+	CreatePullRequest(ctx context.Context, in legacycontract.PRInput, authorID int64, pin func(prID int64) error) (int64, error)
+	UpdatePullRequest(ctx context.Context, id int64, in legacycontract.PRInput) error
 	DeletePullRequest(ctx context.Context, id int64) error
 	ClosePullRequest(ctx context.Context, id int64, headSHA, mergeBaseSHA string) error
 	ReopenPullRequest(ctx context.Context, id int64) error
-	MarkMerged(ctx context.Context, id int64, mi store.PRMergeInfo) error
+	MarkMerged(ctx context.Context, id int64, mi legacycontract.PRMergeInfo) error
 	ReserveMerge(ctx context.Context, id int64) (int64, error)
 	ReleaseMerge(ctx context.Context, id int64, token int64) error
-	MarkMergedWithReservation(ctx context.Context, id int64, mi store.PRMergeInfo, token int64) error
-	ListPRComments(ctx context.Context, prID int64) ([]*store.PRComment, error)
-	GetPRComment(ctx context.Context, prID, commentID int64) (*store.PRComment, error)
-	CreatePRComment(ctx context.Context, prID int64, in store.PRCommentInput, authorID int64) (int64, error)
+	MarkMergedWithReservation(ctx context.Context, id int64, mi legacycontract.PRMergeInfo, token int64) error
+	ListPRComments(ctx context.Context, prID int64) ([]*legacycontract.PRComment, error)
+	GetPRComment(ctx context.Context, prID, commentID int64) (*legacycontract.PRComment, error)
+	CreatePRComment(ctx context.Context, prID int64, in legacycontract.PRCommentInput, authorID int64) (int64, error)
 	UpdatePRComment(ctx context.Context, prID, commentID int64, body string) error
 	UpdatePRCommentVersion(ctx context.Context, prID, commentID int64, body string, expectedVersion int64) error
 	DeletePRComment(ctx context.Context, prID, commentID int64) error
@@ -103,13 +111,48 @@ const (
 	maxPerPage     = 100
 )
 
-// New returns the /api/v1 handler; every request must carry
-// "Authorization: Bearer <token>". envToken is the optional shared
-// credential (constant-time compared; its requests are anonymous); any
-// other token is resolved through the store's api_tokens table and its
-// requests run as that user.
-func New(st Store, envToken string, repo *gitrepo.Repo) http.Handler {
-	h := &handler{store: st, repo: repo}
+// NewLaravel returns the production /api/v1 handler bound to Laravel's
+// database. Every request must carry "Authorization: Bearer <token>". envToken
+// is the optional shared credential (constant-time compared; its requests are
+// anonymous); any other token is resolved through api_tokens and its requests
+// run as that user.
+func NewLaravel(envToken string, repo gitrepo.PullOperations, database *db.DB) http.Handler {
+	if database == nil {
+		panic("api: NewLaravel requires a database")
+	}
+	return newHandler(nil, envToken, repo, database)
+}
+
+// NewClassic returns the standalone classic /api/v1 handler backed by the
+// legacy store. It belongs to the comparison corpus and direct mounts, not to
+// production composition.
+func NewClassic(st ClassicStore, envToken string, repo gitrepo.PullOperations) http.Handler {
+	if st == nil {
+		panic("api: NewClassic requires a store")
+	}
+	return newHandler(st, envToken, repo, nil)
+}
+
+func newHandler(st ClassicStore, envToken string, repo gitrepo.PullOperations, database *db.DB) http.Handler {
+	if concrete, ok := repo.(*gitrepo.Repo); ok && concrete == nil {
+		repo = nil
+	}
+	h := &handler{repo: repo}
+	if database == nil {
+		h.workspaces = st
+		h.issues = st
+		h.labels = st
+		h.discussions = classicDiscussionBackend{store: st}
+		h.pulls = classicPullBackend{store: st}
+		h.tokens = st
+	} else {
+		h.workspaces = laravelapi.NewWorkspaces(database)
+		h.issues = laravelapi.NewIssues(database)
+		h.labels = laravelapi.NewLabels(database)
+		h.discussions = laravelapi.NewDiscussions(database)
+		h.pulls = laravelapi.NewPulls(database)
+		h.tokens = laravelapi.NewTokens(database)
+	}
 	mux := http.NewServeMux()
 
 	// Routes are registered methodless per path and dispatched on
@@ -186,7 +229,7 @@ func New(st Store, envToken string, repo *gitrepo.Repo) http.Handler {
 		writeError(w, http.StatusNotFound, "Not found.", nil)
 	})
 
-	return bearerAuth(envToken, st, mux)
+	return bearerAuth(envToken, h.tokens, mux)
 }
 
 // methodDispatch runs the handler registered for r.Method, or answers 405
@@ -224,7 +267,7 @@ func methodDispatch(methods map[string]http.HandlerFunc) http.HandlerFunc {
 // authenticates as anonymous (actor id 0); anything else is looked up in
 // api_tokens, where the row's user becomes the request's actor. The header
 // check is case-insensitive per RFC 9110 field-name and auth-scheme rules.
-func bearerAuth(envToken string, st Store, next http.Handler) http.Handler {
+func bearerAuth(envToken string, tokens tokenBackend, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		got, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 		if !ok || got == "" {
@@ -235,19 +278,33 @@ func bearerAuth(envToken string, st Store, next http.Handler) http.Handler {
 		if envToken != "" && subtle.ConstantTimeCompare([]byte(got), []byte(envToken)) == 1 {
 			actorID = 0 // shared token: no user identity, writes stay anonymous
 		} else {
-			u, err := st.APITokenUser(r.Context(), got)
+			u, err := tokens.APITokenUser(r.Context(), got)
+			if err == nil {
+				actorID = u.ID
+			}
 			if err != nil {
-				if errors.Is(err, store.ErrNotFound) {
+				if isNotFound(err) {
 					writeError(w, http.StatusUnauthorized, "Unauthorized.", nil)
 				} else {
 					writeError(w, http.StatusInternalServerError, "Internal server error.", nil)
 				}
 				return
 			}
-			actorID = u.ID
 		}
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), actorKey{}, actorID)))
 	})
+}
+
+// isNotFound accepts both the production sql.ErrNoRows convention and the
+// legacy store sentinel while the classic compatibility implementation remains.
+func isNotFound(err error) bool {
+	return errors.Is(err, sql.ErrNoRows) || errors.Is(err, legacycontract.ErrNotFound)
+}
+
+// isEither accepts a production action error or its frozen legacy-store
+// counterpart, keeping one API mapping while both implementations exist.
+func isEither(err, production, legacy error) bool {
+	return errors.Is(err, production) || errors.Is(err, legacy)
 }
 
 // actorKey is the context key under which bearerAuth stores the resolved
@@ -261,17 +318,311 @@ func actorID(r *http.Request) int64 {
 	return id
 }
 
+type workspaceBackend interface {
+	ListWorkspaces(ctx context.Context) ([]*legacycontract.Workspace, error)
+	WorkspaceRefBySlug(ctx context.Context, slug string) (*legacycontract.Workspace, error)
+	WorkspaceBySlug(ctx context.Context, slug string) (*legacycontract.Workspace, error)
+	CreateWorkspace(ctx context.Context, in legacycontract.WorkspaceInput) (int64, error)
+	DeleteWorkspace(ctx context.Context, slug string) error
+}
+
+type issueBackend interface {
+	ListIssues(ctx context.Context, wsID int64, f legacycontract.ListFilter) ([]*legacycontract.Issue, int, error)
+	GetIssueInWorkspace(ctx context.Context, wsID, id int64) (*legacycontract.Issue, error)
+	ListComments(ctx context.Context, issueID int64) ([]*legacycontract.Comment, error)
+	GetComment(ctx context.Context, issueID, commentID int64) (*legacycontract.Comment, error)
+	CreateIssue(ctx context.Context, wsID int64, input legacycontract.IssueInput, authorID int64) (int64, error)
+	PatchIssueInWorkspace(ctx context.Context, wsID, id int64, patch legacycontract.IssuePatch) error
+	SetIssueStatus(ctx context.Context, id int64, status string) error
+	DeleteIssue(ctx context.Context, id int64) error
+	CreateComment(ctx context.Context, issueID int64, body string, authorID int64) (int64, error)
+	UpdateCommentVersion(ctx context.Context, issueID, commentID int64, body string, expectedVersion int64) error
+	DeleteComment(ctx context.Context, issueID, commentID int64) error
+	SetCommentHidden(ctx context.Context, issueID, commentID int64, reason string) error
+}
+
+type labelBackend interface {
+	ListLabels(ctx context.Context, wsID int64, kind string) ([]*legacycontract.Label, error)
+	GetLabel(ctx context.Context, id int64) (*legacycontract.Label, error)
+	LabelByName(ctx context.Context, wsID int64, kind, name string) (*legacycontract.Label, error)
+	CreateLabel(ctx context.Context, wsID int64, kind string, input legacycontract.LabelInput) (int64, error)
+	UpdateLabel(ctx context.Context, id int64, input legacycontract.LabelInput) error
+	ArchiveLabel(ctx context.Context, id int64, archived bool) error
+}
+
+type discussionBackend interface {
+	ListDiscussions(ctx context.Context, wsID int64, f legacycontract.DiscussionListFilter) ([]*legacycontract.Discussion, int, error)
+	GetDiscussionInWorkspace(ctx context.Context, wsID, id int64) (*legacycontract.Discussion, error)
+	GetDiscussionDetailInWorkspace(ctx context.Context, wsID, id int64) (*legacycontract.Discussion, []*legacycontract.DiscussionThread, error)
+	ListDiscussionCategories(ctx context.Context) ([]*legacycontract.DiscussionCategory, error)
+	GetDiscussionThread(ctx context.Context, discussionID, threadID int64) (*legacycontract.DiscussionThread, error)
+	GetDiscussionReply(ctx context.Context, discussionID, threadID, commentID int64) (*legacycontract.DiscussionComment, error)
+	CreateDiscussion(ctx context.Context, wsID int64, input legacycontract.DiscussionInput, authorID int64) (int64, error)
+	UpdateDiscussion(ctx context.Context, id int64, input legacycontract.DiscussionInput) error
+	DeleteDiscussion(ctx context.Context, id int64) error
+	CreateDiscussionThread(ctx context.Context, discussionID int64, body string, authorID int64) (int64, error)
+	CreateDiscussionComment(ctx context.Context, discussionID, threadID int64, body string, authorID int64) (int64, error)
+	SetThreadAnswer(ctx context.Context, discussionID, threadID int64, answer bool) error
+	UpdateDiscussionThreadVersion(ctx context.Context, discussionID, threadID int64, body string, expectedVersion int64) error
+	DeleteDiscussionThread(ctx context.Context, discussionID, threadID int64) error
+	SetDiscussionThreadHidden(ctx context.Context, discussionID, threadID int64, reason string) error
+	UpdateDiscussionCommentVersion(ctx context.Context, discussionID, threadID, commentID int64, body string, expectedVersion int64) error
+	DeleteDiscussionComment(ctx context.Context, discussionID, threadID, commentID int64) error
+	SetDiscussionCommentHidden(ctx context.Context, discussionID, threadID, commentID int64, reason string) error
+}
+
+type tokenBackend interface {
+	APITokenUser(ctx context.Context, token string) (*legacycontract.User, error)
+}
+
+type pullBackend interface {
+	ListPullRequests(ctx context.Context, f legacycontract.PRListFilter) ([]*legacycontract.PullRequest, int, error)
+	GetPullRequest(ctx context.Context, id int64) (*legacycontract.PullRequest, error)
+	ListPRComments(ctx context.Context, prID int64) ([]*legacycontract.PRComment, error)
+	GetPRComment(ctx context.Context, prID, commentID int64) (*legacycontract.PRComment, error)
+	CreatePullRequest(ctx context.Context, input legacycontract.PRInput, authorID int64, pin func(int64) error) (int64, error)
+	UpdatePullRequest(ctx context.Context, id int64, input legacycontract.PRInput) error
+	DeletePullRequest(ctx context.Context, id int64) error
+	ClosePull(ctx context.Context, repo gitrepo.PullOperations, pr *legacycontract.PullRequest) error
+	ReopenPullRequest(ctx context.Context, id int64) error
+	MergePull(ctx context.Context, repo gitrepo.PullOperations, pr *legacycontract.PullRequest, method gitrepo.MergeMethod, message string) error
+	CreatePRComment(ctx context.Context, prID int64, input legacycontract.PRCommentInput, authorID int64) (int64, error)
+	UpdatePRCommentVersion(ctx context.Context, prID, commentID int64, body string, expectedVersion int64) error
+	DeletePRComment(ctx context.Context, prID, commentID int64) error
+	SetPRCommentHidden(ctx context.Context, prID, commentID int64, reason string) error
+}
+
 type handler struct {
-	store Store
-	repo  *gitrepo.Repo // nil → /api/v1/pulls* unmounted
+	repo        gitrepo.PullOperations // nil → /api/v1/pulls* unmounted
+	workspaces  workspaceBackend
+	issues      issueBackend
+	labels      labelBackend
+	discussions discussionBackend
+	pulls       pullBackend
+	tokens      tokenBackend
 }
 
-type User struct {
-	ID   int64  `json:"id"`
-	Name string `json:"name"`
+func (h *handler) listWorkspacesRead(r *http.Request) ([]*legacycontract.Workspace, error) {
+	return h.workspaces.ListWorkspaces(r.Context())
 }
 
-func userDTO(u *store.User) *User {
+func (h *handler) workspaceBySlugRead(r *http.Request, slug string) (*legacycontract.Workspace, error) {
+	return h.workspaces.WorkspaceBySlug(r.Context(), slug)
+}
+
+func (h *handler) workspaceRefBySlugRead(r *http.Request, slug string) (*legacycontract.Workspace, error) {
+	return h.workspaces.WorkspaceRefBySlug(r.Context(), slug)
+}
+
+func (h *handler) createWorkspaceWrite(r *http.Request, input legacycontract.WorkspaceInput) (int64, error) {
+	return h.workspaces.CreateWorkspace(r.Context(), input)
+}
+
+func (h *handler) deleteWorkspaceWrite(r *http.Request, slug string) error {
+	return h.workspaces.DeleteWorkspace(r.Context(), slug)
+}
+
+func (h *handler) listIssuesRead(r *http.Request, wsID int64, f legacycontract.ListFilter) ([]*legacycontract.Issue, int, error) {
+	return h.issues.ListIssues(r.Context(), wsID, f)
+}
+
+func (h *handler) issueInWorkspaceRead(r *http.Request, wsID, id int64) (*legacycontract.Issue, error) {
+	return h.issues.GetIssueInWorkspace(r.Context(), wsID, id)
+}
+
+func (h *handler) issueCommentsRead(r *http.Request, issueID int64) ([]*legacycontract.Comment, error) {
+	return h.issues.ListComments(r.Context(), issueID)
+}
+
+func (h *handler) labelByNameRead(r *http.Request, wsID int64, kind, name string) (*legacycontract.Label, error) {
+	return h.labels.LabelByName(r.Context(), wsID, kind, name)
+}
+
+func (h *handler) labelsRead(r *http.Request, wsID int64, kind string) ([]*legacycontract.Label, error) {
+	return h.labels.ListLabels(r.Context(), wsID, kind)
+}
+
+func (h *handler) listDiscussionsRead(r *http.Request, wsID int64, f legacycontract.DiscussionListFilter) ([]*legacycontract.Discussion, int, error) {
+	return h.discussions.ListDiscussions(r.Context(), wsID, f)
+}
+
+func (h *handler) discussionInWorkspaceRead(r *http.Request, wsID, id int64) (*legacycontract.Discussion, error) {
+	return h.discussions.GetDiscussionInWorkspace(r.Context(), wsID, id)
+}
+
+func (h *handler) discussionDetailRead(r *http.Request, wsID, id int64) (*legacycontract.Discussion, []*legacycontract.DiscussionThread, error) {
+	return h.discussions.GetDiscussionDetailInWorkspace(r.Context(), wsID, id)
+}
+
+func (h *handler) discussionCategoriesRead(r *http.Request) ([]*legacycontract.DiscussionCategory, error) {
+	return h.discussions.ListDiscussionCategories(r.Context())
+}
+
+func (h *handler) discussionThreadRead(r *http.Request, discussionID, threadID int64) (*legacycontract.DiscussionThread, error) {
+	return h.discussions.GetDiscussionThread(r.Context(), discussionID, threadID)
+}
+
+func (h *handler) discussionReplyRead(r *http.Request, discussionID, threadID, commentID int64) (*legacycontract.DiscussionComment, error) {
+	return h.discussions.GetDiscussionReply(r.Context(), discussionID, threadID, commentID)
+}
+
+func (h *handler) createDiscussionWrite(r *http.Request, wsID int64, input legacycontract.DiscussionInput, authorID int64) (int64, error) {
+	return h.discussions.CreateDiscussion(r.Context(), wsID, input, authorID)
+}
+
+func (h *handler) updateDiscussionWrite(r *http.Request, id int64, input legacycontract.DiscussionInput) error {
+	return h.discussions.UpdateDiscussion(r.Context(), id, input)
+}
+
+func (h *handler) deleteDiscussionWrite(r *http.Request, id int64) error {
+	return h.discussions.DeleteDiscussion(r.Context(), id)
+}
+
+func (h *handler) createDiscussionThreadWrite(r *http.Request, discussionID int64, body string, authorID int64) (int64, error) {
+	return h.discussions.CreateDiscussionThread(r.Context(), discussionID, body, authorID)
+}
+
+func (h *handler) createDiscussionReplyWrite(r *http.Request, discussionID, threadID int64, body string, authorID int64) (int64, error) {
+	return h.discussions.CreateDiscussionComment(r.Context(), discussionID, threadID, body, authorID)
+}
+
+func (h *handler) setThreadAnswerWrite(r *http.Request, discussionID, threadID int64, answer bool) error {
+	return h.discussions.SetThreadAnswer(r.Context(), discussionID, threadID, answer)
+}
+
+func (h *handler) updateDiscussionThreadWrite(r *http.Request, discussionID, threadID int64, body string, expectedVersion int64) error {
+	return h.discussions.UpdateDiscussionThreadVersion(r.Context(), discussionID, threadID, body, expectedVersion)
+}
+
+func (h *handler) deleteDiscussionThreadWrite(r *http.Request, discussionID, threadID int64) error {
+	return h.discussions.DeleteDiscussionThread(r.Context(), discussionID, threadID)
+}
+
+func (h *handler) setDiscussionThreadHiddenWrite(r *http.Request, discussionID, threadID int64, reason string) error {
+	return h.discussions.SetDiscussionThreadHidden(r.Context(), discussionID, threadID, reason)
+}
+
+func (h *handler) updateDiscussionReplyWrite(r *http.Request, discussionID, threadID, commentID int64, body string, expectedVersion int64) error {
+	return h.discussions.UpdateDiscussionCommentVersion(r.Context(), discussionID, threadID, commentID, body, expectedVersion)
+}
+
+func (h *handler) deleteDiscussionReplyWrite(r *http.Request, discussionID, threadID, commentID int64) error {
+	return h.discussions.DeleteDiscussionComment(r.Context(), discussionID, threadID, commentID)
+}
+
+func (h *handler) setDiscussionReplyHiddenWrite(r *http.Request, discussionID, threadID, commentID int64, reason string) error {
+	return h.discussions.SetDiscussionCommentHidden(r.Context(), discussionID, threadID, commentID, reason)
+}
+
+func (h *handler) listPullsRead(r *http.Request, f legacycontract.PRListFilter) ([]*legacycontract.PullRequest, int, error) {
+	return h.pulls.ListPullRequests(r.Context(), f)
+}
+
+func (h *handler) pullRead(r *http.Request, id int64) (*legacycontract.PullRequest, error) {
+	return h.pulls.GetPullRequest(r.Context(), id)
+}
+
+func (h *handler) pullCommentsRead(r *http.Request, prID int64) ([]*legacycontract.PRComment, error) {
+	return h.pulls.ListPRComments(r.Context(), prID)
+}
+
+func (h *handler) pullCommentRead(r *http.Request, prID, commentID int64) (*legacycontract.PRComment, error) {
+	return h.pulls.GetPRComment(r.Context(), prID, commentID)
+}
+
+func (h *handler) createPullWrite(r *http.Request, input legacycontract.PRInput, authorID int64, pin func(int64) error) (int64, error) {
+	return h.pulls.CreatePullRequest(r.Context(), input, authorID, pin)
+}
+
+func (h *handler) updatePullWrite(r *http.Request, id int64, input legacycontract.PRInput) error {
+	return h.pulls.UpdatePullRequest(r.Context(), id, input)
+}
+
+func (h *handler) deletePullWrite(r *http.Request, id int64) error {
+	return h.pulls.DeletePullRequest(r.Context(), id)
+}
+
+func (h *handler) closePullWrite(r *http.Request, pr *legacycontract.PullRequest) error {
+	return h.pulls.ClosePull(r.Context(), h.repo, pr)
+}
+
+func (h *handler) reopenPullWrite(r *http.Request, id int64) error {
+	return h.pulls.ReopenPullRequest(r.Context(), id)
+}
+
+func (h *handler) mergePullWrite(r *http.Request, pr *legacycontract.PullRequest, method gitrepo.MergeMethod, message string) error {
+	return h.pulls.MergePull(r.Context(), h.repo, pr, method, message)
+}
+
+func (h *handler) createPRCommentWrite(r *http.Request, prID int64, input legacycontract.PRCommentInput, authorID int64) (int64, error) {
+	return h.pulls.CreatePRComment(r.Context(), prID, input, authorID)
+}
+
+func (h *handler) updatePRCommentWrite(r *http.Request, prID, commentID int64, body string, expectedVersion int64) error {
+	return h.pulls.UpdatePRCommentVersion(r.Context(), prID, commentID, body, expectedVersion)
+}
+
+func (h *handler) deletePRCommentWrite(r *http.Request, prID, commentID int64) error {
+	return h.pulls.DeletePRComment(r.Context(), prID, commentID)
+}
+
+func (h *handler) setPRCommentHiddenWrite(r *http.Request, prID, commentID int64, reason string) error {
+	return h.pulls.SetPRCommentHidden(r.Context(), prID, commentID, reason)
+}
+
+func (h *handler) labelByIDRead(r *http.Request, id int64) (*legacycontract.Label, error) {
+	return h.labels.GetLabel(r.Context(), id)
+}
+
+func (h *handler) createLabelWrite(r *http.Request, wsID int64, kind string, input legacycontract.LabelInput) (int64, error) {
+	return h.labels.CreateLabel(r.Context(), wsID, kind, input)
+}
+
+func (h *handler) updateLabelWrite(r *http.Request, id int64, input legacycontract.LabelInput) error {
+	return h.labels.UpdateLabel(r.Context(), id, input)
+}
+
+func (h *handler) archiveLabelWrite(r *http.Request, id int64, archived bool) error {
+	return h.labels.ArchiveLabel(r.Context(), id, archived)
+}
+
+func (h *handler) issueCommentRead(r *http.Request, issueID, commentID int64) (*legacycontract.Comment, error) {
+	return h.issues.GetComment(r.Context(), issueID, commentID)
+}
+
+func (h *handler) createIssueWrite(r *http.Request, wsID int64, input legacycontract.IssueInput, authorID int64) (int64, error) {
+	return h.issues.CreateIssue(r.Context(), wsID, input, authorID)
+}
+
+func (h *handler) patchIssueWrite(r *http.Request, wsID, id int64, patch legacycontract.IssuePatch) error {
+	return h.issues.PatchIssueInWorkspace(r.Context(), wsID, id, patch)
+}
+
+func (h *handler) setIssueStatusWrite(r *http.Request, id int64, status string) error {
+	return h.issues.SetIssueStatus(r.Context(), id, status)
+}
+
+func (h *handler) deleteIssueWrite(r *http.Request, id int64) error {
+	return h.issues.DeleteIssue(r.Context(), id)
+}
+
+func (h *handler) createCommentWrite(r *http.Request, issueID int64, body string, authorID int64) (int64, error) {
+	return h.issues.CreateComment(r.Context(), issueID, body, authorID)
+}
+
+func (h *handler) updateCommentWrite(r *http.Request, issueID, commentID int64, body string, expectedVersion int64) error {
+	return h.issues.UpdateCommentVersion(r.Context(), issueID, commentID, body, expectedVersion)
+}
+
+func (h *handler) deleteCommentWrite(r *http.Request, issueID, commentID int64) error {
+	return h.issues.DeleteComment(r.Context(), issueID, commentID)
+}
+
+func (h *handler) setCommentHiddenWrite(r *http.Request, issueID, commentID int64, reason string) error {
+	return h.issues.SetCommentHidden(r.Context(), issueID, commentID, reason)
+}
+
+func userDTO(u *legacycontract.User) *User {
 	if u == nil {
 		return nil
 	}
@@ -366,7 +717,7 @@ func queryInt(r *http.Request, name string, def int) int {
 
 // queryPage reads a page number; absurd values fall back to page 1.
 func queryPage(r *http.Request) int {
-	if v, err := strconv.Atoi(r.URL.Query().Get("page")); err == nil && v > 0 && v <= store.MaxListPage {
+	if v, err := strconv.Atoi(r.URL.Query().Get("page")); err == nil && v > 0 && v <= legacycontract.MaxListPage {
 		return v
 	}
 	return 1
@@ -374,9 +725,9 @@ func queryPage(r *http.Request) int {
 
 // scoped resolves the {ws} path segment into its workspace (a JSON 404 on
 // a miss) and calls fn with it.
-func (h *handler) scoped(fn func(http.ResponseWriter, *http.Request, *store.Workspace)) http.HandlerFunc {
+func (h *handler) scoped(fn func(http.ResponseWriter, *http.Request, *legacycontract.Workspace)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		ws, err := h.store.WorkspaceRefBySlug(r.Context(), r.PathValue("ws"))
+		ws, err := h.workspaceRefBySlugRead(r, r.PathValue("ws"))
 		if err != nil {
 			h.storeError(w, err)
 			return
@@ -387,7 +738,7 @@ func (h *handler) scoped(fn func(http.ResponseWriter, *http.Request, *store.Work
 
 // requireScope replies 404 when the resource belongs to another
 // workspace — the API's slug-mismatch contract (no redirect like HTML).
-func (h *handler) requireScope(w http.ResponseWriter, ws *store.Workspace, realWSID int64) bool {
+func (h *handler) requireScope(w http.ResponseWriter, ws *legacycontract.Workspace, realWSID int64) bool {
 	if realWSID != ws.ID {
 		writeError(w, http.StatusNotFound, "Not found.", nil)
 		return false
@@ -398,29 +749,29 @@ func (h *handler) requireScope(w http.ResponseWriter, ws *store.Workspace, realW
 // storeError maps store sentinel errors to HTTP statuses.
 func (h *handler) storeError(w http.ResponseWriter, err error) {
 	switch {
-	case errors.Is(err, store.ErrNotFound):
+	case isNotFound(err):
 		writeError(w, http.StatusNotFound, "Not found.", nil)
-	case errors.Is(err, store.ErrVersionConflict):
+	case isEither(err, actions.ErrVersionConflict, legacycontract.ErrVersionConflict):
 		writeError(w, http.StatusPreconditionFailed, "Version conflict.", nil)
-	case errors.Is(err, store.ErrDuplicateSlug):
+	case isEither(err, actions.ErrDuplicateSlug, legacycontract.ErrDuplicateSlug):
 		writeError(w, http.StatusUnprocessableEntity, "Validation failed.", map[string]string{"slug": "This slug is already taken."})
-	case errors.Is(err, store.ErrLastWorkspace):
+	case isEither(err, actions.ErrLastWorkspace, legacycontract.ErrLastWorkspace):
 		writeError(w, http.StatusUnprocessableEntity, "The last remaining workspace cannot be deleted.", nil)
-	case errors.Is(err, store.ErrInvalidCategory):
+	case isEither(err, actions.ErrInvalidCategory, legacycontract.ErrInvalidCategory):
 		writeError(w, http.StatusUnprocessableEntity, "Unknown discussion category.", map[string]string{"category": "Unknown category."})
-	case errors.Is(err, store.ErrInvalidThread):
+	case isEither(err, actions.ErrInvalidThread, legacycontract.ErrInvalidThread):
 		writeError(w, http.StatusUnprocessableEntity, "Replies can only be added to a thread of this discussion.", map[string]string{"thread_id": "Invalid reply target."})
-	case errors.Is(err, store.ErrNotAnswerable):
+	case isEither(err, actions.ErrNotAnswerable, legacycontract.ErrNotAnswerable):
 		writeError(w, http.StatusUnprocessableEntity, "This thread cannot be marked as the answer.", nil)
-	case errors.Is(err, store.ErrInvalidHideReason):
+	case isEither(err, actions.ErrInvalidHideReason, legacycontract.ErrInvalidHideReason):
 		writeError(w, http.StatusUnprocessableEntity, "Validation failed.", hideReasonField())
 	default:
 		writeError(w, http.StatusInternalServerError, "Internal server error.", nil)
 	}
 }
 
-// fields converts store.FieldErrors into the wire map (nil-safe).
-func fields(fe store.FieldErrors) map[string]string {
+// fields converts legacycontract.FieldErrors into the wire map (nil-safe).
+func fields(fe legacycontract.FieldErrors) map[string]string {
 	if len(fe) == 0 {
 		return nil
 	}

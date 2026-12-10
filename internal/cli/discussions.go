@@ -9,8 +9,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/podhmo/go-classic-mpa-sample/internal/export"
-	"github.com/podhmo/go-classic-mpa-sample/internal/store"
+	"github.com/podhmo/go-classic-mpa-sample/internal/legacycontract"
+	"github.com/podhmo/go-classic-mpa-sample/internal/legacyconv"
 )
 
 const discussionUsage = `usage: zatu discussion <action> [flags]
@@ -93,7 +93,7 @@ func discussionList(ctx context.Context, o Options, args []string) error {
 	}
 	defer closeQuietly(closer)
 
-	f := store.DiscussionListFilter{
+	f := legacycontract.DiscussionListFilter{
 		CategorySlug: *category, Answered: *answered,
 		Query: strings.TrimSpace(*query),
 		Sort:  *sortFlag, Page: *page, PerPage: *limit,
@@ -156,7 +156,7 @@ func discussionView(ctx context.Context, o Options, args []string) error {
 	if err != nil {
 		return err
 	}
-	var ts []*store.DiscussionThread
+	var ts []*legacycontract.DiscussionThread
 	if *comments || *markdown {
 		ts, err = b.ListDiscussionThreads(ctx, id)
 		if err != nil {
@@ -164,7 +164,7 @@ func discussionView(ctx context.Context, o Options, args []string) error {
 		}
 	}
 	if *markdown {
-		fmt.Fprint(o.Stdout, export.DiscussionMarkdown(d, ts, bf.wsSlug()))
+		fmt.Fprint(o.Stdout, legacyconv.DiscussionMarkdown(d, ts, bf.wsSlug()))
 		return nil
 	}
 	out := func(v any) error {
@@ -204,7 +204,7 @@ func discussionView(ctx context.Context, o Options, args []string) error {
 	return nil
 }
 
-func printDiscussionThread(o Options, t *store.DiscussionThread, indent string) {
+func printDiscussionThread(o Options, t *legacycontract.DiscussionThread, indent string) {
 	answer := ""
 	if t.IsAnswer {
 		answer = " " + o.paint("32", "[answer]")
@@ -214,7 +214,7 @@ func printDiscussionThread(o Options, t *store.DiscussionThread, indent string) 
 		indent, strings.ReplaceAll(t.Body, "\n", "\n"+indent+"  "))
 }
 
-func printDiscussionComment(o Options, c *store.DiscussionComment, indent string) {
+func printDiscussionComment(o Options, c *legacycontract.DiscussionComment, indent string) {
 	fmt.Fprintf(o.Stdout, "%s#%d %s (%s)%s\n%s  %s\n",
 		indent, c.ID, authorName(c.Author), fmtTimeShort(c.CreatedAt), moderationMarks(c.Moderation),
 		indent, strings.ReplaceAll(c.Body, "\n", "\n"+indent+"  "))
@@ -260,11 +260,11 @@ func discussionCreate(ctx context.Context, o Options, args []string) error {
 	if err != nil {
 		return err
 	}
-	labelIDs, err := resolveLabelIDs(ctx, b, store.KindLabelDiscussion, labels)
+	labelIDs, err := resolveLabelIDs(ctx, b, legacycontract.KindLabelDiscussion, labels)
 	if err != nil {
 		return err
 	}
-	in := store.DiscussionInput{
+	in := legacycontract.DiscussionInput{
 		Title: strings.TrimSpace(*title), Body: strings.TrimSpace(bodyText), CategoryID: categoryID,
 		LabelIDs: labelIDs,
 	}
@@ -309,7 +309,7 @@ func discussionEdit(ctx context.Context, o Options, args []string) error {
 	if err != nil {
 		return err
 	}
-	in := store.DiscussionInput{Title: d.Title, Body: d.Body, CategoryID: d.Category.ID}
+	in := legacycontract.DiscussionInput{Title: d.Title, Body: d.Body, CategoryID: d.Category.ID}
 	for _, l := range d.Labels {
 		in.LabelIDs = append(in.LabelIDs, l.ID)
 	}
@@ -332,7 +332,7 @@ func discussionEdit(ctx context.Context, o Options, args []string) error {
 		changed = true
 	}
 	if len(labels) > 0 {
-		in.LabelIDs, err = resolveLabelIDs(ctx, b, store.KindLabelDiscussion, labels)
+		in.LabelIDs, err = resolveLabelIDs(ctx, b, legacycontract.KindLabelDiscussion, labels)
 		if err != nil {
 			return err
 		}
@@ -555,15 +555,15 @@ func discussionCommentHide(ctx context.Context, o Options, args []string, hide b
 	reason := ""
 	hint := "N --thread T [--comment C]"
 	if hide {
-		fs.StringVar(&reason, "reason", "", "hide reason: "+strings.Join(store.HideReasons, "|"))
+		fs.StringVar(&reason, "reason", "", "hide reason: "+strings.Join(legacycontract.HideReasons, "|"))
 		hint = "N --thread T [--comment C] --reason R"
 	}
 	id, tid, cid, bf, err := discussionPostTarget(fs, o, hint, args)
 	if err != nil {
 		return err
 	}
-	if hide && !store.ValidHideReason(reason) {
-		return usageError{msg: "--reason is required: " + strings.Join(store.HideReasons, ", ")}
+	if hide && !legacycontract.ValidHideReason(reason) {
+		return usageError{msg: "--reason is required: " + strings.Join(legacycontract.HideReasons, ", ")}
 	}
 	b, closer, err := o.backend(ctx, bf)
 	if err != nil {
@@ -686,8 +686,8 @@ func resolveCategoryID(ctx context.Context, b Backend, slug string) (int64, erro
 
 // validateDiscussionInput applies the shared validation rules — the local
 // store backend does not validate on its own.
-func validateDiscussionInput(in store.DiscussionInput) error {
-	fe := store.ValidateDiscussionInput(in)
+func validateDiscussionInput(in legacycontract.DiscussionInput) error {
+	fe := legacycontract.ValidateDiscussionInput(in)
 	if !fe.Any() {
 		return nil
 	}

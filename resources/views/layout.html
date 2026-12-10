@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="{{lang}}" data-i18n='{{jsDict}}' data-user-id="{{if .User}}{{.User.ID}}{{else}}anonymous{{end}}"{{if previewURL}} data-preview-url="{{previewURL}}"{{end}}>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta name="text-scale" content="scale">
+  <title>{{block "title" .}}Zatudan{{end}} · Zatudan</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cstyle%3E@media%20(prefers-color-scheme:dark)%7Brect%7Bfill:%2358a6ff%7Dcircle%7Bstroke:%230d1117%7D%7D%3C/style%3E%3Crect width='16' height='16' rx='3' fill='%232563eb'/%3E%3Ccircle cx='8' cy='8' r='3.5' fill='none' stroke='white' stroke-width='1.5'/%3E%3C/svg%3E">
+  {{/* Keep the cross-document view-transition opt-in inline for the same
+     pagereveal timing reason as the legacy layout. CSP allows inline
+     style elements through style-src-elem 'unsafe-inline'. */}}
+  <style>@media (prefers-reduced-motion: no-preference) { @view-transition { navigation: auto; } }</style>
+  <link rel="stylesheet" href="{{staticURL "app.css"}}">
+  <script src="{{staticURL "pagination-transition.js"}}"></script>
+  <script src="{{staticURL "nav-menu.js"}}" defer></script>
+  {{block "head" .}}{{end}}
+</head>
+<body>
+  <a class="skip-link" href="#main-content">{{LayoutSkip}}</a>
+  <header class="site-header">
+    <div class="header-bar">
+      <div class="container header-inner">
+        <a class="site-title" href="{{if .Workspace}}{{routePath "issues.index" "workspace" .Workspace.Slug}}{{else}}{{routePath "home"}}{{end}}">Zatudan</a>
+        <details class="nav-menu" open>
+        <summary class="nav-menu-summary btn">{{LayoutNavMenu}}</summary>
+        <nav class="site-nav" aria-label="{{LayoutNavMain}}">
+          {{with .Workspace}}
+          <a href="{{routePath "issues.index" "workspace" .Slug}}"{{if eq $.Section "issues"}} aria-current="page"{{end}}>{{LayoutNavIssues}}</a>
+          <a href="{{routePath "discussions.index" "workspace" .Slug}}"{{if eq $.Section "discussions"}} aria-current="page"{{end}}>{{LayoutNavDiscussions}}</a>
+          <a href="{{routePath "labels.index" "workspace" .Slug}}"{{if eq $.Section "labels"}} aria-current="page"{{end}}>{{LayoutNavLabels}}</a>
+          {{end}}
+          {{if pullsOn}}<a href="{{routePath "pulls.index"}}"{{if eq .Section "pulls"}} aria-current="page"{{end}}>{{LayoutNavPulls}}</a>{{end}}
+          <a href="{{routePath "workspaces.index"}}"{{if eq .Section "workspaces"}} aria-current="page"{{end}}>{{LayoutNavWorkspaces}}</a>
+          {{with .Workspace}}
+          {{if eq $.Section "discussions"}}
+          <a class="btn" href="{{routePath "discussions.create" "workspace" .Slug}}">{{LayoutNavNewDiscussion}}</a>
+          {{else}}
+          <a class="btn" href="{{routePath "issues.create" "workspace" .Slug}}">{{LayoutNavNewIssue}}</a>
+          {{end}}
+          {{end}}
+          {{with .User}}
+          <span class="user-handle">@{{.Name}}</span>
+          <form method="post" action="{{routePath "logout"}}" class="inline-form">
+            {{csrfField}}
+            <button type="submit" class="btn btn-quiet">{{LayoutNavLogout}}</button>
+          </form>
+          {{else}}
+          <a href="{{routePath "login" "next" (currentPath)}}">{{LayoutNavLogin}}</a>
+          <a href="{{routePath "register" "next" (currentPath)}}">{{LayoutNavRegister}}</a>
+          {{end}}
+          {{if eq (lang) "en"}}<a href="{{routePath "locale" "lang" "ja"}}" hreflang="ja" lang="ja">日本語</a>{{else}}<a href="{{routePath "locale" "lang" "en"}}" hreflang="en" lang="en">English</a>{{end}}
+        </nav>
+        </details>
+      </div>
+    </div>
+  </header>
+  <main class="container main-content" id="main-content" tabindex="-1">
+    {{block "content" .}}{{end}}
+  </main>
+  <footer class="site-footer">
+    <div class="container">
+      <p>{{LayoutFooter}}</p>
+    </div>
+  </footer>
+</body>
+</html>

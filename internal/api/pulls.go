@@ -5,46 +5,28 @@
 package api
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"io"
 	"log"
 	"net/http"
 	"strings"
-	"time"
 
-	"github.com/podhmo/go-classic-mpa-sample/internal/export"
-	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
-	"github.com/podhmo/go-classic-mpa-sample/internal/store"
+	"github.com/podhmo/go-classic-mpa-sample/actions"
+	"github.com/podhmo/go-classic-mpa-sample/export"
+	"github.com/podhmo/go-classic-mpa-sample/gitrepo"
+	"github.com/podhmo/go-classic-mpa-sample/internal/legacycontract"
+	"github.com/podhmo/go-classic-mpa-sample/internal/legacyconv"
 )
 
-// PullRequest is the wire shape of a store.PullRequest.
-type PullRequest struct {
-	ID          int64   `json:"id"`
-	Version     int64   `json:"version"`
-	Title       string  `json:"title"`
-	Body        string  `json:"body"`
-	Status      string  `json:"status"`
-	Base        string  `json:"base"`
-	Head        string  `json:"head"`
-	Author      *User   `json:"author"`
-	HeadSHA     string  `json:"head_sha,omitempty"`
-	MergeSHA    string  `json:"merge_sha,omitempty"`
-	MergeMethod string  `json:"merge_method,omitempty"`
-	CreatedAt   string  `json:"created_at"`
-	UpdatedAt   string  `json:"updated_at"`
-	ClosedAt    *string `json:"closed_at,omitempty"`
-}
-
-func pullRequestDTO(p *store.PullRequest) PullRequest {
+func pullRequestDTO(p *legacycontract.PullRequest) PullRequest {
 	out := PullRequest{
 		ID: p.ID, Version: p.Version, Title: p.Title, Body: p.Body, Status: p.Status,
 		Base: p.BaseRef, Head: p.HeadRef, HeadSHA: p.HeadSHA,
 		Author:    userDTO(p.Author),
 		CreatedAt: fmtTime(p.CreatedAt), UpdatedAt: fmtTime(p.UpdatedAt),
 	}
-	if p.Status == store.PRStatusMerged {
+	if p.Status == legacycontract.PRStatusMerged {
 		out.MergeSHA, out.MergeMethod = p.MergeSHA, p.MergeMethod
 	}
 	if p.ClosedAt != nil {
@@ -54,23 +36,7 @@ func pullRequestDTO(p *store.PullRequest) PullRequest {
 	return out
 }
 
-// PRComment is the wire shape of a store.PRComment; the anchor fields are
-// empty for plain conversation comments.
-type PRComment struct {
-	ID          int64  `json:"id"`
-	Version     int64  `json:"version"`
-	Body        string `json:"body"`
-	Path        string `json:"path,omitempty"`
-	Line        int    `json:"line,omitempty"`
-	Side        string `json:"side,omitempty"`
-	AnchorSHA   string `json:"anchor_sha,omitempty"`
-	DiffSnippet string `json:"diff_snippet,omitempty"`
-	Author      *User  `json:"author"`
-	CreatedAt   string `json:"created_at"`
-	Moderation
-}
-
-func prCommentDTO(c *store.PRComment) PRComment {
+func prCommentDTO(c *legacycontract.PRComment) PRComment {
 	return PRComment{
 		ID: c.ID, Version: c.Version, Body: c.Body,
 		Path: c.Path, Line: c.Line, Side: c.Side,
@@ -80,21 +46,13 @@ func prCommentDTO(c *store.PRComment) PRComment {
 	}
 }
 
-// PRCommit is one head-side commit in GET /pulls/{id}.
-type PRCommit struct {
-	SHA     string `json:"sha"`
-	Subject string `json:"subject"`
-	Author  string `json:"author"`
-	Date    string `json:"date"`
-}
-
 // requirePull loads the {id} PR or answers the JSON error.
-func (h *handler) requirePull(w http.ResponseWriter, r *http.Request) (*store.PullRequest, bool) {
+func (h *handler) requirePull(w http.ResponseWriter, r *http.Request) (*legacycontract.PullRequest, bool) {
 	id, ok := h.pathID(w, r, "id")
 	if !ok {
 		return nil, false
 	}
-	pr, err := h.store.GetPullRequest(r.Context(), id)
+	pr, err := h.pullRead(r, id)
 	if err != nil {
 		h.prStoreError(w, err)
 		return nil, false
@@ -103,7 +61,7 @@ func (h *handler) requirePull(w http.ResponseWriter, r *http.Request) (*store.Pu
 }
 
 // requirePRComment loads the {cid} comment of pr or answers the error.
-func (h *handler) requirePRComment(w http.ResponseWriter, r *http.Request, prID int64) (*store.PRComment, bool) {
+func (h *handler) requirePRComment(w http.ResponseWriter, r *http.Request, prID int64) (*legacycontract.PRComment, bool) {
 	cid, ok := h.pathID(w, r, "cid")
 	if !ok {
 		return nil, false
@@ -116,19 +74,19 @@ func (h *handler) requirePRComment(w http.ResponseWriter, r *http.Request, prID 
 // shapes stay untouched).
 func (h *handler) prStoreError(w http.ResponseWriter, err error) {
 	switch {
-	case errors.Is(err, store.ErrNotFound):
+	case isNotFound(err):
 		writeError(w, http.StatusNotFound, "Not found.", nil)
-	case errors.Is(err, store.ErrVersionConflict):
+	case isEither(err, actions.ErrVersionConflict, legacycontract.ErrVersionConflict):
 		writeError(w, http.StatusPreconditionFailed, "Version conflict.", nil)
-	case errors.Is(err, store.ErrMergeInProgress):
+	case isEither(err, actions.ErrMergeInProgress, legacycontract.ErrMergeInProgress):
 		writeError(w, http.StatusConflict, "Another merge is already in progress.", nil)
-	case errors.Is(err, store.ErrDuplicatePR):
+	case isEither(err, actions.ErrDuplicatePR, legacycontract.ErrDuplicatePR):
 		writeError(w, http.StatusUnprocessableEntity, "An open pull request already exists for this base/head pair.", nil)
-	case errors.Is(err, store.ErrSameRef):
+	case isEither(err, actions.ErrSameRef, legacycontract.ErrSameRef):
 		writeError(w, http.StatusUnprocessableEntity, "Validation failed.", map[string]string{"head": "Base and head must differ."})
-	case errors.Is(err, store.ErrInvalidPRTransition):
+	case isEither(err, actions.ErrInvalidPRTransition, legacycontract.ErrInvalidPRTransition):
 		writeError(w, http.StatusConflict, "The pull request's status does not allow this change.", nil)
-	case errors.Is(err, store.ErrInvalidAnchor):
+	case isEither(err, actions.ErrInvalidAnchor, legacycontract.ErrInvalidAnchor):
 		writeError(w, http.StatusUnprocessableEntity, "Validation failed.", map[string]string{"path": "Invalid review-comment anchor."})
 	default:
 		writeError(w, http.StatusInternalServerError, "Internal server error.", nil)
@@ -157,7 +115,7 @@ func (h *handler) gitError(w http.ResponseWriter, err error) bool {
 // diffRange names the revisions the PR's code view covers: open PRs are
 // live merge-base→head (GitHub's three-dot semantics), closed/merged PRs
 // the recorded shas so the view survives branch deletion.
-func (h *handler) diffRange(r *http.Request, pr *store.PullRequest) (from, to string) {
+func (h *handler) diffRange(r *http.Request, pr *legacycontract.PullRequest) (from, to string) {
 	if pr.Open() {
 		from, to = pr.BaseRef, pr.HeadRef
 		if mb, err := h.repo.MergeBase(r.Context(), pr.BaseRef, pr.HeadRef); err == nil && mb != "" {
@@ -178,14 +136,14 @@ func (h *handler) diffRange(r *http.Request, pr *store.PullRequest) (from, to st
 // GET /api/v1/pulls?status=&q=&sort=&page=&per_page=
 func (h *handler) listPulls(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	f := store.PRListFilter{
+	f := legacycontract.PRListFilter{
 		Status:  q.Get("status"),
 		Query:   strings.TrimSpace(q.Get("q")),
 		Sort:    q.Get("sort"),
 		Page:    queryPage(r),
 		PerPage: min(queryInt(r, "per_page", defaultPerPage), maxPerPage),
 	}
-	pulls, total, err := h.store.ListPullRequests(r.Context(), f)
+	pulls, total, err := h.listPullsRead(r, f)
 	if err != nil {
 		h.prStoreError(w, err)
 		return
@@ -213,7 +171,7 @@ func (h *handler) createPull(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	input := store.PRInput{
+	input := legacycontract.PRInput{
 		Title: strings.TrimSpace(deref(in.Title)),
 		Body:  strings.TrimSpace(deref(in.Body)),
 	}
@@ -225,16 +183,16 @@ func (h *handler) createPull(w http.ResponseWriter, r *http.Request) {
 	if input.HeadRef, normErr = h.repo.NormalizeRef(ctx, head); normErr != nil {
 		input.HeadRef = head
 	}
-	fe := store.ValidatePullRequestInput(input)
+	fe := legacycontract.ValidatePullRequestInput(input)
 	if normErr != nil && !errors.Is(normErr, gitrepo.ErrBadRef) {
 		writeError(w, http.StatusInternalServerError, "Internal server error.", nil)
 		return
 	}
 	if normErr != nil {
 		if fe == nil {
-			fe = store.FieldErrors{}
+			fe = legacycontract.FieldErrors{}
 		}
-		fe["refs"] = store.FieldError{Code: "refs_invalid", Message: "Base and head must name existing refs or commits."}
+		fe["refs"] = legacycontract.FieldError{Code: "refs_invalid", Message: "Base and head must name existing refs or commits."}
 	}
 	if fe.Any() {
 		writeError(w, http.StatusUnprocessableEntity, "Validation failed.", fields(fe))
@@ -254,17 +212,17 @@ func (h *handler) createPull(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	headSHA := input.HeadSHA
-	id, err := h.store.CreatePullRequest(ctx, input, actorID(r), func(prID int64) error {
+	id, err := h.createPullWrite(r, input, actorID(r), func(prID int64) error {
 		return h.repo.PinHead(ctx, prID, headSHA)
 	})
 	if err != nil {
-		if id == 0 || !errors.Is(err, store.ErrPinFailed) {
+		if id == 0 || !isEither(err, actions.ErrPinFailed, legacycontract.ErrPinFailed) {
 			h.prStoreError(w, err)
 			return
 		}
 		log.Printf("api: pulls: pin #%d on create: %v", id, err)
 	}
-	pr, err := h.store.GetPullRequest(ctx, id)
+	pr, err := h.pullRead(r, id)
 	if err != nil {
 		h.prStoreError(w, err)
 		return
@@ -280,7 +238,7 @@ func (h *handler) getPull(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	comments, err := h.store.ListPRComments(ctx, pr.ID)
+	comments, err := h.pullCommentsRead(r, pr.ID)
 	if err != nil {
 		h.prStoreError(w, err)
 		return
@@ -346,7 +304,7 @@ func (h *handler) updatePull(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	input := store.PRInput{
+	input := legacycontract.PRInput{
 		BaseRef: pr.BaseRef, HeadRef: pr.HeadRef,
 		Title: pr.Title, Body: pr.Body, ExpectedVersion: expected,
 	}
@@ -356,15 +314,15 @@ func (h *handler) updatePull(w http.ResponseWriter, r *http.Request) {
 	if in.Body != nil {
 		input.Body = strings.TrimSpace(*in.Body)
 	}
-	if fe := store.ValidatePullRequestInput(input); fe.Any() {
+	if fe := legacycontract.ValidatePullRequestInput(input); fe.Any() {
 		writeError(w, http.StatusUnprocessableEntity, "Validation failed.", fields(fe))
 		return
 	}
-	if err := h.store.UpdatePullRequest(r.Context(), pr.ID, input); err != nil {
+	if err := h.updatePullWrite(r, pr.ID, input); err != nil {
 		h.prStoreError(w, err)
 		return
 	}
-	pr, err := h.store.GetPullRequest(r.Context(), pr.ID)
+	pr, err := h.pullRead(r, pr.ID)
 	if err != nil {
 		h.prStoreError(w, err)
 		return
@@ -379,7 +337,7 @@ func (h *handler) deletePull(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := h.store.DeletePullRequest(r.Context(), pr.ID); err != nil {
+	if err := h.deletePullWrite(r, pr.ID); err != nil {
 		h.prStoreError(w, err)
 		return
 	}
@@ -395,7 +353,7 @@ func (h *handler) listPRComments(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	comments, err := h.store.ListPRComments(r.Context(), pr.ID)
+	comments, err := h.pullCommentsRead(r, pr.ID)
 	if err != nil {
 		h.prStoreError(w, err)
 		return
@@ -425,8 +383,8 @@ func (h *handler) createPRComment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	input := store.PRCommentInput{Body: strings.TrimSpace(deref(in.Body))}
-	if fe := store.ValidateCommentBody(input.Body); fe.Code != "" {
+	input := legacycontract.PRCommentInput{Body: strings.TrimSpace(deref(in.Body))}
+	if fe := legacycontract.ValidateCommentBody(input.Body); fe.Code != "" {
 		writeError(w, http.StatusUnprocessableEntity, "Validation failed.", map[string]string{"body": fe.Message})
 		return
 	}
@@ -490,7 +448,7 @@ func (h *handler) createPRComment(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	id, err := h.store.CreatePRComment(ctx, pr.ID, input, actorID(r))
+	id, err := h.createPRCommentWrite(r, pr.ID, input, actorID(r))
 	if err != nil {
 		h.prStoreError(w, err)
 		return
@@ -502,9 +460,9 @@ func (h *handler) createPRComment(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, map[string]any{"comment": prCommentDTO(c)})
 }
 
-func (h *handler) findPRComment(w http.ResponseWriter, r *http.Request, prID, commentID int64) (*store.PRComment, bool) {
-	c, err := h.store.GetPRComment(r.Context(), prID, commentID)
-	if errors.Is(err, store.ErrNotFound) {
+func (h *handler) findPRComment(w http.ResponseWriter, r *http.Request, prID, commentID int64) (*legacycontract.PRComment, bool) {
+	c, err := h.pullCommentRead(r, prID, commentID)
+	if isNotFound(err) {
 		writeError(w, http.StatusNotFound, "Not found.", nil)
 		return nil, false
 	}
@@ -533,7 +491,7 @@ func (h *handler) updatePRComment(w http.ResponseWriter, r *http.Request) {
 	if in.Body != nil {
 		body = strings.TrimSpace(*in.Body)
 	}
-	if fe := store.ValidateCommentBody(body); fe.Code != "" {
+	if fe := legacycontract.ValidateCommentBody(body); fe.Code != "" {
 		writeError(w, http.StatusUnprocessableEntity, "Validation failed.", map[string]string{"body": fe.Message})
 		return
 	}
@@ -541,7 +499,7 @@ func (h *handler) updatePRComment(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := h.store.UpdatePRCommentVersion(r.Context(), pr.ID, c.ID, body, expected); err != nil {
+	if err := h.updatePRCommentWrite(r, pr.ID, c.ID, body, expected); err != nil {
 		h.prStoreError(w, err)
 		return
 	}
@@ -562,7 +520,7 @@ func (h *handler) deletePRComment(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := h.store.DeletePRComment(r.Context(), pr.ID, c.ID); err != nil {
+	if err := h.deletePRCommentWrite(r, pr.ID, c.ID); err != nil {
 		h.prStoreError(w, err)
 		return
 	}
@@ -595,7 +553,7 @@ func (h *handler) setPRCommentHidden(w http.ResponseWriter, r *http.Request, hid
 			return
 		}
 	}
-	if err := h.store.SetPRCommentHidden(r.Context(), pr.ID, c.ID, reason); err != nil {
+	if err := h.setPRCommentHiddenWrite(r, pr.ID, c.ID, reason); err != nil {
 		h.prStoreError(w, err)
 		return
 	}
@@ -621,30 +579,18 @@ func (h *handler) setPullStatus(w http.ResponseWriter, r *http.Request) {
 	if !decodeBody(w, r, &in) {
 		return
 	}
-	ctx := r.Context()
 	switch in.Status {
 	case "closed":
 		if !pr.Open() {
 			writeError(w, http.StatusConflict, "Only an open pull request can be closed.", nil)
 			return
 		}
-		headSHA, err := h.repo.RevParse(ctx, pr.HeadRef)
-		if err != nil {
-			headSHA = "" // head may be deleted already — close anyway
-		}
-		if headSHA != "" {
-			if err := h.repo.UpdatePin(ctx, pr.ID, headSHA); err != nil {
-				writeError(w, http.StatusInternalServerError, "Internal server error.", nil)
-				return
-			}
-		}
-		mergeBase, _ := h.repo.MergeBase(ctx, pr.BaseRef, pr.HeadRef)
-		if err := h.store.ClosePullRequest(ctx, pr.ID, headSHA, mergeBase); err != nil {
+		if err := h.closePullWrite(r, pr); err != nil {
 			h.prStoreError(w, err)
 			return
 		}
 	case "open":
-		if err := h.store.ReopenPullRequest(ctx, pr.ID); err != nil {
+		if err := h.reopenPullWrite(r, pr.ID); err != nil {
 			h.prStoreError(w, err)
 			return
 		}
@@ -653,7 +599,7 @@ func (h *handler) setPullStatus(w http.ResponseWriter, r *http.Request) {
 			map[string]string{"status": "Unknown status action."})
 		return
 	}
-	pr, err := h.store.GetPullRequest(ctx, pr.ID)
+	pr, err := h.pullRead(r, pr.ID)
 	if err != nil {
 		h.prStoreError(w, err)
 		return
@@ -728,7 +674,6 @@ func (h *handler) mergePull(w http.ResponseWriter, r *http.Request) {
 	if !decodeBody(w, r, &in) {
 		return
 	}
-	ctx := r.Context()
 	if !pr.Open() {
 		writeError(w, http.StatusConflict, "Only an open pull request can be merged.", nil)
 		return
@@ -746,43 +691,13 @@ func (h *handler) mergePull(w http.ResponseWriter, r *http.Request) {
 	if msg == "" && method == gitrepo.MethodSquash {
 		msg = fmt.Sprintf("%s (#%d)", pr.Title, pr.ID)
 	}
-	token, err := h.store.ReserveMerge(ctx, pr.ID)
-	if err != nil {
-		h.prStoreError(w, err)
-		return
-	}
-	defer func() {
-		releaseCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		if err := h.store.ReleaseMerge(releaseCtx, pr.ID, token); err != nil {
-			log.Printf("api: pulls: release merge reservation #%d: %v", pr.ID, err)
-		}
-	}()
-	mergeCtx, stopMerge := context.WithTimeout(ctx, store.MergeGitTimeout)
-	res, err := h.repo.Merge(mergeCtx, pr.BaseRef, pr.HeadRef, method, msg)
-	stopMerge()
-	if err != nil {
+	if err := h.mergePullWrite(r, pr, method, msg); err != nil {
 		if !h.gitError(w, err) {
-			writeError(w, http.StatusInternalServerError, "Internal server error.", nil)
+			h.prStoreError(w, err)
 		}
 		return
 	}
-	// Pin the resolved head so the recorded merge survives head-branch
-	// deletion. The merge is already applied, so a pin failure degrades to
-	// a stray unprotected commit: keep the merge successful but log it.
-	if err := h.repo.UpdatePin(ctx, pr.ID, res.HeadSHA); err != nil {
-		log.Printf("api: pulls: pin #%d on merge: %v", pr.ID, err)
-	}
-	if err := h.store.MarkMergedWithReservation(ctx, pr.ID, store.PRMergeInfo{
-		MergeSHA:     res.MergeSHA,
-		MergeMethod:  string(res.Method),
-		HeadSHA:      res.HeadSHA,
-		MergeBaseSHA: res.MergeBaseSHA,
-	}, token); err != nil {
-		h.prStoreError(w, err)
-		return
-	}
-	pr, err = h.store.GetPullRequest(ctx, pr.ID)
+	pr, err := h.pullRead(r, pr.ID)
 	if err != nil {
 		h.prStoreError(w, err)
 		return
@@ -820,7 +735,7 @@ func (h *handler) pullMarkdown(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	comments, err := h.store.ListPRComments(ctx, pr.ID)
+	comments, err := h.pullCommentsRead(r, pr.ID)
 	if err != nil {
 		h.prStoreError(w, err)
 		return
@@ -840,5 +755,5 @@ func (h *handler) pullMarkdown(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeMarkdown(w, fmt.Sprintf("pull-%d.md", pr.ID),
-		export.PullRequestMarkdown(export.PRMarkdownData{PR: pr, Commits: commits, Comments: comments}))
+		legacyconv.PullRequestMarkdown(pr, commits, comments))
 }

@@ -13,31 +13,20 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/podhmo/go-classic-mpa-sample/internal/auth"
+	"github.com/podhmo/go-classic-mpa-sample/internal/legacybcrypt"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
+	"github.com/podhmo/go-classic-mpa-sample/support/authflow"
 )
 
 const (
-	// maxNameRunes caps the account name (login name = display name).
-	maxNameRunes = 100
-	// minPasswordRunes is the only password complexity rule — a local app
-	// needs no more (docs/sketch/ja/accounts.md).
-	minPasswordRunes = 8
-	// maxPasswordRunes bounds the input argon2 hashes server-side.
-	maxPasswordRunes = 256
-	// failedLoginDelay slows online brute-forcing and reduces the timing
-	// gap between "no such user" and "wrong password". A real rate limit
-	// is out of scope.
-	failedLoginDelay = 200 * time.Millisecond
-	// FailedLoginDelay is exported for the Laravel auth slice so both
-	// implementations keep the same online brute-force slowdown.
-	FailedLoginDelay = failedLoginDelay
-	// MaxAuthNameRunes caps the account name in both auth implementations.
-	MaxAuthNameRunes = maxNameRunes
-	// MinAuthPasswordRunes is the minimum password length in both auth implementations.
-	MinAuthPasswordRunes = minPasswordRunes
-	// MaxAuthPasswordRunes is the maximum password length in both auth implementations.
-	MaxAuthPasswordRunes = maxPasswordRunes
+	maxNameRunes         = authflow.MaxNameRunes
+	minPasswordRunes     = authflow.MinPasswordRunes
+	maxPasswordBytes     = authflow.MaxPasswordBytes
+	failedLoginDelay     = authflow.FailedLoginDelay
+	FailedLoginDelay     = authflow.FailedLoginDelay
+	MaxAuthNameRunes     = authflow.MaxNameRunes
+	MinAuthPasswordRunes = authflow.MinPasswordRunes
+	MaxAuthPasswordBytes = authflow.MaxPasswordBytes
 )
 
 // authFormPage is the shared view model for the register and login forms.
@@ -73,10 +62,7 @@ func AuthURL(path, next string) string {
 // else falls back to /issues. Backslashes are rejected because browsers
 // normalize "/\host" to "//host", which again resolves off-site.
 func SafeNext(raw string) string {
-	if raw != "" && strings.HasPrefix(raw, "/") && !strings.HasPrefix(raw, "//") && !strings.ContainsRune(raw, '\\') {
-		return raw
-	}
-	return "/issues"
+	return authflow.SafeNext(raw)
 }
 
 func safeNext(raw string) string { return SafeNext(raw) }
@@ -165,15 +151,15 @@ func (h *handler) register(w http.ResponseWriter, r *http.Request) {
 		page.PasswordError = msgFor(r).PasswordRequired
 	case utf8.RuneCountInString(password) < minPasswordRunes:
 		page.PasswordError = fmt.Sprintf(msgFor(r).AuthPasswordShort, minPasswordRunes)
-	case utf8.RuneCountInString(password) > maxPasswordRunes:
-		page.PasswordError = fmt.Sprintf(msgFor(r).AuthPasswordTooLong, maxPasswordRunes)
+	case len(password) > maxPasswordBytes:
+		page.PasswordError = msgFor(r).AuthPasswordTooLong
 	}
 	if page.anyError() {
 		h.r.renderAuthForm(w, http.StatusUnprocessableEntity, page, localeFromContext(r.Context()))
 		return
 	}
 
-	hash, err := auth.HashPassword(password)
+	hash, err := legacybcrypt.HashPassword(password)
 	if err != nil {
 		h.internalError(w, r, err)
 		return
@@ -340,20 +326,24 @@ func authorIDFromContext(ctx context.Context) int64 {
 	return 0
 }
 
-// withUser is the authentication middleware: it resolves the session
-// cookie to a *store.User on the request context. Anonymous access is
-// fully supported — a nil user simply means "not logged in", and only an
+// withUser is the authentication middleware: production fallback rendering
+// uses the injected outer resolver, while the classic application resolves
+// its own session cookie to a *store.User. Anonymous access is fully
+// supported — a nil user simply means "not logged in", and only an
 // unknown/expired session resolves that way. A lookup that fails for any
 // other reason (e.g. a transient DB error) is a 500 instead: proceeding
-// anonymously there would silently record an authored post with no
-// author.
+// anonymously there would silently record an authored post with no author.
 func withUser(h *handler, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		u, err := ResolveSessionUser(r.Context(), h.store, r)
-		if err != nil {
-			h.renderError(w, r, http.StatusInternalServerError,
-				msgFor(r).ErrInternalH, msgFor(r).ErrSessionVerify)
-			return
+		var u *store.User
+		if h.store != nil {
+			var err error
+			u, err = ResolveSessionUser(r.Context(), h.store, r)
+			if err != nil {
+				h.renderError(w, r, http.StatusInternalServerError,
+					msgFor(r).ErrInternalH, msgFor(r).ErrSessionVerify)
+				return
+			}
 		}
 		if u != nil {
 			r = r.WithContext(context.WithValue(r.Context(), userContextKey{}, u))

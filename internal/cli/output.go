@@ -13,8 +13,8 @@ import (
 	"text/template"
 	"time"
 
-	"github.com/podhmo/go-classic-mpa-sample/internal/api"
-	"github.com/podhmo/go-classic-mpa-sample/internal/store"
+	api "github.com/podhmo/go-classic-mpa-sample/internal/apiwire"
+	"github.com/podhmo/go-classic-mpa-sample/internal/legacycontract"
 )
 
 // fmtTimeShort renders a timestamp for table output.
@@ -26,7 +26,7 @@ func fmtTimeShort(t time.Time) string {
 }
 
 // authorName renders a post's author; nil is an anonymous post.
-func authorName(u *store.User) string {
+func authorName(u *legacycontract.User) string {
 	if u == nil {
 		return "anonymous"
 	}
@@ -36,7 +36,7 @@ func authorName(u *store.User) string {
 // --json output uses the api package's wire field names so `zatu issue
 // list --json` and `zatu api /issues` speak the same JSON vocabulary.
 
-func issueViewJSON(i *store.Issue) api.Issue {
+func issueViewJSON(i *legacycontract.Issue) api.Issue {
 	out := api.Issue{
 		ID: i.ID, Version: i.Version, Title: i.Title, Body: i.Body, Status: i.Status,
 		Author:    userView(i.Author),
@@ -49,7 +49,7 @@ func issueViewJSON(i *store.Issue) api.Issue {
 	return out
 }
 
-func issueViews(issues []*store.Issue) []api.Issue {
+func issueViews(issues []*legacycontract.Issue) []api.Issue {
 	out := make([]api.Issue, 0, len(issues))
 	for _, i := range issues {
 		out = append(out, issueViewJSON(i))
@@ -57,7 +57,7 @@ func issueViews(issues []*store.Issue) []api.Issue {
 	return out
 }
 
-func commentViews(cs []*store.Comment) []api.Comment {
+func commentViews(cs []*legacycontract.Comment) []api.Comment {
 	out := make([]api.Comment, 0, len(cs))
 	for _, c := range cs {
 		out = append(out, api.Comment{
@@ -71,7 +71,7 @@ func commentViews(cs []*store.Comment) []api.Comment {
 
 // moderationView maps a store moderation triple onto the api wire
 // shape so --json output matches /api/v1 verbatim.
-func moderationView(m store.Moderation) api.Moderation {
+func moderationView(m legacycontract.Moderation) api.Moderation {
 	out := api.Moderation{Hidden: m.Hidden, HiddenReason: m.HiddenReason}
 	if m.Edited() {
 		s := m.EditedAt.Format(time.RFC3339)
@@ -82,7 +82,7 @@ func moderationView(m store.Moderation) api.Moderation {
 
 // moderationMarks renders the trailing "[edited]"/"[hidden: reason]"
 // markers on a post's header line in text output.
-func moderationMarks(m store.Moderation) string {
+func moderationMarks(m legacycontract.Moderation) string {
 	var s string
 	if m.Edited() {
 		s += " [edited]"
@@ -93,7 +93,7 @@ func moderationMarks(m store.Moderation) string {
 	return s
 }
 
-func labelView(l store.Label) api.Label {
+func labelView(l legacycontract.Label) api.Label {
 	out := api.Label{ID: l.ID, Version: l.Version, Name: l.Name, Color: l.Color, Kind: l.Kind, Archived: l.Archived}
 	if l.WorkspaceID != 0 {
 		wsID := l.WorkspaceID
@@ -102,7 +102,7 @@ func labelView(l store.Label) api.Label {
 	return out
 }
 
-func labelViews(labels []*store.Label) []api.Label {
+func labelViews(labels []*legacycontract.Label) []api.Label {
 	out := make([]api.Label, 0, len(labels))
 	for _, l := range labels {
 		out = append(out, labelView(*l))
@@ -110,14 +110,14 @@ func labelViews(labels []*store.Label) []api.Label {
 	return out
 }
 
-func categoryView(c store.DiscussionCategory) api.DiscussionCategory {
+func categoryView(c legacycontract.DiscussionCategory) api.DiscussionCategory {
 	return api.DiscussionCategory{
 		ID: c.ID, Name: c.Name, Slug: c.Slug,
 		Description: c.Description, Format: c.Format,
 	}
 }
 
-func categoryViews(cats []*store.DiscussionCategory) []api.DiscussionCategory {
+func categoryViews(cats []*legacycontract.DiscussionCategory) []api.DiscussionCategory {
 	out := make([]api.DiscussionCategory, 0, len(cats))
 	for _, c := range cats {
 		out = append(out, categoryView(*c))
@@ -125,7 +125,7 @@ func categoryViews(cats []*store.DiscussionCategory) []api.DiscussionCategory {
 	return out
 }
 
-func discussionViewJSON(d *store.Discussion) api.Discussion {
+func discussionViewJSON(d *legacycontract.Discussion) api.Discussion {
 	out := api.Discussion{
 		ID: d.ID, Version: d.Version, Title: d.Title, Body: d.Body,
 		Category:  categoryView(d.Category),
@@ -140,7 +140,7 @@ func discussionViewJSON(d *store.Discussion) api.Discussion {
 	return out
 }
 
-func discussionViews(ds []*store.Discussion) []api.Discussion {
+func discussionViews(ds []*legacycontract.Discussion) []api.Discussion {
 	out := make([]api.Discussion, 0, len(ds))
 	for _, d := range ds {
 		out = append(out, discussionViewJSON(d))
@@ -148,7 +148,7 @@ func discussionViews(ds []*store.Discussion) []api.Discussion {
 	return out
 }
 
-func discussionThreadViews(ts []*store.DiscussionThread) []api.DiscussionThread {
+func discussionThreadViews(ts []*legacycontract.DiscussionThread) []api.DiscussionThread {
 	out := make([]api.DiscussionThread, 0, len(ts))
 	for _, t := range ts {
 		out = append(out, discussionThreadView(t))
@@ -156,7 +156,7 @@ func discussionThreadViews(ts []*store.DiscussionThread) []api.DiscussionThread 
 	return out
 }
 
-func discussionThreadView(t *store.DiscussionThread) api.DiscussionThread {
+func discussionThreadView(t *legacycontract.DiscussionThread) api.DiscussionThread {
 	out := api.DiscussionThread{
 		ID: t.ID, Version: t.Version, IsAnswer: t.IsAnswer, Body: t.Body,
 		Author:     userView(t.Author),
@@ -169,7 +169,7 @@ func discussionThreadView(t *store.DiscussionThread) api.DiscussionThread {
 	return out
 }
 
-func discussionCommentView(c *store.DiscussionComment) api.DiscussionComment {
+func discussionCommentView(c *legacycontract.DiscussionComment) api.DiscussionComment {
 	return api.DiscussionComment{
 		ID: c.ID, Version: c.Version, Body: c.Body,
 		Author:     userView(c.Author),
@@ -178,7 +178,7 @@ func discussionCommentView(c *store.DiscussionComment) api.DiscussionComment {
 	}
 }
 
-func userView(u *store.User) *api.User {
+func userView(u *legacycontract.User) *api.User {
 	if u == nil {
 		return nil
 	}
@@ -188,7 +188,7 @@ func userView(u *store.User) *api.User {
 // apiTokenViews is the --json shape of `auth token list`. The id is the
 // stored hash — the plaintext is never persisted, so there is nothing
 // more sensitive to emit.
-func apiTokenViews(tokens []*store.APIToken) []map[string]any {
+func apiTokenViews(tokens []*legacycontract.APIToken) []map[string]any {
 	out := make([]map[string]any, 0, len(tokens))
 	for _, t := range tokens {
 		out = append(out, map[string]any{
@@ -310,9 +310,9 @@ func (o Options) paint(code, s string) string {
 // green, closed red.
 func (o Options) statusText(status string) string {
 	switch status {
-	case store.StatusOpen:
+	case legacycontract.StatusOpen:
 		return o.paint("32", status)
-	case store.StatusClosed:
+	case legacycontract.StatusClosed:
 		return o.paint("31", status)
 	}
 	return status

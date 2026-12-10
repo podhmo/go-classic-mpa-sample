@@ -13,15 +13,15 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/podhmo/go-classic-mpa-sample/internal/api"
-	"github.com/podhmo/go-classic-mpa-sample/internal/store"
+	api "github.com/podhmo/go-classic-mpa-sample/internal/apiwire"
+	"github.com/podhmo/go-classic-mpa-sample/internal/legacycontract"
 )
 
 // PullView is the bundled detail response — the PR row plus comments,
 // head-side commits, and the live mergeability verdict.
 type PullView struct {
-	PR        *store.PullRequest
-	Comments  []*store.PRComment
+	PR        *legacycontract.PullRequest
+	Comments  []*legacycontract.PRComment
 	Commits   []api.PRCommit
 	Mergeable *PullMergeable
 }
@@ -33,11 +33,11 @@ type PullMergeable struct {
 }
 
 // ListPullRequests maps the filter onto the list endpoint's query.
-func (c *Client) ListPullRequests(ctx context.Context, f store.PRListFilter) ([]*store.PullRequest, int, error) {
+func (c *Client) ListPullRequests(ctx context.Context, f legacycontract.PRListFilter) ([]*legacycontract.PullRequest, int, error) {
 	q := url.Values{}
 	status := f.Status
 	if status == "" {
-		status = store.PRStatusOpen
+		status = legacycontract.PRStatusOpen
 	}
 	q.Set("status", status)
 	if f.Query != "" {
@@ -47,7 +47,7 @@ func (c *Client) ListPullRequests(ctx context.Context, f store.PRListFilter) ([]
 		q.Set("sort", f.Sort)
 	}
 	return listWindow(ctx, f.Page, f.PerPage,
-		func(apiPage, apiPerPage int) ([]*store.PullRequest, int, error) {
+		func(apiPage, apiPerPage int) ([]*legacycontract.PullRequest, int, error) {
 			q.Set("page", strconv.Itoa(apiPage))
 			if apiPerPage > 0 {
 				q.Set("per_page", strconv.Itoa(apiPerPage))
@@ -61,7 +61,7 @@ func (c *Client) ListPullRequests(ctx context.Context, f store.PRListFilter) ([]
 			if err := c.do(ctx, "GET", "/pulls?"+q.Encode(), nil, &res); err != nil {
 				return nil, 0, err
 			}
-			pulls := make([]*store.PullRequest, 0, len(res.Pulls))
+			pulls := make([]*legacycontract.PullRequest, 0, len(res.Pulls))
 			for _, p := range res.Pulls {
 				pulls = append(pulls, pullRequestFromDTO(p))
 			}
@@ -92,7 +92,7 @@ func (c *Client) PullView(ctx context.Context, id int64) (*PullView, error) {
 	return out, nil
 }
 
-func (c *Client) GetPullRequest(ctx context.Context, id int64) (*store.PullRequest, error) {
+func (c *Client) GetPullRequest(ctx context.Context, id int64) (*legacycontract.PullRequest, error) {
 	v, err := c.PullView(ctx, id)
 	if err != nil {
 		return nil, err
@@ -102,7 +102,7 @@ func (c *Client) GetPullRequest(ctx context.Context, id int64) (*store.PullReque
 
 // CreatePullRequest posts base/head/title/body; the server normalizes the
 // refs and resolves the shas. authorID is ignored (the token decides).
-func (c *Client) CreatePullRequest(ctx context.Context, in store.PRInput, _ int64, _ func(int64) error) (int64, error) {
+func (c *Client) CreatePullRequest(ctx context.Context, in legacycontract.PRInput, _ int64, _ func(int64) error) (int64, error) {
 	var res struct {
 		PR api.PullRequest `json:"pull_request"`
 	}
@@ -115,7 +115,7 @@ func (c *Client) CreatePullRequest(ctx context.Context, in store.PRInput, _ int6
 	return res.PR.ID, nil
 }
 
-func (c *Client) UpdatePullRequest(ctx context.Context, id int64, in store.PRInput) error {
+func (c *Client) UpdatePullRequest(ctx context.Context, id int64, in legacycontract.PRInput) error {
 	return c.doWithOptions(ctx, "PATCH", "/pulls/"+fmt.Sprint(id), map[string]any{
 		"title": in.Title, "body": in.Body,
 	}, nil, requestOptions{ifMatch: in.ExpectedVersion})
@@ -126,7 +126,7 @@ func (c *Client) DeletePullRequest(ctx context.Context, id int64) error {
 }
 
 // RepairPullRequestPin asks the server to recreate or correct the pin.
-func (c *Client) RepairPullRequestPin(ctx context.Context, id int64) (*store.PullRequest, error) {
+func (c *Client) RepairPullRequestPin(ctx context.Context, id int64) (*legacycontract.PullRequest, error) {
 	var res struct {
 		PR api.PullRequest `json:"pull_request"`
 	}
@@ -145,7 +145,7 @@ func (c *Client) SetPullStatus(ctx context.Context, id int64, status string) err
 
 // MergePullRequest posts the merge; the returned PR carries merge_sha
 // and merge_method.
-func (c *Client) MergePullRequest(ctx context.Context, id int64, method, message string) (*store.PullRequest, error) {
+func (c *Client) MergePullRequest(ctx context.Context, id int64, method, message string) (*legacycontract.PullRequest, error) {
 	var res struct {
 		PR api.PullRequest `json:"pull_request"`
 	}
@@ -157,14 +157,14 @@ func (c *Client) MergePullRequest(ctx context.Context, id int64, method, message
 	return pullRequestFromDTO(res.PR), nil
 }
 
-func (c *Client) ListPRComments(ctx context.Context, prID int64) ([]*store.PRComment, error) {
+func (c *Client) ListPRComments(ctx context.Context, prID int64) ([]*legacycontract.PRComment, error) {
 	var res struct {
 		Comments []api.PRComment `json:"comments"`
 	}
 	if err := c.do(ctx, "GET", fmt.Sprintf("/pulls/%d/comments", prID), nil, &res); err != nil {
 		return nil, err
 	}
-	out := make([]*store.PRComment, 0, len(res.Comments))
+	out := make([]*legacycontract.PRComment, 0, len(res.Comments))
 	for _, cm := range res.Comments {
 		out = append(out, prCommentFromDTO(cm, prID))
 	}
@@ -173,7 +173,7 @@ func (c *Client) ListPRComments(ctx context.Context, prID int64) ([]*store.PRCom
 
 // CreatePRComment posts a conversation comment (in.Path == "") or an
 // anchored review comment (in.Path+Line set, optional Side).
-func (c *Client) CreatePRComment(ctx context.Context, prID int64, in store.PRCommentInput, _ int64) (int64, error) {
+func (c *Client) CreatePRComment(ctx context.Context, prID int64, in legacycontract.PRCommentInput, _ int64) (int64, error) {
 	var res struct {
 		Comment api.PRComment `json:"comment"`
 	}
@@ -268,8 +268,8 @@ func (c *Client) getTextWithHeaders(ctx context.Context, path string) (string, h
 	return string(raw), resp.Header, err
 }
 
-func pullRequestFromDTO(p api.PullRequest) *store.PullRequest {
-	pr := &store.PullRequest{
+func pullRequestFromDTO(p api.PullRequest) *legacycontract.PullRequest {
+	pr := &legacycontract.PullRequest{
 		ID: p.ID, Version: p.Version, Title: p.Title, Body: p.Body, Status: p.Status,
 		BaseRef: p.Base, HeadRef: p.Head, HeadSHA: p.HeadSHA,
 		MergeSHA: p.MergeSHA, MergeMethod: p.MergeMethod,
@@ -289,8 +289,8 @@ func pullRequestFromDTO(p api.PullRequest) *store.PullRequest {
 	return pr
 }
 
-func prCommentFromDTO(c api.PRComment, prID int64) *store.PRComment {
-	out := &store.PRComment{
+func prCommentFromDTO(c api.PRComment, prID int64) *legacycontract.PRComment {
+	out := &legacycontract.PRComment{
 		ID: c.ID, Version: c.Version, PRID: prID, Body: c.Body,
 		Path: c.Path, Line: c.Line, Side: c.Side,
 		AnchorSHA: c.AnchorSHA, DiffSnippet: c.DiffSnippet,
@@ -316,6 +316,6 @@ func (c *Client) ReopenPullRequest(ctx context.Context, id int64) error {
 // MarkMerged has no remote equivalent: remote merges go through
 // MergePullRequest, which does the git work and records the result
 // server-side. It exists only to satisfy the shared Backend contract.
-func (c *Client) MarkMerged(ctx context.Context, id int64, _ store.PRMergeInfo) error {
+func (c *Client) MarkMerged(ctx context.Context, id int64, _ legacycontract.PRMergeInfo) error {
 	return fmt.Errorf("client: MarkMerged is not a remote operation; use MergePullRequest")
 }
