@@ -14,16 +14,28 @@ import (
 
 const issueUsage = `usage: zatu issue <action> [flags]
 
-actions:
-  list     list issues (--state, --label, --search, --sort, --limit, --page)
-  view     show an issue: N [--comments|--markdown] [-w]
-  create   file an issue: --title T [--body B|--body-file -] [--label L]... [-w]
-  edit     update an issue: N [--title T] [--body B] [--label L]...
-  close    close an issue: N
-  reopen   reopen an issue: N
-  delete   delete an issue: N
+Issues are actionable units of work. Use them for tasks with a clear owner,
+scope and completion condition; use discussions when the question or design
+is still open.
 
-"zatu issue <action> --help" shows an action's flags.
+actions:
+  list     find work (--state, --label, --search, --sort, --limit, --page)
+  view     read one issue: N [--comments|--markdown] [-w]
+  create   file work: --title T [--body B|--body-file -] [--label L]... [-w]
+  edit     correct canonical text/labels: N [--title T] [--body B] [--label L]...
+  close    mark work complete or no longer needed: N
+  reopen   resume closed work: N
+  delete   remove an issue: N
+
+typical flow:
+  zatu issue list --state open
+  zatu issue view 12 --comments
+  zatu issue create --title "Implement X" --body-file -
+  zatu comment create 12 --body "Progress: ..."
+  zatu issue close 12
+
+Read before writing: "view --comments" shows prior progress and handoffs.
+"zatu issue <action> --help" shows one action's flags, examples and notes.
 `
 
 // issueCmd dispatches `zatu issue <action>`.
@@ -371,14 +383,18 @@ func issueStateChange(ctx context.Context, o Options, action string, args []stri
 
 const commentUsage = `usage: zatu comment <action> [flags]
 
+Issue comments are the shared progress log. Prefer small explicit updates
+(progress, findings, blockers, handoffs) over rewriting the issue body.
+
 actions:
-  create   comment on an issue: create N --body B | --body-file -
-  edit     edit a comment: edit N C --body B | --body-file -
+  create   add an update: create N --body B | --body-file -
+  edit     correct one comment: edit N C --body B | --body-file -
   delete   delete a comment: delete N C
   hide     hide a comment: hide N C --reason R
   unhide   restore a hidden comment: unhide N C
 
-"zatu comment <action> --help" shows an action's flags.
+N is the issue number and C is the comment id shown by "zatu issue view N --comments".
+"zatu comment <action> --help" shows one action's flags, examples and notes.
 `
 
 // zatu comment create|edit|delete|hide|unhide
@@ -568,6 +584,9 @@ func commentHide(ctx context.Context, o Options, args []string, hide bool) error
 }
 
 const labelUsage = `usage: zatu label <action> [flags]
+
+Labels route and classify work. List them before creating or editing an
+issue/discussion; label names, not ids, are passed to those commands.
 
 actions:
   list     list labels [--kind issue|discussion]

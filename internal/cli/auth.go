@@ -17,11 +17,20 @@ import (
 
 const authUsage = `usage: zatu auth token [<action>] [flags]   (local mode only)
 
+API tokens give remote-mode writes an author. Local mode writes are
+anonymous; use --server plus ZATUDAN_TOKEN when the author's name matters.
+
 actions:
-  token --user NAME     issue a per-user API token
-  token list            list issued tokens [--user NAME]
+  token --user NAME     issue a per-user API token (plaintext shown once)
+  token list            list issued token ids and owners [--user NAME]
   token revoke          revoke a token (ID|--token T)
 
+typical flow:
+  token="$(zatu auth token --user alice)"
+  export ZATUDAN_SERVER=http://localhost:8080 ZATUDAN_TOKEN="$token"
+  zatu issue list
+
+These commands write the local database directly and reject --server.
 "zatu auth token <action> --help" shows an action's flags.
 `
 

@@ -13,10 +13,17 @@ import (
 
 const workspaceUsage = `usage: zatu workspace <action> [flags]
 
+Workspaces isolate independent projects inside one database. Most agent
+coordination should stay in the default workspace so every agent sees the
+same issues and discussions without extra flags.
+
 actions:
-  list     list workspaces
+  list     list workspaces and their issue/discussion counts
   create   create a workspace: SLUG [--name N] [--description D]
   delete   delete a workspace and its contents: SLUG
+
+These verbs are unscoped: they ignore --workspace because the workspace
+itself is the object being managed.
 
 "zatu workspace <action> --help" shows an action's flags.
 `

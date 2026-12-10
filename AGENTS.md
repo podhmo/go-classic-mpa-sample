@@ -23,6 +23,7 @@
 - `.agents/skills/iterate-ui/` — UI 変更時の storybook 中心の反復チェックリスト。UI を触る作業では必ず参照する
 - `.agents/skills/verify-ui/` — UI 変更後に実サーバ + playwright-cli で動作確認へ広げるときのスキル
 - `.agents/skills/zatu-cli/` — issue/discussion を gh 風 CLI `zatu` で操作するスキル（使い方の正は `zatu --help`）
+- `.agents/skills/zatudan-agent-guide/` — 複数エージェントが共有 DB を明示し、issue/discussion/comment/thread で進捗・質問・決定をやり取りするスキル
 
 ## 主要コマンド
 
