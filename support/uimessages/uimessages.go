@@ -421,10 +421,6 @@ func wantsJapanese(header string) bool {
 	return ja.order < en.order
 }
 
-// WantsJapanese exposes the two-locale Accept-Language comparison used by
-// locale resolution for compatibility tests and wrappers.
-func WantsJapanese(header string) bool { return wantsJapanese(header) }
-
 // parseAcceptLanguagePart parses one language-range plus its q parameter.
 // Entries with malformed or out-of-range q values are ignored.
 func parseAcceptLanguagePart(part string) (string, float64, bool) {

@@ -131,7 +131,6 @@ func setLocale(w http.ResponseWriter, r *http.Request) {
 	}
 	http.Redirect(w, r, target, http.StatusSeeOther)
 }
-func wantsJapanese(header string) bool { return uimessages.WantsJapanese(header) }
 
 // fieldErrText renders a frozen store validation failure for the page's
 // locale. A zero FieldError yields "". Unknown codes fall back to the store's

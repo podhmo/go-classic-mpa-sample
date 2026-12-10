@@ -2013,3 +2013,7 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 ## workspace-scoped label creationもrelationship write（2026-12-10）
 
 - `Workspace.Labels` をinverse relationとして定義し、workspace scoped label insertは `CreateRelated` に寄せる。shared labelは `workspace_id NULL` のglobal rowで親を持たないためstandalone `model.Create` に残す。nullable foreign keyを無理に0/NULL変換するaction側logicは増やさない。
+
+## Accept-Language parserはshared internal detail（2026-12-10）
+
+- q-value解釈はproduction/frozen双方のlocale resolutionが使うshared semanticsだが、frozen webから呼ぶpublic APIではない。testだけの `WantsJapanese` exportとinternal wrapperを削除し、owner package内testへ移す。frozen webのcontract testはmiddleware/page挙動側で担保する。

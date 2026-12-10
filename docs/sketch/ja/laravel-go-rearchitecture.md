@@ -1516,3 +1516,6 @@ issue/discussion insertをworkspace relationship経由へ移し、foreign key as
 ## 実装ログ: workspace label creation の CreateRelated 化（2026-12-10）
 
 workspace scoped label insertを `Workspace.Labels` relationship経由へ移し、shared labelはstandalone createへ残した。label management/duplicate/archived restore feature testsを確認し、backend-only変更のため `make test-storybook` は省略した。
+## 実装ログ: Accept-Language parser ownership の shared 化（2026-12-10）
+
+test専用 `WantsJapanese` exportを削除し、q-value table testを `support/uimessages` owner testへ移した。package testsとclassic web testsを確認し、backend boundary整理のみのため `make test-storybook` は省略した。
