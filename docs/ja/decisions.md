@@ -2201,3 +2201,8 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 
 - discussion create/seedではcategoryのexistence validationやseed lookupでcategory modelを既にload済みなので、input/lookupで得たnumeric keyをchild literalへ再記述せず `model.Associate` でbelongs_to referenceを設定する。foreign key column名とin-memory relation attachmentをframework metadataへ委譲する。
 - `Associate` はin-memory assignmentだけなので、存在確認はaction/seed lookupに残し、永続化は後続の `CreateRelated` が担う。optimistic concurrencyを持つdiscussion updateやquery predicateではbuilder SQLの `category_id` valueがcontractなので、そこへは広げない。
+
+## single-condition related filterはWhereRelationEqに置く（2026-12-10）
+
+- issue listのlabel dropdown filterはrelated labelの `id` equalityだけを持つexistence filterなので、`WhereHas` callbackを書かず `WhereRelationEq` へ寄せる。relationship経由のsingle-column predicateをframeworkの語彙で表し、callerはsubquery shapeを組み立てない。
+- free-text label searchのkind/case-insensitive name/visibility、author searchの `UserNamed` scope、discussion reply chainの `WhereBelongsTo` のように、複数条件やmodel scope/relationship ownershipを持つfilterは `WhereHas` callbackへ残す。`WhereRelationEq` はsingle equality専用へ限定する。

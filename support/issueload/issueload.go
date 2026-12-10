@@ -165,9 +165,7 @@ func filteredIssues(wsID int64, f ListFilter) *model.Builder[models.Issue] {
 		})
 	}
 	query = query.When(f.LabelID > 0, func(q *model.Builder[models.Issue]) *model.Builder[models.Issue] {
-		return q.WhereHas("labels", func(q *model.Builder[models.Label]) *model.Builder[models.Label] {
-			return q.WhereEq("id", f.LabelID)
-		})
+		return q.WhereRelationEq("labels", "id", f.LabelID)
 	})
 	return query
 }

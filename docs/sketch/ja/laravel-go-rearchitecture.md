@@ -1650,3 +1650,7 @@ demo seedingのworkspace→issues/discussions、issue→comments、discussion→
 ## 実装ログ: discussion category reference の Associate 化（2026-12-10）
 
 discussion create/seedでload済みcategoryから `model.Associate` でbelongs_to referenceを設定し、child literalへのmanual `category_id` copyを削除した。optimistic update/query predicateへは広げない境界と、Associateが保存もvalidationもしない落とし穴をdecisions/pitfallsへ記録した。`go test ./...` / `go vet ./...` / gofmt が通り、backend write整理のみのため `make test-storybook` は省略した。
+
+## 実装ログ: issue label filter の WhereRelationEq 化（2026-12-10）
+
+issue listのlabel id dropdown filterを `WhereHas` callbackから `WhereRelationEq` へ移した。multi-condition/scopeを持つlabel/author searchとnested write chainはcallbackへ残す判断をdecisionsへ記録した。`go test ./...` / `go vet ./...` / gofmt が通り、backend query整理のみのため `make test-storybook` は省略した。
