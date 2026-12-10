@@ -20,7 +20,10 @@
 // "zatu <group> --help" for a group's actions, "<action> --help" for flags.
 //
 // Backend selection: --server/--token (or ZATUDAN_SERVER/ZATUDAN_TOKEN) for
-// remote mode over /api/v1; otherwise -db/ZATUDAN_DB opens SQLite directly.
+// remote mode over /api/v1; otherwise --db/ZATUDAN_DB opens SQLite directly.
+// Without either, local mode uses zatudan.db in the current working directory.
+// Agents coordinating across directories opt into a shared DB path explicitly
+// (see .agents/skills/zatudan-agent-guide).
 package main
 
 import (

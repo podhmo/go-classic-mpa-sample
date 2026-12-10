@@ -24,22 +24,30 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 )
 
-const prUsage = `zatu pr — pull requests (git-backed)
+const prUsage = `usage: zatu pr <action> [flags]
 
-  list     --state open|closed|merged|all [--search Q] [--sort newest|oldest]
-           [--limit N] [--page N] [--json F,...] [--template T]
-  view     N [--markdown] [--json F,...] [--template T] [-w]
-  diff     N                       unified diff (merge-base..head)
-  create   --base B [--head H] --title T [--body B|--body-file F]
-  edit     N [--title T] [--body B|--body-file F]
-  close    N / reopen N / delete N
-  merge    N --method merge|squash|rebase [-m MSG]
-  repair-pin N                 recreate a missing/stale protective pin
-  comment create|edit|delete|hide|unhide N ...
+Pull requests connect git refs with review discussion. They are workspace-
+independent: every agent sees the same PR list even when issues/discussions
+are scoped to a workspace.
 
-Local mode needs a git repository: --repo PATH, ZATUDAN_REPO, or
-auto-detect upward from --db. Remote mode uses /api/v1/pulls* and
-ignores --repo.
+actions:
+  list       find PRs (--state, --search, --sort, --limit, --page)
+  view       read one PR: N [--markdown] [--json F,...] [-w]
+  diff       print the unified diff: N
+  create     open a PR: --base B [--head H] --title T [--body B|--body-file F]
+  edit       correct canonical text: N [--title T] [--body B|--body-file F]
+  close      close without merging: N
+  reopen     reopen a closed PR: N
+  merge      merge a PR: N --method merge|squash|rebase [-m MSG]
+  repair-pin recreate a missing/stale protective pin: N
+  delete     delete a PR row: N
+  comment    review comments: create|edit|delete|hide|unhide
+
+Local mode needs a git repository: --repo PATH, ZATUDAN_REPO, or auto-detect
+upward from --db. With the shared default DB this usually means passing
+--repo explicitly. Remote mode uses /api/v1/pulls* and ignores --repo.
+
+"zatu pr <action> --help" shows one action's flags.
 `
 
 func prCmd(ctx context.Context, o Options, args []string) error {
@@ -755,13 +763,19 @@ func prCommentCmd(ctx context.Context, o Options, args []string) error {
 		return usageError{msg: "usage: zatu pr comment create|edit|delete|hide|unhide"}
 	}
 	if isHelpArg(args[0]) {
-		fmt.Fprint(o.Stdout, `zatu pr comment — comments and review comments on a pull request
+		fmt.Fprint(o.Stdout, `usage: zatu pr comment <action> [flags]
 
-  create  N --body B|--body-file F [--path P --line L [--side left]]
-  edit    N COMMENT_ID --body B|--body-file F
-  delete  N COMMENT_ID
-  hide    N COMMENT_ID --reason spam|abuse|off-topic|outdated|duplicate|resolved|low-quality
-  unhide  N COMMENT_ID
+Pull request comments are the shared review log. Add --path and --line when
+the comment belongs to a specific diff line; omit them for general discussion.
+
+actions:
+  create  add a general or line comment: N --body B|--body-file F [--path P --line L [--side left]]
+  edit    correct one comment: N COMMENT_ID --body B|--body-file F
+  delete  delete one comment: N COMMENT_ID
+  hide    hide one comment: N COMMENT_ID --reason R
+  unhide  restore one comment: N COMMENT_ID
+
+"zatu pr comment <action> --help" shows one action's flags.
 `)
 		return nil
 	}

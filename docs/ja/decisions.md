@@ -913,3 +913,10 @@ go-spa-sample#23 で修正された SPA 側の comment mutation regression を M
 - **`x/testkit` を tagged `TestXxx` の実行経路に採用する**: `internal/web/contract_story_test.go` は従来 `go test -tags story ./internal/web -run ...` を個別に実行する必要があり、それでも gc コンパイル済みコードの確認だった。`testkit.Options{Tagged: "story", Setup: bindApp, Isolate: true}` にすると、`modernc.org/sqlite` の empty bind と goldmark の host bind を storybook と同じ状態で適用しつつ、tag 付きファイル内の `TestXxx` を minigo interpreter 上で実行できる。discovery・isolation・report・timeout は consumer 側へ複製しない。
 - **story render check との分担は変えない**: `StoryXxx` / `StoryHttpXxx` の描画は `x/testkit` の対象外なので、引き続き `x/storybook.Book.Check` が全 story render を担う。`x/testkit` は generic な `TestXxx` だけを担い、両者を `make test-storybook` から実行する。
 - **minigo の取り込み方式は継続する**: `make setup-minigo` による `third_party/minigo` の git clone / fast-forward、nested module、`replace github.com/podhmo/minigo => ../../third_party/minigo` は変えない。`x/testkit` はその clone から import するだけで、root module に minigo 依存を追加しない。
+
+## zatu のエージェント協調ガイドと help 階層（2026-12-10、issue #168）
+
+- **CLI/server の既定 DB は cwd の `zatudan.db` のまま維持する**: 複数 cwd のエージェントが共有する場合もコマンド既定は変えず、`zatudan-agent-guide` skill の手順で各 shell が `ZATUDAN_DB="$HOME/.config/zatudan/zatudan.db"` を明示設定する。これはユーザー指示による変更で、repository-local の通常利用を壊さず、共有 DB 利用を意図的な opt-in にするため。
+- **共有 DB の初期化は利用前に1回行う**: skill は `mkdir -p "$HOME/.config/zatudan"` と `zatudan -db "$ZATUDAN_DB" init` を先に案内する。schema は `store.Open` でも作られるが、discussion categories 等の master data を含む init を通すことでローカル CLI だけで discussion を使える状態にする。
+- **help は階層ごとに役割を分ける**: トップレベルは command group・backend 選択・agent coordination の入口、group help は resource の使い分けと典型 flow、leaf help は usage/flags に加えて `leafHelpExtras` の summary/examples/notes を出す。flag 一覧は引き続き `flag.PrintDefaults` を唯一のソースにし、詳細な運用知識は skill に置く。
+- **issue/discussion の使い分けを CLI メッセージ側にも持たせる**: issue は actionable work、issue comment は progress/handoff log、discussion は open question、thread は top-level response、answer mark は resolving thread。skill だけに閉じず、help を読んだエージェントが同じ判断をできるようにする。

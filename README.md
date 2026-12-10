@@ -94,9 +94,15 @@ go run ./cmd/zatu auth token --user alice          # mint a per-user API token
 go run ./cmd/zatu completion zsh                   # bash|zsh|fish
 ```
 
+Help is hierarchical: `zatu --help` explains the command groups and backend
+selection, `zatu issue --help` / `zatu discussion --help` explain each
+workflow, and leaf help such as `zatu comment create --help` shows flags plus
+examples and coordination notes.
+
 Two backends, selected automatically:
 
-- **local** (default): opens the SQLite file directly via `-db`/`ZATUDAN_DB`
+- **local** (default): opens `zatudan.db` in the current working directory,
+  or another SQLite file selected by `--db`/`ZATUDAN_DB`
   — no server needed. `auth token …` is local-only. The `pr` verbs
   additionally need a git repository: pass `--repo`/`ZATUDAN_REPO` or let
   it auto-detect the `.git` enclosing `-db` (no repo → `not a git

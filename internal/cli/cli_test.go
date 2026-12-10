@@ -219,6 +219,20 @@ func TestBodyFileStdin(t *testing.T) {
 	}
 }
 
+// The CLI default intentionally stays repository/working-directory local.
+// Cross-agent sharing is an explicit opt-in through ZATUDAN_DB or --db (see
+// .agents/skills/zatudan-agent-guide), not a change to command defaults.
+func TestDefaultDBPathRemainsWorkingDirectoryLocal(t *testing.T) {
+	bf := &backendFlags{}
+	if got := bf.dbPath(); got != "zatudan.db" {
+		t.Fatalf("dbPath() = %q, want zatudan.db", got)
+	}
+	bf.db = "shared.db"
+	if got := bf.dbPath(); got != "shared.db" {
+		t.Fatalf("explicit dbPath() = %q, want shared.db", got)
+	}
+}
+
 func TestUsageErrors(t *testing.T) {
 	db := t.TempDir() + "/test.db"
 	o := localOptions(t, db)
@@ -253,9 +267,16 @@ func TestHelp(t *testing.T) {
 		{}, {"help"}, {"--help"}, {"-h"},
 	} {
 		code, out, errOut := run(t, o, args...)
-		if code != ExitOK || !strings.Contains(out, "issue list|view|create") {
+		if code != ExitOK || !strings.Contains(out, "Core commands:") || !strings.Contains(out, "Agent coordination:") {
 			t.Fatalf("args %v: exit %d, want usage on stdout:\n%s\nstderr: %s", args, code, out, errOut)
 		}
+	}
+
+	// The sharing guidance is opt-in: the help names ZATUDAN_DB while the
+	// command default itself remains the cwd database (tested above).
+	topCode, topOut, _ := run(t, o, "--help")
+	if topCode != ExitOK || !strings.Contains(topOut, `export ZATUDAN_DB="$HOME/.config/zatudan/zatudan.db"`) {
+		t.Fatalf("top-level help missing shared-DB opt-in guidance: exit %d\n%s", topCode, topOut)
 	}
 
 	// Group level prints the group's actions.
@@ -284,11 +305,11 @@ func TestHelp(t *testing.T) {
 		args []string
 		want []string
 	}{
-		{[]string{"issue", "list", "--help"}, []string{"usage: zatu issue list [flags]", "-state"}},
+		{[]string{"issue", "list", "--help"}, []string{"usage: zatu issue list [flags]", "-state", "examples:", "zatu issue list --state open"}},
 		{[]string{"issue", "view", "-h"}, []string{"usage: zatu issue view N [flags]", "-comments"}},
 		{[]string{"issue", "create", "--help"}, []string{"usage: zatu issue create --title T", "-body-file"}},
-		{[]string{"comment", "create", "--help"}, []string{"usage: zatu comment create N --body B", "-body-file"}},
-		{[]string{"discussion", "answer", "--help"}, []string{"usage: zatu discussion answer N --thread T", "-unmark"}},
+		{[]string{"comment", "create", "--help"}, []string{"usage: zatu comment create N --body B", "-body-file", "notes:", "Small explicit updates"}},
+		{[]string{"discussion", "answer", "--help"}, []string{"usage: zatu discussion answer N --thread T", "-unmark", "The mark points at a thread"}},
 		{[]string{"discussion", "categories", "--help"}, []string{"usage: zatu discussion categories [flags]", "-json"}},
 		{[]string{"auth", "token", "--help"}, []string{"usage: zatu auth token --user NAME", "-user"}},
 		{[]string{"api", "--help"}, []string{"usage: zatu api <path>", "-method"}},

@@ -257,39 +257,54 @@ func (o Options) withDefaults() Options {
 }
 
 func (o Options) printUsage(w io.Writer) {
-	fmt.Fprint(w, `Usage: zatu <command> [<flags>]
+	fmt.Fprint(w, `zatu — gh-style CLI for the zatudan tracker
 
-Commands:
-  issue list|view|create|edit|close|reopen|delete
-  pr list|view|diff|create|edit|close|reopen|merge|repair-pin|delete
-  pr comment create|edit|delete|hide|unhide
-  comment create|edit|delete|hide|unhide
-  label list [--kind issue|discussion]
-  label create NAME --color HEX [--kind K] [--shared]
-  label delete NAME [--kind K]   archives the label (still shown on existing issues)
-  discussion list|view|create|edit|delete
-  discussion comment create|edit|delete|hide|unhide
-  discussion answer N --thread T [--unmark]
-  discussion categories          list categories (--category slugs)
-  auth token --user NAME     issue a per-user API token (local mode only)
-  auth token list [--user NAME]      list issued tokens (local mode only)
-  auth token revoke (ID|--token T)   revoke a token (local mode only)
-  workspace list             list workspaces
-  workspace create SLUG      create a workspace [--name N] [--description D]
-  workspace delete SLUG      delete a workspace and its contents
-  api <path>                 raw call to /api/v1 (remote mode only)
-                             [-X METHOD] [-f name=value]... [-F name=value]...
-  completion bash|zsh|fish   print a shell completion script
-  help                       show this text
+Usage: zatu <command> [<flags>]
 
-Every level accepts -h/--help: "zatu issue --help" lists a group's actions,
-"zatu issue list --help" prints one action's arguments and flags.
+Core commands:
+  issue        actionable work: file, read, update, close and reopen issues
+  comment      progress notes and corrections on issues
+  discussion   questions and open-ended coordination, with threads and answers
+  pr           git-backed pull requests and review comments
+
+Supporting commands:
+  label        inspect and manage issue/discussion labels
+  workspace    inspect and manage isolated tracker workspaces
+  auth         issue, list and revoke per-user API tokens (local mode)
+  api          raw /api/v1 escape hatch (remote mode)
+  completion   print a shell completion script
+  help         show this text
+
+Start here:
+  zatu issue list --state open
+  zatu issue view N --comments
+  zatu issue create --title "Implement X" --body-file -
+  zatu discussion list --answered no
+  zatu discussion view N --comments
+
+Agent coordination:
+  Use issues for actionable work. Use discussions for questions and design
+  topics whose answer is not yet clear. Add comments for progress, blockers
+  and handoffs instead of rewriting history. Read context first with
+  "view ... --comments", then write a small explicit update.
+
+  Local mode uses ./zatudan.db by default. Agents coordinating across
+  directories should explicitly prepare and share one database, for example:
+    mkdir -p "$HOME/.config/zatudan"
+    export ZATUDAN_DB="$HOME/.config/zatudan/zatudan.db"
+    zatudan -db "$ZATUDAN_DB" init   # once; creates schema/master data
+  Pass --db or ZATUDAN_DB to choose another database; pass --workspace for
+  an isolated workspace.
 
 Backend selection:
   --server URL   remote mode via /api/v1 (env ZATUDAN_SERVER); requires --token
   --token T      Bearer token for remote mode (env ZATUDAN_TOKEN)
-  --db PATH      local mode, direct SQLite access (env ZATUDAN_DB, default zatudan.db)
+  --db PATH      local mode, direct SQLite access (env ZATUDAN_DB)
   --workspace S  workspace for issue/discussion commands (env ZATUDAN_WORKSPACE, default "default")
+
+Help is hierarchical:
+  zatu issue --help             actions and coordination notes for issues
+  zatu issue list --help        arguments, flags, examples and notes for one action
 
 Exit codes: 0 ok, 1 error, 2 usage.
 `)
@@ -315,7 +330,8 @@ func (o Options) addBackendFlags(fs *flag.FlagSet) *backendFlags {
 }
 
 // dbPath resolves the local database path, defaulting to zatudan.db like
-// the server's -db flag.
+// the server's -db flag. Agents that need cross-directory coordination opt
+// into a shared path explicitly through --db or ZATUDAN_DB.
 // wsSlug resolves the workspace scope, defaulting to "default" — the one
 // every fresh database starts with.
 func (b *backendFlags) wsSlug() string {
@@ -439,10 +455,25 @@ func (o Options) printLeafUsage(fs *flag.FlagSet, argHint string) {
 	if argHint != "" {
 		fmt.Fprintf(o.Stdout, " %s", argHint)
 	}
-	fmt.Fprint(o.Stdout, " [flags]\n\noptions:\n")
-	fs.SetOutput(o.Stdout)
-	fs.PrintDefaults()
-	fs.SetOutput(io.Discard)
+	fmt.Fprint(o.Stdout, " [flags]\n")
+	extra := leafHelpExtras[fs.Name()]
+	if extra.summary != "" {
+		fmt.Fprintf(o.Stdout, "\n%s\n", extra.summary)
+	}
+	hasFlags := false
+	fs.VisitAll(func(*flag.Flag) { hasFlags = true })
+	if hasFlags {
+		fmt.Fprint(o.Stdout, "\noptions:\n")
+		fs.SetOutput(o.Stdout)
+		fs.PrintDefaults()
+		fs.SetOutput(io.Discard)
+	}
+	if extra.examples != "" {
+		fmt.Fprintf(o.Stdout, "\nexamples:\n%s\n", extra.examples)
+	}
+	if extra.notes != "" {
+		fmt.Fprintf(o.Stdout, "\nnotes:\n  %s\n", extra.notes)
+	}
 }
 
 // readBody resolves --body / --body-file ("-" means stdin), exactly like

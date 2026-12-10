@@ -20,8 +20,11 @@ For a session of many calls, build once (`go build -o /tmp/zatu
 
 Facts not covered by `--help`:
 
-- Local mode reads `zatudan.db` directly (`--db`, env `ZATUDAN_DB`);
-  `--server`/`--token` switch to remote mode over `/api/v1`, where every
+- Local mode reads `zatudan.db` in the current working directory by default;
+  `--db` or env `ZATUDAN_DB` selects another file. Multi-agent coordination
+  should opt into a shared path explicitly — use the `zatudan-agent-guide`
+  skill for that protocol.
+- `--server`/`--token` switch to remote mode over `/api/v1`, where every
   write is attributed to the token's user (local mode writes are
   anonymous — use remote mode when the author name matters).
 - A brand-new DB has no discussion categories until

@@ -15,17 +15,28 @@ import (
 
 const discussionUsage = `usage: zatu discussion <action> [flags]
 
-actions:
-  list       list discussions (--category, --answered, --search, --sort, --limit, --page)
-  view       show a discussion: N [--comments|--markdown] [-w]
-  create     start a discussion: --title T --category SLUG [--body B|--body-file -] [-w]
-  edit       update a discussion: N [--title T] [--body B] [--category SLUG] [--label L]...
-  delete     delete a discussion: N
-  comment    thread/reply commands: create|edit|delete|hide|unhide
-  answer     mark the answer thread: answer N --thread T [--unmark]
-  categories list discussion categories (slugs for --category)
+Discussions are for questions, design topics and open-ended coordination.
+Use an issue instead once the work is concrete and actionable.
 
-"zatu discussion <action> --help" shows an action's flags.
+actions:
+  list       find discussions (--category, --answered, --search, --sort, --limit, --page)
+  view       read one discussion: N [--comments|--markdown] [-w]
+  create     start a topic: --title T --category SLUG [--body B|--body-file -] [-w]
+  edit       correct canonical text/category/labels: N [flags]
+  delete     delete a discussion: N
+  comment    start threads or reply inside them: create|edit|delete|hide|unhide
+  answer     mark the resolving thread: answer N --thread T [--unmark]
+  categories list valid category slugs for --category
+
+typical flow:
+  zatu discussion categories
+  zatu discussion list --answered no
+  zatu discussion create --category qa --title "How should X work?" --body-file -
+  zatu discussion comment create 8 --body "Candidate answer or new thread"
+  zatu discussion comment create 8 --thread 3 --body "Reply inside thread #3"
+  zatu discussion answer 8 --thread 3
+
+"zatu discussion <action> --help" shows one action's flags, examples and notes.
 `
 
 // discussionCmd dispatches `zatu discussion <action>`.
@@ -378,6 +389,9 @@ func discussionDelete(ctx context.Context, o Options, args []string) error {
 
 const discussionCommentUsage = `usage: zatu discussion comment <action> [flags]
 
+Discussion threads are top-level responses. Replies stay inside a thread;
+this keeps each question readable when several agents coordinate at once.
+
 actions:
   create   open a thread or reply: create N --body B [--thread T]
   edit     edit a thread or reply: edit N --thread T [--comment C] --body B
@@ -385,8 +399,9 @@ actions:
   hide     hide a thread or reply: hide N --thread T [--comment C] --reason R
   unhide   restore a hidden thread or reply: unhide N --thread T [--comment C]
 
---thread picks the thread; --comment picks a reply inside it (a thread's
-"comments" are its replies — the opening post is the thread itself).
+N is the discussion number. Omit --thread to start a top-level thread; pass
+--thread T to reply inside it. --comment C selects a reply within that thread
+(the opening post is the thread itself, not a comment).
 
 "zatu discussion comment <action> --help" shows an action's flags.
 `
