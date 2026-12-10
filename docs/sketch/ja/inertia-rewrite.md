@@ -1,0 +1,620 @@
+# Inertia への書き換え実験の検討
+
+調査・設計メモ（実装前の検討段階）。PR #166（`devin/1796783595-laravel-go-rearchitecture`）の上に、さらに Inertia + React へ書き換える実験をどう進めるかを整理する。
+
+このメモは Laravel PHP の知識から類推せず、次の一次情報を確認した。
+
+- `laravel/go` application skeleton（確認 commit: `b112e2d`、`.agents/skills/`、`bootstrap/app.go`、`vite.config.ts`、`resources/js/app.tsx`、`resources/views/app.html`、`package.json` / lockfile）
+- `laravel/go-framework` v0.3.0（確認 commit: `dd3169b`、`.agents/skills/`、`docs/inertia.md`、`docs/vite.md`、`docs/deployment.md`、`inertia/*.go`、`middleware/csrf.go`）
+- skeleton lockfileが実際に解決した `@inertiajs/react` / `@inertiajs/vite` 3.11.0 の配布コード
+- このブランチの `bootstrap/app.go`、`routes/web.go`、`handlers/`、`resources/views/`、`resources/static/`、`support/`
+- SPA fork `go-spa-sample`（確認 commit: `436226c`）の `web/src/live-updates.ts`、`Markdown.tsx`、`i18n.tsx`、`docs/sketch/ja/production.md`
+- `@tanstack/markdown` 1.2.1 のnpm packageと repository（確認 commit: `5048646`、`docs/core-concepts/syntax-profile.md`、`docs/guides/extensions.md`、`docs/guides/react.md`、`docs/core-concepts/security.md`、`reports/sizes.md`）。packageをinstallして出力とcustom extensionの挙動も確認した。
+- Inertia v3 routing docs、`laravel/wayfinder`（確認 commit: `83c56ac`）、`laravel/vite-plugin-wayfinder`（確認 commit: `33319df`）、`tighten/ziggy`（確認 commit: `332b33c`）。
+
+## 結論
+
+Inertia 化は「`X-Partial` fragment を別ライブラリへ置き換える」程度の変更ではない。HTML rendering、client navigation、form submission、live update、frontend build、test、deployment の軸が同時に変わる。PR #166 が固定した「classic SSR / no-JS mutation / `X-Partial` / progressive enhancement」とは別系統の実験として扱うべき。
+
+この実験の目的は、no-JSの製品要件を守ることではない。次の3系統を試した上で、その中間に位置するserver-drivenなReact画面遷移を評価することにある（2026-12-10 のPR commentによる明示）。
+
+1. simpleな古典的SSR
+2. Laravel for Goを利用した古典的SSR
+3. simpleなSPA（`go-spa-sample`）
+
+したがって、Inertia modeではJS必須を許容し、SSRやno-JS fallbackを実験の成功条件にしない。classic系はfallback productというより、比較対象のbaselineとして残る。
+
+実験としての推奨は次。
+
+1. **既存の action/model/POST/PRG は最初は再利用する**。Inertia は JSON API を要求しないので、`go-spa-sample` のように `/api/v1` を browser frontend の正にはしない。
+2. **GET page rendering だけを resource 単位で `web.View` から `inertia.Render` へ置き換える**。同じ URL と route name は維持し、classic と Inertia を startup flag で切り替える。
+3. **最初の vertical slice は auth/workspaces ではなく、issues の一覧・詳細・作成・編集・コメント投稿まで含める**。簡単なページだけでは markdown、validation error、SSE、draft、optimistic concurrency という実際の難しさを評価できない。
+4. **SSE endpoint は残し、fragment GET だけを Inertia partial reload へ置き換える**。最初から Reverb/Echo や Inertia live props は導入しない。
+5. **実験は CSR-only と決定する**（2026-12-10 の指示）。Inertia modeではJS必須を許容し、SSR serverとno-JS mutation維持は実験の要件にしない。classic系は比較baselineなので、Inertia mode側でno-JS互換を追わない。
+6. **markdownもclient-side rendererを正にする**。`@tanstack/markdown` はGFMの主要部分、alert相当のcallout、URL filtering、React renderer、issue reference用inline extensionを持ち、CSR-only方針と相性がよい。Strangler Fig的な移行期間はGo側renderが残り得るが、二重実装を長期化させない。
+
+最も大きい未決事項は次の5つ。
+
+- frontend build artifact（`public/build`）をどう配備するか。Go binaryにはviewsはembedされるが、framework v0.3.0では `public/` は実行時ディレクトリとして必要。CSR-onlyなのでSSR serverは要件から外せる。
+- zatudan の `support/uimessages` の Go struct catalog を、server解決localeと矛盾しない React メッセージ catalog へどう移すか。
+- server-side named routes を React props へどう渡すか。Laravel PHPではZiggyよりWayfinder寄りだが、どちらもLaravel for Goでは使えない。初期は公式docsどおりserver生成URLをpropsへ入れ、必要ならWayfinder風TS generatorを検討する。
+- `@tanstack/markdown` + custom extensions で、goldmark + カスタム `#N` linkification + hard wrapsの実用parityをどこまで取れるか。
+- 現行の homemade storybook が html/template 中心なので、React component の検証基盤をどうするか。
+
+## 現行構成の棚卸し
+
+PR #166時点のブラウザ側は、大きく次の層になっている。
+
+- **GET full page**: handler が view model を組み立て、`web.View("issues.index", page)` などで `resources/views/**/*.html` を render する。
+- **POST mutation**: typed input を validate し、成功時は `303 SeeOther` で PRG。失敗時は redirect back + flashed validation errors。
+- **`X-Partial` fragment form POST**: `support/partial.Wants` が `X-Partial: 1` を見て、成功時に redirectではなく HTML fragment を返す。
+- **fragment GET + SSE**: `resources/static/live-updates.js` が EventSource の hint（内容ではなく「再取得せよ」）を受け、`/fragments/...` を fetchしてDOM差し替えする。
+- **server renderの付加価値**: goldmark + GFM + alert blockquote + raw HTML除去 + dangerous scheme neutralize + hard break + workspace内 `#N` issue linkification を `support/markdown` が行う。
+
+`routes/web.go` には約93件の localized route 登録があり、fragment endpoint は10件、SSE endpoint は6件ある。view template は26件、`resources/static` の JS module は24件ある。特に次は単純な置き換えではない。
+
+- `resources/static/markdown-editor.js`: write/preview tab、server-rendered preview、localStorage draft、crash-safe cleanup cookie、Ctrl/Cmd+Enter。
+- `resources/static/live-updates.js`: SSE reconnect、visibility制御、event coalescing、DOM差し替え時の reply/moderation draft保存。
+- `handlers/pullfiles`: unified diff parse、行番号、side、comment anchor、open line-comment stateを組み合わせた複雑な view model。
+- `support/uimessages`: 約330項目の message catalogがGo struct + template funcsとして組み込まれている。
+
+一方で、PR #166後の handler は既に「ページ用データを組み立てる関数」と「HTMLに返す関数」が分かれ始めている。例えば `handlers/issues.Index` は `listPage(r)` を作ってから `web.View` へ渡している。Inertia化でも最初の入口はここで、model/query/action を全面改写する必要はない。
+
+## Laravel for Go v0.3.0 の Inertia の実際
+
+### server側
+
+`inertia.Middleware` は `RootView`、`Share`、`Version`、`ErrorPage`、`EncryptHistory`、`RootID`、`AllErrors` などを持つ。skeletonでは `auth.Session` の後に web middleware へ追加されている。
+
+```go
+m.Web.Append(inertia.Middleware{
+    Share:     share,
+    ErrorPage: "Error",
+})
+```
+
+`Share` は全 Inertia page にマージされる props を返す。skeletonでは app nameとsession flashの `status` を返している。
+
+`inertia.Render(component, props...)` は component名と propsを受け取る。`inertia.RenderPage` に渡す `inertia.Page` interfaceは `Component() string` を要求するだけで、page struct本体はencoding/jsonでprops化される。props wrapperとして `Always`、`Optional`、`Defer`、`Merge`、`DeepMerge`、`Once`、`Scroll`、`Live` がある。
+
+重要なのは、framework側がHTML templateではなく「page object JSON + root view」を返す点である。Inertia visitではbodyがpage JSON、初回通常GETではroot HTMLの `data-page` に同じpage JSONが入る。HTML fragment renderingはInertia本体の仕事ではない。
+
+### middleware適用範囲
+
+`docs/inertia.md` は web middlewareへ追加する手順を説明するが、implementation上は通常のmiddlewareなのでroute groupへも付けられる。zatudanの実験で全ページを一度に移行しないなら、`inertia.Middleware` をglobal web middlewareへ入れるべきではない。理由は `ErrorPage` を設定したmiddlewareが、Inertia visitかどうかに関係なく 4xx/5xx responseをError pageへ変換する経路を持つため、未移行のclassic pageのerror表示まで変わりうる。
+
+したがって混在期間は、移行済みrouteだけをまとめるgroupに対して付ける。
+
+```go
+inertiaRoutes := route.Middleware(inertia.Middleware{
+    Share:     inertiaShare,
+    ErrorPage: "Error",
+    EncryptHistory: true,
+})
+```
+
+この形なら classic resource と Inertia resource をroute単位で切り替えられる。
+
+### root view / Vite
+
+skeletonの `resources/views/app.html` は root viewで、次をrenderしている。
+
+```html
+{{viteReactRefresh}}
+{{vite "resources/js/app.tsx" (print "resources/js/pages/" .Component ".tsx")}}
+{{.Head}}
+...
+{{.Body}}
+```
+
+`resources/js/app.tsx` は `createInertiaApp({ serverHead: true, progress: ... })` を呼ぶだけで、page resolverを書いていない。これは `@inertiajs/vite` 3.11.0 pluginが `createInertiaApp()` に `pages` / `resolve` が無いことを検出し、`import.meta.glob` を使うresolverをbuild時に注入するため。つまり skeletonの「短い `app.tsx`」は plugin依存の意図した形であって、省略漏れではない。
+
+skeleton lockfileでは `@inertiajs/react` / `@inertiajs/vite` 3.11.0、React 19.3.1、Vite Plus 1.8.0、TypeScript 5.9.3、Tailwind 4.3.5が解決されていた。
+
+### form / Link / SSR（SSRは将来選択肢）
+
+`@inertiajs/react` 3.11.0の実コードでは、`Form` はJS環境ではsubmitを `preventDefault` してInertia requestへ変換する。一方SSR時には実際の `<form action method>` をrenderする。`Form` には `resetOnSuccess`、`setDefaultsOnSuccess`、`transform`、error表示slotなどがある。
+
+`Link` はGETなら実際の `href` を持つ `<a>` として使える。ただし非GETの `Link` は既定でbutton相当であり、no-JS mutation fallbackにはならない。zatudanのmutationは既にPOST中心なので、Inertiaでは `Link method="post"` ではなく `<Form method="post">` を使うほうがnative semanticsに近い。
+
+SSRは既定で無効。有効化は `INERTIA_SSR=true`。local developmentでは `npm run dev` 中にViteがon-demand renderし、productionでは `npm run build:ssr` の後 `node bootstrap/ssr/app.js` を別processで動かす。Go appは既定で `http://127.0.0.1:13714` のSSR serverへpage renderを依頼し、失敗時はCSRへfallbackする。framework deployment docsは Go binaryに加えて `public/`、`storage/`、必要なら `bootstrap/ssr/` を配置すると明記している。CSR-onlyの今回の実験では `INERTIA_SSR` を有効にせず、`build:ssr` / SSR server / `bootstrap/ssr/` は対象外とする。Go binary単体配布の問題は、SSR serverではなく `public/build` assetの扱いに限定して考える。
+
+### CSRF / validation / error
+
+frameworkの `ValidateCSRFToken` は `_token` form field、`X-CSRF-TOKEN` header、または `X-XSRF-TOKEN` headerを受ける。`XSRF-TOKEN` cookieはrefreshされ、cookieが暗号化されていてもサーバ側で処理される。zatudanは既にweb middlewareとしてCSRF validationを使っているので、Inertia formへ移ってもPOST routeの認証・CSRF modelは大きく変えなくてよい。
+
+validation失敗時はredirect backし、session flash経由でpage propsの `errors` に入る。`AllErrors` をtrueにするとfieldごとの全件、falseなら先頭エラー。既存UIがfieldごとに最初のエラー中心なら、初期はfalseのままでよい。
+
+CSRF token mismatchはframework v0.3.0では `403` `middleware.ErrCSRFTokenMismatch` になる。CSRF protectionは `inertia.Middleware` より前で失敗するため、そのままではbuilt-in 403 pageがInertia clientのmodalに表示される。framework docsは、Inertia visitだけredirect back + flash noticeへ変える `renderError`、またはclient側で `httpException` listenerを使う方法を示している。zatudanではsession CSRFを常時使うので、これはoptionalではなく移行タスクに入れるべき。
+
+### head
+
+`head` packageはInertiaでもserver側でhead metadataを組み立てる。root viewが `{{.Head}}` をrenderし、clientは `serverHead: true` でhead propsを反映する。partial reloadでは `head` propが省略されて既存headを維持する。`<Head><title>` を二重に使うとhydration後にserver titleを置き換えるので、title/description/OGの正はserver側 `head.Merge` に寄せるべき。
+
+## zatudanへ適用したときの設計
+
+## 1. 起動モードとroute配置
+
+最初から全routeを書き換えない。`routes.Web` 内でresourceごとに classic registration と Inertia registrationを切り替える。
+
+```go
+func Web(route *routing.Router, cfg *config.Config) {
+    registerShellAndCompatibility(route)
+    registerLabelsClassic(route)
+    registerDiscussionsClassic(route)
+    registerPullsClassic(route)
+
+    if frontendMode() == "inertia" {
+        registerAuthInertia(route)
+        registerWorkspacesInertia(route)
+        registerIssuesInertia(route)
+    } else {
+        registerAuthClassic(route)
+        registerWorkspacesClassic(route)
+        registerIssuesClassic(route)
+    }
+}
+```
+
+route path と `.Name(...)` は変えない。こうすると既存の `routepath`、redirect、test、CLI/API compatibilityを保ったまま、GET renderingだけ差し替えられる。同じmethod+pathを両方登録はできないので、runtimeに両方を同居させるのではなくstartup flagで選ぶ。
+
+`frontendMode` は `cmd/zatudan` / `bootstrap` のstartup contractに入れる。ただし実験初期だけなら環境変数 `ZATUDAN_FRONTEND=inertia` で十分。恒久機能にするかは実験後に決める。
+
+実験場所は、現状の方針どおり **このrepoで進める** のを既定にする。`go-spa-sample` のように別repoへ分ける案もあるが、目的が3系統の中間比較なら、同じaction/model/route/validationを共有できるこのrepo内実験のほうが差分を測りやすい。別repo化は、Inertia lineが大きく育ってclassic lineと依存関係が邪魔になった場合の退避先と考える。
+
+| 配置 | 利点 | 欠点 |
+|---|---|---|
+| このrepo + startup flag | action/model/POST/PRG/API compatibilityを直接共有でき、classicとのA/B比較がしやすい | 混在期間はview/React/test/buildの二重化がある |
+| このrepo内の書き換えbranch | runtime分岐を持たずシンプル | classicとの同時比較や段階rollbackがしにくい |
+| `go-spa-sample` 風の別repo | legacy資産に引っ張られずfrontendを作れる | backend/action/routeの複製か共有仕組みが必要で、「Inertiaだから既存server側を再利用できる」という検証自体がぼける |
+
+startup flag自体は比較のための実装手段なので、最終的にInertiaへ寄せる判断をした後は残さなくてよい。
+
+## 2. POST/PRGは最初は変えない
+
+InertiaはJSON APIを要求しない。既存の `Store`/`Update`/`Destroy` handlerは、通常formとInertia formの両方から同じPOST bodyを受けられる。成功時の `303 SeeOther` はInertia middlewareがvisit向けに調整し、通常ブラウザでは従来どおりPRGになる。
+
+したがって最初の変更はGET側だけでよい。
+
+```go
+func IndexInertia(r *lweb.Request) *lweb.Response {
+    page, err := listPage(r) // 既存query/filter/pagination/model assemblyを再利用
+    if err != nil {
+        return workspace.Error(err)
+    }
+    return inertia.RenderPage(toIssueIndexProps(r, page))
+}
+```
+
+問題は `listPage` がtemplate用の `layout.Base` や `template.HTML`、URL生成済み文字列、helper依存のview structを含むこと。そのままJSON化せず、Inertia専用DTOを作る。
+
+## 3. props DTOはtemplate view modelと分ける
+
+Goのencoding/jsonは `json` tagが無いexported fieldをGo名のまま出力する。既存view structや `pager.Pager` はtemplate向けなので、そのまま返すと `Page` のような大文字keyになり、template.HTMLや内部型も漏れやすい。Inertia専用にsnake_case/camelCaseを決めてDTOを作る。
+
+API/CLI compatibilityのwire contractとは別物なので、公開stable APIとして固定する必要はない。ただしReact側型と一致させるため、resourceごとにGo DTOとTS typeを近い形で管理する。
+
+```go
+type issueIndexPage struct {
+    Workspace workspaceProps `json:"workspace"`
+    Issues    []issueProps   `json:"issues"`
+    Filter    filterProps    `json:"filter"`
+    Pager     pagerProps     `json:"pager"`
+    URLs      issueIndexURLs `json:"urls"`
+}
+
+func (issueIndexPage) Component() string { return "Issues/Index" }
+```
+
+`Issue` / `Comment` model自体にもjson tagがあるが、browser UIに必要な computed値（`hidden`、`can_hide`、`formatted_time`、action URL）は入っていない。model直返しではなく、handlerまたはhandler近接のmapperでpropsへ変換する。markdownはHTML化せずsourceをpropsへ入れ、client rendererへ渡す。
+
+## 4. URLの渡し方を決める
+
+Reactから `routepath` は呼べない。URL生成をどこへ置くかは、Inertia化で最初に設計が必要な点のひとつ。
+
+### Laravel PHP側はZiggyよりWayfinder寄り
+
+レビューで指摘されたとおり、現在のLaravel PHP + Inertia ecosystemはZiggyよりWayfinder寄りに見える。一次情報で確認した差分は次。
+
+- Inertia v3 routing docsは、まず **server-sideでURLを生成してpropsへ入れる** 方法を示す。この例にはLaravel Go版もあり、`urls.Route` で `edit_url` / `create_url` をpropsへ入れている。
+- その後のclient-side helperは「**When using Laravel PHP**」という前提でWayfinderとZiggyを挙げている。Laravel Go向けhelperは示されていない。
+- WayfinderはLaravel official package（ただしbeta）で、Laravel PHPのrouter/controllerを解析し、import可能なtyped TypeScript functionsをbuild時生成する。starter kitsではすでに設定済みとInertia docsにも書かれている。
+- Wayfinderのgenerated functionは `{ url, method }` を返す。`@inertiajs/react` 3.11.0の `Link` / `Form` はこのUrlMethodPair shapeを直接受けられるので、Inertiaとの相性はよい。
+- ZiggyはTighten製で、named routesをruntimeのglobal `route()` helperから引く。type generationもあるが中心はroute名文字列とruntime config。route tableをclientへ出す量やtree-shakingの点ではWayfinderのほうが現代的。
+
+したがって「今はZiggyよりWayfinder」という認識はLaravel PHPでは妥当。ただしWayfinder本体はComposer/PHP artisan/Laravel PHP router introspectionに依存するので、Laravel for Goからそのまま使うことはできない。`laravel/go-framework` v0.3.0内にも `wayfinder` / `ziggy` の記述は見つからなかった。
+
+### zatudanでの選択肢
+
+1. **server生成URLをpropsへ入れる**。show/edit/delete/comment POST/pagination/preview/SSE endpointなどを入れる。正確で、route変更に強い。Inertia公式docsの第一選択肢であり、Laravel Goの例もある。rowごとのURLが多い一覧ではpayloadが増える。
+2. **route pattern manifestを共有しclientで埋める**。`/w/{workspace}/issues/{id}` のようなpatternを1回だけ送り、clientがplaceholder置換する。payloadは小さいが、URL生成ロジックがclientへ漏れる。
+3. **Wayfinder風のTS route helperをbuild時生成する**。`{url, method}` を返すtype-safe functionを生成すれば、Inertiaの `Link` / `Form` にそのまま渡せる。payloadは減り、importされないrouteはbundleへ入らない。ただしgenerator自体を作る必要がある。
+
+3は完全に不可能ではない。framework v0.3.0は `App.Routes()` を公開し、built-in `route:list --json` は `domain` / `methods` / `uri` / `name` / `handler` / `middleware` を返せる。URI中の `{workspace}` や `{id}` からTS parameter typeを `string | number` 程度で生成し、named routeごとに `resources/js/routes/...` へ関数を出すことはできる。`@inertiajs/react` が `{url,method}` を理解する以上、小さいzatudan独自generatorでも実用になる可能性はある。
+
+ただし現状のzatudanではそのまま `route:list --json` を使えない。`cmd/zatudan` が独自にflag/subcommandを処理し、`route:list` をLaravel consoleへ渡さないため、実際に試すとroute listではなくserverが起動した。generatorを本格化するなら、route tableをdumpする専用commandか、bootstrap内で `App.Routes()` からJSON/TSを出力する小さい仕組みが必要。`route:list --json` 自体も `web.Route.Fields` を出力していないので、model binding由来のparameter typeまでは取れない。
+
+初期実験は1を推奨する。zatudanの一覧は20件/ページで、URL文字列の重複よりroute誤りのほうが痛い。filter/tab/paginationのようなquery stringを伴うURLも、server側でcurrent queryを正しく合成できる1のほうが簡単である。vertical sliceでpayloadやDXの問題が見えたら、まず安定した単純リンクだけを3のWayfinder風generatorへ寄せ、全route manifest方式の2は採用しない。
+
+## 5. shared propsとlocale
+
+shared propsは少なくとも次を返す必要がある。
+
+- `auth.user`: `models.CurrentUser` の最小props
+- `locale`: `en` / `ja`
+- `status` / flash message
+- `urls`: logout、locale切替、workspaces rootなどlayout共通URL
+- `errors` はframeworkが追加するのでshareへ自前で入れない
+
+注意点はlocale。現在の `i18n.Localize` はroute middlewareで、`i18n.StateFrom(ctx)` をhandler/view向けに設定する。Inertia middlewareの `Share` はhandlerより前にpropsを組み立てるので、`StateFrom` に依存するとmiddleware順序の影響を受ける。`Share`では `uimessages.ResolveLocaleForRoute` を直接使うか、locale解決をInertia middlewareより前のweb middlewareへ移す。`?lang=` redirectとcookie設定の責務を二重化しないことが重要。
+
+React側のmessage catalogは、`go-spa-sample` の `web/src/i18n/en.ts` / `ja.ts` が近いが、そのままではない。go-spa版はmodule初期化で `localStorage` / `navigator` / `document` を触る。CSR-onlyならSSR unsafeさ自体は致命傷ではないが、serverが解決したlocaleとbrowser-local stateがずれる原因にはなる。message tableとformat関数は再利用候補、locale stateは `usePage().props.locale` から供給する形に作り直すほうがよい。
+
+## 6. markdown表示
+
+CSR-only決定により、ここは初期案の「server HTMLをpropsへ入れる」から **client-side markdown rendererを正にする** 方向へ変えるのが自然になった。CSRではSSR/HTML初期表示の利点を取らないので、serverがHTML文字列を返し続ける理由は薄い。server側が担うべきなのは、URL生成に必要なworkspace contextをpropsへ渡すことだけに近づく。
+
+現行 `support/markdown` が持つ semanticsは次。
+
+- goldmark GFM: table、strikethrough、task list、bare URL autolink
+- `goldmark-alert`: `> [!WARNING]` などのGitHub風alert
+- `html.WithHardWraps`: 単一改行を `<br>` として表示
+- raw HTML omission、dangerous URL scheme neutralization
+- workspace-awareな `#N` issue linkification。code span/blockや既存linkのlabelは書き換えない
+
+`go-spa-sample` は `react-markdown` + `remark-gfm` + alert extensionを使うが、`#N` linkificationを持たない。またunified/remark系は機能は広いがdependency surfaceが大きい。レビューで挙がった `@tanstack/markdown` を確認すると、こちらのほうがzatudanの小さいfrontend方針に合う可能性が高い。
+
+### TanStack Markdownで確認できたこと
+
+`@tanstack/markdown` 1.2.1の実packageとrepo docsを確認した。要点は次。
+
+- zero runtime dependencies。generated size reportではReact adapterがmin 17,847 bytes / gzip 6,998 bytes（React runtime除く）。callouts extensionはmin 506 bytes / gzip 335 bytes。
+- table、task list、strikethroughはbuilt-in。GitHub-style calloutはopt-in extension。bare HTTP(S) autolinkは `autolinksExtension()`。
+- raw HTMLはdefaultでescapeされ、`javascript:` / `vbscript:` / `file:` / dangerous `data:` URLは除去される。React rendererは通常のtext/elementを返し、`allowHtml`時だけ `dangerouslySetInnerHTML` を使う。
+- 完全なCommonMark/GFM conformanceはproject goalではない。特にautolinkは `www.`、email、full GFM autolinkを含まない。
+- soft newlineは `<br>` にならず、hard breakはbackslash newlineのみ。zatudanの `WithHardWraps` とはdefaultが違う。
+- alert outputのclassは `markdown-alert markdown-alert-warning`、`markdown-alert-title`、`markdown-alert-content` で、現行CSSが期待する名前とほぼ同じ。ただしgoldmark-alertが入れるSVG iconは無い。
+
+実際にnpm packageで試した出力でも、task list / strikethrough / alert / HTTP autolinkは動き、`line1\nline2` は `<br>` にならないことを確認した。
+
+### `#N` linkificationとhard wrapはextensionで作れる
+
+公式のextensions guideには、ほぼそのままissue reference用の `inlineParser` 例がある。zatudanではclientへworkspace slugを直接埋め込むより、serverが `routepath` で作った `issue_url_template`（例: `/w/default/issues/__ID__`）をpropsへ入れ、extension側は数値を置き換えるだけにすると、URL生成の正をserverへ残せる。extension hookはcode span、image alt text、link destinationでは実行されず、`inLink` ではskipできる。試作では次の形で `see #12` だけを `/w/default/issues/12` へlink化し、`` `#13` `` と `[#14](/already)` を保護できた。
+
+```ts
+const issueReferences = (issueURLTemplate: string): MarkdownExtension => ({
+  name: "issue-references",
+  inlineParser: {
+    markers: "#",
+    parse({ source, index, inLink }) {
+      if (inLink) return undefined
+      const before = index === 0 ? "" : source[index - 1]
+      if (before && /[\w#]/.test(before)) return undefined
+      const match = /^#([0-9]+)/.exec(source.slice(index))
+      if (!match) return undefined
+      return {
+        length: match[0].length,
+        node: {
+          type: "link",
+          href: issueURLTemplate.replace("__ID__", match[1]),
+          children: [{ type: "text", value: match[0] }],
+        },
+      }
+    },
+  },
+})
+```
+
+hard wrapも `transformInline` で実現できることを確認した。text nodeの `\n` を `break` nodeへ分割すれば、`line1\nline2` は `<p>line1<br>line2</p>` になる。
+
+```ts
+function hardwrapNodes(nodes: InlineNode[]): InlineNode[] {
+  return nodes.flatMap((node) => {
+    if (node.type === "text" && node.value.includes("\n")) {
+      return node.value.split("\n").flatMap((part, index, parts) => [
+        ...(part ? [{ type: "text", value: part } as const] : []),
+        ...(index < parts.length - 1 ? [{ type: "break" } as const] : []),
+      ])
+    }
+    if ("children" in node && ["strong", "emphasis", "strike", "link"].includes(node.type)) {
+      return [{ ...node, children: hardwrapNodes(node.children) }]
+    }
+    return [node]
+  })
+}
+
+const hardwraps: MarkdownExtension = {
+  name: "hardwraps",
+  transformInline: hardwrapNodes,
+}
+```
+
+実装時は型と再帰対象をTanStackのpublic ASTへ合わせて整える。少なくともextension API上は、goldmark `WithHardWraps` に近い表示を自作extensionで再現できる。
+
+### client-side化の影響
+
+client-side rendererを正にすると、次が変わる。
+
+- propsには `body_html` ではなくmarkdown sourceを入れる。
+- `MarkdownEditor` のpreviewはserver `/preview` を叩かず、同じReact markdown componentでlocal renderできる。`/preview` endpointは移行完了後に削除候補になる。
+- server CPUのmarkdown render costはbrowserへ移る。goldmark側のLRU cacheはInertia modeでは不要になる。
+- React componentはHTML injectionを持たない。`allowHtml` を有効にしなければ `dangerouslySetInnerHTML` を使わないので、server HTML props方式よりXSS境界が素直。
+- markdown rendererの配布はJS bundleへ入る。TanStackの実測sizeはunified/remark系より小さい。
+
+残る差分は次なので、byte-for-byteではなく「zatudanが必要とするcorpusでparityを取る」方針がよい。
+
+- raw HTML: goldmarkはomit、TanStackはescaped textとして表示する。完全parityが必要ならpreprocessまたはcustom extensionを検討するが、安全側の表示差として許容する判断もありえる。
+- autolink: TanStackはHTTP(S)中心で、`www.`やemailやfull GFM autolinkは対象外。zatudanの利用実態で不足ならここだけ別extensionか別libraryを検討する。
+- alert icon: class名は合うがSVG iconが無い。CSS pseudo-elementまたはcalloutをcustom component化して視覚parityを取る。
+- hard wrap / issue refs: custom extensionで再現できるが、nested inlineや既存link、code境界のregression testが必要。
+
+したがって、レビューでの「TanStack Markdownを使って全部client sideにするか」という方向は **CSR-only前提では有力で、この実験ではclient-side renderingを正にする** のがよい。server HTML propsは最終形ではなく、Strangler Fig的な移行期間とparity比較のためだけに残す。
+
+## 7. live updateの置き換え
+
+SSE endpointと `liveupdates.Hub` はHTML fragmentに依存しない。event payloadは `{kind,target,parent,seq}` のhintなので、そのままInertia clientで使える。残すのはSSE、消すのはfragment GETとDOM差し替え。
+
+```ts
+useLiveUpdates(eventsUrl, {
+  comment: () => router.reload({ only: ["issue", "comments"] }),
+  edit: () => router.reload({ only: ["issue", "comments"] }),
+  status: () => router.reload({ only: ["issue"] }),
+  remove: () => router.reload({ only: ["comments"] }),
+  resync: () => router.reload(),
+})
+```
+
+実装は上の直接対応ではなく、現在の `live-updates.js` とgo-spa `live-updates.ts` にある次の性質をReact hookへ移す必要がある。
+
+- visibilityがhiddenなら接続を閉じ、visible復帰でresyncする
+- event burstを250ms程度でcoalesceする
+- reconnect後はwhole/partial resyncする
+- `delete` hintはdetail pageからlistへ誘導する
+- 更新中にtextareaやmoderation `<details>` のdraftを消さない
+
+ReactではDOM replaceではなくreconciliationになるが、server propsを `value` にbindingしたcontrolled textareaはpartial reloadで入力途中を上書きしうる。comment/reply draftはserver propsと分離し、`defaultValue` + local state、または既存localStorage draft機構を正にする。`router.reload` の `preserveState` / `preserveScroll` の挙動をbrowser検証で確認してから決める。
+
+Inertia 3.11にはlive propsがあるが、framework docsどおりEcho/Reverbのようなtransportが必要。zatudanは既存SSEで足りるので、live propsは後の比較対象に留める。
+
+## 8. static JSの対応表
+
+| 現行JS | Inertia/Reactでの方向 |
+|---|---|
+| `partial-submit.js` | `<Form>` / `useForm` に置き換え。全mutation移行後に削除 |
+| `fragments.js` / fragment GET client | `router.reload({ only })` とReact renderingへ置き換え |
+| `live-updates.js` / `live-issues.js` / `live-list.js` | SSEを受けるReact hook + partial reload。SSE serverは残す |
+| `pagination-transition.js` | Inertia `<Link prefetch>` / client navigationへ置き換え。cross-document VT前提は消える |
+| `speculation-rules.json` | Inertia prefetchへ置き換え。JSONファイルは不要になる可能性 |
+| `markdown-editor.js` | `MarkdownEditor` React component。parity確立後はpreviewも同じclient rendererでlocal renderし、server `/preview` endpointは移行期間だけ再利用 |
+| `leave-guard.js` | Reactのdirty state + `beforeunload`/navigation guard。draft機構と統合設計が必要 |
+| `enter-submit.js` | MarkdownEditor内のkey handler |
+| `comment-submit-disabled.js` | `<Form processing>` stateによるdisable |
+| `form-errors.js` | `<Form>` slotの `errors` / `aria-invalid` / `data-error` へ再実装 |
+| `toast.js` / `announcer.js` | shared flash propsを監視するReact component。live region方針は維持 |
+| `copy-*.js` / `markdown-export.js` / `diff-collapse.js` 等 | 小さいReact component/hookへ移植 |
+| Invoker Commands `command`/`commandfor` によるconfirm dialog | Reactでは `<dialog>` stateかbutton eventで再実装。native属性利用はmodern-web-guidanceを再確認 |
+
+`X-Partial` はInertia requestでは送られないため、既存handlerの partial branchはInertia clientからは使われない。混在期間はclassic mode用に残り、全resource移行後に削除できる。
+
+## 9. CSP / asset / deployment
+
+現在のCSPは `script-src 'self'`、`connect-src 'self'` などを持つ。production buildならsame-originのVite assetは概ね合うが、開発時のVite dev server/HMR/react refreshは `localhost:5173` やinline/modulepreload関連の追加扱いが必要になる。framework vite docsはnonce middlewareの例を示しているが、zatudanでは開発とproductionでCSPを分けるほうが小さい。少なくとも実験中はconsoleのCSP errorをacceptanceに含める。
+
+deploymentは大きな論点。framework docsではbuild手順が `npm run build` + `go build` で、binaryの隣に `public/` と `storage/`、SSRなら `bootstrap/ssr/` を置く。CSR-onlyの今回の実験では `bootstrap/ssr/` とNode SSR serverは対象外だが、`public/` は残る。これは現行zatudanの「単一Go binaryにstatic/viewをembed」から外れる。`public/build` を `embed.FS` で配る独自adapterは考えられるが、framework標準の `vite` helperが期待するfile layoutやmanifest解釈を確認した上で、upstreamへfeature提案する価値がある領域。
+
+## 10. homemade storybook / component検証
+
+現行storybookはGo templateとminigoを中心にしているため、React page/componentをそのままrenderできない。Inertia移行後の検証ループは別途必要。
+
+実験初期の現実的な構成:
+
+- Go feature test: `AssertInertia("Issues/Index")` と `AssertProp` でcomponent名・props形状を確認。`AssertInertia` は対応する `resources/js/pages` fileの存在も確認する。
+- frontend static check: `npm run types:check`、`npm run check`、`npm run build`
+- component test: go-spaのvitest browser-mode patternを借りる。ただし `useState`禁止などgo-spa固有ruleをそのまま持ち込む必要はない。Inertia propsをfixture化してpresentational componentを先に検証する。
+- E2E: 実サーバを `-seed` で起動し、playwright-cliで navigation、validation error、SSE update、draft保持、CSP/console errorを確認。
+- React Storybookを入れるかは実験後。まずvitest + fixtureで十分かを見る。
+
+## 段階計画
+
+### Phase 0: Inertia shellだけを入れる
+
+目的はまだ画面を置き換えないこと。
+
+1. skeletonから `package.json`、`vite.config.ts`、`tsconfig*`、`resources/js/app.tsx`、`resources/views/app.html` をzatudanに合わせて導入する。Tailwindを入れるかは別判断。既存CSSを活かすなら最初はTailwindなしでもよい。
+2. `resources/js/pages/Error.tsx` と最小 `Layout` を作る。
+3. 移行済みroute専用groupへ `inertia.Middleware` を付ける形を作る。`RootID`は既定 `app` のまま。
+4. `.gitignore` に `node_modules/`、`public/build/`、`bootstrap/ssr/` を追加し、build artifactをcommitしない。
+5. `npm run build` と Go app起動でroot viewが落ちないことを確認する。
+
+### Phase 1: 小さい画面でprotocolを通す
+
+対象は login/register/logout、workspaces index/new/delete 程度。ここで次を確認する。
+
+- shared auth/locale/flash props
+- `<Form method="post">` から既存POSTへの到達
+- validation errorのredirect backとfield表示
+- CSRF token mismatch時のredirect back / notice recovery
+- title/head merge
+- Inertia asset version mismatch時のreload
+
+この段階ではまだ「Inertiaの価値」は薄い。protocolと配線の確認に留める。
+
+### Phase 2: issues vertical slice
+
+本丸。対象は issue list/detail/new/edit/delete、comment create/edit/hide/delete、status toggle、label選択、client-side markdown previewまで。`/preview` endpoint連携は移行期間の比較用で、最終形にはしない。
+
+初期scopeから外してよいのは discussionとpull。ただし次をacceptanceに入れる。
+
+- issue listのfilter/tab/paginationがURL共有可能
+- new/editのvalidation errorがfieldに出る
+- コメント投稿後に新commentへfocusまたはscrollし、announcerが読み上げる
+- version conflictが409として理解できる
+- SSE eventで他人のcommentがreloadされる
+- markdown previewとdraft restoreが壊れず、previewが表示本体と同じclient rendererを使う
+- JS無効環境はInertia modeの対象外であることが明示されている（CSR-only決定）
+
+ここまでで「fragment DOM差し替えよりReact propsのほうが簡単か」を初めて評価できる。
+
+### Phase 3: discussions/labels
+
+discussionはnested thread/reply/answer/moderationがあるため、comment tree DTO設計の難しさを測る。labelsは比較的単純だが、shared/workspace scope、color、kind、archiveのform UIが揃っている。
+
+この段階で `X-Partial` の大半が不要になる見通しを付ける。
+
+### Phase 4: pulls
+
+pullは最後。特に `pullfiles` はdiff parser、line number、side、row anchor、line comment form、open state、markdown preview、review comment hidden inputの組み合わせで、React化の最大コストになる。ここをPhase 2より前にやると、Inertia自体の評価前にUI移植で止まりやすい。
+
+### Phase 5: classic資産の削除判断
+
+全resourceを移行しても、すぐに削除しない。次を比較して判断する。
+
+- classic lineを残す理由: simple classical SSR / Laravel classical SSRとの比較baseline、storybook資産、検証容易性、単一binary運用。no-JS fallbackは今回の実験目的ではない。
+- classic lineを消す理由: template/React二重実装、validation props二重化、CSS/JS分岐、test二重化
+
+実験が成功しても、PR #166系のclassic lineを置き換えるか、Inertia lineを別ブランチ/別repoとして維持するかは別判断。現状はこのrepo内で進める前提を置き、`go-spa-sample` のように別repoへ分ける案は比較のための選択肢として残す。
+
+## go-spa-sampleから使えるもの / 使わないもの
+
+使えるもの:
+
+- SSE clientの考え方。hintは内容を持たず、`router.invalidate()` 相当の再取得だけを行う。Inertiaでは `router.reload({ only })` に置き換えられる。
+- visibility制御、tabごとの接続抑制、fatal close後のmanual reconnectといった運用知識。
+- Markdown component化と escaping/unsafe link方針の調査結果。renderer自体は `@tanstack/markdown` を第一候補とし、go-spaの `react-markdown` 構成は比較対象に留める。
+- i18n message table。CSR-onlyでもruntimeはserver解決localeを優先する形に作り直す。
+- vitest browser-modeによるcomponent-first検証の経験。
+
+そのまま使わないもの:
+
+- TanStack Routerのloader/action構成。Inertiaではserver handlerがpage propsを返し、client routerはInertiaが持つ。
+- `/api/v1` をbrowser frontendの正とする構成。InertiaはJSON API不要という点が利点なので、API client層をbrowser用に再導入しない。
+- `useState`禁止などgo-spa固有のReact rule。zatudanへ持ち込むなら別途決定が必要。
+- cookie/API token/proxy構成。Inertiaではsame-origin web sessionと既存CSRFをそのまま使う。
+
+比較として、go-spa版は「APIサーバ + client router」へ進む形、Inertia版は「server route/handler/validation/PRGを残したままcomponent化」する形。zatudanのAPI/CLI compatibility層を増やさず、React化だけ試すならInertiaのほうが差分は小さい。ただしfrontend build/runtimeとhtml/template検証資産の喪失は共通して大きい。
+
+## 実験で最初に作るReact component案
+
+`pages/` をresource別にし、component名はframework docsの `Users/Index` 形式に合わせる。
+
+```text
+resources/js/pages/
+  Auth/Login.tsx
+  Auth/Register.tsx
+  Workspaces/Index.tsx
+  Workspaces/Create.tsx
+  Workspaces/Delete.tsx
+  Issues/Index.tsx
+  Issues/Show.tsx
+  Issues/Create.tsx
+  Issues/Edit.tsx
+  Issues/Delete.tsx
+  Error.tsx
+```
+
+共通component:
+
+```text
+resources/js/components/
+  Layout.tsx
+  Markdown.tsx          # TanStack Markdown + zatudan extensions
+  MarkdownEditor.tsx
+  CommentList.tsx
+  LabelPicker.tsx
+  Pagination.tsx
+  Flash.tsx
+  ConfirmDialog.tsx
+```
+
+hooks:
+
+```text
+resources/js/hooks/
+  useLocale.ts
+  useMessages.ts
+  useLiveReload.ts
+  useLeaveGuard.ts
+```
+
+`useMessages` はmessage tableを直importしてもよいが、locale切替が全page propsを通るよう `usePage` からlocaleを読む。module scopeで `navigator` や `localStorage` を読まない。
+
+## Go側handlerの例（擬似コード）
+
+```go
+func IndexInertia(r *lweb.Request) *lweb.Response {
+    page, err := listPage(r)
+    if err != nil {
+        return workspace.Error(err)
+    }
+
+    props := issueIndexPage{
+        Workspace: workspacePropsFromModel(page.Workspace),
+        Issues:    issuePropsFromModels(r, page.Issues),
+        Filter:    filterPropsFromInput(page),
+        Pager:     pagerPropsFromPager(page.Pager),
+        URLs: issueIndexURLs{
+            Create:  routepath.MustPath(r, "issues.create", "workspace", page.Workspace.Slug),
+            Store:   routepath.MustPath(r, "issues.store", "workspace", page.Workspace.Slug),
+            Events:  routepath.MustPath(r, "issues.events", "workspace", page.Workspace.Slug),
+            Preview: i18n.StateFrom(r.Context()).PreviewURL,
+        },
+    }
+    return inertia.RenderPage(props)
+}
+```
+
+実装時は `routepath` helperをhandler内で多用しすぎないよう、mapper関数へ寄せる。`PreviewURL`のようにlocale state依存のURLはlocale middleware整理と一緒に扱う。
+
+## React formの例（擬似コード）
+
+```tsx
+<Form action={urls.store} method="post" resetOnSuccess>
+  {({ errors, processing }) => (
+    <>
+      <input type="hidden" name="version" value={issue?.version ?? 0} />
+      <label htmlFor="title">{m("issue_title")}</label>
+      <input id="title" name="title" defaultValue={issue?.title ?? ""} aria-invalid={!!errors.title} />
+      {errors.title && <p data-error>{errors.title}</p>}
+      <button disabled={processing}>{m("save")}</button>
+    </>
+  )}
+</Form>
+```
+
+`version` はoptimistic concurrency用。server側のsentinel errorや409 semanticsは既存POSTを再利用する限り変えない。draft keyは最初hidden inputで既存server cleanup cookieに合わせ、React側でlocalStorage cleanupを完結できるなら後でserver cookieを削除候補にする。
+
+## acceptance criteria
+
+Inertia実験を「成功した」と言うための最低条件:
+
+1. `ZATUDAN_FRONTEND=inertia` で起動し、issues vertical sliceがseedデータで操作できる。
+2. 通常ナビゲーションがfull reloadではなくInertia visitとして進む一方、URLは共有/ reload可能。
+3. validation errorが server-side localized messageでfieldに出る。
+4. SSE hintでcomments/issue stateが更新される。hidden tabで接続が閉じ、visible復帰でresyncする。
+5. markdown本文とpreviewが同じclient rendererで表示され、hard wrap、`#N` linkification、table/task/strike/alert/autolinkについてclassicとの差分がcorpus testで説明できる。
+6. no console error、no CSP violation。
+7. `go test ./tests/feature` に少なくとも `AssertInertia` / `AssertProp` を使う代表testが入り、`npm run types:check` / `npm run build` が通る。
+8. deployment差分が文書化される。CSR-onlyならSSR runtimeは不要なので、`public/` が必要なままか、embed化/upstream変更で単一binaryへ戻せるかを評価する。
+9. classic modeとの比較として、実装量・UI応答・test容易性・JS必須化の影響を評価した結論がdecisionsへ書ける。
+
+## 主なリスク
+
+- **no-JSとの矛盾**: CSR-onlyなのでInertia modeではno-JS form fallbackは失われる。これは解消するリスクではなく、今回受け入れるtrade-off。classic lineはfallback productではなく比較baselineとして扱い、残すかどうかはPhase 5で別判断とする。
+- **二重実装期間の長さ**: 全resource移行まで classic viewとReact componentを両方維持する必要がある。
+- **markdown parity**: `@tanstack/markdown` + custom extensionでhard wrapと `#N` linkificationを再現できる見通しはあるが、raw HTMLの扱い、`www.`/email autolink、alert iconなどgoldmarkとの差は残る。 corpus testなしに切り替えると表示後退を見落とす。
+- **draft/state消失**: partial reloadでtextareaや `<details>` のlocal stateを失うと、現行X-Partial版より退化する。
+- **asset deployment**: CSR-onlyでも `public/build` が必要なら、現在の単一binary配布哲学と衝突する。SSR serverは今回の要件ではない。
+- **storybook喪失**: homemade storybookの高速loopをそのまま使えない。
+- **i18n/catalog二重化**: Go struct catalogとTS catalogがずれる。長期的には生成または単一source化が必要。
+
+## 推奨する最初の合意事項
+
+実装を始める前に、次だけ決めておくと途中の分岐が少ない。
+
+1. ~~実験では **JS必須を許容する** か、それとも **no-JS mutation維持を必須** にするか~~ → **CSR-only（JS必須）と決定**。
+2. ~~Inertia実験はこのrepo内のmode切替で行うか、別repo/branchで大きく書き換えるか~~ → 現状は **このrepoで進める** 方針。`go-spa-sample` のように別repoへ分ける案は比較選択肢として残す。
+3. ~~markdownは初期 **server-rendered HTML props** でよいか~~ → **client-side renderingを正にする**。Strangler Fig的な移行期間だけGo側renderを併用し得るが、二重実装を長期化させない。
+4. `public/build` を持つ配備を許容し、単一binary復帰は後続課題にするか。
+5. 最初のvertical sliceを issues core まで含めるか。
+
+現在の推奨は、1はCSR-only決定済み、2はこのrepoで進める、3はTanStack Markdown中心のclient-side rendering、4は許容、5はissues coreまで含める、である。classic lineはno-JS fallbackとしてではなく、simple classical SSR / Laravel classical SSR / simple SPAと比較するためのbaselineとして扱う。
