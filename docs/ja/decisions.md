@@ -2021,3 +2021,7 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 ## page parsingのpublic helperは残さない（2026-12-10）
 
 - browser listのpage解析は `QueryInto` + validation rulesへ移ったため、manual `ParsePage` helperはproduction API surfaceに残さない。framework bindingへ移せないlegacy/API boundaryは各々のfrozen parserを持ち、shared pagerにはwindow/pagination adaptationだけを残す。
+
+## unconditional updateはbuilder automatic touchへ委譲する（2026-12-10）
+
+- title/body/category/reopenのような通常updateでは `updated_at` をactionで手動代入しない。`model.Builder.Update` がmodel metadataからtouchし、application clock/DB precisionも扱う。`closed_at` と同一instantが必要なclose/merge、status変更時だけtouchするconditional write、updated_atを触らないmerge lease、child created_atへ揃えるactivity bumpは例外として残す。

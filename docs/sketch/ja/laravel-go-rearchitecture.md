@@ -1522,3 +1522,6 @@ test専用 `WantsJapanese` exportを削除し、q-value table testを `support/u
 ## 実装ログ: legacy ParsePage helper の退役（2026-12-10）
 
 framework query binding移行後にunusedとなった `pager.ParsePage` を削除した。list feature testsを確認し、backend cleanupのみのため `make test-storybook` は省略した。
+## 実装ログ: simple model update の automatic touch 化（2026-12-10）
+
+issue/discussion/pullのunconditional updateとpull reopenから手動 `updated_at` を削除し、builder touchへ委譲した。edit/conflict/reopen feature testsを確認し、backend-only変更のため `make test-storybook` は省略した。

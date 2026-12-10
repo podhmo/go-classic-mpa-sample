@@ -3,7 +3,6 @@ package actions
 import (
 	"context"
 	"database/sql"
-	"time"
 
 	"go.laravel.com/db"
 	"go.laravel.com/model"
@@ -81,7 +80,6 @@ func UpdateDiscussion(ctx context.Context, id int64, input DiscussionInput) erro
 			"body":        input.Body,
 			"category_id": input.CategoryID,
 			"version":     db.Raw("version + 1"),
-			"updated_at":  time.Now().UTC(),
 		})
 		if err != nil {
 			return err

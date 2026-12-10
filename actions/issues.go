@@ -67,10 +67,9 @@ func UpdateIssue(ctx context.Context, id int64, input IssueInput) error {
 			query = query.Where("version", "=", input.ExpectedVersion)
 		}
 		affected, err := query.Update(ctx, db.Values{
-			"title":      input.Title,
-			"body":       input.Body,
-			"version":    db.Raw("version + 1"),
-			"updated_at": time.Now().UTC(),
+			"title":   input.Title,
+			"body":    input.Body,
+			"version": db.Raw("version + 1"),
 		})
 		if err != nil {
 			return err
@@ -112,8 +111,7 @@ func workspaceIssueQuery(wsID int64) *model.Builder[models.Issue] {
 func PatchIssue(ctx context.Context, wsID, id int64, patch IssuePatch) error {
 	return db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
 		values := db.Values{
-			"version":    db.Raw("version + 1"),
-			"updated_at": time.Now().UTC(),
+			"version": db.Raw("version + 1"),
 		}
 		if patch.Title != nil {
 			values["title"] = *patch.Title

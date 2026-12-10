@@ -87,10 +87,9 @@ func UpdatePull(ctx context.Context, id int64, in PullInput) error {
 			query = query.Where("version", "=", in.ExpectedVersion)
 		}
 		affected, err := query.Update(ctx, db.Values{
-			"title":      in.Title,
-			"body":       in.Body,
-			"version":    db.Raw("version + 1"),
-			"updated_at": time.Now().UTC(),
+			"title":   in.Title,
+			"body":    in.Body,
+			"version": db.Raw("version + 1"),
 		})
 		if err != nil {
 			return err
@@ -210,9 +209,8 @@ func ReopenPull(ctx context.Context, id int64) error {
 			Where("id", "=", id).
 			Where("status", "=", models.PullStatusClosed).
 			Update(ctx, db.Values{
-				"status":     models.PullStatusOpen,
-				"updated_at": time.Now().UTC(),
-				"closed_at":  nil,
+				"status":    models.PullStatusOpen,
+				"closed_at": nil,
 			})
 		if db.IsUniqueViolation(err) {
 			return ErrDuplicatePR
