@@ -1654,3 +1654,7 @@ discussion create/seedでload済みcategoryから `model.Associate` でbelongs_t
 ## 実装ログ: issue label filter の WhereRelationEq 化（2026-12-10）
 
 issue listのlabel id dropdown filterを `WhereHas` callbackから `WhereRelationEq` へ移した。multi-condition/scopeを持つlabel/author searchとnested write chainはcallbackへ残す判断をdecisionsへ記録した。`go test ./...` / `go vet ./...` / gofmt が通り、backend query整理のみのため `make test-storybook` は省略した。
+
+## 実装ログ: API token create の relationship ownership 化（2026-12-10）
+
+`User.APITokens` has_many metadataを追加し、API token発行のmanual `user_id` assignmentを `CreateRelated` へ移した。hash primary keyとinverse read pathを残す境界をdecisionsへ記録した。`go test ./...` / `go vet ./...` / gofmt が通り、backend write整理のみのため `make test-storybook` は省略した。

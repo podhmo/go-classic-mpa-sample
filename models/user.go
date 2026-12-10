@@ -19,6 +19,8 @@ type User struct {
 	LegacyPassword *string   `db:"password_hash" json:"-"`
 	RememberToken  *string   `json:"-"`
 	CreatedAt      time.Time `json:"created_at"`
+
+	APITokens []APIToken `json:"api_tokens,omitzero" model:"has_many"`
 }
 
 // UserNamed keeps rows owned by one exact login name. Password verification

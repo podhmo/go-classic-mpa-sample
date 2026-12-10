@@ -2206,3 +2206,8 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 
 - issue listのlabel dropdown filterはrelated labelの `id` equalityだけを持つexistence filterなので、`WhereHas` callbackを書かず `WhereRelationEq` へ寄せる。relationship経由のsingle-column predicateをframeworkの語彙で表し、callerはsubquery shapeを組み立てない。
 - free-text label searchのkind/case-insensitive name/visibility、author searchの `UserNamed` scope、discussion reply chainの `WhereBelongsTo` のように、複数条件やmodel scope/relationship ownershipを持つfilterは `WhereHas` callbackへ残す。`WhereRelationEq` はsingle equality専用へ限定する。
+
+## API token createはuser ownershipに置く（2026-12-10）
+
+- API tokenはuserがownするhas_many rowなので、child literalへ `user_id` を書かず `User.APITokens` relationship経由の `CreateRelated` で発行する。tokenのSHA-256 hashはcredential metadataのprimary keyでありrelationship keyではないので、child valuesへ明示する。
+- actionへ渡されるuser idのexistence contractは変えない。`CreateRelated` はparent keyを使うだけでparent rowを検証せず、schema foreign keyが最終防御である。token解決や管理一覧はinverse `APIToken.User` eager loadのままにし、forward relationshipをread pathへ無理に広げない。
