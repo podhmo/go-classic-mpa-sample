@@ -1519,3 +1519,6 @@ workspace scoped label insertを `Workspace.Labels` relationship経由へ移し�
 ## 実装ログ: Accept-Language parser ownership の shared 化（2026-12-10）
 
 test専用 `WantsJapanese` exportを削除し、q-value table testを `support/uimessages` owner testへ移した。package testsとclassic web testsを確認し、backend boundary整理のみのため `make test-storybook` は省略した。
+## 実装ログ: legacy ParsePage helper の退役（2026-12-10）
+
+framework query binding移行後にunusedとなった `pager.ParsePage` を削除した。list feature testsを確認し、backend cleanupのみのため `make test-storybook` は省略した。

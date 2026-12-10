@@ -2017,3 +2017,7 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 ## Accept-Language parserはshared internal detail（2026-12-10）
 
 - q-value解釈はproduction/frozen双方のlocale resolutionが使うshared semanticsだが、frozen webから呼ぶpublic APIではない。testだけの `WantsJapanese` exportとinternal wrapperを削除し、owner package内testへ移す。frozen webのcontract testはmiddleware/page挙動側で担保する。
+
+## page parsingのpublic helperは残さない（2026-12-10）
+
+- browser listのpage解析は `QueryInto` + validation rulesへ移ったため、manual `ParsePage` helperはproduction API surfaceに残さない。framework bindingへ移せないlegacy/API boundaryは各々のfrozen parserを持ち、shared pagerにはwindow/pagination adaptationだけを残す。

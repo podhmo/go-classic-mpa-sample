@@ -1,11 +1,7 @@
 // Package pager builds the small page window shared by server-rendered lists.
 package pager
 
-import (
-	"strconv"
-
-	"go.laravel.com/pagination"
-)
+import "go.laravel.com/pagination"
 
 const (
 	// DefaultListPerPage is the HTML list page size.
@@ -52,14 +48,6 @@ func New(page, totalPages int, pageURL func(int) string) Pager {
 		p.URLs = append(p.URLs, pageURL(i))
 	}
 	return p
-}
-
-func ParsePage(raw string) int {
-	page, err := strconv.Atoi(raw)
-	if err == nil && page > 0 {
-		return page
-	}
-	return 1
 }
 
 // ListPage normalizes browser list pagination into Laravel's pagination input
