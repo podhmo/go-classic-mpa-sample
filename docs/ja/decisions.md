@@ -2036,3 +2036,9 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 - register usernameは `model.Unique[models.User]`、discussion `category_id` は `model.Exists[models.DiscussionCategory]` をform validationに持つ。browser formでは無駄なhashingやaction突入前に同じlocalized messageを返せ、schemaのcollation/model metadataに存在確認を委譲できる。
 - action側の `ErrDuplicateName` / `ErrInvalidCategory` は残す。declarative ruleはpreflightなのでconcurrent writeのraceを止められず、CLI/APIは同じactionをdatabase-only contextから呼ぶ。sentinel errorをbrowser adapterがvalidation vocabularyへ写像する責務は変えない。
 - `label_id[]` には `rule.Each(model.Exists)` を適用しない。unknown/wrong-scope/archived labelを静かに落とすlegacy wire semanticsと衝突し、strict validationへ変わるためである。
+
+## label name uniquenessはscope-awareなpreflightとaction invariantに分ける（2026-12-10）
+
+- label create/updateのbrowser formでは `model.Unique[models.Label]` にkindとworkspace scopeを乗せる。createではarchived行を除外する。同名archived labelの再作成はduplicateではなくrestoreするlegacy contractなので、preflightでactive duplicateだけを早期に返し、restore pathはactionへ進める。
+- updateではkind/scopeをsubmitted hidden inputから信用せず、route modelが持つimmutableな値をruleへ渡し、自分自身を `Ignore` する。archived行を含めた全行のunique indexがwrite invariantなので、update側preflightはarchivedを除外しない。
+- `ErrDuplicateLabel` とunique constraint翻訳はactionに残す。form ruleはvalidation後のconcurrent writeやCLI/API呼び出しを守れないためである。

@@ -240,3 +240,7 @@ crafted inputを静かに落とすlegacy formでは、custom scalarの `Unmarsha
 ## database-backed validation ruleはwriteの正しさの境界ではない（2026-12-10）
 
 `model.Unique` / `model.Exists` はform preflightであり、validation後からwriteまでのraceは防げない。unique constraintや存在確認をaction側から削ると、CLI/APIやconcurrent requestでwire errorがconstraint violationへ漏れる。declarative ruleを足してもsentinel error翻訳は残す。逆にquiet filtering semanticsを持つlistへ `rule.Each(model.Exists)` を足すと、従来静かに落ちたcrafted inputがvalidation failureに変わる。
+
+## scoped uniquenessではimmutableなscopeをhidden inputから取らない（2026-12-10）
+
+edit formにhiddenで残るkind/scopeはwire compatibilityかもしれないが、write invariantの基準ではない。`model.Unique` のscope条件をsubmitted inputから組み立てるとcrafted requestが自分の衝突相手を見えなくし、false negative/positiveが生じる。updateではroute modelのimmutableなkind/scopeを使い、createのように「archived同名はrestoreする」例外がある場合だけarchivedを条件から外すなど、preflightとDB invariantの差を明示する。

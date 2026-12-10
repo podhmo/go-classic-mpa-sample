@@ -1531,3 +1531,6 @@ issue/discussion label inputを `QuietPositiveID` のsliceとしてbindし、dis
 ## 実装ログ: database-backed validation の declarative rule 化（2026-12-10）
 
 register usernameを `model.Unique`、discussion categoryを `model.Exists` で検証するようにした。action側のrace-safe sentinel errorとの分担と、quiet filteringなlabel inputへ適用しない理由をdecisions/pitfallsへ記録した。unknown categoryのfeature regressionを追加し、register/discussion validation testsを確認した。backend validationのみの変更でtemplate/CSSは触らないため `make test-storybook` は省略した。
+## 実装ログ: scoped label uniqueness の declarative rule 化（2026-12-10）
+
+label create/updateのduplicate preflightをkind/workspace scope付きの `model.Unique` へ移した。createのarchived restore例外、updateでimmutable kind/scopeをroute modelから使う理由、action側constraint翻訳を残す境界をdecisions/pitfallsへ記録した。duplicate update regressionを追加し、label create/update/restore/partial feature testsを確認した。template/CSSは変更していないため `make test-storybook` は省略した。

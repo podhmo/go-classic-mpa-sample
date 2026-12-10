@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"github.com/podhmo/go-classic-mpa-sample/models"
+	"go.laravel.com/model"
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
 	lweb "go.laravel.com/web"
@@ -41,7 +42,35 @@ type labelInput struct {
 	Scope   string `json:"scope"`
 	Version int64  `json:"version"`
 
-	lang string
+	lang             string
+	routeWorkspaceID int64
+	editing          bool
+	fixedKind        string
+	fixedWorkspaceID *int64
+	ignoreLabelID    int64
+}
+
+func (f *labelInput) uniqueNameRule() model.UniqueRule[models.Label] {
+	kind := f.Kind
+	var workspaceID *int64
+	if f.editing {
+		kind = f.fixedKind
+		workspaceID = f.fixedWorkspaceID
+	} else if f.Scope != "shared" {
+		id := f.routeWorkspaceID
+		workspaceID = &id
+	}
+
+	unique := model.Unique[models.Label]().
+		Where("kind", kind).
+		Where("workspace_id", workspaceID)
+	if !f.editing {
+		unique = unique.Where("archived", false)
+	}
+	if f.ignoreLabelID != 0 {
+		unique = unique.Ignore(f.ignoreLabelID)
+	}
+	return unique.Message(uimessages.MessageText(f.lang, "ErrLabelDup"))
 }
 
 func (f *labelInput) Rules() validation.Rules {
@@ -53,6 +82,7 @@ func (f *labelInput) Rules() validation.Rules {
 		rule.Field(&f.Name,
 			rule.Required.Message(uimessages.MessageText(f.lang, "NameRequired")),
 			rule.Max(inputlimits.MaxLabelNameRunes).Message(fmt.Sprintf(uimessages.MessageText(f.lang, "ErrTooLong"), uimessages.FieldLabel(f.lang, "name"), inputlimits.MaxLabelNameRunes)),
+			f.uniqueNameRule(),
 		),
 		rule.Field(&f.Color,
 			rule.Required.Message(uimessages.MessageText(f.lang, "ColorRequired")),
@@ -129,22 +159,18 @@ func createFormInvalid(r *lweb.Request, invalid *lweb.InputError, form labelInpu
 }
 
 func Store(r *lweb.Request) *lweb.Response {
-	form := labelInput{lang: i18n.StateFrom(r.Context()).Lang}
+	ws, err := workspace.FromRoute(r)
+	if err != nil {
+		return workspace.Error(err)
+	}
+	form := labelInput{lang: i18n.StateFrom(r.Context()).Lang, routeWorkspaceID: ws.ID}
 	if err := r.ValidateInto(&form); err != nil {
 		if invalid := partial.ValidationInputError(err); invalid != nil && partial.Wants(r) {
 			return createFormInvalid(r, invalid, form)
 		}
 		return lweb.Fail(err)
 	}
-	ws, err := workspace.FromRoute(r)
-	if err != nil {
-		return workspace.Error(err)
-	}
-	wsID := ws.ID
-	if form.Scope == "shared" {
-		wsID = 0
-	}
-	createWsID := wsID
+	createWsID := ws.ID
 	if form.Scope == "shared" {
 		createWsID = 0
 	}
@@ -207,7 +233,13 @@ func Update(r *lweb.Request) *lweb.Response {
 	if err != nil {
 		return workspace.Error(err)
 	}
-	form := labelInput{lang: i18n.StateFrom(r.Context()).Lang}
+	form := labelInput{
+		lang:             i18n.StateFrom(r.Context()).Lang,
+		editing:          true,
+		fixedKind:        page.Label.Kind,
+		fixedWorkspaceID: page.Label.WorkspaceID,
+		ignoreLabelID:    page.Label.ID,
+	}
 	if err := r.ValidateInto(&form); err != nil {
 		if res := partial.MissingVersionConflict(form.Version); res != nil {
 			return res

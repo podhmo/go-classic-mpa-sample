@@ -521,6 +521,17 @@ func TestLabelManagementUsesLaravelRoutes(t *testing.T) {
 	if updated.Name != "migration-renamed" || updated.Color != "#abcdef" {
 		t.Fatalf("updated label = %+v", updated)
 	}
+	client.Create(factories.Label.For("workspace", ws), func(label *models.Label) {
+		label.Name = "collision"
+		label.Color = "#654321"
+	})
+	client.From(editURL).Post(editURL, url.Values{
+		"name":    {"collision"},
+		"color":   {"#abcdef"},
+		"kind":    {models.LabelKindIssue},
+		"version": {"2"},
+	}).AssertRedirectBackWithErrors("name").
+		AssertSee("A label with this name already exists in that scope.")
 
 	client.WithoutRedirects().Post(fmt.Sprintf("/w/default/labels/%d/archive", shared.ID), url.Values{
 		"archived": {"bogus"},

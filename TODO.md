@@ -12,6 +12,7 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
 
 ## To Be Implemented
 
+- [x] **scoped label uniqueness validation**: label create/updateのactive duplicate preflightをscope/kindを考慮した `model.Unique` へ寄せる。create時のarchived restore例外とupdate時のimmutable kind/scope、race-safeなaction sentinel errorの分担をdecisions/pitfallsへ記録する。
 - [x] **declarative database validation rules**: register username uniquenessとdiscussion category existenceを `model.Unique` / `model.Exists` へ寄せ、race-safeなaction側sentinel errorとの分担をdecisionsへ記録する。quiet filteringが必要なlabel idには適用しない。
 - [x] **form input typed binding boundary**: issue/discussion formの `label_id[]` quiet filteringとdiscussion replyの `thread_id` parsingがLaravel Go binder/validationへ移せるか検証する。移せる部分だけ型付きbindingへ寄せ、invalid静默dropやtextarea error付け替えなどproduction wire semanticsに必要なadapterはdecisions/pitfallsへ明記する。候補は `docs/sketch/ja/laravel-go-rearchitecture.md` のframework binding移行ログの続き。
 - [x] **API/CLI compatibility package boundary narrowing**: `/api/v1` machine compatibilityをproduction implementation、frozen wire contract、classic store adapter、future `routes/api.go` ownershipへ分ける。現状の依存分類は `docs/ja/decisions.md` の「API/CLI compatibility package boundary」参照。
