@@ -43,6 +43,13 @@ func (PullRequest) TableName() string { return "pull_requests" }
 // Open reports whether the pull accepts comments and a merge.
 func (p PullRequest) Open() bool { return p.Status == PullStatusOpen }
 
+// PullRequestOpen keeps rows in the mutable open state. Closed and merged
+// remain ordinary status filters because callers use them as list values or
+// transition sources rather than as the shared capability predicate.
+func PullRequestOpen(q *model.Builder[PullRequest]) *model.Builder[PullRequest] {
+	return q.WhereEq("status", PullStatusOpen)
+}
+
 // PullRequestMergeLeaseInactive keeps rows whose merge reservation lease is
 // absent or expired at at. Status and reservation-token ownership stay outside
 // the scope because callers combine them differently.

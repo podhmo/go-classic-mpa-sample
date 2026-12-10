@@ -36,7 +36,7 @@ func filteredPulls(f ListFilter) *model.Builder[models.PullRequest] {
 	query := pullQuery()
 	switch f.Status {
 	case "", models.PullStatusOpen:
-		query = query.WhereEq("status", models.PullStatusOpen)
+		query = query.Scope(models.PullRequestOpen)
 	case "all":
 	case models.PullStatusClosed, models.PullStatusMerged:
 		query = query.WhereEq("status", f.Status)

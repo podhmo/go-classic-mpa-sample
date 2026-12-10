@@ -165,7 +165,7 @@ func ClosePullRecord(ctx context.Context, id int64, headSHA, mergeBaseSHA string
 		now := time.Now().UTC()
 		affected, err := model.Query[models.PullRequest]().
 			WhereEq("id", id).
-			WhereEq("status", models.PullStatusOpen).
+			Scope(models.PullRequestOpen).
 			Scope(models.PullRequestMergeLeaseInactive(now)).
 			Update(ctx, db.Values{
 				"status":         models.PullStatusClosed,
@@ -283,7 +283,7 @@ func reserveMerge(ctx context.Context, id int64) (int64, error) {
 	token := tokenN.Int64() + 1
 	affected, err := model.Query[models.PullRequest]().
 		WhereEq("id", id).
-		WhereEq("status", models.PullStatusOpen).
+		Scope(models.PullRequestOpen).
 		Scope(models.PullRequestMergeLeaseInactive(now)).
 		Update(ctx, db.Values{"merge_token": token, "merge_expires_at": now.Add(mergeLease), "updated_at": db.Raw("updated_at")})
 	if err != nil {
@@ -316,7 +316,7 @@ func releaseMerge(ctx context.Context, id int64, token int64) error {
 func markMergedWithReservation(ctx context.Context, id int64, info PullMergeInfo, token int64) error {
 	return db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
 		now := time.Now().UTC()
-		query := model.Query[models.PullRequest]().WhereEq("id", id).WhereEq("status", models.PullStatusOpen)
+		query := model.Query[models.PullRequest]().WhereEq("id", id).Scope(models.PullRequestOpen)
 		if token > 0 {
 			query = query.WhereEq("merge_token", token)
 		} else {

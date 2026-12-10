@@ -2115,3 +2115,8 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 
 - `LabelVisibleInWorkspace` のような `.Scope` 専用parameterized scopeでは、本体にORがあっても手動 `WhereGroup` を入れない。`Builder.Scope` がscope追加分を外側queryから括弧で隔離するため、二重groupingを避けてownershipをframeworkへ一元化する。
 - この判断は `.Scope` を通さずbuilderへ直接ORを書く特殊caseには適用しない。production queryに残る直接ORはraw search expressionの内側など、すでに1つのraw predicateとして括弧を持つものだけである。
+
+## pull openはcapability predicateとしてmodel scopeに置く（2026-12-10）
+
+- open状態は「commentやmergeを受け付けるmutable state」というcapabilityなので `PullRequestOpen` scopeへ置き、close/reserve/merge/list defaultで共有する。これはrow method `Open` と同じ定数を見るquery側の語彙であり、status列を呼び出し側で繰り返さない。
+- closed/mergedは汎用scopeへしない。closedはreopenのtransition sourceとして一度だけ使われ、closed/mergedはlist filterのwire valueでもあるため、shared capability predicateではない。error classificationで既存rowのstatusを見る分岐もquery scopeの対象外である。
