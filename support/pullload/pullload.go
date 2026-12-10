@@ -49,12 +49,8 @@ func filteredPulls(f ListFilter) *model.Builder[models.PullRequest] {
 // ListPullRequests reads one browser list page plus the total before
 // pagination, with authors eager-loaded through the production model.
 func ListPullRequests(ctx context.Context, f ListFilter) ([]*models.PullRequest, int, error) {
-	query := filteredPulls(f)
-	if f.Sort == "oldest" {
-		query = query.Oldest("created_at").Oldest("id")
-	} else {
-		query = query.Latest("created_at").Latest("id")
-	}
+	query := filteredPulls(f).
+		Scope(models.PullRequestActivityOrder(f.Sort))
 	result, err := query.Paginate(ctx, pager.ListPage(f.Page, f.PerPage))
 	if err != nil {
 		return nil, 0, err

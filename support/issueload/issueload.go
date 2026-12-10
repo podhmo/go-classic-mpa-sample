@@ -181,11 +181,7 @@ func ListIssues(ctx context.Context, wsID int64, f ListFilter) ([]*models.Issue,
 		WithQuery("labels", func(q *model.Builder[models.Label]) *model.Builder[models.Label] {
 			return q.OrderBy("name")
 		})
-	if f.Sort == "oldest" {
-		query = query.Oldest("created_at").Oldest("id")
-	} else {
-		query = query.Latest("created_at").Latest("id")
-	}
+	query = query.Scope(models.IssueActivityOrder(f.Sort))
 	result, err := query.Paginate(ctx, pager.ListPage(f.Page, f.PerPage))
 	if err != nil {
 		return nil, 0, err

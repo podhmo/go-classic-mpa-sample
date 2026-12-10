@@ -84,12 +84,8 @@ func filteredDiscussions(wsID int64, f ListFilter) *model.Builder[models.Discuss
 // ListDiscussions reads one browser list page with category/author/labels and
 // the answer existence aggregate eager-loaded, plus the total before pagination.
 func ListDiscussions(ctx context.Context, wsID int64, f ListFilter) ([]*models.Discussion, int, error) {
-	query := filteredDiscussions(wsID, f)
-	if f.Sort == "oldest" {
-		query = query.Oldest("created_at").Oldest("id")
-	} else {
-		query = query.Latest("created_at").Latest("id")
-	}
+	query := filteredDiscussions(wsID, f).
+		Scope(models.DiscussionActivityOrder(f.Sort))
 	result, err := query.Paginate(ctx, pager.ListPage(f.Page, f.PerPage))
 	if err != nil {
 		return nil, 0, err

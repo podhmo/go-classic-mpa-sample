@@ -2160,3 +2160,9 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 
 - `CreateLabel` のlookup attributesはkind/name/workspace_id、create-only valuesはcolor/archivedとする。workspace_idはnullable ownershipを含むlabel identityの一部なので、shared/workspaceの分岐を `CreateRelated` へ分けず、`FirstOrCreate` のattributesへ統一する。
 - `FirstOrCreate` はunique index前提のrace-safeなframework vocabularyなので、手動のread-then-createを置き換える。archived rowを新しいcolorで復活させる処理はlookup-or-createではなくdomain state transitionなので、created=falseの後にexplicit updateとして残す。
+
+## user-selectable activity orderingはmodel scopeに置く（2026-12-10）
+
+- issue/discussion/pull listで共有するnewest/oldest orderingとid tie-breakerは `IssueActivityOrder` / `DiscussionActivityOrder` / `PullRequestActivityOrder` scopeへ置く。sortはユーザー指定のread model orderingであり、paginationの安定性まで含めて呼び出し側で複写しない。
+- fixed chronological eager loadingは対象外とする。comment/threadの固定表示順はユーザー選択ではなくprojectionの一部なので既存の `Oldest` chainingを残す。frozen classic comparison storeもproduction query vocabularyの移行対象ではない。
+- 共通実装はunexported generic helperへ置き、exported scopeはmodel別に分ける。Goのtype parameterは `created_at` / `id` columnの存在を証明しないため、generic scopeを直接公開して任意modelへ適用できる形にはしない。

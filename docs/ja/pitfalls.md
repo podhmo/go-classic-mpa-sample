@@ -276,3 +276,7 @@ edit formにhiddenで残るkind/scopeはwire compatibilityかもしれないが�
 ## FirstOrCreateはlookup attributesを覆うunique indexが前提（2026-12-10）
 
 `FirstOrCreate` はinsert競合をunique violationから既存rowへ読み替えることでrace-safeにする。したがってlookup attributesとDB unique indexがずれると、競合時にduplicate errorへ落ちたり別rowを読んだりする。labelはnullable `workspace_id` をshared sentinelへ写す `COALESCE(workspace_id, 0)` 付きunique indexがkind/name/workspace identityを覆っているから使える。lookup-or-create後のrestore/updateまで `FirstOrCreate` に押し込まず、domain state transitionはexplicit writeへ残す。
+
+## generic query scopeはschema適合を型で証明しない（2026-12-10）
+
+`func scope[T any](...) func(*model.Builder[T]) ...` の形は複数modelで重複を消せるが、`T` に `created_at` や `id` があることまでは型検査できない。exported generic scopeのままだと、存在しないcolumnを持つmodelへ適用しても実行時SQLまで気付けない。共有実装はunexported generic helperへ閉じ、exported APIはmodel別scopeにして適用先を明示する。

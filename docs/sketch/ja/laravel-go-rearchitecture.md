@@ -1618,3 +1618,7 @@ pull merge releaseとreservation付きmerge completionに重複していたmerge
 ## 実装ログ: label create の FirstOrCreate 化（2026-12-10）
 
 `CreateLabel` の手動read-then-createを `model.FirstOrCreate` へ置き換え、kind/name/workspace_idをlookup identity、color/archivedをcreate-only valuesへ分けた。archived label restoreをexplicit updateとして残す判断と、unique index前提の落とし穴をdecisions/pitfallsへ記録した。`go test ./...` / `go vet ./...` / gofmt が通り、backend write整理のみのため `make test-storybook` は省略した。
+
+## 実装ログ: activity sort ordering の model scope 化（2026-12-10）
+
+issue/discussion/pull listに重複していたnewest/oldest orderingとid tie-breakerをmodel別activity order scopeへ集約した。fixed chronological eager loadingとfrozen classic comparison storeを対象外にする判断、およびgeneric scopeのschema適合限界をdecisions/pitfallsへ記録した。`go test ./...` / `go vet ./...` / gofmt が通り、backend query整理のみのため `make test-storybook` は省略した。
