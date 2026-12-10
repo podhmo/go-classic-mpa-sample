@@ -2067,3 +2067,8 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 
 - list sort、issue/pull timeline、discussion thread/reply、API token listのように `created_at` の新旧が意味を持つorderingでは `OrderBy`/`OrderByDesc` の機械的な方向指定より `Latest`/`Oldest` を使う。list pageやtimelineの表示順は変えない。
 - deterministic pagination/timelineに必要なid tie-breakも同じ方向を明示するため `Latest("id")` / `Oldest("id")` で続ける。label nameなどchronologicalでないorderingは `OrderBy` のまま残す。
+
+## 存在確認だけならExistsを使う（2026-12-10）
+
+- optimistic-concurrency failure後のmissing/conflict判定、answer targetのthread ownership確認、API token有無、master/demo seedingのempty判定のように presence だけが必要なqueryは `Count`/`First` ではなく `Exists` に寄せる。not-foundやversion conflictのerror contractは変えない。
+- workspace削除制限のように件数そのものが意味を持つ箇所は `Count`、update対象やcategory formatのようにrow内容が必要な箇所は `First`/`Find` のまま残す。

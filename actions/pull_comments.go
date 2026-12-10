@@ -158,11 +158,11 @@ func UpdatePRComment(ctx context.Context, prID, commentID int64, body string, ex
 			return err
 		}
 		if affected == 0 {
-			exists, err := pullCommentQuery(prID).Where("id", "=", commentID).Count(ctx)
+			exists, err := pullCommentQuery(prID).Where("id", "=", commentID).Exists(ctx)
 			if err != nil {
 				return err
 			}
-			if exists == 0 {
+			if !exists {
 				return sql.ErrNoRows
 			}
 			if expectedVersion > 0 {

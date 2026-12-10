@@ -92,8 +92,7 @@ func DeleteAPITokenByID(ctx context.Context, hash string) error {
 
 // HasAPITokens reports whether any per-user API token exists.
 func HasAPITokens(ctx context.Context) (bool, error) {
-	count, err := model.Query[models.APIToken]().Count(ctx)
-	return count > 0, err
+	return model.Query[models.APIToken]().Exists(ctx)
 }
 
 // UserByName resolves one login name for local token administration.

@@ -34,11 +34,11 @@ func UpdateDiscussionThread(ctx context.Context, discussionID, threadID int64, b
 			return err
 		}
 		if affected == 0 {
-			exists, err := discussionThreadQuery(discussionID).Where("id", "=", threadID).Count(ctx)
+			exists, err := discussionThreadQuery(discussionID).Where("id", "=", threadID).Exists(ctx)
 			if err != nil {
 				return err
 			}
-			if exists == 0 {
+			if !exists {
 				return sql.ErrNoRows
 			}
 			if expectedVersion > 0 {
@@ -126,11 +126,11 @@ func UpdateDiscussionReply(ctx context.Context, discussionID, threadID, commentI
 			return err
 		}
 		if affected == 0 {
-			exists, err := discussionReplyQuery(discussionID, threadID, commentID).Count(ctx)
+			exists, err := discussionReplyQuery(discussionID, threadID, commentID).Exists(ctx)
 			if err != nil {
 				return err
 			}
-			if exists == 0 {
+			if !exists {
 				return sql.ErrNoRows
 			}
 			if expectedVersion > 0 {

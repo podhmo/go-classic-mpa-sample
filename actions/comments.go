@@ -60,11 +60,11 @@ func UpdateComment(ctx context.Context, issueID, commentID int64, body string, e
 			return err
 		}
 		if affected == 0 {
-			exists, err := issueCommentQuery(issueID).Where("id", "=", commentID).Count(ctx)
+			exists, err := issueCommentQuery(issueID).Where("id", "=", commentID).Exists(ctx)
 			if err != nil {
 				return err
 			}
-			if exists == 0 {
+			if !exists {
 				return sql.ErrNoRows
 			}
 			if expectedVersion > 0 {

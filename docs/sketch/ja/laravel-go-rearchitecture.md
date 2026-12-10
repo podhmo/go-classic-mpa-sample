@@ -1549,3 +1549,6 @@ visible label name lookupのworkspace-own-first orderingを `(workspace_id IS NU
 ## 実装ログ: created_at ordering の Latest/Oldest 化（2026-12-10）
 
 issue/pull/discussion list sort、comment/thread/reply timeline、API token listの `created_at` orderingをframeworkの `Latest`/`Oldest` へ移し、id tie-breakとwire sort contractは変えない。label nameのようなchronologicalでないorderingは `OrderBy` に残す判断をdecisionsへ記録した。backend query整理のみのため `make test-storybook` は省略した。
+## 実装ログ: existence probe の Exists 化（2026-12-10）
+
+optimistic-concurrency failure後のmissing/conflict判定、answer target ownership確認、API token有無、master/demo seedingのempty判定を `Count`/`First` から `Exists` へ移した。workspace削除制限のようなcardinality queryと、更新対象やformat確認にrow内容が必要な `First`/`Find` は残す判断をdecisionsへ記録した。`go test ./...` が通り、backend query整理のみのため `make test-storybook` は省略した。

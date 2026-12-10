@@ -31,21 +31,21 @@ type seedCategory struct {
 // internally so this production corpus can remain model-owned.
 func seedDemoModels(ctx context.Context) error {
 	return db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
-		issues, err := model.Query[models.Issue]().Count(ctx)
+		hasIssues, err := model.Query[models.Issue]().Exists(ctx)
 		if err != nil {
 			return err
 		}
-		if issues == 0 {
+		if !hasIssues {
 			if err := seedIssuesAndLabelsModels(ctx); err != nil {
 				return err
 			}
 		}
 
-		categories, err := model.Query[models.DiscussionCategory]().Count(ctx)
+		hasCategories, err := model.Query[models.DiscussionCategory]().Exists(ctx)
 		if err != nil {
 			return err
 		}
-		if categories == 0 {
+		if !hasCategories {
 			for _, c := range seedCategoryRows {
 				category := models.DiscussionCategory{Name: c.Name, Slug: c.Slug, Description: c.Description, Format: c.Format}
 				if err := model.Create(ctx, &category); err != nil {
@@ -54,11 +54,11 @@ func seedDemoModels(ctx context.Context) error {
 			}
 		}
 
-		discussions, err := model.Query[models.Discussion]().Count(ctx)
+		hasDiscussions, err := model.Query[models.Discussion]().Exists(ctx)
 		if err != nil {
 			return err
 		}
-		if discussions == 0 {
+		if !hasDiscussions {
 			if err := seedDiscussionsModels(ctx); err != nil {
 				return err
 			}

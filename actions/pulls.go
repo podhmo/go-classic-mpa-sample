@@ -95,11 +95,11 @@ func UpdatePull(ctx context.Context, id int64, in PullInput) error {
 			return err
 		}
 		if affected == 0 {
-			exists, err := model.Query[models.PullRequest]().Where("id", "=", id).Count(ctx)
+			exists, err := model.Query[models.PullRequest]().Where("id", "=", id).Exists(ctx)
 			if err != nil {
 				return err
 			}
-			if exists == 0 {
+			if !exists {
 				return sql.ErrNoRows
 			}
 			if in.ExpectedVersion > 0 {

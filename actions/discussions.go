@@ -85,11 +85,11 @@ func UpdateDiscussion(ctx context.Context, id int64, input DiscussionInput) erro
 			return err
 		}
 		if affected == 0 {
-			exists, err := model.Query[models.Discussion]().Where("id", "=", id).Count(ctx)
+			exists, err := model.Query[models.Discussion]().Where("id", "=", id).Exists(ctx)
 			if err != nil {
 				return err
 			}
-			if exists == 0 {
+			if !exists {
 				return sql.ErrNoRows
 			}
 			if input.ExpectedVersion > 0 {

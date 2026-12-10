@@ -86,12 +86,14 @@ func SetThreadAnswer(ctx context.Context, discussionID, threadID int64, answer b
 		if err != nil {
 			return err
 		}
-		if _, err := discussionThreadQuery(discussionID).
+		exists, err := discussionThreadQuery(discussionID).
 			Where("id", "=", threadID).
-			First(ctx); db.IsNotFound(err) {
-			return sql.ErrNoRows
-		} else if err != nil {
+			Exists(ctx)
+		if err != nil {
 			return err
+		}
+		if !exists {
+			return sql.ErrNoRows
 		}
 		if answer && category.Format != models.DiscussionFormatQA {
 			return ErrNotAnswerable

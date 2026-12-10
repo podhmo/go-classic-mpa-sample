@@ -41,11 +41,11 @@ var All = []laravel.Seeder{
 // corpus; seeders are the production owner.
 func EnsureMasterData(ctx context.Context) error {
 	return db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
-		workspaces, err := model.Query[models.Workspace]().Count(ctx)
+		hasWorkspaces, err := model.Query[models.Workspace]().Exists(ctx)
 		if err != nil {
 			return err
 		}
-		if workspaces == 0 {
+		if !hasWorkspaces {
 			workspace := &models.Workspace{Slug: models.DefaultWorkspaceSlug, Name: models.DefaultWorkspaceSlug, Description: "Default workspace."}
 			if err := model.Create(ctx, workspace); err != nil {
 				return err
@@ -61,11 +61,11 @@ func EnsureMasterData(ctx context.Context) error {
 			}
 		}
 
-		categories, err := model.Query[models.DiscussionCategory]().Count(ctx)
+		hasCategories, err := model.Query[models.DiscussionCategory]().Exists(ctx)
 		if err != nil {
 			return err
 		}
-		if categories != 0 {
+		if hasCategories {
 			return nil
 		}
 		for _, category := range masterCategories {

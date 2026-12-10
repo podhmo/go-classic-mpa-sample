@@ -128,11 +128,11 @@ func PatchIssue(ctx context.Context, wsID, id int64, patch IssuePatch) error {
 			return err
 		}
 		if affected == 0 {
-			exists, err := workspaceIssueQuery(wsID).Where("id", "=", id).Count(ctx)
+			exists, err := workspaceIssueQuery(wsID).Where("id", "=", id).Exists(ctx)
 			if err != nil {
 				return err
 			}
-			if exists == 0 {
+			if !exists {
 				return sql.ErrNoRows
 			}
 			if patch.ExpectedVersion > 0 {
