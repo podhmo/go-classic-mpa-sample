@@ -1537,3 +1537,6 @@ label create/updateのduplicate preflightをkind/workspace scope付きの `model
 ## 実装ログ: machine datetime の Laravel view date 化（2026-12-10）
 
 issue/discussion/pullの `<time datetime>` を `.Format` method直呼びからframeworkの `date` functionへ移した。localizedな人間向け表示は `fmtTime` に残す判断をdecisionsへ記録した。focused list/detail feature testsと `make test-storybook` を確認した。
+## 実装ログ: label workspace visibility の model scope 化（2026-12-10）
+
+shared-or-own workspace label条件を `LabelVisibleInWorkspace` parameterized scopeへ集約し、label picker/route lookup/issue search/link replacementから `.Scope` で使うようにした。kind/archivedをscopeへ入れない理由をdecisionsへ記録した。label visibility/search/link retentionのfocused feature testsを確認し、backend query整理のみのため `make test-storybook` は省略した。

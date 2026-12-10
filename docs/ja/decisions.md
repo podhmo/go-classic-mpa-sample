@@ -2047,3 +2047,8 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 
 - `<time datetime>` のmachine-readable値はview内のGo method直呼びではなくframeworkの `date` functionでformatする。これはpresentation helperであり、storage timezoneやapplication clockの読み方を変えない。
 - 人間向け表示はlocalizedな `fmtTime` のまま残す。`date` のdefault formatや `forHumans` はzatudanのlocale文言/absolute timestamp contractと一致しないため、machine datetimeだけを対象にする。
+
+## label visibilityはmodel scopeに置く（2026-12-10）
+
+- shared master labelかそのworkspace自身のlabelかという条件は `models.LabelVisibleInWorkspace` のparameterized scopeへ集約する。picker、route lookup、issue searchのlabel filter、link replacementで同じownership semanticsを使い、query構築場所ごとのOR/group写し間違いを防ぐ。
+- kindとarchivedはscopeへ入れない。label管理ではarchived included/excludedを切り替え、link replacementではactiveだけを必要とし、issue searchではkindが固定など、呼び出し側で組合せが違うためである。scopeはworkspace visibilityだけに閉じる。

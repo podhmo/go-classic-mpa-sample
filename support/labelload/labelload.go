@@ -19,9 +19,7 @@ func Visible(ctx context.Context, wsID int64, kind string, archived bool) ([]*mo
 	labels, err := model.Query[models.Label]().
 		Where("kind", "=", kind).
 		Where("archived", "=", archived).
-		WhereGroup(func(q *model.Builder[models.Label]) *model.Builder[models.Label] {
-			return q.WhereNull("workspace_id").OrWhere("workspace_id", "=", wsID)
-		}).
+		Scope(models.LabelVisibleInWorkspace(wsID)).
 		OrderBy("name").
 		Get(ctx)
 	if err != nil {
@@ -39,9 +37,7 @@ func Visible(ctx context.Context, wsID int64, kind string, archived bool) ([]*mo
 // archived included.
 func FromRouteVisible(r *lweb.Request, wsID int64) (*models.Label, error) {
 	label, err := model.Query[models.Label]().
-		WhereGroup(func(q *model.Builder[models.Label]) *model.Builder[models.Label] {
-			return q.WhereNull("workspace_id").OrWhere("workspace_id", "=", wsID)
-		}).
+		Scope(models.LabelVisibleInWorkspace(wsID)).
 		FromRoute(r, "id")
 	if db.IsNotFound(err) {
 		return nil, sql.ErrNoRows
@@ -71,9 +67,7 @@ func ByName(ctx context.Context, wsID int64, kind, name string) (*models.Label, 
 		Where("archived", "=", false).
 		Where("kind", "=", kind).
 		Where("name", "=", name).
-		WhereGroup(func(q *model.Builder[models.Label]) *model.Builder[models.Label] {
-			return q.WhereNull("workspace_id").OrWhere("workspace_id", "=", wsID)
-		}).
+		Scope(models.LabelVisibleInWorkspace(wsID)).
 		OrderByRaw("(workspace_id IS NULL), id").
 		First(ctx)
 	if db.IsNotFound(err) {
