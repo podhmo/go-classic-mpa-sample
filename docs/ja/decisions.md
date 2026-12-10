@@ -2145,3 +2145,8 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 
 - label create/link validation/picker/search/demo seedingで繰り返されるkind equalityは `LabelOfKind` parameterized scopeへ置く。kindはissue/discussionどちらのlabel identityかを表す語彙なので、呼び出し側でcolumn名を繰り返さない。
 - active/visibility/workspace ownershipとは合成しない。管理画面のdynamic archived filterやcross-workspace visibilityはcallerごとの組合せとして残す。`model.UniqueRule.Where("kind", kind)` はvalidation ruleの制約APIであってmodel builder scopeを受け取れないため、form preflightでは直接条件を残す。
+
+## merge reservation ownershipはmodel scopeに置く（2026-12-10）
+
+- merge releaseとreservation付きmerge completionで共有する `merge_token` equalityは `PullRequestMergeReservationOwnedBy` parameterized scopeへ置く。tokenは「このmerge ownerがreservationを持つ」というownership predicateなので、呼び出し側でcolumn名を複写しない。
+- open statusやinactive leaseとは合成しない。releaseはownershipだけを見て冪等に解放し、tokenless merge completionだけがinactive leaseを必要とする。失敗時に既存rowの `MergeToken` / `MergeExpiresAt` を見るerror classificationはquery predicateではないためscopeの対象外とする。

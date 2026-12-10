@@ -308,7 +308,7 @@ func reserveMerge(ctx context.Context, id int64) (int64, error) {
 func releaseMerge(ctx context.Context, id int64, token int64) error {
 	_, err := model.Query[models.PullRequest]().
 		WhereEq("id", id).
-		WhereEq("merge_token", token).
+		Scope(models.PullRequestMergeReservationOwnedBy(token)).
 		Update(ctx, db.Values{"merge_token": nil, "merge_expires_at": nil, "updated_at": db.Raw("updated_at")})
 	return err
 }
@@ -318,7 +318,7 @@ func markMergedWithReservation(ctx context.Context, id int64, info PullMergeInfo
 		now := time.Now().UTC()
 		query := model.Query[models.PullRequest]().WhereEq("id", id).Scope(models.PullRequestOpen)
 		if token > 0 {
-			query = query.WhereEq("merge_token", token)
+			query = query.Scope(models.PullRequestMergeReservationOwnedBy(token))
 		} else {
 			query = query.Scope(models.PullRequestMergeLeaseInactive(now))
 		}

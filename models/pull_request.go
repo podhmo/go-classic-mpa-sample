@@ -59,6 +59,15 @@ func PullRequestMergeLeaseInactive(at time.Time) func(*model.Builder[PullRequest
 	}
 }
 
+// PullRequestMergeReservationOwnedBy keeps rows whose merge reservation token
+// belongs to the current merge owner. Open state and lease expiry stay outside
+// the scope because release and merge completion combine them differently.
+func PullRequestMergeReservationOwnedBy(token int64) func(*model.Builder[PullRequest]) *model.Builder[PullRequest] {
+	return func(q *model.Builder[PullRequest]) *model.Builder[PullRequest] {
+		return q.WhereEq("merge_token", token)
+	}
+}
+
 // PullRequestTitleOrBodyContains keeps rows whose title or body contains term
 // using SQLite's ASCII-only lower semantics. Builder.Scope groups
 // the OR.

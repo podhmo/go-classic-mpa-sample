@@ -1606,3 +1606,7 @@ issue/discussion/pull detail loader、nested comment/thread read、discussion de
 ## 実装ログ: label kind predicate の model scope 化（2026-12-10）
 
 label create/link validation/picker/search/demo seedingに重複していたkind equalityを `LabelOfKind` parameterized scopeへ集約した。active/visibilityと合成しない判断、およびvalidation rule APIへmodel scopeを渡せない境界をdecisionsへ記録した。`go test ./...` / `go vet ./...` / gofmt が通り、backend query整理のみのため `make test-storybook` は省略した。
+
+## 実装ログ: merge reservation ownership predicate の model scope 化（2026-12-10）
+
+pull merge releaseとreservation付きmerge completionに重複していたmerge_token ownership equalityを `PullRequestMergeReservationOwnedBy` parameterized scopeへ集約した。open status/inactive leaseとの合成をcallerへ残す判断と、error classificationを対象外にする境界をdecisionsへ記録した。`go test ./...` / `go vet ./...` / gofmt が通り、backend write整理のみのため `make test-storybook` は省略した。
