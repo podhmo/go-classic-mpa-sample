@@ -105,7 +105,7 @@ func discussionReplyQuery(discussionID, threadID, commentID int64) *model.Builde
 	return model.Related[models.DiscussionComment](&models.DiscussionThread{ID: threadID}, "comments").
 		WhereEq("id", commentID).
 		WhereHas("thread", func(q *model.Builder[models.DiscussionThread]) *model.Builder[models.DiscussionThread] {
-			return q.WhereEq("discussion_id", discussionID)
+			return q.WhereBelongsTo("discussion", &models.Discussion{ID: discussionID})
 		})
 }
 

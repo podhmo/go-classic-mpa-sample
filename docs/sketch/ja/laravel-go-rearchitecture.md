@@ -1634,3 +1634,7 @@ workspace delete/support lookup/demo seedingに重複していたexact `workspac
 ## 実装ログ: loaded parent activity bump の model.Update 化（2026-12-10）
 
 issue/pull comment作成、discussion post/reply作成、answer移動で、存在確認にload済みのparent modelへ `model.Update` を使い、builderのmanual id equalityを削除した。child `created_at` に揃えるtimestampやanswer移動のexplicit clockはvaluesに残し、conditional status/optimistic concurrency/merge lease/multi-row writeはbuilderへ残す境界をdecisions/pitfallsへ記録した。`go test ./...` / `go vet ./...` / gofmt が通り、backend write整理のみのため `make test-storybook` は省略した。
+
+## 実装ログ: discussion reply parent predicate の WhereBelongsTo 化（2026-12-10）
+
+discussion reply write chainでthreadがdiscussionへ属することを確認する `discussion_id` equalityを `WhereBelongsTo` へ移し、foreign key名をrelationship metadataへ委譲した。rootのthread/comment scopeとmissing error翻訳はactionへ残す判断をdecisionsへ記録した。`go test ./...` / `go vet ./...` / gofmt が通り、backend query整理のみのため `make test-storybook` は省略した。

@@ -2181,3 +2181,8 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 
 - issue/pull comment作成、discussion post/reply作成、answer移動ではparent rowを存在確認のために既にload済みなので、builderへ同じid equalityを再記述せず `model.Update` でexplicit `updated_at` を書く。parent identityはmodel key metadataへ委譲しつつ、child `created_at` へ揃えるactivity timestamp contractはvaluesで明示する。
 - conditional status write、optimistic concurrency、merge lease、multi-row answer clearのように、predicateやrows affected、atomic expression自体がcontractであるwriteはbuilder `Update` に残す。`model.Update` はdirty checking付きのsingle-model writeなので、writeの発生そのものが必要な用途へ広げない。
+
+## nested write chainのparent equalityはWhereBelongsToに置く（2026-12-10）
+
+- discussion reply write scopeはrootをthreadの `comments` relationshipで絞り、さらにそのthreadがdiscussionへ属することを `WhereHas` で確認する。その内部の `discussion_id` equalityは `WhereBelongsTo("discussion", ...)` へ寄せ、foreign key名をmodel metadataから引く。
+- `WhereBelongsTo` はthread→discussionのowner参照だけを述べる。discussion/thread/reply chain全体の存在確認、id条件、missing error翻訳はactionのnested write scopeに残し、relationship metadataへ過剰に畳まない。
