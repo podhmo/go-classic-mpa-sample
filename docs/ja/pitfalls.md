@@ -288,3 +288,7 @@ edit formにhiddenで残るkind/scopeはwire compatibilityかもしれないが�
 ## route key scopeはFromRouteの代わりではない（2026-12-10）
 
 workspace slugのようなroute keyをmodel scopeへ集めても、route parameter readをそのscopeへ置き換えてはいけない。`FromRoute` はroute key解釈とmissing route modelのerror semanticsを持ち、`RouteKeyName` に従う。scopeはrouteを持たないexplicit identity readのcolumn複写を消すだけで、id readの `Find` やroute bindingの `FromRoute` と役割が違う。
+
+## model.Updateはdirty valueをSQLへ送らない（2026-12-10）
+
+`model.Update` はmodelの現在値と同じvalueだけならquery自体をskipする。timestampを同じ値へ更新しても外部から見える値が変わらないactivity bumpでは問題ないが、「writeを発生させる」こと自体やrows affected、conditional predicate、hook/eventの発火がcontractになるwriteには使えない。そういったwriteはbuilder `Update` かexplicit transaction queryへ残す。

@@ -131,7 +131,7 @@ func CreatePRComment(ctx context.Context, prID int64, in PullCommentInput, autho
 		if err := model.CreateRelated(ctx, &pull, "comments", comment); err != nil {
 			return nil, err
 		}
-		if _, err := model.Query[models.PullRequest]().WhereEq("id", prID).Update(ctx, db.Values{"updated_at": comment.CreatedAt}); err != nil {
+		if err := model.Update(ctx, &pull, db.Values{"updated_at": comment.CreatedAt}); err != nil {
 			return nil, err
 		}
 		if err := RecordChange(ctx, liveupdates.Change{Topic: liveupdates.PullRequestTopic(prID), Kind: liveupdates.KindComment, Target: comment.ID}); err != nil {

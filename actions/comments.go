@@ -33,7 +33,7 @@ func CreateComment(ctx context.Context, issueID int64, body string, authorID int
 		if err := model.CreateRelated(ctx, &issue, "comments", comment); err != nil {
 			return nil, err
 		}
-		if _, err := model.Query[models.Issue]().WhereEq("id", issueID).Update(ctx, db.Values{"updated_at": comment.CreatedAt}); err != nil {
+		if err := model.Update(ctx, &issue, db.Values{"updated_at": comment.CreatedAt}); err != nil {
 			return nil, err
 		}
 		if err := RecordChange(ctx, liveupdates.Change{Topic: liveupdates.IssueTopic(issueID), Kind: liveupdates.KindComment, Target: comment.ID}); err != nil {

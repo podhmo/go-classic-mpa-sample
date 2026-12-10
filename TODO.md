@@ -12,6 +12,7 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
 
 ## To Be Implemented
 
+- [x] **parent activity bump model write**: issue/discussion/pull comment作成やanswer移動で既にload済みのparent rowをbuilder id updateではなく `model.Update` でtouchし、conditional/atomic writeとの分担をdecisions/sketchへ記録する。
 - [x] **label workspace visibility model scope**: shared-or-own workspace label条件の重複を `models.Label` のparameterized scopeへ集約し、label picker/route lookup/search filter/link replacementから `.Scope` で使う。visibility semanticsとarchived/kind条件の分担をdecisions/sketchへ記録する。
 - [x] **template machine datetime formatting**: production viewsの `<time datetime>` 生成をGo method直呼びからLaravel viewの `date` functionへ寄せ、human表示のlocalized `fmtTime` との分担をdecisions/sketchへ記録する。見た目とwire文字列は変えず、template変更なので `make test-storybook` を実行する。
 - [x] **scoped label uniqueness validation**: label create/updateのactive duplicate preflightをscope/kindを考慮した `model.Unique` へ寄せる。create時のarchived restore例外とupdate時のimmutable kind/scope、race-safeなaction sentinel errorの分担をdecisions/pitfallsへ記録する。

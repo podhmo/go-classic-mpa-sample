@@ -2176,3 +2176,8 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 
 - workspace delete/support lookup/demo seedingで共有するexact `workspaces.slug` equalityは `WorkspaceWithSlug` parameterized scopeへ置く。slugはworkspaceのpublic identityなので、non-route lookupの呼び出し側でcolumn名を複写しない。
 - 前段の「slug readはexplicit equality」は、slugをprimary keyのように `Builder.Find` へ寄せないという意味であり、column名の複写を残す意味ではない。route parameter readは引き続き `FromRoute`、id readは `Find`、routeを持たないexplicit slug readだけがこのscopeを使う。
+
+## loaded parent activity bumpはmodel.Updateに置く（2026-12-10）
+
+- issue/pull comment作成、discussion post/reply作成、answer移動ではparent rowを存在確認のために既にload済みなので、builderへ同じid equalityを再記述せず `model.Update` でexplicit `updated_at` を書く。parent identityはmodel key metadataへ委譲しつつ、child `created_at` へ揃えるactivity timestamp contractはvaluesで明示する。
+- conditional status write、optimistic concurrency、merge lease、multi-row answer clearのように、predicateやrows affected、atomic expression自体がcontractであるwriteはbuilder `Update` に残す。`model.Update` はdirty checking付きのsingle-model writeなので、writeの発生そのものが必要な用途へ広げない。
