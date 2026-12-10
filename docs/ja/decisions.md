@@ -2221,3 +2221,8 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 
 - auto-increment idはこのappではinsertion orderの surrogate keyなので、「最初に永続化されたrowを選ぶ」意味を持つid昇順は `Oldest("id")` へ寄せる。seed workspace fallbackはcanonicalな最古workspaceを選び、label name lookupはworkspace/shared preferenceのあとで最古duplicateをdeterministicに選ぶ。
 - name/slugのlexical ordering、test fixtureやUI snapshotのように単なる出力安定化だけのorderingは `OrderBy` のままにする。`Oldest` は年代順の意味を読者へ伝える用途に限定し、全てのascending idへ機械的に広げない。
+
+## sibling fixture batch createはCreateManyRelatedに置く（2026-12-10）
+
+- demo seedingで同一parent配下のhomogeneous child rowsは、parent keyを個別loopへ複写せず `CreateManyRelated` へ寄せる。issue comments、discussion threads、thread repliesではchild sliceの順序がそのtable内のinsert orderなので、batch化してもper-table ID順は変わらない。thread idは成功後のcopybackを使ってreplyのparentへ渡す。
+- batch化によりthread群のinsertがreply群より先へまとまるが、異なるtable間のinsert interleavingはproduct contractではない。fixed timestamp、label `Attach`、category association、parent aggregate自体のper-row create/activity計算はそれぞれfixture contractやownershipが異なるので、このsliceへ混ぜない。

@@ -12,6 +12,7 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
 
 ## To Be Implemented
 
+- [x] **seed sibling batch ownership**: demo seedingで同一parent配下のhomogeneous child rows（issue comments、discussion threads/replies）を `CreateManyRelated` へ寄せ、cross-table insert groupingとfixture timestamp/ID contractの境界をdecisions/sketchへ記録する。
 - [x] **id oldest ordering vocabulary**: production queryでid昇順が「最も古いrowを選ぶ」意味を持つseed workspace fallbackとlabel duplicate tiebreakを `Oldest("id")` へ寄せ、単なるdeterministic/test orderingとの境界をdecisions/sketchへ記録する。
 - [x] **label workspace visibility ownership**: `LabelVisibleInWorkspace` のworkspace-owned側equalityを `OrWhereBelongsTo` へ寄せ、shared NULL predicateだけはrelationship外条件として残す境界をdecisions/sketchへ記録する。
 - [x] **api token ownership create**: API token発行で手書きしている `user_id` を `User.APITokens` relationship + `CreateRelated` へ寄せ、hash primary keyとuser existence contractの分担をdecisions/sketchへ記録する。

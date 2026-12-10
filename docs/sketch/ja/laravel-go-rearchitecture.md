@@ -1666,3 +1666,7 @@ issue listのlabel id dropdown filterを `WhereHas` callbackから `WhereRelatio
 ## 実装ログ: surrogate key ordering の Oldest 化（2026-12-10）
 
 seed workspace fallbackとlabel duplicate tiebreakでid昇順が「最も古いrowを選ぶ」意味を持つ2箇所を `Oldest("id")` へ移した。lexical orderingやtest-only deterministic orderingへ広げない判断をdecisionsへ記録した。`go test ./...` / `go vet ./...` / gofmt が通り、backend query整理のみのため `make test-storybook` は省略した。
+
+## 実装ログ: seed sibling rows の CreateManyRelated 化（2026-12-10）
+
+demo seedingのissue comments、discussion threads、thread repliesをparent配下のbatch createとして `CreateManyRelated` へ移した。cross-table insert groupingをcontractにしない境界とcopyback mutationの落とし穴をdecisions/pitfallsへ記録した。`go test ./...` / `go vet ./...` / gofmt が通り、backend seed write整理のみのため `make test-storybook` は省略した。

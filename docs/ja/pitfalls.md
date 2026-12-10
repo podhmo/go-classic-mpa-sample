@@ -293,9 +293,9 @@ workspace slugのようなroute keyをmodel scopeへ集めても、route paramet
 
 `model.Update` はmodelの現在値と同じvalueだけならquery自体をskipする。timestampを同じ値へ更新しても外部から見える値が変わらないactivity bumpでは問題ないが、「writeを発生させる」こと自体やrows affected、conditional predicate、hook/eventの発火がcontractになるwriteには使えない。そういったwriteはbuilder `Update` かexplicit transaction queryへ残す。
 
-## CreateManyへpackage-level fixture sliceをそのまま渡さない（2026-12-10）
+## CreateMany/CreateManyRelatedへpackage-level fixture sliceをそのまま渡さない（2026-12-10）
 
-`model.CreateMany` は成功時に各elementへ採番idやtimestampを書き戻す。`masterCategories` のようなpackage-level fixture sliceをそのまま渡すとglobal definitionがcreated row stateで汚染され、別DBや別testでpre-keyed modelを使い回す原因になる。rollback時に元sliceが保護される挙動と混同せず、insertだけの用途でも入力sliceをcopyして渡す。
+`model.CreateMany` / `model.CreateManyRelated` は成功時に各elementへ採番idやtimestampを書き戻す。`masterCategories` のようなpackage-level fixture sliceをそのまま渡すとglobal definitionがcreated row stateで汚染され、別DBや別testでpre-keyed modelを使い回す原因になる。rollback時に元sliceが保護される挙動と混同せず、insertだけの用途でも入力sliceをcopyして渡す。nested fixtureで採番idが必要な場合も、copybackされたlocal sliceをその場で使い回すだけに留める。
 
 ## CreateRelatedはparentの永続化を証明しない（2026-12-10）
 

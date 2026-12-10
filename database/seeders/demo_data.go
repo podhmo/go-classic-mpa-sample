@@ -142,11 +142,12 @@ func seedIssuesAndLabelsModels(ctx context.Context) error {
 				return err
 			}
 		}
+		comments := make([]models.Comment, 0, len(si.comments))
 		for _, c := range si.comments {
-			comment := models.Comment{Body: c.body, CreatedAt: seedModelTime(now, c.age)}
-			if err := model.CreateRelated(ctx, &issue, "comments", &comment); err != nil {
-				return err
-			}
+			comments = append(comments, models.Comment{Body: c.body, CreatedAt: seedModelTime(now, c.age)})
+		}
+		if err := model.CreateManyRelated(ctx, &issue, "comments", comments); err != nil {
+			return err
 		}
 	}
 	return nil
@@ -190,20 +191,24 @@ func seedDiscussionsModels(ctx context.Context) error {
 		if err := model.CreateRelated(ctx, workspace, "discussions", &discussion); err != nil {
 			return err
 		}
+		threads := make([]models.DiscussionThread, 0, len(sd.threads))
 		for _, seedThread := range sd.threads {
-			thread := models.DiscussionThread{
+			threads = append(threads, models.DiscussionThread{
 				IsAnswer:  seedThread.isAnswer,
 				Body:      seedThread.body,
 				CreatedAt: seedModelTime(now, seedThread.age),
-			}
-			if err := model.CreateRelated(ctx, &discussion, "threads", &thread); err != nil {
-				return err
-			}
+			})
+		}
+		if err := model.CreateManyRelated(ctx, &discussion, "threads", threads); err != nil {
+			return err
+		}
+		for i, seedThread := range sd.threads {
+			comments := make([]models.DiscussionComment, 0, len(seedThread.comments))
 			for _, seedComment := range seedThread.comments {
-				comment := models.DiscussionComment{Body: seedComment.body, CreatedAt: seedModelTime(now, seedComment.age)}
-				if err := model.CreateRelated(ctx, &thread, "comments", &comment); err != nil {
-					return err
-				}
+				comments = append(comments, models.DiscussionComment{Body: seedComment.body, CreatedAt: seedModelTime(now, seedComment.age)})
+			}
+			if err := model.CreateManyRelated(ctx, &threads[i], "comments", comments); err != nil {
+				return err
 			}
 		}
 	}
