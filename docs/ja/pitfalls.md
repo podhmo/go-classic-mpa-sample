@@ -244,3 +244,7 @@ crafted inputを静かに落とすlegacy formでは、custom scalarの `Unmarsha
 ## scoped uniquenessではimmutableなscopeをhidden inputから取らない（2026-12-10）
 
 edit formにhiddenで残るkind/scopeはwire compatibilityかもしれないが、write invariantの基準ではない。`model.Unique` のscope条件をsubmitted inputから組み立てるとcrafted requestが自分の衝突相手を見えなくし、false negative/positiveが生じる。updateではroute modelのimmutableなkind/scopeを使い、createのように「archived同名はrestoreする」例外がある場合だけarchivedを条件から外すなど、preflightとDB invariantの差を明示する。
+
+## Builder Increment/Decrementはautomatic touchを伴う（2026-12-10）
+
+`model.Builder.Increment` / `Decrement` は1カラムのatomic counter updateに見えるが、実装は `Update` wrapperなのでmodelに `UpdatedAt` fieldがあれば `updated_at` も自動で触る。merge leaseのように `updated_at` を明示的に触らないwriteや、close/mergeのように他列と同じatomic UPDATEへconditional timestampを載せるwriteへは使えない。zatudanの `version + 1` は多くがoptimistic-concurrency条件付きの複数列updateなので、単純counter化できない箇所では `db.Raw` が残る。

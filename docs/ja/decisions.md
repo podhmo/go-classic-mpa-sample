@@ -2081,4 +2081,9 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 ## 固定equality predicateはWhereEqに置く（2026-12-10）
 
 - production query builderでoperatorが常に `=` のpredicateは `Where`/`OrWhere` のoperator文字列を繰り返さず `WhereEq`/`OrWhereEq` を使う。model queryだけでなく `sqlite_master` のようなplain table queryでも、同じframework vocabularyを使う。
-- `<=`/`>` の範囲比較、substring search、conditional CASE、aliased correlated EXISTSのようにexact equivalentのないpredicateやexpressionはraw/operator formのまま残す。このsliceはSQLの意味やrows affected contractを変えない。
+- substring search、conditional CASE、aliased correlated EXISTSのようにexact equivalentのないpredicateやexpressionはraw/operator formのまま残す。このsliceはSQLの意味やrows affected contractを変えない。範囲比較は次sliceでcomparison helperへ寄せる。
+
+## 単純comparison predicateはcomparison helperへ置く（2026-12-10）
+
+- production query builderでoperatorが常に `<` / `>` / `<=` / `>=` のpredicateは、operator文字列を繰り返さず `WhereGt`/`WhereLt`/`WhereLe`/`OrWhereLe` などのcomparison helperを使う。merge lease expiryとchange feed pagination/purgeのSQL意味やrows affected contractは変えない。
+- `db.Query` と `model.Builder` の両方に同じhelperがあるため、plain table queryへも同じ方針を適用できる。conditional CASE、column increment、substring search、aliased correlated EXISTSのように単純comparisonでは表せないexpressionはraw/operator formのまま残す。

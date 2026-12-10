@@ -45,7 +45,7 @@ func LatestChangeSeq(ctx context.Context) (int64, error) {
 // in-process sequence assigned on publish.
 func ListChanges(ctx context.Context, after int64) ([]liveupdates.Change, error) {
 	rows, err := model.Query[models.Change]().
-		Where("seq", ">", after).
+		WhereGt("seq", after).
 		OrderBy("seq").
 		Get(ctx)
 	if err != nil {
@@ -60,7 +60,7 @@ func ListChanges(ctx context.Context, after int64) ([]liveupdates.Change, error)
 
 // PurgeChanges deletes change rows recorded before before.
 func PurgeChanges(ctx context.Context, before time.Time) error {
-	_, err := model.Query[models.Change]().Where("created_at", "<", before.UTC()).Delete(ctx)
+	_, err := model.Query[models.Change]().WhereLt("created_at", before.UTC()).Delete(ctx)
 	return err
 }
 
