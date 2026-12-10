@@ -82,9 +82,9 @@ func CreatePull(ctx context.Context, in PullInput, authorID int64, pin func(prID
 // semantics and records the detail invalidation hint atomically.
 func UpdatePull(ctx context.Context, id int64, in PullInput) error {
 	return db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
-		query := model.Query[models.PullRequest]().Where("id", "=", id)
+		query := model.Query[models.PullRequest]().WhereEq("id", id)
 		if in.ExpectedVersion > 0 {
-			query = query.Where("version", "=", in.ExpectedVersion)
+			query = query.WhereEq("version", in.ExpectedVersion)
 		}
 		affected, err := query.Update(ctx, db.Values{
 			"title":   in.Title,
@@ -95,7 +95,7 @@ func UpdatePull(ctx context.Context, id int64, in PullInput) error {
 			return err
 		}
 		if affected == 0 {
-			exists, err := model.Query[models.PullRequest]().Where("id", "=", id).Exists(ctx)
+			exists, err := model.Query[models.PullRequest]().WhereEq("id", id).Exists(ctx)
 			if err != nil {
 				return err
 			}
@@ -117,7 +117,7 @@ func DeletePull(ctx context.Context, id int64) error {
 	return db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
 		now := time.Now().UTC()
 		affected, err := model.Query[models.PullRequest]().
-			Where("id", "=", id).
+			WhereEq("id", id).
 			WhereGroup(func(q *model.Builder[models.PullRequest]) *model.Builder[models.PullRequest] {
 				return q.WhereNull("merge_expires_at").OrWhere("merge_expires_at", "<=", now)
 			}).
@@ -166,8 +166,8 @@ func ClosePullRecord(ctx context.Context, id int64, headSHA, mergeBaseSHA string
 	return db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
 		now := time.Now().UTC()
 		affected, err := model.Query[models.PullRequest]().
-			Where("id", "=", id).
-			Where("status", "=", models.PullStatusOpen).
+			WhereEq("id", id).
+			WhereEq("status", models.PullStatusOpen).
 			WhereGroup(func(q *model.Builder[models.PullRequest]) *model.Builder[models.PullRequest] {
 				return q.WhereNull("merge_expires_at").OrWhere("merge_expires_at", "<=", now)
 			}).
@@ -206,8 +206,8 @@ func ClosePullRecord(ctx context.Context, id int64, headSHA, mergeBaseSHA string
 func ReopenPull(ctx context.Context, id int64) error {
 	return db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
 		affected, err := model.Query[models.PullRequest]().
-			Where("id", "=", id).
-			Where("status", "=", models.PullStatusClosed).
+			WhereEq("id", id).
+			WhereEq("status", models.PullStatusClosed).
 			Update(ctx, db.Values{
 				"status":    models.PullStatusOpen,
 				"closed_at": nil,
@@ -286,8 +286,8 @@ func reserveMerge(ctx context.Context, id int64) (int64, error) {
 	}
 	token := tokenN.Int64() + 1
 	affected, err := model.Query[models.PullRequest]().
-		Where("id", "=", id).
-		Where("status", "=", models.PullStatusOpen).
+		WhereEq("id", id).
+		WhereEq("status", models.PullStatusOpen).
 		WhereGroup(func(q *model.Builder[models.PullRequest]) *model.Builder[models.PullRequest] {
 			return q.WhereNull("merge_expires_at").OrWhere("merge_expires_at", "<=", now)
 		}).
@@ -313,8 +313,8 @@ func reserveMerge(ctx context.Context, id int64) (int64, error) {
 
 func releaseMerge(ctx context.Context, id int64, token int64) error {
 	_, err := model.Query[models.PullRequest]().
-		Where("id", "=", id).
-		Where("merge_token", "=", token).
+		WhereEq("id", id).
+		WhereEq("merge_token", token).
 		Update(ctx, db.Values{"merge_token": nil, "merge_expires_at": nil, "updated_at": db.Raw("updated_at")})
 	return err
 }
@@ -322,9 +322,9 @@ func releaseMerge(ctx context.Context, id int64, token int64) error {
 func markMergedWithReservation(ctx context.Context, id int64, info PullMergeInfo, token int64) error {
 	return db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
 		now := time.Now().UTC()
-		query := model.Query[models.PullRequest]().Where("id", "=", id).Where("status", "=", models.PullStatusOpen)
+		query := model.Query[models.PullRequest]().WhereEq("id", id).WhereEq("status", models.PullStatusOpen)
 		if token > 0 {
-			query = query.Where("merge_token", "=", token)
+			query = query.WhereEq("merge_token", token)
 		} else {
 			query = query.WhereGroup(func(q *model.Builder[models.PullRequest]) *model.Builder[models.PullRequest] {
 				return q.WhereNull("merge_expires_at").OrWhere("merge_expires_at", "<=", now)

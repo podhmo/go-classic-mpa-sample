@@ -38,7 +38,7 @@ func AuthenticateUser(r *lweb.Request, name, password string) (*models.User, err
 		return user, nil
 	}
 
-	legacy, err := model.Query[models.User]().Where("name", "=", name).First(r)
+	legacy, err := model.Query[models.User]().WhereEq("name", name).First(r)
 	if db.IsNotFound(err) {
 		return nil, ErrInvalidCredentials
 	}

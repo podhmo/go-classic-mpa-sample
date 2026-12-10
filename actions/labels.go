@@ -29,11 +29,11 @@ func nullableID(wsID int64) *int64 {
 // kind/scope with the newly submitted color.
 func CreateLabel(ctx context.Context, wsID int64, kind string, input LabelInput) (*models.Label, error) {
 	return db.TransactionValueWithAttempts(ctx, 3, func(ctx context.Context) (*models.Label, error) {
-		query := model.Query[models.Label]().Where("kind", "=", kind).Where("name", "=", input.Name)
+		query := model.Query[models.Label]().WhereEq("kind", kind).WhereEq("name", input.Name)
 		if wsID == 0 {
 			query = query.WhereNull("workspace_id")
 		} else {
-			query = query.Where("workspace_id", "=", wsID)
+			query = query.WhereEq("workspace_id", wsID)
 		}
 		existing, err := query.First(ctx)
 		switch {
@@ -77,9 +77,9 @@ func CreateLabel(ctx context.Context, wsID int64, kind string, input LabelInput)
 // contract while the surrounding query executes through Laravel's context.
 func UpdateLabel(ctx context.Context, id int64, input LabelInput) error {
 	return db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
-		query := model.Query[models.Label]().Where("id", "=", id)
+		query := model.Query[models.Label]().WhereEq("id", id)
 		if input.ExpectedVersion > 0 {
-			query = query.Where("version", "=", input.ExpectedVersion)
+			query = query.WhereEq("version", input.ExpectedVersion)
 		}
 		affected, err := query.Update(ctx, db.Values{
 			"name":    input.Name,

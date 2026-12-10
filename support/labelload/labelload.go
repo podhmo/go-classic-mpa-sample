@@ -17,8 +17,8 @@ import (
 // plus that workspace's own rows, ordered by name.
 func Visible(ctx context.Context, wsID int64, kind string, archived bool) ([]*models.Label, error) {
 	labels, err := model.Query[models.Label]().
-		Where("kind", "=", kind).
-		Where("archived", "=", archived).
+		WhereEq("kind", kind).
+		WhereEq("archived", archived).
 		Scope(models.LabelVisibleInWorkspace(wsID)).
 		OrderBy("name").
 		Get(ctx)
@@ -64,9 +64,9 @@ func ByID(ctx context.Context, id int64) (*models.Label, error) {
 // own row over a shared master row as the legacy lookup did.
 func ByName(ctx context.Context, wsID int64, kind, name string) (*models.Label, error) {
 	label, err := model.Query[models.Label]().
-		Where("archived", "=", false).
-		Where("kind", "=", kind).
-		Where("name", "=", name).
+		WhereEq("archived", false).
+		WhereEq("kind", kind).
+		WhereEq("name", name).
 		Scope(models.LabelVisibleInWorkspace(wsID)).
 		InOrderOf("workspace_id", wsID, nil).
 		OrderBy("id").

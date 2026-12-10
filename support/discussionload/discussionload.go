@@ -120,7 +120,7 @@ func ListCategories(ctx context.Context) ([]*models.DiscussionCategory, error) {
 // missing row.
 func DiscussionInWorkspace(ctx context.Context, wsID, discussionID int64) (*models.Discussion, error) {
 	discussion, err := workspaceDiscussionSummaryQuery(wsID).
-		Where("id", "=", discussionID).
+		WhereEq("id", discussionID).
 		First(ctx)
 	if db.IsNotFound(err) {
 		return nil, sql.ErrNoRows
@@ -135,7 +135,7 @@ func DiscussionInWorkspace(ctx context.Context, wsID, discussionID int64) (*mode
 // discussion belongs to wsID. It is the machine/API shape; browser canonical
 // redirects still live in Load.
 func DetailInWorkspace(ctx context.Context, wsID, discussionID int64) (*models.Discussion, []models.DiscussionThread, error) {
-	discussionModel, err := workspaceDiscussionQuery(wsID).Where("id", "=", discussionID).First(ctx)
+	discussionModel, err := workspaceDiscussionQuery(wsID).WhereEq("id", discussionID).First(ctx)
 	if db.IsNotFound(err) {
 		return nil, nil, sql.ErrNoRows
 	}
@@ -161,7 +161,7 @@ func DiscussionFromRouteInWorkspace(r *lweb.Request, wsID int64) (*models.Discus
 }
 
 func discussionByID(ctx context.Context, id int64) (*models.Discussion, error) {
-	discussion, err := discussionQuery().Where("id", "=", id).First(ctx)
+	discussion, err := discussionQuery().WhereEq("id", id).First(ctx)
 	if db.IsNotFound(err) {
 		return nil, sql.ErrNoRows
 	}
@@ -228,7 +228,7 @@ func threadWithRepliesQuery(discussionID int64) *model.Builder[models.Discussion
 // ThreadInDiscussion resolves one opening post with its replies and authors.
 func ThreadInDiscussion(ctx context.Context, discussionID, threadID int64) (*models.DiscussionThread, error) {
 	thread, err := threadWithRepliesQuery(discussionID).
-		Where("id", "=", threadID).
+		WhereEq("id", threadID).
 		First(ctx)
 	if db.IsNotFound(err) {
 		return nil, sql.ErrNoRows

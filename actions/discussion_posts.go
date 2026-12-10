@@ -27,7 +27,7 @@ func CreateDiscussionThread(ctx context.Context, discussionID int64, body string
 		if err := model.CreateRelated(ctx, &discussion, "threads", thread); err != nil {
 			return nil, err
 		}
-		if _, err := model.Query[models.Discussion]().Where("id", "=", discussionID).Update(ctx, db.Values{"updated_at": thread.CreatedAt}); err != nil {
+		if _, err := model.Query[models.Discussion]().WhereEq("id", discussionID).Update(ctx, db.Values{"updated_at": thread.CreatedAt}); err != nil {
 			return nil, err
 		}
 		if err := RecordChange(ctx, liveupdates.Change{Topic: liveupdates.DiscussionTopic(discussionID), Kind: liveupdates.KindThread, Target: thread.ID}); err != nil {
@@ -47,7 +47,7 @@ func CreateDiscussionReply(ctx context.Context, discussionID, threadID int64, bo
 			return nil, err
 		}
 		thread, err := discussionThreadQuery(discussionID).
-			Where("id", "=", threadID).
+			WhereEq("id", threadID).
 			First(ctx)
 		if db.IsNotFound(err) {
 			return nil, ErrInvalidThread
@@ -60,7 +60,7 @@ func CreateDiscussionReply(ctx context.Context, discussionID, threadID int64, bo
 		if err := model.CreateRelated(ctx, &thread, "comments", reply); err != nil {
 			return nil, err
 		}
-		if _, err := model.Query[models.Discussion]().Where("id", "=", discussionID).Update(ctx, db.Values{"updated_at": reply.CreatedAt}); err != nil {
+		if _, err := model.Query[models.Discussion]().WhereEq("id", discussionID).Update(ctx, db.Values{"updated_at": reply.CreatedAt}); err != nil {
 			return nil, err
 		}
 		if err := RecordChange(ctx, liveupdates.Change{Topic: liveupdates.DiscussionTopic(discussionID), Kind: liveupdates.KindReply, Target: reply.ID, Parent: threadID}); err != nil {
@@ -75,7 +75,7 @@ func CreateDiscussionReply(ctx context.Context, discussionID, threadID int64, bo
 // clients can re-render both rows.
 func SetThreadAnswer(ctx context.Context, discussionID, threadID int64, answer bool) error {
 	return db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
-		discussion, err := model.Query[models.Discussion]().Where("id", "=", discussionID).First(ctx)
+		discussion, err := model.Query[models.Discussion]().WhereEq("id", discussionID).First(ctx)
 		if db.IsNotFound(err) {
 			return sql.ErrNoRows
 		}
@@ -87,7 +87,7 @@ func SetThreadAnswer(ctx context.Context, discussionID, threadID int64, answer b
 			return err
 		}
 		exists, err := discussionThreadQuery(discussionID).
-			Where("id", "=", threadID).
+			WhereEq("id", threadID).
 			Exists(ctx)
 		if err != nil {
 			return err
@@ -101,7 +101,7 @@ func SetThreadAnswer(ctx context.Context, discussionID, threadID int64, answer b
 
 		var previous int64
 		previous, err = discussionThreadQuery(discussionID).
-			Where("is_answer", "=", true).
+			WhereEq("is_answer", true).
 			Value[int64](ctx, "id")
 		if db.IsNotFound(err) {
 			previous = 0
@@ -111,17 +111,17 @@ func SetThreadAnswer(ctx context.Context, discussionID, threadID int64, answer b
 
 		if answer {
 			if _, err := discussionThreadQuery(discussionID).
-				Where("is_answer", "=", true).
+				WhereEq("is_answer", true).
 				Update(ctx, db.Values{"is_answer": false}); err != nil {
 				return err
 			}
-			if _, err := discussionThreadQuery(discussionID).Where("id", "=", threadID).Update(ctx, db.Values{"is_answer": true}); err != nil {
+			if _, err := discussionThreadQuery(discussionID).WhereEq("id", threadID).Update(ctx, db.Values{"is_answer": true}); err != nil {
 				return err
 			}
-		} else if _, err := discussionThreadQuery(discussionID).Where("id", "=", threadID).Update(ctx, db.Values{"is_answer": false}); err != nil {
+		} else if _, err := discussionThreadQuery(discussionID).WhereEq("id", threadID).Update(ctx, db.Values{"is_answer": false}); err != nil {
 			return err
 		}
-		if _, err := model.Query[models.Discussion]().Where("id", "=", discussionID).Update(ctx, db.Values{"updated_at": time.Now().UTC()}); err != nil {
+		if _, err := model.Query[models.Discussion]().WhereEq("id", discussionID).Update(ctx, db.Values{"updated_at": time.Now().UTC()}); err != nil {
 			return err
 		}
 		if err := RecordChange(ctx, liveupdates.Change{Topic: liveupdates.DiscussionTopic(discussionID), Kind: liveupdates.KindAnswer, Target: threadID, Parent: previous}); err != nil {

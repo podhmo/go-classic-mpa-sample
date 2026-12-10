@@ -22,7 +22,7 @@ func AnalyzeDatabase(ctx context.Context) error {
 func SchemaObjects(ctx context.Context) (tables, indexes []string, err error) {
 	list := func(objectType, excludedPattern string) ([]string, error) {
 		return db.Table("sqlite_master").
-			Where("type", "=", objectType).
+			WhereEq("type", objectType).
 			WhereNotLike("name", excludedPattern, false).
 			OrderBy("name").
 			Pluck[string](ctx, "name")

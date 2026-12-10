@@ -21,9 +21,9 @@ func discussionThreadQuery(discussionID int64) *model.Builder[models.DiscussionT
 // the text changed, with legacy optimistic-concurrency semantics.
 func UpdateDiscussionThread(ctx context.Context, discussionID, threadID int64, body string, expectedVersion int64) error {
 	return db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
-		query := discussionThreadQuery(discussionID).Where("id", "=", threadID)
+		query := discussionThreadQuery(discussionID).WhereEq("id", threadID)
 		if expectedVersion > 0 {
-			query = query.Where("version", "=", expectedVersion)
+			query = query.WhereEq("version", expectedVersion)
 		}
 		affected, err := query.Update(ctx, db.Values{
 			"body":      body,
@@ -34,7 +34,7 @@ func UpdateDiscussionThread(ctx context.Context, discussionID, threadID int64, b
 			return err
 		}
 		if affected == 0 {
-			exists, err := discussionThreadQuery(discussionID).Where("id", "=", threadID).Exists(ctx)
+			exists, err := discussionThreadQuery(discussionID).WhereEq("id", threadID).Exists(ctx)
 			if err != nil {
 				return err
 			}
@@ -55,7 +55,7 @@ func UpdateDiscussionThread(ctx context.Context, discussionID, threadID int64, b
 func DeleteDiscussionThread(ctx context.Context, discussionID, threadID int64) error {
 	return db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
 		thread, err := discussionThreadQuery(discussionID).
-			Where("id", "=", threadID).
+			WhereEq("id", threadID).
 			First(ctx)
 		if db.IsNotFound(err) {
 			return sql.ErrNoRows
@@ -89,7 +89,7 @@ func SetDiscussionThreadHidden(ctx context.Context, discussionID, threadID int64
 			values["hidden_reason"] = reason
 		}
 		affected, err := discussionThreadQuery(discussionID).
-			Where("id", "=", threadID).
+			WhereEq("id", threadID).
 			Update(ctx, values)
 		if err != nil {
 			return err
@@ -103,9 +103,9 @@ func SetDiscussionThreadHidden(ctx context.Context, discussionID, threadID int64
 
 func discussionReplyQuery(discussionID, threadID, commentID int64) *model.Builder[models.DiscussionComment] {
 	return model.Related[models.DiscussionComment](&models.DiscussionThread{ID: threadID}, "comments").
-		Where("id", "=", commentID).
+		WhereEq("id", commentID).
 		WhereHas("thread", func(q *model.Builder[models.DiscussionThread]) *model.Builder[models.DiscussionThread] {
-			return q.Where("discussion_id", "=", discussionID)
+			return q.WhereEq("discussion_id", discussionID)
 		})
 }
 
@@ -115,7 +115,7 @@ func UpdateDiscussionReply(ctx context.Context, discussionID, threadID, commentI
 	return db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
 		query := discussionReplyQuery(discussionID, threadID, commentID)
 		if expectedVersion > 0 {
-			query = query.Where("version", "=", expectedVersion)
+			query = query.WhereEq("version", expectedVersion)
 		}
 		affected, err := query.Update(ctx, db.Values{
 			"body":      body,

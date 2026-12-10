@@ -22,8 +22,8 @@ func replaceLabelLinks[T any](ctx context.Context, owner *T, relation string, ws
 	if len(inputIDs) != 0 {
 		validIDs, err = model.Query[models.Label]().
 			WhereIn("id", inputIDs).
-			Where("kind", "=", kind).
-			Where("archived", "=", false).
+			WhereEq("kind", kind).
+			WhereEq("archived", false).
 			Scope(models.LabelVisibleInWorkspace(wsID)).
 			Pluck[int64](ctx, "id")
 		if err != nil {

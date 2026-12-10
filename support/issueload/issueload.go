@@ -121,7 +121,7 @@ func commentFromRoute(r *lweb.Request, issueID int64) (*models.Comment, error) {
 }
 
 func issueByID(ctx context.Context, id int64) (*models.Issue, error) {
-	issue, err := issueQuery().Where("id", "=", id).First(ctx)
+	issue, err := issueQuery().WhereEq("id", id).First(ctx)
 	if db.IsNotFound(err) {
 		return nil, sql.ErrNoRows
 	}
@@ -142,31 +142,31 @@ func filteredIssues(wsID int64, f ListFilter) *model.Builder[models.Issue] {
 		}
 	}
 	if status != "all" {
-		query = query.Where("status", "=", status)
+		query = query.WhereEq("status", status)
 	}
 	if len(search.Statuses) > 1 {
 		query = query.WhereRaw("1 = 0")
 	} else if len(search.Statuses) == 1 {
-		query = query.Where("status", "=", search.Statuses[0])
+		query = query.WhereEq("status", search.Statuses[0])
 	}
 	for _, term := range search.Terms {
 		query = query.WhereRaw("(instr(lower(title), lower(?)) > 0 OR instr(lower(body), lower(?)) > 0)", term, term)
 	}
 	for _, name := range search.Labels {
 		query = query.WhereHas("labels", func(q *model.Builder[models.Label]) *model.Builder[models.Label] {
-			return q.Where("kind", "=", models.LabelKindIssue).
+			return q.WhereEq("kind", models.LabelKindIssue).
 				WhereRaw("lower(name) = lower(?)", name).
 				Scope(models.LabelVisibleInWorkspace(wsID))
 		})
 	}
 	for _, name := range search.Authors {
 		query = query.WhereHas("author", func(q *model.Builder[models.User]) *model.Builder[models.User] {
-			return q.Where("name", "=", name)
+			return q.WhereEq("name", name)
 		})
 	}
 	if f.LabelID > 0 {
 		query = query.WhereHas("labels", func(q *model.Builder[models.Label]) *model.Builder[models.Label] {
-			return q.Where("id", "=", f.LabelID)
+			return q.WhereEq("id", f.LabelID)
 		})
 	}
 	return query
@@ -201,7 +201,7 @@ func ListIssues(ctx context.Context, wsID int64, f ListFilter) ([]*models.Issue,
 // IssueInWorkspace resolves an issue only when it belongs to wsID; an id from
 // another workspace is the same not-found as a missing row.
 func IssueInWorkspace(ctx context.Context, wsID, issueID int64) (*models.Issue, error) {
-	issueModel, err := workspaceIssueQuery(wsID).Where("id", "=", issueID).First(ctx)
+	issueModel, err := workspaceIssueQuery(wsID).WhereEq("id", issueID).First(ctx)
 	if db.IsNotFound(err) {
 		return nil, sql.ErrNoRows
 	}
@@ -230,7 +230,7 @@ func ListComments(ctx context.Context, issueID int64) ([]*models.Comment, error)
 
 func commentByID(ctx context.Context, issueID, commentID int64) (*models.Comment, error) {
 	comment, err := commentQuery(issueID).
-		Where("id", "=", commentID).
+		WhereEq("id", commentID).
 		First(ctx)
 	if db.IsNotFound(err) {
 		return nil, sql.ErrNoRows

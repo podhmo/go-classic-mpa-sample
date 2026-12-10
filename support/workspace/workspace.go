@@ -32,7 +32,7 @@ func List(ctx context.Context) ([]*models.Workspace, error) {
 }
 
 func find(ctx context.Context, column string, value any, counts bool) (*models.Workspace, error) {
-	query := model.Query[models.Workspace]().Where(column, "=", value)
+	query := model.Query[models.Workspace]().WhereEq(column, value)
 	if counts {
 		query = query.WithCount("issues", "discussions")
 	}

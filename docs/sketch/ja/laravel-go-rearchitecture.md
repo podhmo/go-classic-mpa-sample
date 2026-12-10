@@ -1555,3 +1555,6 @@ optimistic-concurrency failure後のmissing/conflict判定、answer target owner
 ## 実装ログ: workspace route key の RouteKeyName 化（2026-12-10）
 
 `Workspace.RouteKeyName` をslugへ宣言し、workspace route lookupを `FromRoute` へ寄せた。canonical Workspace modelを持つissue/discussion/label/shell系のnamed route生成ではslug文字列ではなくmodelを渡すようにし、raw path valueやform入力slugだけを持つ境界はstringのまま残した。`go test ./...` が通り、template/CSS/JSは変更していないため `make test-storybook` は省略した。
+## 実装ログ: simple equality predicate の WhereEq/OrWhereEq 化（2026-12-10）
+
+production query builderの固定 `=` predicateを `WhereEq`/`OrWhereEq` へ揃え、dynamic column equalityと `sqlite_master` metadata queryも同じvocabularyへ寄せた。範囲比較、substring search、conditional CASE、aliased correlated EXISTSはexact equivalentがないため残す判断をdecisionsへ記録した。`go test ./...` が通り、backend query整理のみのため `make test-storybook` は省略した。

@@ -45,7 +45,7 @@ func APITokenUser(ctx context.Context, token string) (*models.User, error) {
 
 // DeleteAPIToken revokes by plaintext value; missing tokens are a no-op.
 func DeleteAPIToken(ctx context.Context, token string) error {
-	_, err := model.Query[models.APIToken]().Where("id", "=", passwordauth.HashToken(token)).Delete(ctx)
+	_, err := model.Query[models.APIToken]().WhereEq("id", passwordauth.HashToken(token)).Delete(ctx)
 	return err
 }
 
@@ -80,7 +80,7 @@ func ListAPITokens(ctx context.Context) ([]*APIToken, error) {
 
 // DeleteAPITokenByID revokes by the stored hash id shown in token listings.
 func DeleteAPITokenByID(ctx context.Context, hash string) error {
-	affected, err := model.Query[models.APIToken]().Where("id", "=", hash).Delete(ctx)
+	affected, err := model.Query[models.APIToken]().WhereEq("id", hash).Delete(ctx)
 	if err != nil {
 		return err
 	}
@@ -97,7 +97,7 @@ func HasAPITokens(ctx context.Context) (bool, error) {
 
 // UserByName resolves one login name for local token administration.
 func UserByName(ctx context.Context, name string) (*models.User, error) {
-	user, err := model.Query[models.User]().Where("name", "=", name).First(ctx)
+	user, err := model.Query[models.User]().WhereEq("name", name).First(ctx)
 	if db.IsNotFound(err) {
 		return nil, sql.ErrNoRows
 	}

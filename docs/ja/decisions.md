@@ -2077,3 +2077,8 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 
 - `/w/{workspace}` のpublic keyはslugなので、`Workspace.RouteKeyName` に `"slug"` を宣言し、route lookupは列名を毎回指定する `FromRouteBy` ではなく `FromRoute` を使う。counts eager-loadの有無やcross-workspace not-found contractは変えない。
 - canonical Workspace modelを既に持つnamed route生成ではslug文字列を取り出さずmodelを渡し、URL生成にも同じroute keyを使う。`r.PathValue`、workspace作成/更新formの入力slug、markdown link resolverのように文字列だけを持つ境界はstringのまま残す。
+
+## 固定equality predicateはWhereEqに置く（2026-12-10）
+
+- production query builderでoperatorが常に `=` のpredicateは `Where`/`OrWhere` のoperator文字列を繰り返さず `WhereEq`/`OrWhereEq` を使う。model queryだけでなく `sqlite_master` のようなplain table queryでも、同じframework vocabularyを使う。
+- `<=`/`>` の範囲比較、substring search、conditional CASE、aliased correlated EXISTSのようにexact equivalentのないpredicateやexpressionはraw/operator formのまま残す。このsliceはSQLの意味やrows affected contractを変えない。

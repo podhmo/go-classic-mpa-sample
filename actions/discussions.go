@@ -71,9 +71,9 @@ func UpdateDiscussion(ctx context.Context, id int64, input DiscussionInput) erro
 		if err != nil {
 			return err
 		}
-		query := model.Query[models.Discussion]().Where("id", "=", id)
+		query := model.Query[models.Discussion]().WhereEq("id", id)
 		if input.ExpectedVersion > 0 {
-			query = query.Where("version", "=", input.ExpectedVersion)
+			query = query.WhereEq("version", input.ExpectedVersion)
 		}
 		affected, err := query.Update(ctx, db.Values{
 			"title":       input.Title,
@@ -85,7 +85,7 @@ func UpdateDiscussion(ctx context.Context, id int64, input DiscussionInput) erro
 			return err
 		}
 		if affected == 0 {
-			exists, err := model.Query[models.Discussion]().Where("id", "=", id).Exists(ctx)
+			exists, err := model.Query[models.Discussion]().WhereEq("id", id).Exists(ctx)
 			if err != nil {
 				return err
 			}
@@ -113,7 +113,7 @@ func UpdateDiscussion(ctx context.Context, id int64, input DiscussionInput) erro
 		}
 		if category.Format != models.DiscussionFormatQA {
 			cleared, err := discussionThreadQuery(discussion.ID).
-				Where("is_answer", "=", true).
+				WhereEq("is_answer", true).
 				Update(ctx, db.Values{"is_answer": false})
 			if err != nil {
 				return err
