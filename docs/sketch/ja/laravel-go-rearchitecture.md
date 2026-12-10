@@ -1570,3 +1570,7 @@ pull delete/close/reserve/unreserved mergeに重複していたmerge lease否定
 ## 実装ログ: discussion answer predicate の scope reuse（2026-12-10）
 
 `is_answer = true` を `DiscussionThreadAnswered` plain model scopeへ切り出し、answer aggregate用relationship methodとanswer mark/clear write queryで共有した。relationship tagがmethod lookupを要求するため薄い `Answered` methodは残す境界をdecisions/pitfallsへ記録した。`go test ./...` が通り、backend query整理のみのため `make test-storybook` は省略した。
+
+## 実装ログ: title/body search predicate の model scope 化（2026-12-10）
+
+issue/pull/discussion listに重複していたcase-insensitive title/body substring predicateを、modelごとのparameterized scopeへ集約した。`WhereLike` のwildcard semanticsとgeneric builder制約により型共通scopeにできない境界をdecisions/pitfallsへ記録した。`go test ./...` が通り、backend query整理のみのため `make test-storybook` は省略した。

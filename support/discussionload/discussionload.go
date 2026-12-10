@@ -70,7 +70,7 @@ func filteredDiscussions(wsID int64, f ListFilter) *model.Builder[models.Discuss
 		query = query.WhereRelationEq("category", "slug", f.CategorySlug)
 	}
 	if f.Query != "" {
-		query = query.WhereRaw("(instr(lower(title), lower(?)) > 0 OR instr(lower(body), lower(?)) > 0)", f.Query, f.Query)
+		query = query.Scope(models.DiscussionTitleOrBodyContains(f.Query))
 	}
 	switch f.Answered {
 	case "yes":

@@ -1,6 +1,10 @@
 package models
 
-import "time"
+import (
+	"time"
+
+	"go.laravel.com/model"
+)
 
 // Discussion is a workspace-scoped discussion backing browser projections
 // and discussion write actions.
@@ -22,4 +26,14 @@ type Discussion struct {
 	Threads       []DiscussionThread  `json:"threads,omitzero" model:"has_many"`
 	AnswerThreads []DiscussionThread  `json:"answer_threads,omitzero" model:"has_many,scope=Answered"`
 	Answered      bool                `json:"answered,omitzero" model:"exists=answer_threads"`
+}
+
+// DiscussionTitleOrBodyContains keeps rows whose title or body contains term
+// using SQLite's ASCII-only lower semantics. Builder.Scope groups
+// the OR.
+func DiscussionTitleOrBodyContains(term string) func(*model.Builder[Discussion]) *model.Builder[Discussion] {
+	return func(q *model.Builder[Discussion]) *model.Builder[Discussion] {
+		return q.WhereRaw("instr(lower(title), lower(?)) > 0", term).
+			OrWhereRaw("instr(lower(body), lower(?)) > 0", term)
+	}
 }

@@ -150,7 +150,7 @@ func filteredIssues(wsID int64, f ListFilter) *model.Builder[models.Issue] {
 		query = query.WhereEq("status", search.Statuses[0])
 	}
 	for _, term := range search.Terms {
-		query = query.WhereRaw("(instr(lower(title), lower(?)) > 0 OR instr(lower(body), lower(?)) > 0)", term, term)
+		query = query.Scope(models.IssueTitleOrBodyContains(term))
 	}
 	for _, name := range search.Labels {
 		query = query.WhereHas("labels", func(q *model.Builder[models.Label]) *model.Builder[models.Label] {

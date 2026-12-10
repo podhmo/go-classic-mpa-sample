@@ -256,3 +256,7 @@ edit formにhiddenで残るkind/scopeはwire compatibilityかもしれないが�
 ## relationship aggregateのscope=Nameはplain functionだけでは解決しない（2026-12-10）
 
 `model:"has_many,scope=Answered"` のようなrelationship tagは関連modelのmethodをreflectiveに探す。再利用したい制約をplain package-level scopeだけへ移し、methodを消すとmodel metadata初期化でpanicする。canonical implementationはplain scopeへ置いても、tagが要求する薄いmethodは残し、その中からplain scopeを呼ぶ。
+
+## WhereLikeはliteral substring searchの代替ではない（2026-12-10）
+
+`WhereLike(column, pattern, false)` はcase-insensitive comparisonを提供するが、pattern中の `%` と `_` はSQL wildcardである。既存UIの検索語をそのまま `%term%` へ埋めると、ユーザーが `%` や `_` を入力しただけで意図しない行へmatchする。literal substring contractがあるところは `instr(lower(column), lower(?)) > 0` のraw expressionをscopeへ閉じ込めて残し、見た目が近い `WhereLike` へ機械的に置き換えない。

@@ -42,7 +42,7 @@ func filteredPulls(f ListFilter) *model.Builder[models.PullRequest] {
 		query = query.WhereEq("status", f.Status)
 	}
 	if f.Query != "" {
-		query = query.WhereRaw("(instr(lower(title), lower(?)) > 0 OR instr(lower(body), lower(?)) > 0)", f.Query, f.Query)
+		query = query.Scope(models.PullRequestTitleOrBodyContains(f.Query))
 	}
 	return query
 }

@@ -52,6 +52,16 @@ func PullRequestMergeLeaseInactive(at time.Time) func(*model.Builder[PullRequest
 	}
 }
 
+// PullRequestTitleOrBodyContains keeps rows whose title or body contains term
+// using SQLite's ASCII-only lower semantics. Builder.Scope groups
+// the OR.
+func PullRequestTitleOrBodyContains(term string) func(*model.Builder[PullRequest]) *model.Builder[PullRequest] {
+	return func(q *model.Builder[PullRequest]) *model.Builder[PullRequest] {
+		return q.WhereRaw("instr(lower(title), lower(?)) > 0", term).
+			OrWhereRaw("instr(lower(body), lower(?)) > 0", term)
+	}
+}
+
 func nullableString(value *string) string {
 	if value == nil {
 		return ""

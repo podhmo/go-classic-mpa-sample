@@ -2098,3 +2098,9 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 
 - `is_answer = true` の意味は `DiscussionThreadAnswered` plain model scopeに置く。relationship aggregateの `scope=Answered` はframeworkがmethod lookupを要求するため薄いmethodを残し、実装はplain scopeへ委譲する。answer mark/clear write queryは `Scope(DiscussionThreadAnswered)` を使い、同じboolean predicateをactionへ複写しない。
 - discussion ownershipはrelationship queryのrootが持ち、QA format可否やanswer移動のtransaction手順はactionが持つ。scopeへ入れるのはthread row自体のanswered predicateだけである。
+
+## title/body検索predicateはmodel scopeに置く（2026-12-10）
+
+- issue/pull/discussion listのcase-insensitive title/body substring predicateは、modelごとの `*TitleOrBodyContains` parameterized scopeへ集約する。同じraw expressionをloaderへ複写せず、status/category/label/author filterは引き続きloaderが組み立てる。
+- frameworkの `WhereLike` には寄せない。SQL LIKEでは `%` と `_` がwildcardとして解釈され、既存のliteral substring contractを変えるためである。scope内では既存どおり `instr(lower(...), lower(?))` を使い、case foldingのASCII-only semanticsも変えない。
+- Goのgeneric method制約上、異なるmodel typeのbuilderを返す共通scopeにはできない。predicateは型ごとに薄いscopeとして置き、検索対象columnとmatching semanticsだけをmodel側の語彙へ寄せる。
