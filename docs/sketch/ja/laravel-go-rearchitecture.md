@@ -1642,3 +1642,7 @@ discussion reply write chainでthreadがdiscussionへ属することを確認す
 ## 実装ログ: seed category rows の CreateMany 化（2026-12-10）
 
 master/demo seedingの独立したfixed discussion category rowsを `model.CreateMany` へ移し、lookup-or-create labelsやparent-linked demo graphへ広げない境界と、package-level fixture sliceをcopyして渡す落とし穴をdecisions/pitfallsへ記録した。`go test ./...` / `go vet ./...` / gofmt が通り、backend seed write整理のみのため `make test-storybook` は省略した。
+
+## 実装ログ: seed graph ownership write の CreateRelated 化（2026-12-10）
+
+demo seedingのworkspace→issues/discussions、issue→comments、discussion→threads、thread→commentsでmanual parent foreign keyをやめ、 `model.CreateRelated` へ移した。category reference keyとlabel `Attach`、fixture timestampは残す境界とparent永続化の落とし穴をdecisions/pitfallsへ記録した。`go test ./...` / `go vet ./...` / gofmt が通り、backend seed write整理のみのため `make test-storybook` は省略した。

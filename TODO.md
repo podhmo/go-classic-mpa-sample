@@ -12,6 +12,7 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
 
 ## To Be Implemented
 
+- [x] **seed graph relationship ownership**: demo seedingのissue/discussion/thread/reply作成で手書きしているparent foreign keyを `CreateRelated` へ寄せ、categoryのようなindependent reference keyはbuilder valuesのまま残す境界をdecisions/sketchへ記録する。
 - [x] **seed category batch create**: master/demo seedingの独立した固定discussion category rowsを `model.CreateMany` へ寄せ、lookup-or-create labelsやparent-linked fixture rowsへ広げない境界をdecisions/sketchへ記録する。
 - [x] **discussion reply parent predicate relationship ownership**: discussion reply write chainのthread→discussion確認で手書きしている `discussion_id` equalityを `WhereBelongsTo` へ寄せ、relationship metadataとnested write scopeの分担をdecisions/sketchへ記録する。
 - [x] **parent activity bump model write**: issue/discussion/pull comment作成やanswer移動で既にload済みのparent rowをbuilder id updateではなく `model.Update` でtouchし、conditional/atomic writeとの分担をdecisions/sketchへ記録する。

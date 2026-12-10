@@ -296,3 +296,7 @@ workspace slugのようなroute keyをmodel scopeへ集めても、route paramet
 ## CreateManyへpackage-level fixture sliceをそのまま渡さない（2026-12-10）
 
 `model.CreateMany` は成功時に各elementへ採番idやtimestampを書き戻す。`masterCategories` のようなpackage-level fixture sliceをそのまま渡すとglobal definitionがcreated row stateで汚染され、別DBや別testでpre-keyed modelを使い回す原因になる。rollback時に元sliceが保護される挙動と混同せず、insertだけの用途でも入力sliceをcopyして渡す。
+
+## CreateRelatedはparentの永続化を証明しない（2026-12-10）
+
+`model.CreateRelated` はparent modelのkeyを読んでchild foreign keyへ書くだけで、parent rowがDBへ存在することを確認するAPIではない。fixtureやactionではparentを先にcreate/loadしてから呼び、id未設定のparent literalへ使わない。categoryやauthorのようなindependent belongs_to参照はrelationship createへ寄せず、必要なkeyを明示する。

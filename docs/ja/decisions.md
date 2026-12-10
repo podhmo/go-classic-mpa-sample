@@ -2191,3 +2191,8 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 
 - master/demo seedingのdiscussion categoriesはempty-table gateの中で独立したfixed rowsを一括insertするだけなので、 `model.CreateMany` でmodel write transactionとして表現する。batchがどれか失敗したときに一部だけ入る状態をseederが独自に管理しない。
 - label seedingの `FirstOrCreate`、demo discussion graphのparent-linked rows、timestampを明示的に組み立てるfixture rowsはそれぞれlookup/parent id/history contractを持つ。独立fixed rowsの一括insertだけへ `CreateMany` を限定し、これらへ広げない。
+
+## seed graphのownership writeはCreateRelatedに置く（2026-12-10）
+
+- demo seedingのworkspace→issues/discussions、issue→comments、discussion→threads、thread→commentsはhas_many ownership writeなので、child literalへparent foreign keyを書かず `model.CreateRelated` へ寄せる。parent key column名はrelationship metadataから引く。
+- discussionの `category_id` はindependent reference rowへのbelongs_to参照であり、workspaceやdiscussionがownershipを持つkeyではないのでexplicit valueのまま残す。label linksは引き続き `Attach`、history timestampはfixture contractとしてchild valuesに明示する。
