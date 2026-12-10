@@ -46,11 +46,12 @@ func seedDemoModels(ctx context.Context) error {
 			return err
 		}
 		if !hasCategories {
+			categories := make([]models.DiscussionCategory, 0, len(seedCategoryRows))
 			for _, c := range seedCategoryRows {
-				category := models.DiscussionCategory{Name: c.Name, Slug: c.Slug, Description: c.Description, Format: c.Format}
-				if err := model.Create(ctx, &category); err != nil {
-					return err
-				}
+				categories = append(categories, models.DiscussionCategory{Name: c.Name, Slug: c.Slug, Description: c.Description, Format: c.Format})
+			}
+			if err := model.CreateMany(ctx, categories); err != nil {
+				return err
 			}
 		}
 

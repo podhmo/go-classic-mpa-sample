@@ -2186,3 +2186,8 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 
 - discussion reply write scopeはrootをthreadの `comments` relationshipで絞り、さらにそのthreadがdiscussionへ属することを `WhereHas` で確認する。その内部の `discussion_id` equalityは `WhereBelongsTo("discussion", ...)` へ寄せ、foreign key名をmodel metadataから引く。
 - `WhereBelongsTo` はthread→discussionのowner参照だけを述べる。discussion/thread/reply chain全体の存在確認、id条件、missing error翻訳はactionのnested write scopeに残し、relationship metadataへ過剰に畳まない。
+
+## 固定reference row batch createはCreateManyに置く（2026-12-10）
+
+- master/demo seedingのdiscussion categoriesはempty-table gateの中で独立したfixed rowsを一括insertするだけなので、 `model.CreateMany` でmodel write transactionとして表現する。batchがどれか失敗したときに一部だけ入る状態をseederが独自に管理しない。
+- label seedingの `FirstOrCreate`、demo discussion graphのparent-linked rows、timestampを明示的に組み立てるfixture rowsはそれぞれlookup/parent id/history contractを持つ。独立fixed rowsの一括insertだけへ `CreateMany` を限定し、これらへ広げない。

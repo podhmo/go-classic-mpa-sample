@@ -68,11 +68,9 @@ func EnsureMasterData(ctx context.Context) error {
 		if hasCategories {
 			return nil
 		}
-		for _, category := range masterCategories {
-			category := category
-			if err := model.Create(ctx, &category); err != nil {
-				return err
-			}
+		categories := append([]models.DiscussionCategory(nil), masterCategories...)
+		if err := model.CreateMany(ctx, categories); err != nil {
+			return err
 		}
 		return nil
 	})

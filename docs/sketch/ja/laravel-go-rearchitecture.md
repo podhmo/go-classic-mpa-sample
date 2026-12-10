@@ -1638,3 +1638,7 @@ issue/pull comment作成、discussion post/reply作成、answer移動で、存�
 ## 実装ログ: discussion reply parent predicate の WhereBelongsTo 化（2026-12-10）
 
 discussion reply write chainでthreadがdiscussionへ属することを確認する `discussion_id` equalityを `WhereBelongsTo` へ移し、foreign key名をrelationship metadataへ委譲した。rootのthread/comment scopeとmissing error翻訳はactionへ残す判断をdecisionsへ記録した。`go test ./...` / `go vet ./...` / gofmt が通り、backend query整理のみのため `make test-storybook` は省略した。
+
+## 実装ログ: seed category rows の CreateMany 化（2026-12-10）
+
+master/demo seedingの独立したfixed discussion category rowsを `model.CreateMany` へ移し、lookup-or-create labelsやparent-linked demo graphへ広げない境界と、package-level fixture sliceをcopyして渡す落とし穴をdecisions/pitfallsへ記録した。`go test ./...` / `go vet ./...` / gofmt が通り、backend seed write整理のみのため `make test-storybook` は省略した。
