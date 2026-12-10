@@ -2211,3 +2211,8 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 
 - API tokenはuserがownするhas_many rowなので、child literalへ `user_id` を書かず `User.APITokens` relationship経由の `CreateRelated` で発行する。tokenのSHA-256 hashはcredential metadataのprimary keyでありrelationship keyではないので、child valuesへ明示する。
 - actionへ渡されるuser idのexistence contractは変えない。`CreateRelated` はparent keyを使うだけでparent rowを検証せず、schema foreign keyが最終防御である。token解決や管理一覧はinverse `APIToken.User` eager loadのままにし、forward relationshipをread pathへ無理に広げない。
+
+## nullable owner visibilityはshared NULLとrelationship predicateを分ける（2026-12-10）
+
+- label visibilityのworkspace-owned側はlabel→workspace belongs_to ownershipなので、`workspace_id` equalityをscope callerへ複写せず `OrWhereBelongsTo` へ寄せる。foreign key名はrelationship metadataから引く。
+- shared master rowの `workspace_id IS NULL` はowner modelを指さないのでrelationship predicateにできず、visibility contractとしてscopeへ明示する。`wsID == 0` はpositive workspaceが存在しないadapter境界の意味であって、shared rowそのもののidentityではない。

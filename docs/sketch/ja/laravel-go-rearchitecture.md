@@ -1658,3 +1658,7 @@ issue listのlabel id dropdown filterを `WhereHas` callbackから `WhereRelatio
 ## 実装ログ: API token create の relationship ownership 化（2026-12-10）
 
 `User.APITokens` has_many metadataを追加し、API token発行のmanual `user_id` assignmentを `CreateRelated` へ移した。hash primary keyとinverse read pathを残す境界をdecisionsへ記録した。`go test ./...` / `go vet ./...` / gofmt が通り、backend write整理のみのため `make test-storybook` は省略した。
+
+## 実装ログ: label workspace visibility の relationship predicate 化（2026-12-10）
+
+`LabelVisibleInWorkspace` のworkspace-owned側equalityを `OrWhereBelongsTo` へ移し、shared master rowのNULL条件だけをrelationship外contractとして残す判断をdecisionsへ記録した。`go test ./...` / `go vet ./...` / gofmt が通り、backend query整理のみのため `make test-storybook` は省略した。

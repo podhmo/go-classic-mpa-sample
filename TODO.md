@@ -12,6 +12,7 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
 
 ## To Be Implemented
 
+- [x] **label workspace visibility ownership**: `LabelVisibleInWorkspace` のworkspace-owned側equalityを `OrWhereBelongsTo` へ寄せ、shared NULL predicateだけはrelationship外条件として残す境界をdecisions/sketchへ記録する。
 - [x] **api token ownership create**: API token発行で手書きしている `user_id` を `User.APITokens` relationship + `CreateRelated` へ寄せ、hash primary keyとuser existence contractの分担をdecisions/sketchへ記録する。
 - [x] **single-condition related filter shorthand**: issue listのlabel id filterを `WhereHas` callbackから `WhereRelationEq` へ寄せ、multi-condition/scopeを持つlabel/author searchはcallbackへ残す境界をdecisions/sketchへ記録する。
 - [x] **discussion category create association**: discussion create/seedでvalidationやlookupにload済みのcategory modelから `Associate` でbelongs_to keyを設定し、optimistic update/query valuesには残す境界をdecisions/sketchへ記録する。
