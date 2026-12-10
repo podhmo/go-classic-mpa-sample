@@ -1578,3 +1578,7 @@ issue/pull/discussion listに重複していたcase-insensitive title/body subst
 ## 実装ログ: 単腕conditional query clause の Builder.When 化（2026-12-10）
 
 optimistic-concurrencyのexpected version、issue/pull/discussion optional filter、workspace count projectionを `Builder.When` へ移した。if/elseやloopを無理に `When` へ入れない境界と、generic builder型をclosureへ明示する理由をdecisionsへ記録した。`go test ./...` が通り、backend query整理のみのため `make test-storybook` は省略した。
+
+## 実装ログ: label visibility scope の grouping ownership 正規化（2026-12-10）
+
+`LabelVisibleInWorkspace` 本体に残っていた手動 `WhereGroup` を削除し、`.Scope` の自動groupingへ委譲した。前sliceで記録したscope grouping規約へ既存scopeを揃えるbackend cleanupであり、SQL意味は変えない。`go test ./...` が通り、template/CSS/JSは変更していないため `make test-storybook` は省略した。

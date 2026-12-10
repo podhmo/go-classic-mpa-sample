@@ -26,8 +26,6 @@ type Label struct {
 // different combinations of them.
 func LabelVisibleInWorkspace(wsID int64) func(*model.Builder[Label]) *model.Builder[Label] {
 	return func(q *model.Builder[Label]) *model.Builder[Label] {
-		return q.WhereGroup(func(q *model.Builder[Label]) *model.Builder[Label] {
-			return q.WhereNull("workspace_id").OrWhereEq("workspace_id", wsID)
-		})
+		return q.WhereNull("workspace_id").OrWhereEq("workspace_id", wsID)
 	}
 }

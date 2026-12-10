@@ -2110,3 +2110,8 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 - expected version、optional list filter、workspace count projectionのように、runtime inputが真のときだけ1つのclauseを足すquery構築は `Builder.When` へ寄せる。builderのimmutableなchainとしてoptional clauseのownershipをquery自体へ置き、一時変数への再代入を減らす。
 - if/elseで別々のpredicateを選ぶmerge token/status分岐、loopでtermごとにclauseを足すsearch query、zero値をcanonical defaultへ正規化する前段の状態計算は対象外である。`When` は単腕conditional clause専用で、branching logicそのものを隠さない。
 - Goのfunction literalはgeneric builder型を省略できないため、closureには `*model.Builder[models.X]` を明示する。この冗長さを避けるためだけに独自helperを足さず、frameworkの語彙を優先する。
+
+## scope本体はgroupingせずBuilder.Scopeへ委譲する（2026-12-10）
+
+- `LabelVisibleInWorkspace` のような `.Scope` 専用parameterized scopeでは、本体にORがあっても手動 `WhereGroup` を入れない。`Builder.Scope` がscope追加分を外側queryから括弧で隔離するため、二重groupingを避けてownershipをframeworkへ一元化する。
+- この判断は `.Scope` を通さずbuilderへ直接ORを書く特殊caseには適用しない。production queryに残る直接ORはraw search expressionの内側など、すでに1つのraw predicateとして括弧を持つものだけである。
