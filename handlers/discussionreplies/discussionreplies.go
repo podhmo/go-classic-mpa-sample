@@ -146,5 +146,5 @@ func Destroy(r *lweb.Request) *lweb.Response {
 	if err != nil {
 		return lweb.Fail(err)
 	}
-	return lweb.Redirect(fmt.Sprintf("%s#thread-%d", detailURL, page.Thread.ID)).WithStatus(http.StatusSeeOther)
+	return lweb.Redirect(detailURL).WithFragment(fmt.Sprintf("thread-%d", page.Thread.ID)).WithStatus(http.StatusSeeOther)
 }

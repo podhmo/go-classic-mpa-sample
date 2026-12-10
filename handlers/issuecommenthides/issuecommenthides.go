@@ -53,9 +53,8 @@ func setHidden(r *lweb.Request, hide bool) *lweb.Response {
 	if err != nil {
 		return lweb.Fail(err)
 	}
-	anchor := fmt.Sprintf("%s#comment-%d", detailURL, page.Comment.ID)
 	if !partial.Wants(r) {
-		return lweb.Redirect(anchor).WithStatus(http.StatusSeeOther)
+		return lweb.Redirect(detailURL).WithFragment(fmt.Sprintf("comment-%d", page.Comment.ID)).WithStatus(http.StatusSeeOther)
 	}
 	comment, err := issueload.CommentInIssue(r, page.Issue.ID, page.Comment.ID)
 	if err != nil {

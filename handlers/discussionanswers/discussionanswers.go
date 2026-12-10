@@ -70,7 +70,7 @@ func Store(r *lweb.Request) *lweb.Response {
 		return lweb.Fail(err)
 	}
 	if !partial.Wants(r) {
-		return lweb.Redirect(fmt.Sprintf("%s#thread-%d", detailURL, threadID)).WithStatus(http.StatusSeeOther)
+		return lweb.Redirect(detailURL).WithFragment(fmt.Sprintf("thread-%d", threadID)).WithStatus(http.StatusSeeOther)
 	}
 
 	page, err = discussionload.Load(r)

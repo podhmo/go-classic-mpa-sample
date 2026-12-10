@@ -62,7 +62,7 @@ func Store(r *lweb.Request) *lweb.Response {
 		if invalid == nil {
 			return lweb.Fail(err)
 		}
-		return lweb.Redirect(detailURL + "#comments").WithErrors(invalid).WithInput()
+		return lweb.Redirect(detailURL).WithFragment("comments").WithErrors(invalid).WithInput()
 	}
 
 	var authorID int64
@@ -75,7 +75,7 @@ func Store(r *lweb.Request) *lweb.Response {
 	}
 	commentID := comment.ID
 	if !partial.Wants(r) {
-		return lweb.Redirect(fmt.Sprintf("%s#comment-%d", detailURL, commentID)).WithStatus(http.StatusSeeOther)
+		return lweb.Redirect(detailURL).WithFragment(fmt.Sprintf("comment-%d", commentID)).WithStatus(http.StatusSeeOther)
 	}
 
 	issue, err := issueload.IssueInWorkspace(r, page.Workspace.ID, page.Issue.ID)

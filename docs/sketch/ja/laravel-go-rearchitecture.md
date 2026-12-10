@@ -1540,3 +1540,6 @@ issue/discussion/pullの `<time datetime>` を `.Format` method直呼びからfr
 ## 実装ログ: label workspace visibility の model scope 化（2026-12-10）
 
 shared-or-own workspace label条件を `LabelVisibleInWorkspace` parameterized scopeへ集約し、label picker/route lookup/issue search/link replacementから `.Scope` で使うようにした。kind/archivedをscopeへ入れない理由をdecisionsへ記録した。label visibility/search/link retentionのfocused feature testsを確認し、backend query整理のみのため `make test-storybook` は省略した。
+## 実装ログ: mutation redirect fragment の response helper 化（2026-12-10）
+
+issue/pull comment作成・moderation、discussion post/answer/reply系のPRG redirectで `#comments` / `#comment-N` / `#thread-N` を手動連結せず、named route生成済みのdetail URLへ `Response.WithFragment` で付けるようにした。validation redirect-backも同じhelperへ揃え、cancel linkやview model hrefはresponse redirectではないため対象外にした。`go test ./...` が通り、template/CSS/JSは変更していないため `make test-storybook` は省略した。

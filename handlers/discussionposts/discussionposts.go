@@ -119,11 +119,11 @@ func Store(r *lweb.Request) *lweb.Response {
 		return invalid
 	}
 	redirectInvalid := func(invalid *lweb.InputError) *lweb.Response {
-		target := detailURL + "#comments"
+		fragment := "comments"
 		if errorThreadID != 0 {
-			target = fmt.Sprintf("%s#thread-%d", detailURL, errorThreadID)
+			fragment = fmt.Sprintf("thread-%d", errorThreadID)
 		}
-		return lweb.Redirect(target).WithErrors(invalid).WithInput()
+		return lweb.Redirect(detailURL).WithFragment(fragment).WithErrors(invalid).WithInput()
 	}
 	if !validThreadID {
 		invalid := retargetError(partial.InputError("body", uimessages.MessageText(lang, "ErrReplyTarget")))
@@ -180,7 +180,7 @@ func Store(r *lweb.Request) *lweb.Response {
 		if threadID != 0 {
 			anchor = "comment"
 		}
-		return lweb.Redirect(fmt.Sprintf("%s#%s-%d", detailURL, anchor, postID)).WithStatus(http.StatusSeeOther)
+		return lweb.Redirect(detailURL).WithFragment(fmt.Sprintf("%s-%d", anchor, postID)).WithStatus(http.StatusSeeOther)
 	}
 
 	discussion, err := discussionload.DiscussionInWorkspace(r, page.Workspace.ID, page.Discussion.ID)

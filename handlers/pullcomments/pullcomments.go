@@ -183,7 +183,7 @@ func Store(r *lweb.Request) *lweb.Response {
 		if invalid == nil {
 			return lweb.Fail(err)
 		}
-		return lweb.Redirect(detailURL + "#comments").WithErrors(invalid).WithInput()
+		return lweb.Redirect(detailURL).WithFragment("comments").WithErrors(invalid).WithInput()
 	}
 
 	in, anchorErr := actions.BuildPRComment(r.Context(), svc.Pulls, page.PR, form.Body, form.Path, form.Line, form.Side)
@@ -215,9 +215,9 @@ func Store(r *lweb.Request) *lweb.Response {
 			if err != nil {
 				return lweb.Fail(err)
 			}
-			return lweb.Redirect(fmt.Sprintf("%s#comment-%d", filesURL, commentID)).WithStatus(http.StatusSeeOther)
+			return lweb.Redirect(filesURL).WithFragment(fmt.Sprintf("comment-%d", commentID)).WithStatus(http.StatusSeeOther)
 		}
-		return lweb.Redirect(fmt.Sprintf("%s#comment-%d", detailURL, commentID)).WithStatus(http.StatusSeeOther)
+		return lweb.Redirect(detailURL).WithFragment(fmt.Sprintf("comment-%d", commentID)).WithStatus(http.StatusSeeOther)
 	}
 
 	comments, err := pullload.ListComments(r, page.PR.ID)

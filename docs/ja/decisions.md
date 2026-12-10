@@ -2052,3 +2052,8 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 
 - shared master labelかそのworkspace自身のlabelかという条件は `models.LabelVisibleInWorkspace` のparameterized scopeへ集約する。picker、route lookup、issue searchのlabel filter、link replacementで同じownership semanticsを使い、query構築場所ごとのOR/group写し間違いを防ぐ。
 - kindとarchivedはscopeへ入れない。label管理ではarchived included/excludedを切り替え、link replacementではactiveだけを必要とし、issue searchではkindが固定など、呼び出し側で組合せが違うためである。scopeはworkspace visibilityだけに閉じる。
+
+## redirect fragmentはresponse helperで付ける（2026-12-10）
+
+- mutation後のPRG redirectでは、detail pathと `#comments` / `#comment-N` / `#thread-N` を1つのLocation文字列として手動連結しない。base URLはnamed routeから生成し、fragmentは `Response.WithFragment` で付ける。status 303とanchor文字列のwire contractは変えない。
+- edit/delete formのcancel linkやtemplate hrefはredirect responseではないため対象外とする。`WithFragment` はresponse composition APIなので、view modelが持つlink URLへ無理に広げず、既存のnamed route + anchor compositionを残す。

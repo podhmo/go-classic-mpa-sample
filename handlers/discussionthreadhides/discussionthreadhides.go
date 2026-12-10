@@ -53,9 +53,8 @@ func setHidden(r *lweb.Request, hide bool) *lweb.Response {
 	if err != nil {
 		return lweb.Fail(err)
 	}
-	anchor := fmt.Sprintf("%s#thread-%d", detailURL, page.Thread.ID)
 	if !partial.Wants(r) {
-		return lweb.Redirect(anchor).WithStatus(http.StatusSeeOther)
+		return lweb.Redirect(detailURL).WithFragment(fmt.Sprintf("thread-%d", page.Thread.ID)).WithStatus(http.StatusSeeOther)
 	}
 	page, err = discussionload.LoadThread(r)
 	if err != nil {
