@@ -182,9 +182,9 @@ func ListIssues(ctx context.Context, wsID int64, f ListFilter) ([]*models.Issue,
 			return q.OrderBy("name")
 		})
 	if f.Sort == "oldest" {
-		query = query.OrderBy("created_at").OrderBy("id")
+		query = query.Oldest("created_at").Oldest("id")
 	} else {
-		query = query.OrderByDesc("created_at").OrderByDesc("id")
+		query = query.Latest("created_at").Latest("id")
 	}
 	result, err := query.Paginate(ctx, pager.ListPage(f.Page, f.PerPage))
 	if err != nil {
@@ -215,8 +215,8 @@ func IssueInWorkspace(ctx context.Context, wsID, issueID int64) (*models.Issue, 
 // relationships, with authors eager-loaded.
 func ListComments(ctx context.Context, issueID int64) ([]*models.Comment, error) {
 	comments, err := commentQuery(issueID).
-		OrderBy("created_at").
-		OrderBy("id").
+		Oldest("created_at").
+		Oldest("id").
 		Get(ctx)
 	if err != nil {
 		return nil, err

@@ -61,8 +61,8 @@ type APIToken struct {
 func ListAPITokens(ctx context.Context) ([]*APIToken, error) {
 	rows, err := model.Query[models.APIToken]().
 		With("user").
-		OrderByDesc("created_at").
-		OrderByDesc("id").
+		Latest("created_at").
+		Latest("id").
 		Get(ctx)
 	if err != nil {
 		return nil, err

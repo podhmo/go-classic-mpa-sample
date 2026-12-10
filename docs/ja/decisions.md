@@ -2062,3 +2062,8 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 
 - visible-scopeのlabel name lookupでworkspace own rowをshared master rowより先に返すorderingは、SQL boolean expressionの数値意味に依存せず `InOrderOf("workspace_id", wsID, nil)` で表す。同順位のtie-breakだけ `OrderBy("id")` を足し、従来どおりown row、その後shared rowの選択contractを保つ。
 - `LabelVisibleInWorkspace` が先に適用されるため、owned/shared以外のworkspace rowは候補に入らない。substring searchやcase-insensitive equalityのようにframeworkにexact equivalentがないpredicateまではraw SQLを無理に排除しない。
+
+## chronological orderingはLatest/Oldestに置く（2026-12-10）
+
+- list sort、issue/pull timeline、discussion thread/reply、API token listのように `created_at` の新旧が意味を持つorderingでは `OrderBy`/`OrderByDesc` の機械的な方向指定より `Latest`/`Oldest` を使う。list pageやtimelineの表示順は変えない。
+- deterministic pagination/timelineに必要なid tie-breakも同じ方向を明示するため `Latest("id")` / `Oldest("id")` で続ける。label nameなどchronologicalでないorderingは `OrderBy` のまま残す。

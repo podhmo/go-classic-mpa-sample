@@ -29,10 +29,10 @@ func withDiscussionSummaryRelations(query *model.Builder[models.Discussion]) *mo
 func withDiscussionDetailRelations(query *model.Builder[models.Discussion]) *model.Builder[models.Discussion] {
 	return withDiscussionSummaryRelations(query).
 		WithQuery("threads", func(q *model.Builder[models.DiscussionThread]) *model.Builder[models.DiscussionThread] {
-			return q.OrderBy("created_at").OrderBy("id").
+			return q.Oldest("created_at").Oldest("id").
 				With("author").
 				WithQuery("comments", func(c *model.Builder[models.DiscussionComment]) *model.Builder[models.DiscussionComment] {
-					return c.OrderBy("created_at").OrderBy("id").With("author")
+					return c.Oldest("created_at").Oldest("id").With("author")
 				})
 		})
 }
@@ -86,9 +86,9 @@ func filteredDiscussions(wsID int64, f ListFilter) *model.Builder[models.Discuss
 func ListDiscussions(ctx context.Context, wsID int64, f ListFilter) ([]*models.Discussion, int, error) {
 	query := filteredDiscussions(wsID, f)
 	if f.Sort == "oldest" {
-		query = query.OrderBy("created_at").OrderBy("id")
+		query = query.Oldest("created_at").Oldest("id")
 	} else {
-		query = query.OrderByDesc("created_at").OrderByDesc("id")
+		query = query.Latest("created_at").Latest("id")
 	}
 	result, err := query.Paginate(ctx, pager.ListPage(f.Page, f.PerPage))
 	if err != nil {
@@ -221,7 +221,7 @@ func threadWithRepliesQuery(discussionID int64) *model.Builder[models.Discussion
 	return model.Related[models.DiscussionThread](&models.Discussion{ID: discussionID}, "threads").
 		With("author").
 		WithQuery("comments", func(q *model.Builder[models.DiscussionComment]) *model.Builder[models.DiscussionComment] {
-			return q.OrderBy("created_at").OrderBy("id").With("author")
+			return q.Oldest("created_at").Oldest("id").With("author")
 		})
 }
 

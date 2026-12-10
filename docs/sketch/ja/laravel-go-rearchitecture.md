@@ -1546,3 +1546,6 @@ issue/pull comment作成・moderation、discussion post/answer/reply系のPRG re
 ## 実装ログ: label ownership ordering の framework ordering 化（2026-12-10）
 
 visible label name lookupのworkspace-own-first orderingを `(workspace_id IS NULL)` raw expressionから `InOrderOf("workspace_id", wsID, nil)` + `OrderBy("id")` へ移した。visible scope外のworkspaceが候補に入らない前提と、exact equivalentのないsearch predicateへraw SQLを残す境界をdecisionsへ記録した。`go test ./...` が通り、backend query整理のみのため `make test-storybook` は省略した。
+## 実装ログ: created_at ordering の Latest/Oldest 化（2026-12-10）
+
+issue/pull/discussion list sort、comment/thread/reply timeline、API token listの `created_at` orderingをframeworkの `Latest`/`Oldest` へ移し、id tie-breakとwire sort contractは変えない。label nameのようなchronologicalでないorderingは `OrderBy` に残す判断をdecisionsへ記録した。backend query整理のみのため `make test-storybook` は省略した。

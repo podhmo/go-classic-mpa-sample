@@ -52,9 +52,9 @@ func filteredPulls(f ListFilter) *model.Builder[models.PullRequest] {
 func ListPullRequests(ctx context.Context, f ListFilter) ([]*models.PullRequest, int, error) {
 	query := filteredPulls(f)
 	if f.Sort == "oldest" {
-		query = query.OrderBy("created_at").OrderBy("id")
+		query = query.Oldest("created_at").Oldest("id")
 	} else {
-		query = query.OrderByDesc("created_at").OrderByDesc("id")
+		query = query.Latest("created_at").Latest("id")
 	}
 	result, err := query.Paginate(ctx, pager.ListPage(f.Page, f.PerPage))
 	if err != nil {
@@ -87,7 +87,7 @@ func commentQuery(prID int64) *model.Builder[models.PullComment] {
 // ListComments reads a pull's conversation in display order.
 func ListComments(ctx context.Context, prID int64) ([]*models.PullComment, error) {
 	comments, err := commentQuery(prID).
-		OrderBy("created_at").OrderBy("id").
+		Oldest("created_at").Oldest("id").
 		Get(ctx)
 	if err != nil {
 		return nil, err
