@@ -154,7 +154,7 @@ func filteredIssues(wsID int64, f ListFilter) *model.Builder[models.Issue] {
 	}
 	for _, name := range search.Labels {
 		query = query.WhereHas("labels", func(q *model.Builder[models.Label]) *model.Builder[models.Label] {
-			return q.WhereEq("kind", models.LabelKindIssue).
+			return q.Scope(models.LabelOfKind(models.LabelKindIssue)).
 				WhereRaw("lower(name) = lower(?)", name).
 				Scope(models.LabelVisibleInWorkspace(wsID))
 		})

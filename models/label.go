@@ -28,6 +28,15 @@ func LabelActive(q *model.Builder[Label]) *model.Builder[Label] {
 	return q.WhereEq("archived", false)
 }
 
+// LabelOfKind keeps rows owned by one resource kind. Kind is part of label
+// identity, but archived and workspace visibility vary by caller and stay as
+// separate scopes or dynamic filters.
+func LabelOfKind(kind string) func(*model.Builder[Label]) *model.Builder[Label] {
+	return func(q *model.Builder[Label]) *model.Builder[Label] {
+		return q.WhereEq("kind", kind)
+	}
+}
+
 // LabelVisibleInWorkspace keeps shared master rows plus rows owned by one
 // workspace. Kind and archived visibility stay separate because callers use
 // different combinations of them.

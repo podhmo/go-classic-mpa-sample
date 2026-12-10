@@ -30,7 +30,7 @@ func nullableID(wsID int64) *int64 {
 func CreateLabel(ctx context.Context, wsID int64, kind string, input LabelInput) (*models.Label, error) {
 	return db.TransactionValueWithAttempts(ctx, 3, func(ctx context.Context) (*models.Label, error) {
 		query := model.Query[models.Label]().
-			WhereEq("kind", kind).
+			Scope(models.LabelOfKind(kind)).
 			WhereEq("name", input.Name).
 			WhereEq("workspace_id", nullableID(wsID))
 		existing, err := query.First(ctx)

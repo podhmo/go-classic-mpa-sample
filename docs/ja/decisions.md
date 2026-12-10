@@ -2140,3 +2140,8 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 
 - primary key equality + `First` だけを行うmodel readは `Builder.Find` / `model.Find` へ寄せる。`Builder.Find` は既存builderへprimary key条件を足すため、workspace/comment/threadのrelationship scopeやeager loadingを保ったまま同じlookup vocabularyを使える。
 - update/deleteのwrite predicate、missing/conflict判定のexistence probe、slug/name/tokenなどid以外のlookupは対象外である。route parameterからのreadは `FromRoute` が既にroute key lookupを持つため、このsliceでは重ねて変えない。
+
+## label kindはresource identity predicateとしてmodel scopeに置く（2026-12-10）
+
+- label create/link validation/picker/search/demo seedingで繰り返されるkind equalityは `LabelOfKind` parameterized scopeへ置く。kindはissue/discussionどちらのlabel identityかを表す語彙なので、呼び出し側でcolumn名を繰り返さない。
+- active/visibility/workspace ownershipとは合成しない。管理画面のdynamic archived filterやcross-workspace visibilityはcallerごとの組合せとして残す。`model.UniqueRule.Where("kind", kind)` はvalidation ruleの制約APIであってmodel builder scopeを受け取れないため、form preflightでは直接条件を残す。

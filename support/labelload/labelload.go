@@ -17,7 +17,7 @@ import (
 // plus that workspace's own rows, ordered by name.
 func Visible(ctx context.Context, wsID int64, kind string, archived bool) ([]*models.Label, error) {
 	labels, err := model.Query[models.Label]().
-		WhereEq("kind", kind).
+		Scope(models.LabelOfKind(kind)).
 		WhereEq("archived", archived).
 		Scope(models.LabelVisibleInWorkspace(wsID)).
 		OrderBy("name").
@@ -65,7 +65,7 @@ func ByID(ctx context.Context, id int64) (*models.Label, error) {
 func ByName(ctx context.Context, wsID int64, kind, name string) (*models.Label, error) {
 	label, err := model.Query[models.Label]().
 		Scope(models.LabelActive).
-		WhereEq("kind", kind).
+		Scope(models.LabelOfKind(kind)).
 		WhereEq("name", name).
 		Scope(models.LabelVisibleInWorkspace(wsID)).
 		InOrderOf("workspace_id", wsID, nil).
