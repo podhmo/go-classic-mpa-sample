@@ -91,3 +91,54 @@ func TestInertiaCommentCreateCleansMarkdownDraft(t *testing.T) {
 		"draft_key": {draftKey},
 	}).AssertStatus(http.StatusSeeOther).AssertCookie("zatudan_draft_posted", draftKey)
 }
+
+func TestInertiaAuthPages(t *testing.T) {
+	t.Setenv("ZATUDAN_FRONTEND", "inertia")
+	client := tests.New(t)
+	next := "/w/default/issues"
+	encodedNext := "%2Fw%2Fdefault%2Fissues"
+
+	client.Get("/login?next="+next).AssertOK().
+		AssertInertia("Auth/Login").
+		AssertProp("next", next).
+		AssertProp("urls.action", "/login?next="+encodedNext).
+		AssertProp("urls.switch", "/register?next="+encodedNext).
+		AssertProp("pageMessages.AuthLogin", "Log in")
+
+	client.Get("/register?next="+next).AssertOK().
+		AssertInertia("Auth/Register").
+		AssertProp("next", next).
+		AssertProp("urls.action", "/register?next="+encodedNext).
+		AssertProp("urls.switch", "/login?next="+encodedNext).
+		AssertProp("pageMessages.AuthRegisterHeading", "Create an account")
+}
+
+func TestInertiaAuthValidationUsesSharedErrorProps(t *testing.T) {
+	t.Setenv("ZATUDAN_FRONTEND", "inertia")
+	client := tests.New(t)
+	next := "/w/default/issues"
+	if _, err := actions.CreateUser(client.Context(), "taken-user", "hash"); err != nil {
+		t.Fatal(err)
+	}
+
+	inertiaClient := client.WithHeader("X-Inertia", "true")
+	inertiaClient.WithoutRedirects().Post("/register", url.Values{
+		"name":     {"taken-user"},
+		"password": {"password123"},
+		"next":     {next},
+	}).AssertStatus(http.StatusFound)
+	client.Get("/register?next="+next).AssertOK().
+		AssertInertia("Auth/Register").
+		AssertProp("errors.name", uimessages.MessageText("en", "AuthNameTaken")).
+		AssertProp("input.name", "taken-user")
+
+	inertiaClient.WithoutRedirects().Post("/login", url.Values{
+		"name":     {"missing-user"},
+		"password": {"wrong-password"},
+		"next":     {next},
+	}).AssertStatus(http.StatusFound)
+	client.Get("/login?next="+next).AssertOK().
+		AssertInertia("Auth/Login").
+		AssertProp("errors.name", uimessages.MessageText("en", "AuthLoginFailed")).
+		AssertProp("input.name", "missing-user")
+}

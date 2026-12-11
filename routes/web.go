@@ -61,10 +61,18 @@ func WebWithFallback(legacy http.Handler) func(*routing.Router, *config.Config) 
 
 		i18n.Localized(route.Get("/", shell.Home)).Without(stateless(lmiddleware.StartSession{}, lmiddleware.ValidateCSRFToken{})...).Name("home")
 		i18n.Localized(route.Get("/locale", shell.Locale)).Without(stateless(lmiddleware.StartSession{}, lmiddleware.ValidateCSRFToken{})...).Name("locale")
-		i18n.Localized(route.Get("/login", auth.LoginForm)).Name("login")
-		i18n.Localized(route.Post("/login", auth.Login)).Name("login.store")
-		i18n.Localized(route.Get("/register", auth.RegisterForm)).Name("register")
-		i18n.Localized(route.Post("/register", auth.Register)).Name("register.store")
+		authRoutes := route
+		loginForm := auth.LoginForm
+		registerForm := auth.RegisterForm
+		if inertiaexp.Enabled() {
+			authRoutes = authRoutes.Middleware(inertiaexp.Middleware())
+			loginForm = auth.LoginFormInertia
+			registerForm = auth.RegisterFormInertia
+		}
+		i18n.Localized(authRoutes.Get("/login", loginForm)).Name("login")
+		i18n.Localized(authRoutes.Post("/login", auth.Login)).Name("login.store")
+		i18n.Localized(authRoutes.Get("/register", registerForm)).Name("register")
+		i18n.Localized(authRoutes.Post("/register", auth.Register)).Name("register.store")
 		// Until every legacy layout carries a Laravel CSRF token, keep the
 		// legacy logout contract: POST only plus the stdlib cross-origin
 		// check, not Laravel session CSRF. Otherwise unmigrated pages can
