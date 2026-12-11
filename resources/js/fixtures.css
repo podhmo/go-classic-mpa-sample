@@ -88,3 +88,41 @@
     border: 0;
     box-shadow: none;
 }
+
+.fixture-actions {
+    margin-top: 12px;
+    padding: 12px 16px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+}
+
+.fixture-actions-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.fixture-actions h3 {
+    margin: 0;
+    font-size: 0.95rem;
+}
+
+.fixture-actions ol {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding-left: 1.5rem;
+    margin: 8px 0 0;
+}
+
+.fixture-actions p {
+    margin: 8px 0 0;
+    color: var(--text-muted);
+}
+
+.fixture-action-id {
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+}

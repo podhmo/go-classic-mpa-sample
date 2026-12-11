@@ -1,6 +1,6 @@
 import { App as InertiaApp, Form } from '@inertiajs/react';
 import { createRoot } from 'react-dom/client';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 
 import '../static/app.css';
 import { ConfirmDialog } from './components/ConfirmDialog';
@@ -303,9 +303,16 @@ function fixtureLocationFromHash() {
     return { fixtureID: fixtureID || fixtures[0].id, variantID: variantID || '' };
 }
 
+type FixtureAction = {
+    id: number;
+    label: string;
+};
+
 // Keep this entry export-shaped so Vite can self-accept HMR updates in place.
 export function FixtureGallery() {
     const [location, setLocation] = useState(fixtureLocationFromHash);
+    const [actions, setActions] = useState<FixtureAction[]>([]);
+    const nextActionID = useRef(1);
     useEffect(() => {
         const onHashChange = () => setLocation(fixtureLocationFromHash());
         window.addEventListener('hashchange', onHashChange);
@@ -314,6 +321,23 @@ export function FixtureGallery() {
 
     const fixture = fixtures.find((item) => item.id === location.fixtureID) ?? fixtures[0];
     const variant = fixture.variants.find((item) => item.id === location.variantID) ?? fixture.variants[0];
+
+    const logSubmit = (event: FormEvent<HTMLElement>) => {
+        if (!(event.target instanceof HTMLFormElement)) return;
+        const action = new URL(event.target.action, window.location.href);
+        const submitter = event.nativeEvent instanceof SubmitEvent ? event.nativeEvent.submitter : null;
+        const submitLabel = submitter?.textContent?.trim().replace(/\s+/g, ' ');
+        const label = [
+            `submit ${event.target.method.toUpperCase()} ${action.pathname}${action.search}`,
+            submitLabel ? `by ${submitLabel}` : undefined,
+            `in ${fixture.title} / ${variant.title}`,
+        ]
+            .filter(Boolean)
+            .join(' ');
+        const id = nextActionID.current++;
+        setActions((current) => [{ id, label }, ...current].slice(0, 8));
+    };
+
     return (
         <div className="fixture-shell">
             <nav className="fixture-nav" aria-label="Fixture navigation">
@@ -347,8 +371,28 @@ export function FixtureGallery() {
                     className="fixture-stage"
                     aria-label={`${fixture.title}: ${variant.title} fixture`}
                     key={`${fixture.id}:${variant.id}`}
+                    onSubmitCapture={logSubmit}
                 >
                     {variant.render()}
+                </section>
+                <section className="fixture-actions" aria-labelledby="fixture-actions-title">
+                    <div className="fixture-actions-header">
+                        <h3 id="fixture-actions-title">Action log</h3>
+                        <button type="button" className="btn" onClick={() => setActions([])} disabled={!actions.length}>
+                            Clear
+                        </button>
+                    </div>
+                    {actions.length ? (
+                        <ol>
+                            {actions.map((action) => (
+                                <li key={action.id}>
+                                    <span className="fixture-action-id">#{action.id}</span> {action.label}
+                                </li>
+                            ))}
+                        </ol>
+                    ) : (
+                        <p>Submit a form in the current fixture to record an action.</p>
+                    )}
                 </section>
             </main>
         </div>
