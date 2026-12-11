@@ -134,6 +134,8 @@ func Share(r *lweb.Request) (inertia.Props, error) {
 			"JSPreviewEmpty",
 			"JSWriteFor",
 			"JSPreviewFor",
+			"JSToastNotifications",
+			"JSToastClose",
 		),
 	}, nil
 }
