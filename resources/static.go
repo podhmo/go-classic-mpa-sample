@@ -326,3 +326,16 @@ func StaticPaths() []string { return append([]string(nil), staticRouteList...) }
 
 // StaticHandler serves the embedded public asset routes.
 func StaticHandler() http.Handler { return staticMux }
+
+// BuildHandler serves the experimental Vite production build. Unlike the
+// embedded classic assets these files are deployment artifacts on disk; the
+// prototype uses them only when ZATUDAN_FRONTEND=inertia is enabled.
+func BuildHandler() http.Handler {
+	files := http.StripPrefix("/build", http.FileServer(http.Dir("public/build")))
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/build/assets/") {
+			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+		}
+		files.ServeHTTP(w, r)
+	})
+}
