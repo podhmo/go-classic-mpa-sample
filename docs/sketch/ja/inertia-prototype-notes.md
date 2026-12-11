@@ -73,7 +73,7 @@ Inertiaではpage自身のpropが同じ名前のshared propを置き換える。
 
 ### middleware scope
 
-現状のprototypeでは `inertia.Middleware` をissue routes全体にかけている。GET pageだけでなくmutation、fragment、SSE endpointも含む。mutationのvalidation/errorにもmiddlewareが必要だが、fragment/SSEまで同じerror semanticsにするべきかは未整理である。error handlingを本格化する時は、GET page/mutationとfragment/SSEのscopeを分けるかを再検討する。
+`inertia.Middleware` はReactが使うGET pageとPOST mutationへ限定する。issue/workspaceのfragment GET、SSE `/events`、raw markdown endpoint、React UIから外れたclassic confirmation GET（comment edit/delete、issue delete）はmiddlewareなしのclassic route groupへ残す。middlewareを広くかけるとshared props解決のcostだけでなく、`ErrorPage` 変換がInertia visit以外の4xx/5xxにも効き、X-Inertia付きGETにはasset version checkも効く。fragment/SSEはどちらのsemanticsも不要なので分離した。feature testではX-Inertia header付きでfragment/markdownへアクセスし、asset-version 409ではなく通常200が返ることをassertする。scope変更後の実ブラウザsmokeでも、issue詳細のSSE resync、comment投稿mutation、workspace index描画が変わらず動いた。
 
 ### fragment付きredirectの409
 
@@ -134,9 +134,13 @@ old inputにはoptional fieldでもkeyだけ存在して値がnilになること
 
 実ブラウザでは、workspace indexの表示、create成功後のworkspace issues遷移、別tab indexのSSE resync、cancel、delete confirmのbold slug/counts、delete成功後のindex redirect、last workspace inline error、locale切替、no console/CSP violationを確認した。一時「error後のsubmit clickが無反応」に見えたが、修正後のDOM計測ではbutton/inert/validityに異常がなく2回ともclick成功した。旧観測は `<nil>` 表示を含む旧layout上のclick座標ずれだった可能性が高く、現在はproduct defectとして再現しない。
 
+
+### Go feature tests
+
+`webtest` の `ReloadOnly` を使うと、browserなしでpartial reload protocolをassertできる。issue indexで `issues` だけ、issue detailで `comments` だけを要求し、他のpage propsが落ちることを確認した。shared `errors` は `Always` propなのでpartial reloadにも残る。validation/error bagはcomment version conflict、auth login/register、workspace create/last-deleteのtestでcoverしている。まだbrowserのstate保持そのものはGo testでは分からないため、draft/`<details>`/focusのようなDOM stateは実ブラウザ検証へ残す。
+
 ## 未検証・残件
 
-- validation/partial reloadを含むGo feature testの厚み
 - `public/build` を必要とするdeployment、embed化、単一binary復帰の是非
 
 ## PR運用メモ

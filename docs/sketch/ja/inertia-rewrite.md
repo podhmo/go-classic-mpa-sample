@@ -449,7 +449,7 @@ deploymentは大きな論点。framework docsではbuild手順が `npm run build
 - asset配信は「skeletonでは動くはず」ではなく、zatudanではexplicit `/build` routeが必須。deployment設計でもこの前提を明示する。
 - SSE replacementはfragment fetchよりかなり薄く書ける。hidden tabそのもののE2Eでもresyncでき、partial reload後に `<details>` open stateとcomment draftが保持された。`<details>` はReactが `open` propを制御しないためDOM stateが残る。multi-tabで同じdraft keyを開く場合のlocalStorage共有だけは設計上の留意点として残る。
 - draft restoreはReact localStorageへ置き換えられるが、server cleanup cookieを残すとInertia navigationとfull reloadの両方で破棄を完結できる。完全client化せず、既存server contractを移行期の接着剤として使うほうが小さい。
-- 現行prototypeではmiddlewareをissue route全体にかけている。mutationのvalidation/errorにも必要だが、fragment/SSE endpointまで含む。今のところ成功経路では問題なかったものの、error response semanticsを本格化する時はGET page/mutationとfragment/SSEのscopeを再整理する。
+- middlewareはglobalではなくroute scopedが正しいが、issue/workspace route全体へかけるのも広すぎた。Reactが使うGET pageとPOST mutationへ限定し、fragment/SSE/raw markdown/classic confirmation GETはmiddlewareなしのclassic route groupへ分ける。`ErrorPage` 変換がX-Inertiaの有無に関係なくerror responseへ効くこと、X-Inertia付きGETにはasset version checkが効くことが分かった以上、SSE/fragmentを同じscopeへ入れる理由はない。
 
 ## 段階計画
 
@@ -624,7 +624,7 @@ func IndexInertia(r *lweb.Request) *lweb.Response {
 
 ## acceptance criteria
 
-2026-12-11のprototype時点では、1〜6はseedデータ上の実ブラウザ確認済み、7は一部確認、8〜9は未実施である。4はhidden tab自体のE2Eでも詳細comment/list issueのresyncを確認した。7には `TestInertiaIssuePages` などの代表testに加え、auth validationがshared `errors`とold inputを返すtestを追加済みだが、partial reloadまで含む自動testはまだ薄い。
+2026-12-11のprototype時点では、1〜6はseedデータ上の実ブラウザ確認済み、7は一部確認、8〜9は未実施である。4はhidden tab自体のE2Eでも詳細comment/list issueのresyncを確認した。7には `TestInertiaIssuePages` などの代表testに加え、auth/workspace validation、comment error bag、`ReloadOnly` partial reload、middleware scope exclusionのtestを追加済みである。
 
 Inertia実験を「成功した」と言うための最低条件:
 
