@@ -38,7 +38,9 @@ func TestInertiaIssuePages(t *testing.T) {
 
 	client.Get("/w/default/issues/new").AssertOK().
 		AssertInertia("Issues/Form").
-		AssertProp("workspace.slug", "default")
+		AssertProp("workspace.slug", "default").
+		AssertProp("urls.issueUrlTemplate", "/w/default/issues/__ID__").
+		AssertProp("messages.JSPreview", "Preview")
 }
 
 func TestInertiaCommentVersionConflictUsesFormErrorBag(t *testing.T) {
@@ -70,4 +72,22 @@ func TestInertiaCommentVersionConflictUsesFormErrorBag(t *testing.T) {
 	client.Get(detailURL).AssertOK().
 		AssertInertia("Issues/Show").
 		AssertProp("errors."+bag+".body", uimessages.MessageText("en", "JSVersionConflict"))
+}
+
+func TestInertiaCommentCreateCleansMarkdownDraft(t *testing.T) {
+	t.Setenv("ZATUDAN_FRONTEND", "inertia")
+	client := tests.New(t)
+	ws := workspaceBySlug(t, client.Context(), "default")
+	issue := client.Create(factories.Issue.For("workspace", ws), func(issue *models.Issue) {
+		issue.Title = "inertia markdown draft cleanup"
+		issue.Body = "body"
+	})
+
+	detailURL := fmt.Sprintf("/w/default/issues/%d", issue.ID)
+	commentsURL := fmt.Sprintf("%s/comments", detailURL)
+	draftKey := fmt.Sprintf("draft:anonymous:%s:comment-body", commentsURL)
+	client.WithoutRedirects().Post(commentsURL, url.Values{
+		"body":      {"created **bold**"},
+		"draft_key": {draftKey},
+	}).AssertStatus(http.StatusSeeOther).AssertCookie("zatudan_draft_posted", draftKey)
 }

@@ -88,6 +88,11 @@ func Share(r *lweb.Request) (inertia.Props, error) {
 			"LayoutNavLogin",
 			"LayoutNavRegister",
 			"LayoutFooter",
+			"JSWrite",
+			"JSPreview",
+			"JSPreviewEmpty",
+			"JSWriteFor",
+			"JSPreviewFor",
 		),
 	}, nil
 }

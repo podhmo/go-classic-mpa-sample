@@ -358,6 +358,11 @@ func inertiaFormProps(r *lweb.Request, page issueFormPage, component string) *lw
 	if err != nil {
 		return lweb.Fail(err)
 	}
+	zeroIssueURL, err := routepath.Path(r, "issues.show", "workspace", page.Workspace, "id", 0)
+	if err != nil {
+		return lweb.Fail(err)
+	}
+	issueURLTemplate := strings.TrimSuffix(zeroIssueURL, "/0") + "/__ID__"
 
 	head.Merge(r, head.Head{Title: page.Heading})
 	return inertia.Render(component, inertia.Props{
@@ -370,9 +375,10 @@ func inertiaFormProps(r *lweb.Request, page issueFormPage, component string) *lw
 		},
 		"labels": labels,
 		"urls": map[string]string{
-			"action": page.Action,
-			"index":  indexURL,
-			"detail": page.DetailURL,
+			"action":           page.Action,
+			"index":            indexURL,
+			"detail":           page.DetailURL,
+			"issueUrlTemplate": issueURLTemplate,
 		},
 		"heading":     page.Heading,
 		"submitLabel": page.SubmitLabel,

@@ -76,7 +76,8 @@ func Store(r *lweb.Request) *lweb.Response {
 	}
 	commentID := comment.ID
 	if !partial.Wants(r) {
-		return lweb.Redirect(detailURL).WithFragment(fmt.Sprintf("comment-%d", commentID)).WithStatus(http.StatusSeeOther)
+		res := lweb.Redirect(detailURL).WithFragment(fmt.Sprintf("comment-%d", commentID)).WithStatus(http.StatusSeeOther)
+		return draft.WithCookie(res, form.DraftKey)
 	}
 
 	issue, err := issueload.IssueInWorkspace(r, page.Workspace.ID, page.Issue.ID)

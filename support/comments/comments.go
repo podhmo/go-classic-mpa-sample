@@ -14,7 +14,8 @@ import (
 )
 
 type Input struct {
-	Body string `json:"body"`
+	Body     string `json:"body"`
+	DraftKey string `json:"draft_key"`
 
 	lang string
 }
