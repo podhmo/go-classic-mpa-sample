@@ -337,44 +337,74 @@ type buildAsset struct {
 	contentType string
 	modTime     time.Time
 	size        int64
+	useGzip     bool
+}
+
+type buildAssetRoot struct {
+	path string
+	mu   sync.Mutex
+	root *os.Root
+}
+
+func (r *buildAssetRoot) get() (*os.Root, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.root != nil {
+		return r.root, nil
+	}
+	root, err := os.OpenRoot(r.path)
+	if err != nil {
+		return nil, err
+	}
+	r.root = root
+	return root, nil
 }
 
 var buildAssets sync.Map
 
-func buildFilePath(root, name string) (string, bool) {
+func buildFileName(name string) (string, bool) {
 	if name == "" || strings.ContainsRune(name, 0) {
 		return "", false
+	}
+	for _, segment := range strings.Split(name, "/") {
+		if segment == ".." {
+			return "", false
+		}
 	}
 	cleaned := path.Clean("/" + name)
 	if cleaned == "/" {
 		return "", false
 	}
-	return filepath.Join(root, filepath.FromSlash(strings.TrimPrefix(cleaned, "/"))), true
+	return filepath.FromSlash(strings.TrimPrefix(cleaned, "/")), true
 }
 
 // loadBuildAsset caches by file metadata because the experimental build is
 // disk-backed even though its hashed asset filenames are immutable. A local
 // rebuild can therefore replace files without restarting the dev process.
-func loadBuildAsset(root, name string) (*buildAsset, error) {
-	filename, ok := buildFilePath(root, name)
+func loadBuildAsset(root *buildAssetRoot, name string) (*buildAsset, error) {
+	filename, ok := buildFileName(name)
 	if !ok {
 		return nil, os.ErrNotExist
 	}
-	info, err := os.Stat(filename)
+	filesystem, err := root.get()
 	if err != nil {
 		return nil, err
 	}
-	if info.IsDir() {
+	info, err := filesystem.Stat(filename)
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
 		return nil, os.ErrNotExist
 	}
-	cacheKey := filename
+	cacheKey := root.path + "\x00" + filename
 	if cached, ok := buildAssets.Load(cacheKey); ok {
 		asset := cached.(*buildAsset)
 		if asset.modTime.Equal(info.ModTime()) && asset.size == info.Size() {
 			return asset, nil
 		}
 	}
-	body, err := os.ReadFile(filename)
+	body, err := filesystem.ReadFile(filename)
 	if err != nil {
 		return nil, err
 	}
@@ -398,6 +428,7 @@ func loadBuildAsset(root, name string) (*buildAsset, error) {
 	asset := &buildAsset{
 		body:        body,
 		gzipBody:    compressed.Bytes(),
+		useGzip:     compressed.Len() < len(body),
 		etag:        `"` + hex.EncodeToString(sum[:16]) + `"`,
 		gzipETag:    `"` + hex.EncodeToString(gzipSum[:16]) + `"`,
 		contentType: contentType,
@@ -408,7 +439,7 @@ func loadBuildAsset(root, name string) (*buildAsset, error) {
 	return asset, nil
 }
 
-func serveBuildAsset(root, name string, immutable bool) http.HandlerFunc {
+func serveBuildAsset(root *buildAssetRoot, name string, immutable bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		asset, err := loadBuildAsset(root, name)
 		if err != nil {
@@ -417,7 +448,7 @@ func serveBuildAsset(root, name string, immutable bool) http.HandlerFunc {
 		}
 		body := asset.body
 		etag := asset.etag
-		useGzip := acceptsGzip(r.Header.Get("Accept-Encoding"))
+		useGzip := asset.useGzip && acceptsGzip(r.Header.Get("Accept-Encoding"))
 		if useGzip {
 			body = asset.gzipBody
 			etag = asset.gzipETag
@@ -449,7 +480,8 @@ func BuildHandler() http.Handler {
 	return buildHandler("public/build")
 }
 
-func buildHandler(root string) http.Handler {
+func buildHandler(rootPath string) http.Handler {
+	root := &buildAssetRoot{path: rootPath}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		name := strings.TrimPrefix(r.URL.Path, "/build/")
 		if name == r.URL.Path {

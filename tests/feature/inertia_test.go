@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"go.laravel.com/laraveltest"
@@ -470,7 +471,7 @@ func TestInertiaBuildAssetRouteUsesGzip(t *testing.T) {
 	}
 	name := "gzip-route-test.js"
 	filename := filepath.Join("public", "build", "assets", name)
-	if err := os.WriteFile(filename, []byte("console.log('gzip route test');\n"), 0o644); err != nil {
+	if err := os.WriteFile(filename, []byte(strings.Repeat("console.log('gzip route test');\n", 80)), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	defer os.Remove(filename)

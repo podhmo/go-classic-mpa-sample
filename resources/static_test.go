@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestBuildAssetsUseGzipAndETag(t *testing.T) {
@@ -106,6 +107,9 @@ func TestBuildHandlerDoesNotEscapeRootOrMakeManifestImmutable(t *testing.T) {
 	if err := os.WriteFile(outside, []byte("secret"), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.WriteFile(filepath.Join(root, "secret.txt"), []byte("inside root"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(filepath.Join(root, "manifest.json"), []byte(`{"app":{}}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -118,11 +122,159 @@ func TestBuildHandlerDoesNotEscapeRootOrMakeManifestImmutable(t *testing.T) {
 	}
 
 	resp = httptest.NewRecorder()
+	handler.ServeHTTP(resp, httptest.NewRequest(http.MethodGet, "/build/assets/../secret.txt", nil))
+	if resp.Code != http.StatusNotFound {
+		t.Fatalf("nested traversal status = %d, want 404", resp.Code)
+	}
+
+	resp = httptest.NewRecorder()
 	handler.ServeHTTP(resp, httptest.NewRequest(http.MethodGet, "/build/manifest.json", nil))
 	if resp.Code != http.StatusOK {
 		t.Fatalf("manifest status = %d, want 200", resp.Code)
 	}
 	if got := resp.Header().Get("Cache-Control"); got != "" {
 		t.Fatalf("manifest Cache-Control = %q, want empty", got)
+	}
+}
+
+func TestBuildAssetsReloadChangedFilesAndServeHeadAndRanges(t *testing.T) {
+	root := t.TempDir()
+	if err := os.Mkdir(filepath.Join(root, "assets"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	name := filepath.Join(root, "assets", "mutable-test.js")
+	if err := os.WriteFile(name, []byte("console.log('before');\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	handler := buildHandler(root)
+
+	readIdentity := func() (string, string) {
+		req := httptest.NewRequest(http.MethodGet, "/build/assets/mutable-test.js", nil)
+		req.Header.Set("Accept-Encoding", "identity")
+		resp := httptest.NewRecorder()
+		handler.ServeHTTP(resp, req)
+		if resp.Code != http.StatusOK {
+			t.Fatalf("identity status = %d, want 200", resp.Code)
+		}
+		return resp.Body.String(), resp.Header().Get("ETag")
+	}
+	before, beforeETag := readIdentity()
+	if !strings.Contains(before, "before") {
+		t.Fatalf("initial body = %q", before)
+	}
+
+	updated := "console.log('after!');\n"
+	if err := os.WriteFile(name, []byte(updated), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(name, time.Now(), info.ModTime().Add(time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	after, afterETag := readIdentity()
+	if !strings.Contains(after, "after") {
+		t.Fatalf("reloaded body = %q", after)
+	}
+	if afterETag == beforeETag {
+		t.Fatal("ETag did not change after rebuild")
+	}
+
+	req := httptest.NewRequest(http.MethodHead, "/build/assets/mutable-test.js", nil)
+	req.Header.Set("Accept-Encoding", "identity")
+	resp := httptest.NewRecorder()
+	handler.ServeHTTP(resp, req)
+	if resp.Code != http.StatusOK {
+		t.Fatalf("HEAD status = %d, want 200", resp.Code)
+	}
+	if resp.Body.Len() != 0 {
+		t.Fatalf("HEAD body length = %d, want empty", resp.Body.Len())
+	}
+	if got := resp.Header().Get("Content-Length"); got == "" {
+		t.Fatal("HEAD Content-Length is empty")
+	}
+
+	req = httptest.NewRequest(http.MethodGet, "/build/assets/mutable-test.js", nil)
+	req.Header.Set("Accept-Encoding", "identity")
+	req.Header.Set("Range", "bytes=0-9")
+	resp = httptest.NewRecorder()
+	handler.ServeHTTP(resp, req)
+	if resp.Code != http.StatusPartialContent {
+		t.Fatalf("range status = %d, want 206", resp.Code)
+	}
+	if resp.Body.Len() != 10 {
+		t.Fatalf("range body length = %d, want 10", resp.Body.Len())
+	}
+	if got := resp.Header().Get("Content-Range"); !strings.HasPrefix(got, "bytes 0-9/") {
+		t.Fatalf("Content-Range = %q", got)
+	}
+}
+
+func TestBuildAssetsRejectSymlinkEscapeAndIrregularFiles(t *testing.T) {
+	root := t.TempDir()
+	if err := os.Mkdir(filepath.Join(root, "assets"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	outside := filepath.Join(filepath.Dir(root), "outside.js")
+	if err := os.WriteFile(outside, []byte("secret"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(root, "assets", "escape.js")); err != nil {
+		t.Fatal(err)
+	}
+	inside := filepath.Join(root, "assets", "inside.js")
+	if err := os.WriteFile(inside, []byte("inside"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("inside.js", filepath.Join(root, "assets", "linked.js")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(root, "assets", "directory.js"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	handler := buildHandler(root)
+
+	for _, path := range []string{"/build/assets/escape.js", "/build/assets/directory.js"} {
+		resp := httptest.NewRecorder()
+		handler.ServeHTTP(resp, httptest.NewRequest(http.MethodGet, path, nil))
+		if resp.Code != http.StatusNotFound {
+			t.Fatalf("%s status = %d, want 404", path, resp.Code)
+		}
+	}
+
+	resp := httptest.NewRecorder()
+	handler.ServeHTTP(resp, httptest.NewRequest(http.MethodGet, "/build/assets/linked.js", nil))
+	if resp.Code != http.StatusOK {
+		t.Fatalf("inside symlink status = %d, want 200", resp.Code)
+	}
+	if resp.Body.String() != "inside" {
+		t.Fatalf("inside symlink body = %q", resp.Body.String())
+	}
+}
+
+func TestBuildAssetsDoNotUseGzipWhenItGrowsTinyFiles(t *testing.T) {
+	root := t.TempDir()
+	if err := os.Mkdir(filepath.Join(root, "assets"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "assets", "tiny.js"), []byte("0"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	handler := buildHandler(root)
+
+	req := httptest.NewRequest(http.MethodGet, "/build/assets/tiny.js", nil)
+	req.Header.Set("Accept-Encoding", "gzip")
+	resp := httptest.NewRecorder()
+	handler.ServeHTTP(resp, req)
+	if resp.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", resp.Code)
+	}
+	if got := resp.Header().Get("Content-Encoding"); got != "" {
+		t.Fatalf("tiny asset Content-Encoding = %q, want identity because gzip grows it", got)
+	}
+	if resp.Body.String() != "0" {
+		t.Fatalf("tiny asset body = %q", resp.Body.String())
 	}
 }
