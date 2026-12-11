@@ -56,7 +56,7 @@ buildだけ更新した後など、Inertia asset versionが古いbrowser pageと
 
 2026-12-11の実ブラウザ検証では、ignoredな `public/build/manifest.json` にnewline 1つだけを足してraw manifest hashを変え、同じportでserver restartすることでdeployずれを再現した。version `306f003608c1395c` の開きっぱなしissue listからissue detail linkをclickすると、server log上は `GET 409 /w/default/issues/1` の直後に `GET 200 /w/default/issues/1` が続き、browserではfull reload後のdetailが正常描画された。DOM上のversionは `0dd6b1d0e0546d22` へ変わり、build assetsも再取得され、console error/CSP violationはなかった。manifestをbyte復元して再起動するとversionも元へ戻った。したがってnetwork logの409自体はユーザー向けfailureではなく、old browser pageを新しいdeployへ引き戻すprotocol上の自己修復である。
 
-この検証で固定port restartは2回とも最初 `bind: address already in use` になり、約60〜65秒待って成功した。直前までbrowserがSSE `/events` を保持していたため、server側でsocketをcloseしたTIME_WAITが原因だった可能性はあるが未検証である。同じoriginのstale pageを残す必要がある検証では、tabをhiddenへ切り替えてSSE closeを待ってからrestartするか、readiness前に待機時間を入れる。通常の使い捨てserverでは固定portを避けるのが簡単である。
+この検証で固定port restartは2回とも最初port使用中になり、約60〜65秒待って成功した。curlでSSE `/events` を開いたままstopする再現では、server側endpointが `TIME-WAIT` に残り、`tools/dev-server.sh` のPython port precheckだけが `SO_REUSEADDR` なしでbind probeしていたためfalse positiveになった。同じ `TIME-WAIT` 状態でもGo server本体はlistenできた。現在はprecheckへ `SO_REUSEADDR` を付けてGo listener semanticsへ寄せてあり、active SSE後のfixed port restartは約2秒で成功し、既存listenerがあるduplicate startは従来どおり拒否されることを確認した。古いrevisionでは60秒待つか別portを使う必要がある。
 
 ### validation errorのReact表示
 
