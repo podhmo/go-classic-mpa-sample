@@ -12,7 +12,7 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
 
 ## To Be Implemented
 
-- [ ] **Inertia autolink conformance inventory**: goldmark linkify testdataの残件をpass/fail/対象外で整理し、小さく埋められる代表edgeだけcomponent testとcustom parserへ反映する。full conformanceを目標にせず、残差分と判断を `docs/sketch/ja/inertia-prototype-notes.md` / `docs/sketch/ja/inertia-rewrite.md` へ記録する。
+- [x] **Inertia autolink conformance inventory**: goldmark linkify testdataの残件をpass/fail/対象外で整理し、小さく埋められる代表edgeだけcomponent testとcustom parserへ反映する。full conformanceを目標にせず、残差分と判断を `docs/sketch/ja/inertia-prototype-notes.md` / `docs/sketch/ja/inertia-rewrite.md` へ記録する。
 
 - [x] **Inertia message catalog dependency coverage**: `TestInertiaMessageCatalogCoversReactReferences` はpage TSX直下のmessage keyだけを見るため、importされた子component固有keyを落とす近似監査のままである。local importをたどる小さいdependency graph extractionへ強化し、限界を `docs/sketch/ja/inertia-prototype-notes.md` / `docs/sketch/ja/inertia-rewrite.md` へ記録する。
 
