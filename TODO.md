@@ -12,6 +12,8 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
 
 ## To Be Implemented
 
+- [ ] **Markdown alert content wrapper差分の解消**: goldmark-alertはalert bodyを `.markdown-alert` 直下へ出すが、`@tanstack/markdown` は `.markdown-alert-content` wrapperを足す。CSS/semantic役割のないwrapperなのでReact custom rendererではfragment化し、component structure testとvisual referenceで parity差分を1つ減らす。
+
 - [x] **Inertia issue edit version conflict inline化**: issue本体のeditでは `ErrVersionConflict` がInertia visitでもbare 409 error page扱いになり、comment inline editで解決した「SSE live version追従による silent overwrite防止」とUXが揃っていない。Inertia visitではedit pageへredirect-backし、localized `errors.version` とold inputを返し、React form-level errorで表示する。non-Inertiaの409は維持し、feature testと実ブラウザstale-tab編集で確認する。
 
 - [x] **Inertia issue list filter/pagination/share URL検証**: acceptance criterionの「URLは共有/reload可能」をissue listの実操作matrixへ具体化し、GET filter submit、status tab、label/sort、pagination、direct reload/share URL、browser back/forwardで結果とform stateが保たれることを実ブラウザ確認する。bugがあれば修正する。
