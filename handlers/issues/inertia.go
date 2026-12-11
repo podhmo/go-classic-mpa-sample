@@ -335,7 +335,7 @@ func ShowInertia(r *lweb.Request) *lweb.Response {
 		"pageMessages": inertiaexp.MessageMap(lang,
 			"BreadcrumbAria", "LayoutNavIssues", "StatusOpen", "StatusClosed", "NoDescription",
 			"BtnEdit", "IssueClose", "IssueReopen", "CopyMarkdown", "BtnDelete", "BtnCancel", "BtnSaveChanges",
-			"CommentsHeading", "CommentsEmpty", "CommentFormLabel", "BodyRequired", "MarkdownHint",
+			"CommentsHeading", "CommentsEmpty", "CommentFormLabel", "FieldComment", "BodyRequired", "MarkdownHint",
 			"PostingAs", "PostingAnonPre", "LoginLink", "PostingAnonTail", "BtnComment",
 			"Commented", "Edited", "MetaOpenedBy", "MetaLastUpdated", "BackToTop", "BackToTopAria",
 			"MarkedAs", "ShowNoun", "ActHide", "ActUnhide", "AriaEditNoun", "AriaHideNoun", "AriaUnhideNoun",

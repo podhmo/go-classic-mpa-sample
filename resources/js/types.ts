@@ -72,4 +72,15 @@ export type IssueComment = {
     hidden: boolean;
     hiddenReason: string;
     hiddenReasonText: string;
+    urls: {
+        update: string;
+        destroy: string;
+        hide: string;
+        unhide: string;
+    };
+};
+
+export type HideReason = {
+    value: string;
+    label: string;
 };

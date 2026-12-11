@@ -1,15 +1,21 @@
 import { Form, Link } from '@inertiajs/react';
 import type React from 'react';
+import { useRef, useState } from 'react';
 
 import { IssueMarkdown } from '../../components/Markdown';
 import { formatDateTime, mergedMessages, text, useEventSourceInvalidation, useSharedProps } from '../../lib/page';
 import { AppLayout } from '../../layouts/AppLayout';
-import type { IssueComment, IssueDetail, Messages, Workspace } from '../../types';
+import type { HideReason, IssueComment, IssueDetail, Messages, Workspace } from '../../types';
 
 type Props = {
     workspace: Workspace;
     issue: IssueDetail;
     comments: IssueComment[];
+    hideReasons: HideReason[];
+    nouns: {
+        comment: string;
+        commentTitle: string;
+    };
     urls: {
         index: string;
         edit: string;
@@ -31,7 +37,189 @@ async function copyMarkdown(url: string) {
     await navigator.clipboard.writeText(await response.text());
 }
 
-export default function Show({ workspace, issue, comments, urls, pageMessages }: Props) {
+type CommentItemProps = {
+    comment: IssueComment;
+    hideReasons: HideReason[];
+    issueURLTemplate: string;
+    locale: string;
+    messages: Messages;
+    noun: string;
+};
+
+function CommentItem({ comment, hideReasons, issueURLTemplate, locale, messages, noun }: CommentItemProps) {
+    const [editing, setEditing] = useState(false);
+    const deleteDialogRef = useRef<HTMLDialogElement>(null);
+    const editBag = `comment-edit-${comment.id}`;
+    const editErrorId = `comment-edit-error-${comment.id}`;
+    const editHintId = `comment-edit-hint-${comment.id}`;
+    const deleteTitleId = `delete-comment-title-${comment.id}`;
+    const deleteConfirmId = `delete-comment-confirm-${comment.id}`;
+    const deleteWarningId = `delete-comment-warning-${comment.id}`;
+
+    return (
+        <li className={`card comment ${comment.hidden ? 'comment-hidden' : ''}`} id={`comment-${comment.id}`}>
+            <header className="comment-meta">
+                <span className="comment-author">{text(messages, 'Commented', comment.authorName)}</span>
+                <a className="comment-permalink" href={`#comment-${comment.id}`}>
+                    <time dateTime={comment.createdAt}>{formatDateTime(comment.createdAt, locale)}</time>
+                </a>
+                {comment.editedAt && <span className="comment-edited">· {text(messages, 'Edited')}</span>}
+            </header>
+
+            {editing ? (
+                <Form
+                    method="post"
+                    action={comment.urls.update}
+                    className="comment-form comment-edit-form"
+                    errorBag={editBag}
+                    onSuccess={() => setEditing(false)}
+                >
+                    {({ errors, processing }) => (
+                        <>
+                            <input type="hidden" name="_form" value={editBag} />
+                            <input type="hidden" name="version" value={comment.version} />
+                            <div className="field">
+                                <label htmlFor={`comment-edit-body-${comment.id}`}>
+                                    {text(messages, 'FieldComment')}
+                                </label>
+                                <textarea
+                                    id={`comment-edit-body-${comment.id}`}
+                                    name="body"
+                                    rows={6}
+                                    required
+                                    defaultValue={comment.body}
+                                    aria-invalid={Boolean(errors.body)}
+                                    aria-describedby={`${editErrorId} ${editHintId}`}
+                                />
+                                <p
+                                    className={`field-error ${errors.body ? '' : 'field-error-pending'}`}
+                                    id={editErrorId}
+                                >
+                                    {errors.body}
+                                </p>
+                                <p className="field-hint" id={editHintId}>
+                                    {text(messages, 'MarkdownHint')}
+                                </p>
+                            </div>
+                            <div className="form-actions">
+                                <button type="submit" className="btn btn-primary" disabled={processing}>
+                                    {text(messages, 'BtnSaveChanges')}
+                                </button>
+                                <button type="button" className="btn" onClick={() => setEditing(false)}>
+                                    {text(messages, 'BtnCancel')}
+                                </button>
+                            </div>
+                        </>
+                    )}
+                </Form>
+            ) : comment.hidden ? (
+                <>
+                    <p className="comment-hidden-note">{text(messages, 'MarkedAs', noun, comment.hiddenReasonText)}</p>
+                    <details className="comment-hidden-body">
+                        <summary>{text(messages, 'ShowNoun', noun)}</summary>
+                        <div className="comment-body markdown-body">
+                            <IssueMarkdown source={comment.body} issueURLTemplate={issueURLTemplate} />
+                        </div>
+                    </details>
+                </>
+            ) : (
+                <div className="comment-body markdown-body">
+                    <IssueMarkdown source={comment.body} issueURLTemplate={issueURLTemplate} />
+                </div>
+            )}
+
+            <div className="comment-actions">
+                {!editing && (
+                    <button
+                        type="button"
+                        className="comment-action"
+                        aria-label={text(messages, 'AriaEditNoun', noun, comment.id)}
+                        onClick={() => setEditing(true)}
+                    >
+                        {text(messages, 'BtnEdit')}
+                    </button>
+                )}
+                {comment.hidden ? (
+                    <Form method="post" action={comment.urls.unhide} className="inline-form">
+                        <button
+                            type="submit"
+                            className="comment-action"
+                            aria-label={text(messages, 'AriaUnhideNoun', noun, comment.id)}
+                        >
+                            {text(messages, 'ActUnhide')}
+                        </button>
+                    </Form>
+                ) : (
+                    <details className="comment-hide">
+                        <summary
+                            className="comment-action"
+                            aria-label={text(messages, 'AriaHideNoun', noun, comment.id)}
+                        >
+                            {text(messages, 'ActHide')}
+                        </summary>
+                        <Form method="post" action={comment.urls.hide} className="hide-form">
+                            <label htmlFor={`hide-reason-comment-${comment.id}`}>
+                                {text(messages, 'HideReasonLabel')}
+                            </label>
+                            <select id={`hide-reason-comment-${comment.id}`} name="reason" required defaultValue="">
+                                <option value="" disabled>
+                                    {text(messages, 'HideSelect')}
+                                </option>
+                                {hideReasons.map((reason) => (
+                                    <option key={reason.value} value={reason.value}>
+                                        {reason.label}
+                                    </option>
+                                ))}
+                            </select>
+                            <button type="submit" className="comment-action">
+                                {text(messages, 'HideNounSubmit', noun)}
+                            </button>
+                        </Form>
+                    </details>
+                )}
+                <button
+                    type="button"
+                    className="comment-action comment-action-danger"
+                    aria-label={text(messages, 'AriaDeleteNoun', noun, comment.id)}
+                    onClick={() => deleteDialogRef.current?.showModal()}
+                >
+                    {text(messages, 'BtnDelete')}
+                </button>
+            </div>
+
+            <dialog
+                ref={deleteDialogRef}
+                className="confirm-dialog"
+                aria-labelledby={deleteTitleId}
+                aria-describedby={`${deleteConfirmId} ${deleteWarningId}`}
+                {...({ closedby: 'any' } as Record<string, string>)}
+            >
+                <h2 id={deleteTitleId}>{text(messages, 'DeleteComment', comment.id)}</h2>
+                <p id={deleteConfirmId}>{text(messages, 'DeleteNounConfirm', noun)}</p>
+                <p id={deleteWarningId}>{text(messages, 'DeleteNounWarn', noun, '')}</p>
+                <Form method="post" action={comment.urls.destroy} className="form-actions">
+                    {({ processing }) => (
+                        <>
+                            <button
+                                type="button"
+                                className="btn"
+                                autoFocus
+                                onClick={() => deleteDialogRef.current?.close()}
+                            >
+                                {text(messages, 'BtnCancel')}
+                            </button>
+                            <button type="submit" className="btn btn-danger" disabled={processing}>
+                                {text(messages, 'BtnDeleteNoun', noun)}
+                            </button>
+                        </>
+                    )}
+                </Form>
+            </dialog>
+        </li>
+    );
+}
+
+export default function Show({ workspace, issue, comments, hideReasons, nouns, urls, pageMessages }: Props) {
     const shared = useSharedProps();
     const messages = mergedMessages(shared.messages, pageMessages);
     useEventSourceInvalidation(urls.events, ['issue', 'comments']);
@@ -137,54 +325,31 @@ export default function Show({ workspace, issue, comments, urls, pageMessages }:
                 {comments.length > 0 ? (
                     <ol className="comment-list" role="list">
                         {comments.map((comment) => (
-                            <li
-                                className={`card comment ${comment.hidden ? 'comment-hidden' : ''}`}
-                                id={`comment-${comment.id}`}
+                            <CommentItem
                                 key={comment.id}
-                            >
-                                <header className="comment-meta">
-                                    <span className="comment-author">
-                                        {text(messages, 'Commented', comment.authorName)}
-                                    </span>
-                                    <a className="comment-permalink" href={`#comment-${comment.id}`}>
-                                        <time dateTime={comment.createdAt}>
-                                            {formatDateTime(comment.createdAt, shared.locale)}
-                                        </time>
-                                    </a>
-                                    {comment.editedAt && (
-                                        <span className="comment-edited">· {text(messages, 'Edited')}</span>
-                                    )}
-                                </header>
-                                {comment.hidden ? (
-                                    <>
-                                        <p className="comment-hidden-note">
-                                            {text(messages, 'MarkedAs', 'comment', comment.hiddenReasonText)}
-                                        </p>
-                                        <details className="comment-hidden-body">
-                                            <summary>{text(messages, 'ShowNoun', 'comment')}</summary>
-                                            <div className="comment-body markdown-body">
-                                                <IssueMarkdown
-                                                    source={comment.body}
-                                                    issueURLTemplate={urls.issueUrlTemplate}
-                                                />
-                                            </div>
-                                        </details>
-                                    </>
-                                ) : (
-                                    <div className="comment-body markdown-body">
-                                        <IssueMarkdown source={comment.body} issueURLTemplate={urls.issueUrlTemplate} />
-                                    </div>
-                                )}
-                            </li>
+                                comment={comment}
+                                hideReasons={hideReasons}
+                                issueURLTemplate={urls.issueUrlTemplate}
+                                locale={shared.locale}
+                                messages={messages}
+                                noun={nouns.comment}
+                            />
                         ))}
                     </ol>
                 ) : (
                     <p className="muted">{text(messages, 'CommentsEmpty')}</p>
                 )}
 
-                <Form method="post" action={urls.comments} className="comment-form card" resetOnSuccess>
+                <Form
+                    method="post"
+                    action={urls.comments}
+                    className="comment-form card"
+                    errorBag="comment-create"
+                    resetOnSuccess
+                >
                     {({ errors, processing }) => (
                         <>
+                            <input type="hidden" name="_form" value="comment-create" />
                             <div className="field">
                                 <label htmlFor="comment-body">{text(messages, 'CommentFormLabel')}</label>
                                 <textarea
