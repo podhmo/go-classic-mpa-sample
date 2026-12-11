@@ -583,4 +583,6 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
 
 - [x] **Inertia build asset cache contract refinement**: `/build` cache invalidationはmodtime+sizeなので、mtimeまで同一のsame-size artifact replacementではstale cacheが残る。content-hash assetsはimmutable contractどおりcacheし、manifestなどnon-immutable fileはcacheしない構成へ寄せて、metadata一致への依存と不要なper-request statを減らす。docsとtestを更新する。
 
+- [ ] **Markdown GFM autolink edge parity**: `www.`/email/HTTP autolinkの代表caseは揃ったが、trailing punctuation（`*`/`_`/`~`）、entity-like suffix、apostrophe、`ftp://`などgoldmark linkify testdataのedgeが残る。upstream parserを丸ごと複製せずに小さく埋められるcaseをcomponent testで固定し、残るnon-goalをdocsへ記録する。
+
 Guides referenced below are in the `modern-web-guidance` catalog (`.agents/skills/modern-web-guidance/`): run `npx -y modern-web-guidance@latest retrieve "<id>"` before implementing. Prefer declarative HTML/CSS; JavaScript is allowed only when its behavior can be verified via the storybook (`docs/ja/decisions.md` "JavaScript 方針") — entries marked **JS** need a `/static/` external file (CSP `script-src 'self'`; inline `<script>` stays blocked). When the first JS file lands, update the "No JavaScript." claim in `layout.html`'s footer.
