@@ -12,7 +12,7 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
 
 ## To Be Implemented
 
-- [ ] **Inertia comment permalink copy parity**: issue detailのcomment headerにはclassicにあるcopy link buttonがReact側へ未移植。canonical detail URL + `#comment-N` をclipboardへコピーし、copy-tip feedback、hover/focus reveal、localized aria-labelを実装して実ブラウザで確認する。
+- [x] **Inertia comment permalink copy parity**: issue detailのcomment headerにはclassicにあるcopy link buttonがReact側へ未移植。canonical detail URL + `#comment-N` をclipboardへコピーし、copy-tip feedback、hover/focus reveal、localized aria-labelを実装して実ブラウザで確認する。
 
 - [x] **Inertia visual toast parity**: comment投稿成功などのsession flash `notice`は現在non-visual announcementだけ。classic `toast.js` と同じく `popover="manual"` visual toast、named region、Close button、stacking、focus restore、timed dismissal pauseをReact側へ移植し、実ブラウザで日英のvisual/announcement/focus挙動を確認する。
 

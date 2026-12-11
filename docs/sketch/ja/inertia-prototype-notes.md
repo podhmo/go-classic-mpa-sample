@@ -146,6 +146,8 @@ fetchしたmarkdownのwriteでは、単に `await fetch` 後に `writeText` す�
 
 実ブラウザでは英語 `Copied`、日本語 `コピーしました` がvisible tipへ出て約2秒で消え、buttonはenabledのままだった。clipboard read permissionを許可した上で実際のclipboard contentが `# <title>` 始まりのmarkdown exportになったことを確認した。copyはasyncなのでclick直後の同期DOMにはtipが出ず、write解決後にfeedbackが出る。
 
+comment permalink copyも同じ `CopyButton` で復元した。copy対象はcurrent locationではなくserver生成のcanonical issue detail URLへ `#comment-N` を付けたもので、validation失敗後のPOST-only URLをcopyしないclassic semanticsを保つ。classicは `aria-label` で個別名を付けるが、React側はvisible textと矛盾するaria-labelを避け、`PermalinkPost` のvisually-hidden suffixで `copy link (comment N)` のaccessible nameにする。実ブラウザではhover reveal、英語 `Copied`、日本語 `リンクをコピー` / `コピーしました`、clipboardのcanonical URL、重複buttonのdistinct nameを確認した。
+
 ### visual toast
 
 session flash `notice` はvisual toastとしても出す。React側もclassicと同じく `popover="manual"`、named `role="region"`、Close button、`--toast-lift` stacking、8秒のtimed dismissal、focus中はdismiss延期、Close後は次toastまたは元focusへ戻す。発表は `document.ariaNotify` があればそちら、なければsingleton polite live regionへfallbackし、toast自体をlive regionにはしない。
