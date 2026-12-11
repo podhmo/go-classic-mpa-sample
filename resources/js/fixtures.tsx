@@ -1,4 +1,4 @@
-import { App as InertiaApp } from '@inertiajs/react';
+import { App as InertiaApp, Form } from '@inertiajs/react';
 import { createRoot } from 'react-dom/client';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
@@ -127,6 +127,53 @@ function MarkdownEditorFixture({
     );
 }
 
+function InertiaProcessingFixture({ outcome }: { outcome: 'success' | 'error' }) {
+    const errorID = `fixture-processing-${outcome}-error`;
+    const hintID = `fixture-processing-${outcome}-hint`;
+    return (
+        <Form
+            method="post"
+            action={`/fixtures-inertia?outcome=${outcome}`}
+            className="fixture-editor-form"
+            options={{ preserveUrl: true }}
+            resetOnSuccess
+        >
+            {({ errors, processing, recentlySuccessful }) => (
+                <>
+                    <div className="field">
+                        <label htmlFor={`fixture-processing-${outcome}-body`}>Body</label>
+                        <MarkdownEditor
+                            id={`fixture-processing-${outcome}-body`}
+                            rows={6}
+                            required
+                            defaultValue={'Live processing body\n\nSubmit this and watch the button state.'}
+                            draftKey={`draft:fixture:processing:${outcome}`}
+                            issueURLTemplate={issueURLTemplate}
+                            targetLabel="Body"
+                            ariaInvalid={Boolean(errors.body)}
+                            ariaDescribedby={errors.body ? `${errorID} ${hintID}` : hintID}
+                        />
+                        {errors.body && (
+                            <p className="field-error" id={errorID}>
+                                {String(errors.body)}
+                            </p>
+                        )}
+                        <p className="field-hint" id={hintID}>
+                            The dev-only Vite endpoint delays this response intentionally.
+                        </p>
+                    </div>
+                    <div className="form-actions">
+                        <button type="submit" className="btn btn-primary" disabled={processing}>
+                            {processing ? 'Saving…' : 'Save'}
+                        </button>
+                        {recentlySuccessful && <p role="status">Saved.</p>}
+                    </div>
+                </>
+            )}
+        </Form>
+    );
+}
+
 type FixtureVariant = {
     description?: string;
     id: string;
@@ -180,6 +227,27 @@ const fixtures: Fixture[] = [
                 title: 'Empty preview',
                 description: 'Start empty, then open Preview manually to inspect the localized empty placeholder.',
                 render: () => <MarkdownEditorFixture defaultValue="" />,
+            },
+        ],
+    },
+    {
+        id: 'inertia-processing',
+        title: 'Inertia processing',
+        description: 'Live Inertia form submissions against a delayed dev-only endpoint.',
+        variants: [
+            {
+                id: 'success',
+                title: 'Delayed success',
+                description:
+                    'Submit once: processing disables the button, success resets the editor, and Saved appears.',
+                render: () => <InertiaProcessingFixture outcome="success" />,
+            },
+            {
+                id: 'validation-error',
+                title: 'Delayed validation error',
+                description:
+                    'Submit once: processing is visible, then the response preserves input and shows a field error.',
+                render: () => <InertiaProcessingFixture outcome="error" />,
             },
         ],
     },
@@ -302,7 +370,7 @@ const initialPage = {
     },
     rememberedState: {},
     rescuedProps: [],
-    url: '/fixtures',
+    url: '/fixtures.html',
     version: 'fixture',
 };
 
