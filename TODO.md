@@ -12,6 +12,8 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
 
 ## To Be Implemented
 
+- [ ] **Inertia issue edit version conflict inline化**: issue本体のeditでは `ErrVersionConflict` がInertia visitでもbare 409 error page扱いになり、comment inline editで解決した「SSE live version追従による silent overwrite防止」とUXが揃っていない。Inertia visitではedit pageへredirect-backし、localized `errors.version` とold inputを返し、React form-level errorで表示する。non-Inertiaの409は維持し、feature testと実ブラウザstale-tab編集で確認する。
+
 - [x] **Inertia issue list filter/pagination/share URL検証**: acceptance criterionの「URLは共有/reload可能」をissue listの実操作matrixへ具体化し、GET filter submit、status tab、label/sort、pagination、direct reload/share URL、browser back/forwardで結果とform stateが保たれることを実ブラウザ確認する。bugがあれば修正する。
 
 - [x] **Inertia message key coverage test**: ad hoc auditで見つかった `IssuesFilterAria` 欠落を一度きりの修正にしないため、page TSXが参照する静的/ternary message keyと既知のdynamic Tab keyを抽出し、representative Inertia pagesの `messages` / `pageMessages` に存在することをfeature testで確認する。component dependency graphや任意template keyまで追えない限界を明記する。
