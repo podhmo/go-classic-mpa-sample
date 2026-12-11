@@ -416,6 +416,8 @@ deploymentは大きな論点。framework docsではbuild手順が `npm run build
 
 ## prototype実施で判明したこと（2026-12-11）
 
+運用・検証・実装上の罠は [inertia-prototype-notes.md](./inertia-prototype-notes.md) に分けて記録する。ここでは設計判断に効く結果だけを残す。
+
 `devin/inertia-csr-prototype` に最小vertical sliceを実装し、`ZATUDAN_FRONTEND=inertia`、`-seed`、production buildの組み合わせで実ブラウザ確認した。現時点の対象は issue list/detail/new/edit、status toggle、comment create、client-side markdown、SSE invalidation。comment edit/hide/delete、issue deleteの本格的なconfirm、Markdown editor/preview、auth/workspace pageは未移行である。
 
 確認できたこと:
