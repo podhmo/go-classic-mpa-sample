@@ -104,6 +104,23 @@ it('splits closed comment and pre html blocks like goldmark', async () => {
     expect(document.querySelector('.markdown-body')?.textContent).not.toContain('hidden');
 });
 
+it('splits processing instruction declaration and cdata html blocks like goldmark', async () => {
+    await renderMarkdown(
+        'before\n<?php\nhidden\n?>\nafter\n\ndeclaration\n<!DOCTYPE html>\nafter declaration\n\ncdata\n<![CDATA[\nhidden\n]]>\nafter cdata',
+    );
+
+    const paragraphs = [...document.querySelectorAll<HTMLParagraphElement>('.markdown-body p')];
+    expect(paragraphs.map((paragraph) => paragraph.textContent)).toEqual([
+        'before',
+        'after',
+        'declaration',
+        'after declaration',
+        'cdata',
+        'after cdata',
+    ]);
+    expect(document.querySelector('.markdown-body')?.textContent).not.toContain('hidden');
+});
+
 it('omits type-6 html blocks that interrupt a paragraph', async () => {
     await renderMarkdown('before\n<div>\nhidden\nafter\n\nnext');
 

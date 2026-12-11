@@ -169,10 +169,13 @@ function stripRawHtmlInlines(nodes: InlineNode[]): InlineNode[] {
     return result;
 }
 
-type SpecialHtmlBlock = { kind: 'comment' } | { kind: 'tag'; tag: string };
+type SpecialHtmlBlock = { kind: 'self'; terminator: string } | { kind: 'tag'; tag: string };
 
 function startsSpecialHtmlBlock(value: string): SpecialHtmlBlock | undefined {
-    if (value.startsWith('<!--')) return { kind: 'comment' };
+    if (value.startsWith('<!--')) return { kind: 'self', terminator: '-->' };
+    if (value.startsWith('<![CDATA[')) return { kind: 'self', terminator: ']]>' };
+    if (value.startsWith('<?')) return { kind: 'self', terminator: '?>' };
+    if (/^<![A-Za-z]/.test(value)) return { kind: 'self', terminator: '>' };
     const tag = /^<(script|pre|style|textarea)(?=[\s>])/i.exec(value)?.[1]?.toLowerCase();
     return tag ? { kind: 'tag', tag } : undefined;
 }
@@ -229,13 +232,13 @@ function splitSpecialHtmlBlock(
             const special = startsSpecialHtmlBlock(node.value);
             if (startsLine && special) {
                 const before = trimInlineTrailingNewline(prefix);
-                if (special.kind === 'comment') {
+                if (special.kind === 'self') {
                     return {
                         before,
-                        after: node.value.includes('-->')
+                        after: node.value.includes(special.terminator)
                             ? inlineNodesAfterHtmlBlockEndLine(children.slice(index + 1))
                             : [],
-                        consumesFollowing: !node.value.includes('-->'),
+                        consumesFollowing: !node.value.includes(special.terminator),
                     };
                 }
                 const close = `</${special.tag}`;
