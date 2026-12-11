@@ -1,0 +1,86 @@
+// Package inertiaexp wires the experimental CSR-only Inertia prototype.
+package inertiaexp
+
+import (
+	"os"
+
+	"go.laravel.com/inertia"
+	lweb "go.laravel.com/web"
+
+	"github.com/podhmo/go-classic-mpa-sample/models"
+	"github.com/podhmo/go-classic-mpa-sample/support/routepath"
+	"github.com/podhmo/go-classic-mpa-sample/support/uimessages"
+)
+
+// Enabled selects the experimental React/Inertia issue frontend. The prototype
+// is deliberately startup-scoped: classic SSR remains the default comparison
+// baseline, while ZATUDAN_FRONTEND=inertia replaces only the migrated routes.
+func Enabled() bool {
+	return os.Getenv("ZATUDAN_FRONTEND") == "inertia"
+}
+
+func Middleware() inertia.Middleware {
+	return inertia.Middleware{
+		Share:     Share,
+		ErrorPage: "Error",
+	}
+}
+
+func MessageMap(lang string, names ...string) map[string]string {
+	messages := make(map[string]string, len(names))
+	for _, name := range names {
+		messages[name] = uimessages.MessageText(lang, name)
+	}
+	return messages
+}
+
+func Share(r *lweb.Request) (inertia.Props, error) {
+	lang := uimessages.ResolveLocaleForRoute(r.Request, false).Lang
+	paths := map[string]string{}
+	for name, routeName := range map[string]string{
+		"home":       "home",
+		"workspaces": "workspaces.index",
+		"login":      "login",
+		"register":   "register",
+		"logout":     "logout",
+		"locale":     "locale",
+	} {
+		path, err := routepath.Path(r, routeName)
+		if err != nil {
+			return nil, err
+		}
+		paths[name] = path
+	}
+
+	var user any
+	if current := models.CurrentUser(r); current != nil {
+		user = map[string]any{"id": current.ID, "name": current.Name}
+	}
+
+	csrfToken := ""
+	if r.HasSession() {
+		csrfToken = r.Session().Token()
+	}
+
+	return inertia.Props{
+		"locale":    lang,
+		"auth":      map[string]any{"user": user},
+		"urls":      paths,
+		"csrfToken": csrfToken,
+		"messages": MessageMap(lang,
+			"AppName",
+			"LayoutSkip",
+			"LayoutNavMain",
+			"LayoutNavIssues",
+			"LayoutNavDiscussions",
+			"LayoutNavLabels",
+			"LayoutNavPulls",
+			"LayoutNavWorkspaces",
+			"LayoutNavNewIssue",
+			"LayoutNavLogout",
+			"LayoutNavLogin",
+			"LayoutNavRegister",
+			"LayoutFooter",
+		),
+	}, nil
+}

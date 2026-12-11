@@ -40,6 +40,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/support/crossorigin"
 	"github.com/podhmo/go-classic-mpa-sample/support/fallback"
 	"github.com/podhmo/go-classic-mpa-sample/support/i18n"
+	"github.com/podhmo/go-classic-mpa-sample/support/inertiaexp"
 	"github.com/podhmo/go-classic-mpa-sample/support/inputlimits"
 	"github.com/podhmo/go-classic-mpa-sample/support/pullfeature"
 )
@@ -81,13 +82,25 @@ func WebWithFallback(legacy http.Handler) func(*routing.Router, *config.Config) 
 		i18n.Localized(workspaceRoutes.Get("/events", workspaces.Events)).Name("events")
 		i18n.Localized(scoped.Get("/delete", workspaces.Delete)).Name("workspaces.delete")
 		i18n.Localized(scoped.Post("/delete", workspaces.Destroy)).Name("workspaces.destroy")
-		issueRoutes := scoped.Prefix("/issues").Name("issues.")
-		i18n.Localized(issueRoutes.Get("/", issues.Index)).Name("index")
-		i18n.Localized(issueRoutes.Get("/new", issues.Create)).Name("create")
+		issueIndex := issues.Index
+		issueCreate := issues.Create
+		issueShow := issues.Show
+		issueEdit := issues.Edit
+		issueScoped := scoped
+		if inertiaexp.Enabled() {
+			issueScoped = issueScoped.Middleware(inertiaexp.Middleware())
+			issueIndex = issues.IndexInertia
+			issueCreate = issues.CreateInertia
+			issueShow = issues.ShowInertia
+			issueEdit = issues.EditInertia
+		}
+		issueRoutes := issueScoped.Prefix("/issues").Name("issues.")
+		i18n.Localized(issueRoutes.Get("/", issueIndex)).Name("index")
+		i18n.Localized(issueRoutes.Get("/new", issueCreate)).Name("create")
 		i18n.Localized(issueRoutes.Post("/", issues.Store)).Name("store")
 		i18n.Localized(issueRoutes.Get("/fragments/list", issues.ListFragment)).Name("fragments.list")
 		i18n.Localized(issueRoutes.Get("/events", issues.Events)).Name("events")
-		i18n.Localized(issueRoutes.Get("/{id}", issues.Show)).Name("show")
+		i18n.Localized(issueRoutes.Get("/{id}", issueShow)).Name("show")
 		i18n.Localized(issueRoutes.Get("/{id}/markdown", issues.Markdown)).Name("markdown")
 		i18n.Localized(issueRoutes.Get("/{id}/events", issues.DetailEvents)).Name("events.detail")
 		i18n.Localized(issueRoutes.Get("/{id}/fragments/article", issues.ArticleFragment)).Name("fragments.article")
@@ -100,7 +113,7 @@ func WebWithFallback(legacy http.Handler) func(*routing.Router, *config.Config) 
 		i18n.Localized(issueRoutes.Post("/{id}/comments/{cid}/delete", issuecomments.Destroy)).Name("comments.destroy")
 		i18n.Localized(issueRoutes.Post("/{id}/comments/{cid}/hide", issuecommenthides.Store)).Name("comments.hide")
 		i18n.Localized(issueRoutes.Post("/{id}/comments/{cid}/unhide", issuecommenthides.Destroy)).Name("comments.unhide")
-		i18n.Localized(issueRoutes.Get("/{id}/edit", issues.Edit)).Name("edit")
+		i18n.Localized(issueRoutes.Get("/{id}/edit", issueEdit)).Name("edit")
 		i18n.Localized(issueRoutes.Post("/{id}/edit", issues.Update)).Name("update")
 		i18n.Localized(issueRoutes.Get("/{id}/delete", issues.Delete)).Name("delete")
 		i18n.Localized(issueRoutes.Post("/{id}/delete", issues.Destroy)).Name("destroy")
@@ -172,6 +185,9 @@ func WebWithFallback(legacy http.Handler) func(*routing.Router, *config.Config) 
 		// version rejection for exact asset paths.
 		for _, path := range resources.StaticPaths() {
 			route.Handle(path, resources.StaticHandler()).Without(stateless(lmiddleware.EncryptCookies{}, lmiddleware.StartSession{}, lmiddleware.ValidateCSRFToken{})...)
+		}
+		if inertiaexp.Enabled() {
+			route.Handle("GET /build/{path...}", resources.BuildHandler()).Without(stateless(lmiddleware.EncryptCookies{}, lmiddleware.StartSession{}, lmiddleware.ValidateCSRFToken{})...)
 		}
 
 		// Workspace-less compatibility redirects keep the legacy method/body

@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html lang="{{index .Props "locale"}}">
+    <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <link rel="stylesheet" href="{{staticURL "app.css"}}">
+        {{viteReactRefresh}}
+        {{vite "resources/js/app.tsx" (print "resources/js/pages/" .Component ".tsx")}}
+        {{.Head}}
+    </head>
+    <body>
+        {{.Body}}
+    </body>
+</html>

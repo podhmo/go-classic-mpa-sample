@@ -20,6 +20,10 @@ profile.cov
 
 # Dependency directories (remove the comment below to include it)
 # vendor/
+node_modules/
+
+# Inertia/Vite build output
+public/build/
 
 # Go workspace file
 go.work
