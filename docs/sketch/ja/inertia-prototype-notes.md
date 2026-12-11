@@ -122,9 +122,11 @@ Inertiaの `resetOnSuccess` はDOM fieldを個別に戻すため、成功後のr
 
 corpus比較は代表的なcaseをgoldmark出力とReact `renderToStaticMarkup`出力で比較した。semantic parityが取れているもの: hard wrap（issue ref直後の改行を含む）、`#N` linkification（code span/blockと既存link内はlink化しない）、`https://` autolink、`www.`/email autolink、table/task list/strikethrough、fenced code escaping、raw HTML omission、alert SVG icon/body structure、dangerous schemeのneutralize。残る差分:
 
-- dangerous linkはgoldmarkが空`href`/`src`を残し、client rendererはlinkをplain text化または`src`なしimgへ寄せる。いずれもunsafe schemeは出ないが、DOM形は違う。
+- dangerous linkはlinkについてgoldmarkと同じ空`href`へ揃えた。`@tanstack/markdown`はsanitize後の空URLを持つlink nodeをdropするため、安全なfragment sentinelでnodeを残し、custom component側で空`href`へ戻す。imageだけはReactが空`src` attributeを意図的に設定しないため`src`なしimgのまま残る。いずれもunsafe schemeは出ない。
 - 段落直下に空行なしで書かれた `<div>` は、client rendererではinline HTMLとしてtagだけ除去され本文textが残る。goldmarkではHTML block開始とみなされ、空行までの内容ごとomitされる。空行区切りのHTML blockは両者とも内容ごとomitされる。
 - autolinkは代表的な `www.`/emailをcoverするが、full GFM autolink conformanceではない。
+
+dangerous schemeについて、parserはsanitize後に空URLになった非空linkをnodeごと落とす。そのため `urlTransform` では安全なfragment sentinelを返してlink nodeを残し、custom `a`/`img` componentでsentinelだけ空URLへ戻す。画像はReactが空`src` attribute自体を警告付きで落とすため、goldmarkの`src=""`ではなくsrcなしimgを意図的な差として残す。空`src`はbrowserにcurrent page再fetchを起こしうるので、無理にrefでattributeを再設定してまで真似しない。
 
 `www.`/email autolinkはcustom `looseAutolinks` extensionでtext nodeをsplitしてlink nodeへ変換する。raw HTMLは `allowHtml` をparserにHTML nodeを認識させる目的だけで有効化し、`omitRawHtml` transformがrender前に `html`/`inlineHtml` nodeを再帰的に除去する。このtransformを外すと `dangerouslySetInnerHTML` 経路が開くので、両者は分けて考えない。alert iconはalert outer `div`/`details` をcustom component化し、最初のtitle elementへgoldmark-alert相当のinline SVG pathを挿入する。`@tanstack/markdown` が内部で足す `markdown-alert-content` divはCSS/semantic役割がなくgoldmark-alertには無いので、custom `div` componentではfragmentへ潰す。これでalert bodyはgoldmarkと同じく `.markdown-alert` 直下へ出る。wrapper除去でmargin collapseが変わりreference screenshotの高さは251pxから239pxへ変わったが、これはextra wrapper由来の差だったためreferenceを更新した。editor/preview自体は表示本体と同一rendererなので、これらの差はpreview専用の差ではなくInertia表示全体の差である。
 
