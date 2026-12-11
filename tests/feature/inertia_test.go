@@ -9,6 +9,8 @@ import (
 	"testing"
 
 	"go.laravel.com/laraveltest"
+	"go.laravel.com/model"
+	"go.laravel.com/webtest"
 
 	"github.com/podhmo/go-classic-mpa-sample/actions"
 	"github.com/podhmo/go-classic-mpa-sample/database/factories"
@@ -45,6 +47,63 @@ func TestInertiaIssuePages(t *testing.T) {
 		AssertProp("workspace.slug", "default").
 		AssertProp("urls.issueUrlTemplate", "/w/default/issues/__ID__").
 		AssertProp("messages.JSPreview", "Preview")
+}
+
+func TestInertiaIssueListURLsPreserveFilters(t *testing.T) {
+	t.Setenv("ZATUDAN_FRONTEND", "inertia")
+	client := tests.New(t)
+	label, err := model.Query[models.Label]().Where("name", "=", "Feature").First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 21; i++ {
+		if _, err := actions.CreateIssue(client.Context(), 1, actions.IssueInput{
+			Title:    fmt.Sprintf("inertia-url-probe-%02d", i),
+			Body:     "body",
+			LabelIDs: []int64{label.ID},
+		}, 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	assertPagerURL := func(props *webtest.JSON, path string, page string) {
+		props.Where(path, func(raw string) bool {
+			u, err := url.Parse(raw)
+			if err != nil || u.Path != "/w/default/issues" {
+				return false
+			}
+			query := u.Query()
+			return query.Get("status") == "all" &&
+				query.Get("label") == fmt.Sprint(label.ID) &&
+				query.Get("sort") == "oldest" &&
+				query.Get("q") == "inertia-url-probe" &&
+				query.Get("page") == page
+		})
+	}
+
+	client.Get(fmt.Sprintf("/w/default/issues?status=all&label=%d&sort=oldest&q=inertia-url-probe", label.ID)).AssertOK().
+		AssertInertia("Issues/Index").
+		AssertProp("filter.status", "all").
+		AssertProp("filter.statusExplicit", true).
+		AssertProp("filter.query", "inertia-url-probe").
+		AssertProp("filter.sort", "oldest").
+		AssertProp("filter.labelId", label.ID).
+		AssertProp("pagination.total", 21).
+		AssertProp("pagination.totalPages", 2).
+		AssertInertiaMatches(func(props *webtest.JSON) {
+			assertPagerURL(props, "pagination.nextUrl", "2")
+			props.Etc()
+		})
+
+	client.Get(fmt.Sprintf("/w/default/issues?status=all&label=%d&sort=oldest&q=inertia-url-probe&page=2", label.ID)).AssertOK().
+		AssertInertia("Issues/Index").
+		AssertProp("pagination.page", 2).
+		AssertProp("pagination.rangeStart", 21).
+		AssertProp("pagination.rangeEnd", 21).
+		AssertInertiaMatches(func(props *webtest.JSON) {
+			assertPagerURL(props, "pagination.prevUrl", "")
+			props.Etc()
+		})
 }
 
 func TestInertiaCommentVersionConflictUsesFormErrorBag(t *testing.T) {
