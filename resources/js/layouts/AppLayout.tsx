@@ -1,0 +1,79 @@
+import { Link } from '@inertiajs/react';
+import type { ReactNode } from 'react';
+
+import { text, useSharedProps } from '../lib/page';
+import type { Workspace } from '../types';
+
+export function AppLayout({ children, workspace }: { children: ReactNode; workspace?: Workspace }) {
+    const shared = useSharedProps();
+    const messages = shared.messages;
+    const currentPath = window.location.pathname + window.location.search;
+    const loginURL = `${shared.urls.login}?next=${encodeURIComponent(currentPath)}`;
+    const registerURL = `${shared.urls.register}?next=${encodeURIComponent(currentPath)}`;
+    const localeURL = `${shared.urls.locale}?lang=${shared.locale === 'en' ? 'ja' : 'en'}`;
+
+    return (
+        <>
+            <a className="skip-link" href="#main-content">
+                {text(messages, 'LayoutSkip')}
+            </a>
+            <header className="site-header">
+                <div className="header-bar">
+                    <div className="container header-inner">
+                        <a className="site-title" href={workspace ? workspace.urls.issues : shared.urls.home}>
+                            Zatudan
+                        </a>
+                        <nav className="site-nav" aria-label={text(messages, 'LayoutNavMain')}>
+                            {workspace && (
+                                <>
+                                    <Link href={workspace.urls.issues} aria-current="page">
+                                        {text(messages, 'LayoutNavIssues')}
+                                    </Link>
+                                    <a href={workspace.urls.discussions}>{text(messages, 'LayoutNavDiscussions')}</a>
+                                    <a href={workspace.urls.labels}>{text(messages, 'LayoutNavLabels')}</a>
+                                </>
+                            )}
+                            <a href={shared.urls.workspaces}>{text(messages, 'LayoutNavWorkspaces')}</a>
+                            {workspace && (
+                                <Link className="btn" href={workspace.urls.issueCreate}>
+                                    {text(messages, 'LayoutNavNewIssue')}
+                                </Link>
+                            )}
+                            {shared.auth.user ? (
+                                <>
+                                    <span className="user-handle">@{shared.auth.user.name}</span>
+                                    <form method="post" action={shared.urls.logout} className="inline-form">
+                                        <input type="hidden" name="_token" value={shared.csrfToken} />
+                                        <button type="submit" className="btn btn-quiet">
+                                            {text(messages, 'LayoutNavLogout')}
+                                        </button>
+                                    </form>
+                                </>
+                            ) : (
+                                <>
+                                    <a href={loginURL}>{text(messages, 'LayoutNavLogin')}</a>
+                                    <a href={registerURL}>{text(messages, 'LayoutNavRegister')}</a>
+                                </>
+                            )}
+                            <a
+                                href={localeURL}
+                                hrefLang={shared.locale === 'en' ? 'ja' : 'en'}
+                                lang={shared.locale === 'en' ? 'ja' : 'en'}
+                            >
+                                {shared.locale === 'en' ? '日本語' : 'English'}
+                            </a>
+                        </nav>
+                    </div>
+                </div>
+            </header>
+            <main className="container main-content" id="main-content" tabIndex={-1}>
+                {children}
+            </main>
+            <footer className="site-footer">
+                <div className="container">
+                    <p>{text(messages, 'LayoutFooter')}</p>
+                </div>
+            </footer>
+        </>
+    );
+}
