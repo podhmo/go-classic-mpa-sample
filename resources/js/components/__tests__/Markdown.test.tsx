@@ -80,6 +80,30 @@ it('omits raw html while keeping ordinary text', async () => {
     expect(body?.querySelector('b')).toBeNull();
 });
 
+it('splits closed script html blocks like goldmark', async () => {
+    await renderMarkdown('before\n<script>\nhidden\n</script> tail\nafter\n\nnext');
+
+    const paragraphs = [...document.querySelectorAll<HTMLParagraphElement>('.markdown-body p')];
+    expect(paragraphs.map((paragraph) => paragraph.textContent)).toEqual(['before', 'after', 'next']);
+    expect(document.querySelector('.markdown-body')?.textContent).not.toContain('hidden');
+    expect(document.querySelector('.markdown-body')?.textContent).not.toContain('tail');
+});
+
+it('omits the rest of the document after an unterminated script html block', async () => {
+    await renderMarkdown('before\n<script>\nhidden\nafter\n\nnext');
+
+    const paragraphs = [...document.querySelectorAll<HTMLParagraphElement>('.markdown-body p')];
+    expect(paragraphs.map((paragraph) => paragraph.textContent)).toEqual(['before']);
+});
+
+it('splits closed comment and pre html blocks like goldmark', async () => {
+    await renderMarkdown('before\n<!-- hidden -->\nafter\n\nnext\n\npre\n<pre>hidden</pre>\npost');
+
+    const paragraphs = [...document.querySelectorAll<HTMLParagraphElement>('.markdown-body p')];
+    expect(paragraphs.map((paragraph) => paragraph.textContent)).toEqual(['before', 'after', 'next', 'pre', 'post']);
+    expect(document.querySelector('.markdown-body')?.textContent).not.toContain('hidden');
+});
+
 it('omits type-6 html blocks that interrupt a paragraph', async () => {
     await renderMarkdown('before\n<div>\nhidden\nafter\n\nnext');
 

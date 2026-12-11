@@ -169,45 +169,181 @@ function stripRawHtmlInlines(nodes: InlineNode[]): InlineNode[] {
     return result;
 }
 
-function stripRawHtmlBlocks(nodes: BlockNode[]): BlockNode[] {
-    return nodes.flatMap((node): BlockNode[] => {
-        if (node.type === 'html') return [];
+type SpecialHtmlBlock = { kind: 'comment' } | { kind: 'tag'; tag: string };
+
+function startsSpecialHtmlBlock(value: string): SpecialHtmlBlock | undefined {
+    if (value.startsWith('<!--')) return { kind: 'comment' };
+    const tag = /^<(script|pre|style|textarea)(?=[\s>])/i.exec(value)?.[1]?.toLowerCase();
+    return tag ? { kind: 'tag', tag } : undefined;
+}
+
+function trimInlineTrailingNewline(nodes: InlineNode[]): InlineNode[] {
+    const result = [...nodes];
+    const previous = result.at(-1);
+    if (previous?.type === 'break') {
+        result.pop();
+    } else if (previous?.type === 'text') {
+        const value = previous.value.replace(/\n$/, '');
+        if (value) {
+            result[result.length - 1] = { ...previous, value };
+        } else {
+            result.pop();
+        }
+    }
+    return result;
+}
+
+function inlineNodesAfterHtmlBlockEndLine(nodes: InlineNode[]): InlineNode[] {
+    const result: InlineNode[] = [];
+    let discardingEndLine = true;
+    for (const node of nodes) {
+        if (discardingEndLine) {
+            if (node.type === 'break') {
+                discardingEndLine = false;
+            } else if (node.type === 'text') {
+                const newline = node.value.indexOf('\n');
+                if (newline !== -1) {
+                    discardingEndLine = false;
+                    const value = node.value.slice(newline + 1);
+                    if (value) result.push({ ...node, value });
+                }
+            }
+            continue;
+        }
+        result.push(node);
+    }
+    return result;
+}
+
+function splitSpecialHtmlBlock(
+    children: InlineNode[],
+): { before: InlineNode[]; after: InlineNode[]; consumesFollowing: boolean } | undefined {
+    const prefix: InlineNode[] = [];
+    for (const [index, node] of children.entries()) {
+        if (node.type === 'inlineHtml') {
+            const previous = prefix.at(-1);
+            const startsLine =
+                prefix.length === 0 ||
+                previous?.type === 'break' ||
+                (previous?.type === 'text' && previous.value.endsWith('\n'));
+            const special = startsSpecialHtmlBlock(node.value);
+            if (startsLine && special) {
+                const before = trimInlineTrailingNewline(prefix);
+                if (special.kind === 'comment') {
+                    return {
+                        before,
+                        after: node.value.includes('-->')
+                            ? inlineNodesAfterHtmlBlockEndLine(children.slice(index + 1))
+                            : [],
+                        consumesFollowing: !node.value.includes('-->'),
+                    };
+                }
+                const close = `</${special.tag}`;
+                for (let closeIndex = index + 1; closeIndex < children.length; closeIndex++) {
+                    const candidate = children[closeIndex];
+                    if (candidate.type === 'inlineHtml' && candidate.value.toLowerCase().startsWith(close)) {
+                        return {
+                            before,
+                            after: inlineNodesAfterHtmlBlockEndLine(children.slice(closeIndex + 1)),
+                            consumesFollowing: false,
+                        };
+                    }
+                }
+                return { before, after: [], consumesFollowing: true };
+            }
+        }
+        prefix.push(node);
+    }
+    return undefined;
+}
+
+function hasInlineContent(nodes: InlineNode[]): boolean {
+    return nodes.some((node) => node.type !== 'text' || node.value.trim() !== '');
+}
+
+type StrippedBlocks = { blocks: BlockNode[]; consumesFollowing: boolean };
+
+function stripParagraphRawHtml(node: Extract<BlockNode, { type: 'paragraph' }>): StrippedBlocks {
+    const split = splitSpecialHtmlBlock(node.children);
+    if (!split) {
+        return { blocks: [{ ...node, children: stripRawHtmlInlines(node.children) }], consumesFollowing: false };
+    }
+
+    const blocks: BlockNode[] = [];
+    const before = stripRawHtmlInlines(split.before);
+    if (hasInlineContent(before)) blocks.push({ ...node, children: before });
+    if (split.after.length > 0) {
+        const rest = stripParagraphRawHtml({ ...node, children: split.after });
+        blocks.push(...rest.blocks);
+        return { blocks, consumesFollowing: rest.consumesFollowing };
+    }
+    return { blocks, consumesFollowing: split.consumesFollowing };
+}
+
+function stripRawHtmlBlockList(nodes: BlockNode[]): StrippedBlocks {
+    const blocks: BlockNode[] = [];
+    let consumesFollowing = false;
+    for (const node of nodes) {
+        if (consumesFollowing) break;
+        if (node.type === 'html') continue;
         switch (node.type) {
             case 'heading':
-            case 'paragraph':
-                return [{ ...node, children: stripRawHtmlInlines(node.children) }];
-            case 'list':
-                return [
-                    {
-                        ...node,
-                        items: node.items.map((item) => ({ ...item, children: stripRawHtmlBlocks(item.children) })),
-                    },
-                ];
+                blocks.push({ ...node, children: stripRawHtmlInlines(node.children) });
+                break;
+            case 'paragraph': {
+                const stripped = stripParagraphRawHtml(node);
+                blocks.push(...stripped.blocks);
+                consumesFollowing = stripped.consumesFollowing;
+                break;
+            }
+            case 'list': {
+                const items = [];
+                for (const item of node.items) {
+                    const stripped = stripRawHtmlBlockList(item.children);
+                    items.push({ ...item, children: stripped.blocks });
+                    if (stripped.consumesFollowing) {
+                        consumesFollowing = true;
+                        break;
+                    }
+                }
+                blocks.push({ ...node, items });
+                break;
+            }
             case 'blockquote':
             case 'callout':
-            case 'component':
-                return [{ ...node, children: stripRawHtmlBlocks(node.children) }];
-            case 'footnotes':
-                return [
-                    {
-                        ...node,
-                        items: node.items.map((item) => ({ ...item, children: stripRawHtmlBlocks(item.children) })),
-                    },
-                ];
+            case 'component': {
+                const stripped = stripRawHtmlBlockList(node.children);
+                blocks.push({ ...node, children: stripped.blocks });
+                consumesFollowing = stripped.consumesFollowing;
+                break;
+            }
+            case 'footnotes': {
+                const items = [];
+                for (const item of node.items) {
+                    const stripped = stripRawHtmlBlockList(item.children);
+                    items.push({ ...item, children: stripped.blocks });
+                    if (stripped.consumesFollowing) {
+                        consumesFollowing = true;
+                        break;
+                    }
+                }
+                blocks.push({ ...node, items });
+                break;
+            }
             case 'table':
-                return [
-                    {
-                        ...node,
-                        header: node.header.map((cell) => ({ ...cell, children: stripRawHtmlInlines(cell.children) })),
-                        rows: node.rows.map((row) =>
-                            row.map((cell) => ({ ...cell, children: stripRawHtmlInlines(cell.children) })),
-                        ),
-                    },
-                ];
+                blocks.push({
+                    ...node,
+                    header: node.header.map((cell) => ({ ...cell, children: stripRawHtmlInlines(cell.children) })),
+                    rows: node.rows.map((row) =>
+                        row.map((cell) => ({ ...cell, children: stripRawHtmlInlines(cell.children) })),
+                    ),
+                });
+                break;
             default:
-                return [node];
+                blocks.push(node);
         }
-    });
+    }
+    return { blocks, consumesFollowing };
 }
 
 // allowHtml is enabled only so the parser exposes raw HTML nodes; this
@@ -215,7 +351,7 @@ function stripRawHtmlBlocks(nodes: BlockNode[]): BlockNode[] {
 const omitRawHtml: MarkdownExtension = {
     name: 'omit-raw-html',
     transformDocument(document: MarkdownDocument) {
-        return { ...document, children: stripRawHtmlBlocks(document.children) };
+        return { ...document, children: stripRawHtmlBlockList(document.children).blocks };
     },
 };
 
