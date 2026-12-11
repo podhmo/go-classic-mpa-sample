@@ -114,9 +114,18 @@ SSE eventは内容ではなくhintとして扱い、Inertia partial reloadでpro
 
 このpartial reloadをまたいで、開いていた `<details>`（comment hide menu）と未送信comment draftは保持された。`<details>` はReact propsで `open` を制御していないためreconciliationでDOM stateが残る。draftはlocalStorage復元だけでなく、開いているeditor componentのin-memory stateも残る。ただしlocalStorage draft keyはbrowser内で共有されるため、別tabで同じformを開くとdraftがprefillされ、片方のtabで投稿成功するとlocalStorage上のdraftは消える。開いている他tabのin-memory textは残るので実害は限定的だが、multi-tab editingの意味論としては覚えておく。
 
+
+### auth pages
+
+login/registerのGETだけ `inertia.Render` へ切り替え、POST action、session login/logout、validation、safe `next` redirectは既存handlerを再利用する。page propsは `next`、old inputの `input.name` / `input.remember`、action/switch URL、localized `pageMessages` で、passwordはserverから再投入しない。Inertia modeではauth GET/POST routeにも `inertiaexp.Middleware` を付け、validation redirect-backを `errors` shared propsとして返せるようにする。
+
+実ブラウザでは、誤認証時のlocalized errorがname fieldへ出ること、passwordがserver再populateされないこと、demo/demo login後にsafe `next` へ着地してheaderが `@demo` になること、login⇄register switch linkで `next` が保たれること、重複name/短いpasswordが正しいfieldへ同時表示されること、一意user登録で即loginできること、auth page上のlocale切替、no console/CSP violationを確認した。feature testはpage propsに加え、register duplicate-nameとlogin failureがshared `errors.name` + old `input.name` を返すことをassertする。
+
+auth page自身のheaderリンクでは `next` が `/login?next=...` を内包して再帰的に深くなる。これはclassic layoutも `currentPath` をそのまま使う既存挙動で、Inertia化による regressionではない。不要なネストを潰すならauth pageでは自分自身を `next` にしない方針を別途決める。
+
 ## 未検証・残件
 
-- auth/workspace pagesのInertia化
+- workspace pagesのInertia化
 - validation/partial reloadを含むGo feature testの厚み
 - `public/build` を必要とするdeployment、embed化、単一binary復帰の是非
 

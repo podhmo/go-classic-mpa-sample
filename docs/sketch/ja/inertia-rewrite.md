@@ -418,7 +418,7 @@ deploymentは大きな論点。framework docsではbuild手順が `npm run build
 
 運用・検証・実装上の罠は [inertia-prototype-notes.md](./inertia-prototype-notes.md) に分けて記録する。ここでは設計判断に効く結果だけを残す。
 
-`devin/inertia-csr-prototype` にvertical sliceを実装し、`ZATUDAN_FRONTEND=inertia`、`-seed`、production buildの組み合わせで実ブラウザ確認した。現時点の対象は issue list/detail/new/edit、status toggle、comment create/edit/hide/unhide/delete、comment/issue deleteのnative dialog confirm、client-side markdown、Markdown editor/preview、localStorage draft restore、SSE invalidation、comment editのversion conflict inline表示。auth/workspace pageは未移行である。
+`devin/inertia-csr-prototype` にvertical sliceを実装し、`ZATUDAN_FRONTEND=inertia`、`-seed`、production buildの組み合わせで実ブラウザ確認した。現時点の対象は issue list/detail/new/edit、status toggle、comment create/edit/hide/unhide/delete、comment/issue deleteのnative dialog confirm、client-side markdown、Markdown editor/preview、localStorage draft restore、SSE invalidation、comment editのversion conflict inline表示、login/register page。workspace pageは未移行である。
 
 確認できたこと:
 
@@ -440,10 +440,11 @@ deploymentは大きな論点。framework docsではbuild手順が `npm run build
 - Markdown editor/previewはserver `/preview` を使わず、表示本体と同じ `IssueMarkdown` rendererでlocal previewできる。Write/Preview tab、Ctrl+Enter submit、issue create/comment/inline edit、whitespace validation、SSE partial reload中のdraft保持は実ブラウザで確認した。
 - classicのlocalStorage draft contractはReactへ移せた。hidden `draft_key` とserver cleanup cookieを再利用しつつ、version付きedit keyでsnapshotをまたぐ復元を防ぐ。comment createは従来server cleanup対象外だったが、同じcontractへ寄せた。
 - Inertia `resetOnSuccess` 後はrequired textareaが空でも `:user-invalid` の赤い見た目だけ残ることがあった。Reactのserver error表示とは別問題で、native `form.reset()` をreset listenerへ挟むと成功後の見た目を消せた。validation error自体は引き続き表示される。
+- auth login/registerも既存POST/session auth/safe `next` を再利用できた。GET propsにold inputを含めればvalidation redirect-back後のname復元が保て、passwordはserverから再populateしない既存方針をReactでも保てる。実ブラウザでは誤認証、demo login、register duplicate/short-password validation、一意user登録、locale切替まで通った。auth page自身を指す `next` の再帰ネストはclassic layout由来の既存挙動で、Inertia固有ではない。
 
 軌道修正:
 
-- Phase 1のauth/workspacesを先に完了しなくても、issues vertical sliceへ直接入れる。今回のprototypeではこの順序で問題なかった。auth/workspacesはprotocol検証用ではなく、移行coverageを広げる後続taskとして扱う。
+- Phase 1のauth/workspacesを先に完了しなくても、issues vertical sliceへ直接入れる。今回のprototypeではこの順序で問題なかった。auth/workspacesはprotocol検証用ではなく、移行coverageを広げる後続taskとして扱う。その後login/registerを移行したが、やはり既存POSTとshared error propsの再利用だけで小さく収まり、protocol上の新しい難所は出なかった。残るworkspace pagesも同じくcoverage拡大であり、難所があるならworkspace deleteの確認UXと一意slug validationに集中すると見込まれる。
 - asset配信は「skeletonでは動くはず」ではなく、zatudanではexplicit `/build` routeが必須。deployment設計でもこの前提を明示する。
 - SSE replacementはfragment fetchよりかなり薄く書ける。hidden tabそのもののE2Eでもresyncでき、partial reload後に `<details>` open stateとcomment draftが保持された。`<details>` はReactが `open` propを制御しないためDOM stateが残る。multi-tabで同じdraft keyを開く場合のlocalStorage共有だけは設計上の留意点として残る。
 - draft restoreはReact localStorageへ置き換えられるが、server cleanup cookieを残すとInertia navigationとfull reloadの両方で破棄を完結できる。完全client化せず、既存server contractを移行期の接着剤として使うほうが小さい。
@@ -622,7 +623,7 @@ func IndexInertia(r *lweb.Request) *lweb.Response {
 
 ## acceptance criteria
 
-2026-12-11のprototype時点では、1〜6はseedデータ上の実ブラウザ確認済み、7は一部確認、8〜9は未実施である。4はhidden tab自体のE2Eでも詳細comment/list issueのresyncを確認した。7には `TestInertiaIssuePages` などの代表testを追加済みだが、validationやpartial reloadまで含む自動testはまだ薄い。
+2026-12-11のprototype時点では、1〜6はseedデータ上の実ブラウザ確認済み、7は一部確認、8〜9は未実施である。4はhidden tab自体のE2Eでも詳細comment/list issueのresyncを確認した。7には `TestInertiaIssuePages` などの代表testに加え、auth validationがshared `errors`とold inputを返すtestを追加済みだが、partial reloadまで含む自動testはまだ薄い。
 
 Inertia実験を「成功した」と言うための最低条件:
 
