@@ -12,6 +12,8 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
 
 ## To Be Implemented
 
+- [ ] **Inertia mutation success toast parity**: classic partial-submitではissue close/reopenとcomment hide/unhide成功時にvisual toastが出るが、React/Inertia redirectではcomment post以外noticeがない。`notice_id` 仕組みを再利用してstatus/hide/unhideのInertia mutationへlocalized flash noticeを載せ、feature testと実ブラウザでvisual toast/announcementを確認する。
+
 - [x] **Inertia comment permalink copy parity**: issue detailのcomment headerにはclassicにあるcopy link buttonがReact側へ未移植。canonical detail URL + `#comment-N` をclipboardへコピーし、copy-tip feedback、hover/focus reveal、localized aria-labelを実装して実ブラウザで確認する。
 
 - [x] **Inertia visual toast parity**: comment投稿成功などのsession flash `notice`は現在non-visual announcementだけ。classic `toast.js` と同じく `popover="manual"` visual toast、named region、Close button、stacking、focus restore、timed dismissal pauseをReact側へ移植し、実ブラウザで日英のvisual/announcement/focus挙動を確認する。
