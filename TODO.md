@@ -12,6 +12,8 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
 
 ## To Be Implemented
 
+- [ ] **Inertia message key coverage test**: ad hoc auditで見つかった `IssuesFilterAria` 欠落を一度きりの修正にしないため、page TSXが参照する静的/ternary message keyと既知のdynamic Tab keyを抽出し、representative Inertia pagesの `messages` / `pageMessages` に存在することをfeature testで確認する。component dependency graphや任意template keyまで追えない限界を明記する。
+
 - [x] **Inertia issue filter aria message欠落**: `Issues/Index.tsx` が使う `IssuesFilterAria` だけ `pageMessages` へ載っておらず、search formのaria-labelがraw keyへfallbackする。message mapへ追加し、feature testと実ブラウザでaccessible nameを確認する。ad hoc auditの限界も `inertia-prototype-notes.md` へ記録する。
 
 - [x] **Inertia home URLのroot正規化**: frameworkのhome route URLがtrailing slashなしのabsolute rootで生成され、`routepath.Path` が空pathを返すため `appUrls.home` が `""` になりReact layoutのsite titleがcurrent pageを指す。browser-relative root `/` へ正規化し、feature testと実ブラウザで確認する。
