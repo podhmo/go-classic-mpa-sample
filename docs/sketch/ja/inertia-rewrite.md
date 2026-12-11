@@ -418,7 +418,7 @@ deploymentは大きな論点。framework docsではbuild手順が `npm run build
 
 運用・検証・実装上の罠は [inertia-prototype-notes.md](./inertia-prototype-notes.md) に分けて記録する。ここでは設計判断に効く結果だけを残す。
 
-`devin/inertia-csr-prototype` にvertical sliceを実装し、`ZATUDAN_FRONTEND=inertia`、`-seed`、production buildの組み合わせで実ブラウザ確認した。現時点の対象は issue list/detail/new/edit、status toggle、comment create/edit/hide/unhide/delete、comment/issue deleteのnative dialog confirm、client-side markdown、SSE invalidation、comment editのversion conflict inline表示。Markdown editor/preview、auth/workspace pageは未移行である。
+`devin/inertia-csr-prototype` にvertical sliceを実装し、`ZATUDAN_FRONTEND=inertia`、`-seed`、production buildの組み合わせで実ブラウザ確認した。現時点の対象は issue list/detail/new/edit、status toggle、comment create/edit/hide/unhide/delete、comment/issue deleteのnative dialog confirm、client-side markdown、Markdown editor/preview、localStorage draft restore、SSE invalidation、comment editのversion conflict inline表示。auth/workspace pageは未移行である。
 
 確認できたこと:
 
@@ -426,7 +426,7 @@ deploymentは大きな論点。framework docsではbuild手順が `npm run build
 - validation redirect-backは動いた。空白だけのtitleではserver-side localized errorがfieldへ表示された。一方、完全に空のrequired inputはbrowser-native validationがnetwork前に止める。server validationのtestではこの差を意識する必要がある。
 - fragment付きredirectはInertia visit中に `409` + `X-Inertia-Location` へ変換され、clientは最終的に `#comment-N` 付きURLへ着地した。network上で409が見えるのは異常ではなく、framework protocolどおりである。
 - SSE invalidationは動いた。別processの `zatu issue create --db ...` で作ったissueも、browser側のlistがpartial reloadで更新された。初版hookは常時接続だったため、hidden tabではcloseし、visible復帰時とreconnect時にinvalidateする形へ修正した。
-- `@tanstack/markdown` でhard wrap、`#N` linkification、URL autolink、calloutが表示できた。ただしcorpus testによるclassic rendererとのparity確認はまだである。
+- `@tanstack/markdown` でhard wrap、`#N` linkification、table/task/strike、fenced code escaping、`https://` autolink、calloutが表示できた。代表corpusをgoldmarkと比較し、issue ref直後のhard wrapやcode/link内の`#N`除外もsemantic parityが取れている。残る差は `www.`/email autolink欠落、alert SVG icon欠落、raw HTMLがomitではなくescaped text表示になる点、dangerous link neutralize後のDOM形である。
 - production buildのsame-origin module assetは現行CSPで動いた。少なくともCSR production経路では、inline JSON `<script type="application/json">` と `/build/assets/*.js` がCSP問題を起こさなかった。Vite dev server/HMR経路は未確認。
 - zatudanでは `public/build` が自動では配信されない。classic fallbackが未知pathを握るため、`/build/{path...}` を明示routeとして登録する必要があった。これはframework skeletonそのままの前提と違う、hybrid app固有の配線である。
 - asset version mismatch時は `409` + `X-Inertia-Location` になりfull reloadへ戻る。これは期待どおりだが、buildとserver restartがずれるdeploy手順では一時的に見えやすい。
@@ -437,17 +437,21 @@ deploymentは大きな論点。framework docsではbuild手順が `npm run build
 - comment editのversion conflictは、Inertia visitではraw 409 error pageではなく、fragmentなしredirect-back + custom bagのfield errorへ変換するほうがReact UXとして自然だった。classic/non-Inertia callerは従来どおり409を返す。fragmentなしを選ぶのは、fragment付きredirectがInertia protocol上full reload相当になり、open form stateを失うためである。
 - SSE partial reloadはtextarea draftを保持したままpropsを更新する。そのためhidden version inputをlive propsへ直接結ぶとversionだけ自己修復され、利用者が最新本文をreviewしないまま上書きできる。Edit開始時のversionをReact local stateへpinする必要がある。これはoptimistic concurrencyの意味を保つための重要なUI semanticsである。
 - destructive confirmはcomment用の一回限りmarkupではなく `ConfirmDialog` として共有できた。issue/commentでtitle/description/confirm labelだけ差し替え、native `<dialog>` のfocus return、Esc、top layer、backdropを再利用できる。Reactでも手動focus trapは不要である。
+- Markdown editor/previewはserver `/preview` を使わず、表示本体と同じ `IssueMarkdown` rendererでlocal previewできる。Write/Preview tab、Ctrl+Enter submit、issue create/comment/inline edit、whitespace validation、SSE partial reload中のdraft保持は実ブラウザで確認した。
+- classicのlocalStorage draft contractはReactへ移せた。hidden `draft_key` とserver cleanup cookieを再利用しつつ、version付きedit keyでsnapshotをまたぐ復元を防ぐ。comment createは従来server cleanup対象外だったが、同じcontractへ寄せた。
+- Inertia `resetOnSuccess` 後はrequired textareaが空でも `:user-invalid` の赤い見た目だけ残ることがあった。Reactのserver error表示とは別問題で、native `form.reset()` をreset listenerへ挟むと成功後の見た目を消せた。validation error自体は引き続き表示される。
 
 軌道修正:
 
 - Phase 1のauth/workspacesを先に完了しなくても、issues vertical sliceへ直接入れる。今回のprototypeではこの順序で問題なかった。auth/workspacesはprotocol検証用ではなく、移行coverageを広げる後続taskとして扱う。
 - asset配信は「skeletonでは動くはず」ではなく、zatudanではexplicit `/build` routeが必須。deployment設計でもこの前提を明示する。
 - SSE replacementはfragment fetchよりかなり薄く書ける。inline edit textareaのdraft保持は確認したが、`<details>` open state保持とhidden tabそのもののE2Eは未検証であり、React reconciliationに暗黙依存せず次の評価対象にする。
+- draft restoreはReact localStorageへ置き換えられるが、server cleanup cookieを残すとInertia navigationとfull reloadの両方で破棄を完結できる。完全client化せず、既存server contractを移行期の接着剤として使うほうが小さい。
 - 現行prototypeではmiddlewareをissue route全体にかけている。mutationのvalidation/errorにも必要だが、fragment/SSE endpointまで含む。今のところ成功経路では問題なかったものの、error response semanticsを本格化する時はGET page/mutationとfragment/SSEのscopeを再整理する。
 
 ## 段階計画
 
-2026-12-11時点のprototypeは、Phase 0とPhase 2の一部（read/create/edit/status/comment create/markdown/SSE）を先に実施済みである。以下は当初の段階を残すが、厳密な直列順ではなく、残件の大きさを示す分類として読む。
+2026-12-11時点のprototypeは、Phase 0とPhase 2の大部分（read/create/edit/delete/status/comment moderation/markdown editor/SSE）を先に実施済みである。以下は当初の段階を残すが、厳密な直列順ではなく、残件の大きさを示す分類として読む。
 
 ### Phase 0: Inertia shellだけを入れる
 
@@ -614,11 +618,11 @@ func IndexInertia(r *lweb.Request) *lweb.Response {
 </Form>
 ```
 
-`version` はoptimistic concurrency用。inline editではrender時点のlive propsではなく、Editを開いた時点のversionをReact local stateへpinする。SSE partial reloadでserver propsだけ更新されても、未review draftがlatest versionを素通し上書きしないようにするためである。server側のsentinel errorや409 semanticsは既存POSTを再利用する限り変えないが、Inertia visitではinline form errorへ変換するadapterを置ける。draft keyは最初hidden inputで既存server cleanup cookieに合わせ、React側でlocalStorage cleanupを完結できるなら後でserver cookieを削除候補にする。
+`version` はoptimistic concurrency用。inline editではrender時点のlive propsではなく、Editを開いた時点のversionをReact local stateへpinする。SSE partial reloadでserver propsだけ更新されても、未review draftがlatest versionを素通し上書きしないようにするためである。server側のsentinel errorや409 semanticsは既存POSTを再利用する限り変えないが、Inertia visitではinline form errorへ変換するadapterを置ける。draft keyはhidden inputで既存server cleanup cookieに合わせる。Reactだけで成功時刻を確実に識別するより、cookieをInertia navigation後のcleanup triggerとして残すほうが小さいことが分かった。
 
 ## acceptance criteria
 
-2026-12-11のprototype時点では、1〜3はseedデータ上の手動確認済み、4は通常SSE更新を手動確認しhidden/reconnect処理を実装済みだがhidden tab自体のE2Eは未確認、5〜8は一部確認、9は未実施である。7には `TestInertiaIssuePages` として代表testを追加済みだが、validationやpartial reloadまで含む自動testはまだ薄い。
+2026-12-11のprototype時点では、1〜3はseedデータ上の実ブラウザ確認済み、4は通常SSE更新とreconnect/resync処理を確認済みだがhidden tab自体のE2Eは未確認、5はeditor/previewと代表corpus差分の確認済み、6は確認済み、7は一部確認、8〜9は未実施である。7には `TestInertiaIssuePages` などの代表testを追加済みだが、validationやpartial reloadまで含む自動testはまだ薄い。
 
 Inertia実験を「成功した」と言うための最低条件:
 
@@ -636,7 +640,7 @@ Inertia実験を「成功した」と言うための最低条件:
 
 - **no-JSとの矛盾**: CSR-onlyなのでInertia modeではno-JS form fallbackは失われる。これは解消するリスクではなく、今回受け入れるtrade-off。classic lineはfallback productではなく比較baselineとして扱い、残すかどうかはPhase 5で別判断とする。
 - **二重実装期間の長さ**: 全resource移行まで classic viewとReact componentを両方維持する必要がある。
-- **markdown parity**: `@tanstack/markdown` + custom extensionでhard wrapと `#N` linkificationを再現できる見通しはあるが、raw HTMLの扱い、`www.`/email autolink、alert iconなどgoldmarkとの差は残る。 corpus testなしに切り替えると表示後退を見落とす。
+- **markdown parity**: `@tanstack/markdown` + custom extensionでhard wrapと `#N` linkification、table/task/strikeなどのsemantic parityは取れたが、raw HTMLの扱い、`www.`/email autolink、alert iconなどgoldmarkとの差は残る。これらはpreviewだけでなくInertia表示全体の差なので、production移行判断では許容するか拡張で埋めるかを決める必要がある。
 - **draft/state消失**: partial reloadでtextareaや `<details>` のlocal stateを失うと、現行X-Partial版より退化する。
 - **asset deployment**: CSR-onlyでも `public/build` が必要なら、現在の単一binary配布哲学と衝突する。SSR serverは今回の要件ではない。
 - **storybook喪失**: homemade storybookの高速loopをそのまま使えない。

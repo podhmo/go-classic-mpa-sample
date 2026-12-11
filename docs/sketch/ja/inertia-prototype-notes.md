@@ -91,9 +91,22 @@ issue/comment deleteでは `ConfirmDialog` componentを共有する。native `<d
 
 dialog titleはmodal内の先頭headingとして `h1` を使う。既存classic markupは `h2` なので、CSSは `:is(h1, h2)` で両方を同じ見た目にしている。
 
-### markdown renderer
+### markdown renderer/editor
 
-`@tanstack/markdown` + custom extensionで、hard wrap、`#N` linkification、URL autolink、calloutは確認済み。raw HTML、`www.`/email autolink、alert icon、既存goldmark rendererとの細かい差はcorpus test未実施である。preview/editorを作る時は表示本体と同じclient rendererを使う。
+`MarkdownEditor` はissue create/edit、comment create、inline comment editで共有する。Write/Preview tabはlocal stateだけを切り替え、previewはserver `/preview` を叩かず表示本体と同じ `IssueMarkdown` componentでrenderする。Ctrl+Enter/Cmd+Enterはmodifier付きなのでIME compositionと衝突せず、textareaから `form.requestSubmit()` する。
+
+draftは `draft:{user-id|anonymous}:{form action path}:{field id}[:version=N]` をkeyにlocalStorageへ書く。formには同じ文字列をhidden `draft_key` として出し、既存server側のcleanup cookie contractを再利用する。React側は `AppLayout` render後に `zatudan_draft_posted` cookieを読んでlocalStorage keyを消し、comment createのようなreset-on-success formではreset listenerでも消す。version付きedit keyはsnapshotをまたぐdraft復元を防ぐため、version conflict後のcancel/reopenでは古いdraftが新しいbaselineへ出ない。
+
+Inertiaの `resetOnSuccess` はDOM fieldを個別に戻すため、成功後のrequired textareaが空でも `:user-invalid` の赤い見た目だけ残ることがあった。`MarkdownEditor` はreset listener内でnative `form.reset()` も呼び、browserのinteraction stateを消す。実ブラウザでは成功後の白い空form、draftクリア、whitespace-only submit時の実validation表示を確認済み。native reset呼び出しはreentrancy guard付きで、reset loopやconsole errorは出なかった。
+
+corpus比較は代表的なcaseをgoldmark出力とReact `renderToStaticMarkup`出力で比較した。semantic parityが取れているもの: hard wrap（issue ref直後の改行を含む）、`#N` linkification（code span/blockと既存link内はlink化しない）、`https://` autolink、table/task list/strikethrough、fenced code escaping、dangerous schemeのneutralize。残る差分:
+
+- goldmarkは `www.example.com` を `http://www.example.com`、emailを `mailto:` へlink化するが、`@tanstack/markdown` のautolink extensionは `http(s)` onlyで両方ともplain textのまま。
+- callout/alertは `markdown-alert-*` / `markdown-alert-title` のclass parityはあるが、client rendererにはgoldmark-alertのSVG iconがなく、bodyを `markdown-alert-content` divで包む。
+- raw HTMLはgoldmarkがomitするのに対し、client rendererはescaped textとして表示する。安全性は保たれるが、見た目は後退する。
+- dangerous linkはgoldmarkが空`href`/`src`を残し、client rendererはlinkをplain text化または`src`なしimgへ寄せる。いずれもunsafe schemeは出ないが、DOM形は違う。
+
+parityをさらに詰めるなら、優先順位は `www.`/email autolink、raw HTMLのomit互換、alert iconである。editor/preview自体は表示本体と同一rendererなので、これらの差はpreview専用の差ではなくInertia表示全体の差である。
 
 ### SSE invalidation
 
@@ -101,8 +114,6 @@ SSE eventは内容ではなくhintとして扱い、Inertia partial reloadでpro
 
 ## 未検証・残件
 
-- Markdown editor/previewとdraft restore
-- markdown corpus parity
 - hidden tabそのもののE2E
 - auth/workspace pagesのInertia化
 - validation/partial reloadを含むGo feature testの厚み
