@@ -123,9 +123,19 @@ login/registerのGETだけ `inertia.Render` へ切り替え、POST action、sess
 
 auth page自身のheaderリンクでは `next` が `/login?next=...` を内包して再帰的に深くなる。これはclassic layoutも `currentPath` をそのまま使う既存挙動で、Inertia化による regressionではない。不要なネストを潰すならauth pageでは自分自身を `next` にしない方針を別途決める。
 
+
+### workspace pages
+
+workspaces index/new/deleteのGETだけ `inertia.Render` へ切り替え、作成・削除POSTは既存handlerを再利用する。indexは `/workspaces/events` をSSE hintとして使い、fragment fetchではなく `workspaces` / `workspace` propsのpartial reloadで一覧を更新する。delete confirmation pageではlocalizedな `DeleteWorkspaceDHTML` をserver側でargs escaping付きにformatし、Reactはそのtrusted HTMLを描画する。slugはworkspace slug制約があるとはいえ、user dataをHTMLへ入れる経路なので escapingを省略しない。
+
+last workspace削除だけはclassicが422 confirmation pageを直接返すため、そのままではInertia visitのerror UXにならない。Inertia requestではdelete pageへredirect-backし、`errors.workspace` に `DeleteLastWorkspace` を入れる。classic/non-Inertia callerでは従来どおり422を返す。
+
+old inputにはoptional fieldでもkeyだけ存在して値がnilになることがある。`fmt.Sprint(nil)` は `<nil>` なので、React propsへ渡す前にnilを空文字へ正規化する。これを直す前はvalidation後のname/descriptionに `<nil>` が表示され、browser検証でもレイアウトずれを誘発した。現在は重複slug、invalid slug format、empty optional fieldsでold input復元とlocalized inline errorを確認済み。invalid slug formatは `noValidate` を付けているためbrowser pattern validationではなくserver validationへ到達する。
+
+実ブラウザでは、workspace indexの表示、create成功後のworkspace issues遷移、別tab indexのSSE resync、cancel、delete confirmのbold slug/counts、delete成功後のindex redirect、last workspace inline error、locale切替、no console/CSP violationを確認した。一時「error後のsubmit clickが無反応」に見えたが、修正後のDOM計測ではbutton/inert/validityに異常がなく2回ともclick成功した。旧観測は `<nil>` 表示を含む旧layout上のclick座標ずれだった可能性が高く、現在はproduct defectとして再現しない。
+
 ## 未検証・残件
 
-- workspace pagesのInertia化
 - validation/partial reloadを含むGo feature testの厚み
 - `public/build` を必要とするdeployment、embed化、単一binary復帰の是非
 
