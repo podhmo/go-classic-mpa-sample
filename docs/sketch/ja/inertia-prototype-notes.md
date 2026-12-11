@@ -98,7 +98,9 @@ issue listのGET filter、status tab、label link、pagerはserver-generated URL
 
 comment投稿後の `#comment-N` 付きredirectは、Inertia visit中に `409` + `X-Inertia-Location` へ変換される。network logで409が見えても、最終的に正しいfragmentへ着地していればprotocolどおりである。
 
-一方、validation errorやversion conflictをinline edit formへ返したい時はfragmentなしredirectを選ぶ。fragment付きredirectはfull reload相当になり、React local state上のopen formやerror bag表示を失いやすい。comment editのversion conflictはissue detailへfragmentなしでredirectし、flashed errorを `comment-edit-{id}` bagへ入れている。
+一方、validation errorやversion conflictをinline edit formへ返したい時はfragmentなしredirectを選ぶ。fragment付きredirectはfull reload相当になり、React local state上のopen formやerror bag表示を失いやすい。comment editのversion conflictはissue detailへfragmentなしでredirectし、flashed errorを `comment-edit-{id}` bagへ入れている。issue本体のeditも同じ理由で、Inertia visitではbare 409ではなくedit pageへのfragmentなしredirect-back + `errors.version` + old inputへ変換する。non-Inertia callerは従来どおり409である。
+
+issue editではold inputにstale `version` も残るため、conflict後のhidden versionは新しいversionへ自己修復しない。これは不便に見えるが意図したfrictionで、利用者はreloadまたはcancel/reopenで最新本文と新versionを確認してから編集し直す。実ブラウザではtyped title/bodyが保持され、alert表示後のhidden versionはstale、reload後は外部更新内容と新versionへ回復することを確認した。
 
 ### optimistic concurrencyのversion pin
 

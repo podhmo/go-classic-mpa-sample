@@ -436,7 +436,7 @@ deploy順序も無視できない。productionではframeworkのVite manifest ca
 
 運用・検証・実装上の罠は [inertia-prototype-notes.md](./inertia-prototype-notes.md) に分けて記録する。ここでは設計判断に効く結果だけを残す。
 
-`devin/inertia-csr-prototype` にvertical sliceを実装し、`ZATUDAN_FRONTEND=inertia`、`-seed`、production buildの組み合わせで実ブラウザ確認した。現時点の対象は issue list/detail/new/edit、status toggle、comment create/edit/hide/unhide/delete、comment/issue deleteのnative dialog confirm、client-side markdown、Markdown editor/preview、localStorage draft restore、SSE invalidation、comment editのversion conflict inline表示、login/register page、workspaces index/new/delete page。
+`devin/inertia-csr-prototype` にvertical sliceを実装し、`ZATUDAN_FRONTEND=inertia`、`-seed`、production buildの組み合わせで実ブラウザ確認した。現時点の対象は issue list/detail/new/edit、status toggle、comment create/edit/hide/unhide/delete、comment/issue deleteのnative dialog confirm、client-side markdown、Markdown editor/preview、localStorage draft restore、SSE invalidation、comment/issue editのversion conflict inline表示、login/register page、workspaces index/new/delete page。
 
 確認できたこと:
 
@@ -455,7 +455,7 @@ deploy順序も無視できない。productionではframeworkのVite manifest ca
 - page propsとshared propsが同じkeyを持つとpage側がshared側を置き換える。初版は両方 `urls` で、layoutのlogin/register/localeリンクが `undefined?next=...` になった。layout共通URLは `appUrls` へ分けるのが正しい。
 - server-generated URLでもrootは特別だった。frameworkのhome routeはtrailing slashなしのabsolute rootとして生成され、browser-relative conversionでは空pathになる。`href=""` はcurrent documentなので、`routepath` 側で `/` へ正規化する必要がある。URL propsの問題はkey namespaceだけでなく、rootの表現差もある。
 - 同じpageに複数formがある場合、hidden `_form` と `<Form errorBag>` をformごとに揃えるとserver validationを局所表示できる。comment create (`comment-create`) とinline edit (`comment-edit-{id}`) で、編集エラーが作成formへ漏れないことを確認した。
-- comment editのversion conflictは、Inertia visitではraw 409 error pageではなく、fragmentなしredirect-back + custom bagのfield errorへ変換するほうがReact UXとして自然だった。classic/non-Inertia callerは従来どおり409を返す。fragmentなしを選ぶのは、fragment付きredirectがInertia protocol上full reload相当になり、open form stateを失うためである。
+- comment editとissue本体editのversion conflictは、Inertia visitではraw 409 error pageではなく、fragmentなしredirect-back + localized field/form errorへ変換するほうがReact UXとして自然だった。classic/non-Inertia callerは従来どおり409を返す。fragmentなしを選ぶのは、fragment付きredirectがInertia protocol上full reload相当になり、open form stateを失うためである。issue editではold inputへstale versionも残し、reload/reopenで最新本文をreviewするまで上書きできないfrictionを残す。
 - SSE partial reloadはtextarea draftを保持したままpropsを更新する。そのためhidden version inputをlive propsへ直接結ぶとversionだけ自己修復され、利用者が最新本文をreviewしないまま上書きできる。Edit開始時のversionをReact local stateへpinする必要がある。これはoptimistic concurrencyの意味を保つための重要なUI semanticsである。
 - destructive confirmはcomment用の一回限りmarkupではなく `ConfirmDialog` として共有できた。issue/commentでtitle/description/confirm labelだけ差し替え、native `<dialog>` のfocus return、Esc、top layer、backdropを再利用できる。Reactでも手動focus trapは不要である。
 - Markdown editor/previewはserver `/preview` を使わず、表示本体と同じ `IssueMarkdown` rendererでlocal previewできる。Write/Preview tab、Ctrl+Enter submit、issue create/comment/inline edit、whitespace validation、SSE partial reload中のdraft保持は実ブラウザで確認した。
