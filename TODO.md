@@ -18,6 +18,8 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
 
 - [x] **Inertia issue delete confirm**: issue詳細のdeleteを `window.confirm` からnative `<dialog>` confirmへ置き換え、cancel focus/backdrop/keyboard挙動と削除後redirectを実ブラウザで確認する。comment deleteで使ったconfirm dialog patternを共通化できるか判断し、結果を `docs/sketch/ja/inertia-prototype-notes.md` へ記録する。
 
+- [x] **Inertia auth pages**: login/register GETを `inertia.Render` 化し、既存POST/validation/session authを再利用する。next redirect、old input、localized error、auth切替リンクをfeature testと実ブラウザで確認し、判断を `docs/sketch/ja/inertia-prototype-notes.md` へ記録する。
+
 - [x] **Inertia hidden tab/SSE state保持**: issue詳細でhidden tabにした間のSSE disconnect/resyncと、partial reload中の `<details>` open state・comment draft保持を実ブラウザで確認する。欠陥があれば最小修正し、判断を `docs/sketch/ja/inertia-rewrite.md` / `docs/sketch/ja/inertia-prototype-notes.md` へ記録する。
 
 - [x] **Inertia markdown editor/preview**: issue create/editとcomment formのtextareaへMarkdown editor/previewを統合し、表示本体と同じclient rendererでlocal previewする。draft restore、Ctrl+Enter、error表示、SSE partial reload中のstate保持を確認し、markdown corpus parityの不足分を `docs/sketch/ja/inertia-prototype-notes.md` へ記録する。
