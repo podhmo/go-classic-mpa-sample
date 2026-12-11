@@ -12,6 +12,8 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
 
 ## To Be Implemented
 
+- [ ] **Inertia asset version mismatchの実ブラウザ評価**: production buildのmanifest versionがdeploy restartで変わった状況を再現し、旧browser pageからのInertia navigationが `409` + `X-Inertia-Location` 経由でfull reload recoveryできるか確認する。rolling deploy中の旧asset保持、manifest cache、server restart要否の運用注意を `inertia-prototype-notes.md` / `inertia-rewrite.md` へ記録する。
+
 - [x] **Inertia build asset gzip配信の評価**: `/build/assets` のimmutable JS assetを `Accept-Encoding: gzip` へ対応させ、ETag/Vary/304/cache correctnessとpayload削減をfeature testと実サーバで確認する。single binary未解決とは分けて `inertia-prototype-notes.md` / `inertia-rewrite.md` へ記録する。
 
 - [x] **Inertia processing fixture harnessの評価**: `fixtures.html` のpending-static限界に対し、Vite dev server専用のdelayed endpointかrouter/form harnessでsubmit→processing→completion/validation errorの動的遷移を再現できるか試す。必要なprotocol response、console error、実用性を `inertia-prototype-notes.md` / `inertia-rewrite.md` へ記録する。
