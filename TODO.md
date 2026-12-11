@@ -587,6 +587,6 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
 
 - [x] **Markdown special HTML block parity**: `<script>`/`pre`/`style`/`textarea`/commentが段落を中断した時、goldmarkは終端行までをHTML blockとしてomitし、終端後の本文を別paragraphとして残す。type-6向けinline transformではparagraph分割と後続block消去を表現できないため、document transformで代表caseを揃え、indentや処理命令/CDATAなど残るedgeを記録する。
 
-- [ ] **Markdown processing/CDATA HTML block parity**: comment/script系に揃えたdocument transformへ、processing instruction・declaration・CDATAの終端规则を追加する。TanStack parserがclosed constructを1つの`inlineHtml` nodeへまとめるため小さく実装し、unterminated/parser unrecognized formは残差分として記録する。
+- [x] **Markdown processing/CDATA HTML block parity**: comment/script系に揃えたdocument transformへ、processing instruction・declaration・CDATAの終端规则を追加する。TanStack parserがclosed constructを1つの`inlineHtml` nodeへまとめるため小さく実装し、unterminated/parser unrecognized formは残差分として記録する。
 
 Guides referenced below are in the `modern-web-guidance` catalog (`.agents/skills/modern-web-guidance/`): run `npx -y modern-web-guidance@latest retrieve "<id>"` before implementing. Prefer declarative HTML/CSS; JavaScript is allowed only when its behavior can be verified via the storybook (`docs/ja/decisions.md` "JavaScript 方針") — entries marked **JS** need a `/static/` external file (CSP `script-src 'self'`; inline `<script>` stays blocked). When the first JS file lands, update the "No JavaScript." claim in `layout.html`'s footer.
