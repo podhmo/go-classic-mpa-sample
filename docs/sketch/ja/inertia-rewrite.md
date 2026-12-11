@@ -400,7 +400,23 @@ Inertia 3.11にはlive propsがあるが、framework docsどおりEcho/Reverbの
 
 現在のCSPは `script-src 'self'`、`connect-src 'self'` などを持つ。production buildならsame-originのVite assetは概ね合うが、開発時のVite dev server/HMR/react refreshは `localhost:5173` やinline/modulepreload関連の追加扱いが必要になる。framework vite docsはnonce middlewareの例を示しているが、zatudanでは開発とproductionでCSPを分けるほうが小さい。少なくとも実験中はconsoleのCSP errorをacceptanceに含める。
 
-deploymentは大きな論点。framework docsではbuild手順が `npm run build` + `go build` で、binaryの隣に `public/` と `storage/`、SSRなら `bootstrap/ssr/` を置く。CSR-onlyの今回の実験では `bootstrap/ssr/` とNode SSR serverは対象外だが、`public/` は残る。これは現行zatudanの「単一Go binaryにstatic/viewをembed」から外れる。`public/build` を `embed.FS` で配る独自adapterは考えられるが、framework標準の `vite` helperが期待するfile layoutやmanifest解釈を確認した上で、upstreamへfeature提案する価値がある領域。
+deploymentは大きな論点。framework docsではbuild手順が `npm run build` + `go build` で、binaryの隣に `public/` と `storage/`、SSRなら `bootstrap/ssr/` を置く。CSR-onlyの今回の実験では `bootstrap/ssr/` とNode SSR serverは対象外だが、`public/build` は残る。これは現行zatudanの「単一Go binaryにclassic static/viewをembed」から外れる。
+
+2026-12-11に単一binary性を最小構成で確かめた。`go build ./cmd/zatudan` の約60MiB binaryだけを空directoryへ置くと、`GET /w/default/issues` は200で `data-page` JSONまで返るが、headには `<!-- Vite manifest not found -->` が入り、module scriptは出ず、`/build/assets/...` は404になる。CSR-only画面なので見た目上は「静的shellだけ返るが何も操作できない」状態になる。`public/build` をbinaryの隣へコピーすると、同じbinaryが `/build/assets/app-*.js` を200で返し、manifest hash由来のasset versionも `data-page` に入った。したがって現状のdeploy unitは「binary単体」ではなく「binary + `public/build`」である。
+
+asset応答にも差がある。zatudan classicの `/static` はembed済みassetを起動時にgzipし、ETag/304とimmutable version queryを持つ。一方Inertia `/build` の現行handlerはdisk上の `http.FileServer` で、content-hash filenameによる `Cache-Control: immutable` は付くが、gzipは付かない。例えば現在のentry `app-*.js` は358,653 bytesで、gzip後は110,224 bytesだった。reverse proxyで圧縮する運用なら吸収できるが、「binaryを直接置くだけ」のclassic deploymentと比べると初期transferとCPU/配信設計で後退する。
+
+deploy順序も無視できない。productionではframeworkのVite manifest cacheが有効で、manifestはprocess内で最初に読んだ値を保持する。`npm run build` 後はserver restartが必要で、新しいasset fileだけ先に置いても旧processは旧manifestを見る。immutable filenameなので旧HTMLと新HTMLの共存自体は可能だが、旧generationのassetを消すと旧HTMLが壊れる。rolling deployでは少なくとも旧process drainageまで旧assetを残すか、versioned artifact directoryをatomicに切り替える必要がある。asset version mismatch時の `409` + full reloadは自己修復の仕組みであり、deployのatomicityを代替しない。
+
+`//go:embed public/build` で単一binaryへ戻すことは技術的には可能だが、asset fileをserveするだけでは足りない。framework v0.3.0の `vite.Vite` はmanifestを `os.Stat`/`os.ReadFile` で読み、entry解析、tags生成、asset version hash、hot file判定を担っている。embed化するなら次のいずれかが必要になる。
+
+1. zatudan側にmanifest parser/tag renderer/version resolverを独自実装し、embedded FS handlerとセットで保守する。
+2. frameworkへFS-backed Vite buildの仕組みを入れ、`vite.Vite` とasset servingが `fs.FS` を受け取れるようにする。
+3. embedded FSを起動時にtemporary directoryへ展開し、既存disk前提のまま動かす。
+
+3はsingle file distributionにはなるが、結局writable filesystem・temp cleanup・AV/権限・multi-process起動の問題を抱えるため、Go embedの利点を半分失う。1はprototypeの評価用としては重く、framework helperとの行動差分を自分で追うことになる。`routing.Router.Assets` はembedded package assetをserveできるが `/vendor/{namespace}` 固定であり、Vite manifest/tag/asset-versionの責務は解決しない。また `//go:embed` はcompile時にgenerated filesが必要なので、`npm run build` 前のplain `go build` を壊さないためにはbuild tagやplaceholderなど別の工夫が要る。Vite dev server/HMR経路もembedded production assetとは別扱いになる。
+
+したがってprototype段階の判断は、**独自embed adapterを実装しない**こととする。Inertia採用時の現実的なdeploymentは、framework標準どおり `npm run build` → `go build` の順で作り、binaryと同じartifact bundleへ `public/build` を入れる。単一binaryが製品要件として優先されるなら、upstreamへ「manifest/tags/version/asset servingを `fs.FS` 上で完結させる」feature提案をするのが正しい方向であり、repo内でdisk挙動を複製するのは避ける。これはInertia化の小さくない構造的コストであり、最終比較ではclassic SSRの明確な優位点として数える。
 
 ## 10. homemade storybook / component検証
 
@@ -430,6 +446,8 @@ deploymentは大きな論点。framework docsではbuild手順が `npm run build
 - production buildのsame-origin module assetは現行CSPで動いた。少なくともCSR production経路では、inline JSON `<script type="application/json">` と `/build/assets/*.js` がCSP問題を起こさなかった。Vite dev server/HMR経路は未確認。
 - zatudanでは `public/build` が自動では配信されない。classic fallbackが未知pathを握るため、`/build/{path...}` を明示routeとして登録する必要があった。これはframework skeletonそのままの前提と違う、hybrid app固有の配線である。
 - asset version mismatch時は `409` + `X-Inertia-Location` になりfull reloadへ戻る。これは期待どおりだが、buildとserver restartがずれるdeploy手順では一時的に見えやすい。
+- binary単体deployの実験では、`public/build` 不在でもInertia pageのinitial response自体は200で返り、headに `<!-- Vite manifest not found -->` が出るだけだった。CSR-onlyなので実際にはReactが起動しないinert pageであり、HTTP statusだけではdeploy失敗を検出できない。`public/build` を添えたartifact bundleではasset 200とmanifest versionを確認できた。
+- `/build` assetはimmutable cacheが付くが、gzipされない。entry bundleは358,653 bytes、gzip後110,224 bytesで、classic `/static` のpre-gzip配信よりdirect binary deploymentでは不利である。
 - shared propsで匿名userをtyped nil mapに入れた初版は `{}` としてserializeされ、client側でtruthyに見えた。`nil interface` として返す必要がある。小さいが実際に踏んだGo/Inertia境界の罠である。
 - classic templateのpending validation messageをReact側へそのまま写すと、comment成功後のreset済みformまで「Body is required」が出ているように見えた。Reactではserver `errors`がある時だけerror textを出し、submit前のbrowser validationへFallback textを混ぜないほうがよい。
 - page propsとshared propsが同じkeyを持つとpage側がshared側を置き換える。初版は両方 `urls` で、layoutのlogin/register/localeリンクが `undefined?next=...` になった。layout共通URLは `appUrls` へ分けるのが正しい。
@@ -447,6 +465,7 @@ deploymentは大きな論点。framework docsではbuild手順が `npm run build
 
 - Phase 1のauth/workspacesを先に完了しなくても、issues vertical sliceへ直接入れる。今回のprototypeではこの順序で問題なかった。auth/workspacesはprotocol検証用ではなく、移行coverageを広げる後続taskとして扱う。その後login/registerを移行したが、やはり既存POSTとshared error propsの再利用だけで小さく収まり、protocol上の新しい難所は出なかった。workspace pagesも同じくcoverage拡大だったが、予想どおり難所はworkspace deleteのerror semanticsとold input/validationまわりに集中した。
 - asset配信は「skeletonでは動くはず」ではなく、zatudanではexplicit `/build` routeが必須。deployment設計でもこの前提を明示する。
+- embedによる単一binary復帰はasset bytesの同梱だけでは実現しない。manifest/tag/version resolutionもdisk前提なので、repo独自adapterを作らず、必要ならframeworkへFS-backed Vite buildとして返す。prototypeのdeploy unitはbinary + `public/build` とする。
 - SSE replacementはfragment fetchよりかなり薄く書ける。hidden tabそのもののE2Eでもresyncでき、partial reload後に `<details>` open stateとcomment draftが保持された。`<details>` はReactが `open` propを制御しないためDOM stateが残る。multi-tabで同じdraft keyを開く場合のlocalStorage共有だけは設計上の留意点として残る。
 - draft restoreはReact localStorageへ置き換えられるが、server cleanup cookieを残すとInertia navigationとfull reloadの両方で破棄を完結できる。完全client化せず、既存server contractを移行期の接着剤として使うほうが小さい。
 - middlewareはglobalではなくroute scopedが正しいが、issue/workspace route全体へかけるのも広すぎた。Reactが使うGET pageとPOST mutationへ限定し、fragment/SSE/raw markdown/classic confirmation GETはmiddlewareなしのclassic route groupへ分ける。`ErrorPage` 変換がX-Inertiaの有無に関係なくerror responseへ効くこと、X-Inertia付きGETにはasset version checkが効くことが分かった以上、SSE/fragmentを同じscopeへ入れる理由はない。
@@ -624,7 +643,7 @@ func IndexInertia(r *lweb.Request) *lweb.Response {
 
 ## acceptance criteria
 
-2026-12-11のprototype時点では、1〜6はseedデータ上の実ブラウザ確認済み、7は一部確認、8〜9は未実施である。4はhidden tab自体のE2Eでも詳細comment/list issueのresyncを確認した。7には `TestInertiaIssuePages` などの代表testに加え、auth/workspace validation、comment error bag、`ReloadOnly` partial reload、middleware scope exclusionのtestを追加済みである。
+2026-12-11のprototype時点では、1〜6はseedデータ上の実ブラウザ確認済み、7は一部確認、8は文書化済み、9は未実施である。4はhidden tab自体のE2Eでも詳細comment/list issueのresyncを確認した。7には `TestInertiaIssuePages` などの代表testに加え、auth/workspace validation、comment error bag、`ReloadOnly` partial reload、middleware scope exclusionのtestを追加済みである。
 
 Inertia実験を「成功した」と言うための最低条件:
 

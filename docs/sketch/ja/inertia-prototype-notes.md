@@ -135,13 +135,34 @@ old inputにはoptional fieldでもkeyだけ存在して値がnilになること
 実ブラウザでは、workspace indexの表示、create成功後のworkspace issues遷移、別tab indexのSSE resync、cancel、delete confirmのbold slug/counts、delete成功後のindex redirect、last workspace inline error、locale切替、no console/CSP violationを確認した。一時「error後のsubmit clickが無反応」に見えたが、修正後のDOM計測ではbutton/inert/validityに異常がなく2回ともclick成功した。旧観測は `<nil>` 表示を含む旧layout上のclick座標ずれだった可能性が高く、現在はproduct defectとして再現しない。
 
 
+
+### deployment / artifact bundle
+
+現状のInertia production deploy unitはbinary単体ではなく、binary + `public/build`。最低限の流れは次。
+
+```sh
+npm install
+npm run build
+go build -o zatudan ./cmd/zatudan
+# artifact bundle例:
+#   zatudan
+#   public/build/manifest.json
+#   public/build/assets/...
+```
+
+binaryは起動directory（または `APP_BASE_PATH`）の `public/build` を見る。framework docsどおり、productionではmanifest cacheが効くため `npm run build` 後はserver restartが必要。rolling deployでは旧processが残る間は旧hashed assetも消さない。asset version mismatch時の409/full reloadはprotocolの自己修復であって、atomic deployの代替ではない。
+
+2026-12-11の検証では、binaryだけを空directoryへ置くと `GET /w/default/issues` が200で返ってもheadに `<!-- Vite manifest not found -->` が入り、module scriptが出ず `/build/assets/...` は404だった。CSR-onlyなのでbrowser上はinert pageになる。deploy verificationではHTTP 200だけでなく、root HTMLに `/build/assets/*.js` のscript tagとmanifest versionがあること、実際のasset URLが200であることを見る。
+
+`/build` handlerはimmutable cacheを付けるがgzipしない。現在のentryは358,653 bytesでgzip後110,224 bytesだった。reverse proxy圧縮がない単独運用ではclassic `/static` のpre-gzip配信より初回transferが悪い。embed化はasset bytesだけでなくmanifest/tag/version resolutionも必要なので、prototypeでは実装しない。単一binaryが必須ならframework upstreamのFS-backed Vite buildとして扱う。
+
 ### Go feature tests
 
 `webtest` の `ReloadOnly` を使うと、browserなしでpartial reload protocolをassertできる。issue indexで `issues` だけ、issue detailで `comments` だけを要求し、他のpage propsが落ちることを確認した。shared `errors` は `Always` propなのでpartial reloadにも残る。validation/error bagはcomment version conflict、auth login/register、workspace create/last-deleteのtestでcoverしている。まだbrowserのstate保持そのものはGo testでは分からないため、draft/`<details>`/focusのようなDOM stateは実ブラウザ検証へ残す。
 
 ## 未検証・残件
 
-- `public/build` を必要とするdeployment、embed化、単一binary復帰の是非
+- classic / Laravel SSR / Inertia / SPAの比較結論をacceptance 9としてdecisionsへ書く
 
 ## PR運用メモ
 
