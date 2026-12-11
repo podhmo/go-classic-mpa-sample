@@ -106,6 +106,43 @@ func TestInertiaIssueListURLsPreserveFilters(t *testing.T) {
 		})
 }
 
+func TestInertiaIssueVersionConflictRedirectsBackWithError(t *testing.T) {
+	t.Setenv("ZATUDAN_FRONTEND", "inertia")
+	client := tests.New(t)
+	issue, err := actions.CreateIssue(client.Context(), 1, actions.IssueInput{Title: "before", Body: "before"}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	staleVersion := issue.Version
+	if err := actions.UpdateIssue(client.Context(), issue.ID, actions.IssueInput{
+		Title:           "concurrent",
+		Body:            "concurrent body",
+		ExpectedVersion: staleVersion,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	editURL := fmt.Sprintf("/w/default/issues/%d/edit", issue.ID)
+	staleForm := url.Values{
+		"title":   {"stale title"},
+		"body":    {"stale body"},
+		"version": {fmt.Sprint(staleVersion)},
+	}
+	inertiaClient := client.WithHeader("X-Inertia", "true")
+	inertiaClient.WithoutRedirects().Post(editURL, staleForm).
+		AssertStatus(http.StatusFound).
+		AssertHeader("Location", editURL)
+
+	client.Get(editURL).AssertOK().
+		AssertInertia("Issues/Form").
+		AssertProp("errors.version", uimessages.MessageText("en", "JSVersionConflict")).
+		AssertProp("input.title", "stale title").
+		AssertProp("input.body", "stale body").
+		AssertProp("input.expectedVersion", staleVersion)
+
+	client.WithoutRedirects().Post(editURL, staleForm).AssertStatus(http.StatusConflict)
+}
+
 func TestInertiaCommentVersionConflictUsesFormErrorBag(t *testing.T) {
 	t.Setenv("ZATUDAN_FRONTEND", "inertia")
 	client := tests.New(t)

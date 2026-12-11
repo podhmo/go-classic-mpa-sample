@@ -51,6 +51,11 @@ export default function IssueForm({ workspace, input, labels, urls, heading, sub
                         )}
                         <input type="hidden" name="draft_key" value={bodyDraftKey} />
                         <p className="form-note" dangerouslySetInnerHTML={{ __html: text(messages, 'FormNoteHTML') }} />
+                        {errors.version && (
+                            <p className="field-error" role="alert">
+                                {errors.version}
+                            </p>
+                        )}
 
                         <div className="field">
                             <label htmlFor="f-title">

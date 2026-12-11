@@ -21,6 +21,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/support/draft"
 	"github.com/podhmo/go-classic-mpa-sample/support/forminput"
 	"github.com/podhmo/go-classic-mpa-sample/support/i18n"
+	"github.com/podhmo/go-classic-mpa-sample/support/inertiaexp"
 	"github.com/podhmo/go-classic-mpa-sample/support/inputlimits"
 	"github.com/podhmo/go-classic-mpa-sample/support/issueload"
 	"github.com/podhmo/go-classic-mpa-sample/support/labelload"
@@ -515,6 +516,12 @@ func Update(r *lweb.Request) *lweb.Response {
 	input := form.actionInput()
 	err = actions.UpdateIssue(r, issue.ID, input)
 	if errors.Is(err, actions.ErrVersionConflict) {
+		if inertiaexp.IsVisit(r) {
+			lang := i18n.StateFrom(r.Context()).Lang
+			return lweb.Redirect(page.Action).
+				WithError("version", uimessages.MessageText(lang, "JSVersionConflict")).
+				WithInput()
+		}
 		return lweb.Abort(http.StatusConflict)
 	}
 	if err != nil {
