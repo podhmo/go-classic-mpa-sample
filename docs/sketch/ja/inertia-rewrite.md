@@ -338,14 +338,14 @@ client-side rendererを正にすると、次が変わる。
 - propsには `body_html` ではなくmarkdown sourceを入れる。
 - `MarkdownEditor` のpreviewはserver `/preview` を叩かず、同じReact markdown componentでlocal renderできる。`/preview` endpointは移行完了後に削除候補になる。
 - server CPUのmarkdown render costはbrowserへ移る。goldmark側のLRU cacheはInertia modeでは不要になる。
-- React componentはHTML injectionを持たない。`allowHtml` を有効にしなければ `dangerouslySetInnerHTML` を使わないので、server HTML props方式よりXSS境界が素直。
+- React componentはdefaultではHTML injectionを持たない。raw HTML parityのため `allowHtml` はparserがHTML nodeを認識する目的だけで有効化し、`omitRawHtml` transformがrender前に除去する。このinvariantを外すと `dangerouslySetInnerHTML` 経路が開くので、transformとsetを分けない。
 - markdown rendererの配布はJS bundleへ入る。TanStackの実測sizeはunified/remark系より小さい。
 
 残る差分は次なので、byte-for-byteではなく「zatudanが必要とするcorpusでparityを取る」方針がよい。
 
-- raw HTML: goldmarkはomit、TanStackはescaped textとして表示する。完全parityが必要ならpreprocessまたはcustom extensionを検討するが、安全側の表示差として許容する判断もありえる。
-- autolink: TanStackはHTTP(S)中心で、`www.`やemailやfull GFM autolinkは対象外。zatudanの利用実態で不足ならここだけ別extensionか別libraryを検討する。
-- alert icon: class名は合うがSVG iconが無い。CSS pseudo-elementまたはcalloutをcustom component化して視覚parityを取る。
+- raw HTML: prototypeでは `allowHtml` parser認識 + `omitRawHtml` transformでgoldmark同様にomitする。inline tagはtextを残し、空行区切りblockは内容ごと落ちる。段落直下の空行なし `<div>` だけはTanStackがinline扱いになり、goldmarkのblock interruptionとは差が残る。
+- autolink: custom `looseAutolinks` extensionで代表的な `www.`/emailをlink化する。full GFM autolink conformanceではないが、zatudanの代表corpusではgoldmarkと揃った。
+- alert icon: alert outerをcustom component化し、goldmark-alert相当のSVG pathをtitleへ挿入する。bodyが `markdown-alert-content` に包まれるDOM差だけ残る。
 - hard wrap / issue refs: custom extensionで再現できるが、nested inlineや既存link、code境界のregression testが必要。
 
 したがって、レビューでの「TanStack Markdownを使って全部client sideにするか」という方向は **CSR-only前提では有力で、この実験ではclient-side renderingを正にする** のがよい。server HTML propsは最終形ではなく、Strangler Fig的な移行期間とparity比較のためだけに残す。
@@ -444,7 +444,7 @@ deploy順序も無視できない。productionではframeworkのVite manifest ca
 - validation redirect-backは動いた。空白だけのtitleではserver-side localized errorがfieldへ表示された。一方、完全に空のrequired inputはbrowser-native validationがnetwork前に止める。server validationのtestではこの差を意識する必要がある。
 - fragment付きredirectはInertia visit中に `409` + `X-Inertia-Location` へ変換され、clientは最終的に `#comment-N` 付きURLへ着地した。network上で409が見えるのは異常ではなく、framework protocolどおりである。
 - SSE invalidationは動いた。別processの `zatu issue create --db ...` で作ったissueも、browser側のlistがpartial reloadで更新された。初版hookは常時接続だったため、hidden tabではcloseし、visible復帰時とreconnect時にinvalidateする形へ修正した。実際にtabをhiddenへ切り替えるE2Eでも、詳細commentとlistの新issueが復帰時に手動reloadなしで出現し、server log上の `/events` 切断/再接続も確認できた。
-- `@tanstack/markdown` でhard wrap、`#N` linkification、table/task/strike、fenced code escaping、`https://` autolink、calloutが表示できた。代表corpusをgoldmarkと比較し、issue ref直後のhard wrapやcode/link内の`#N`除外もsemantic parityが取れている。残る差は `www.`/email autolink欠落、alert SVG icon欠落、raw HTMLがomitではなくescaped text表示になる点、dangerous link neutralize後のDOM形である。
+- `@tanstack/markdown` でhard wrap、`#N` linkification、table/task/strike、fenced code escaping、`https://`/`www.`/email autolink、callout、raw HTML omission、alert SVG iconが表示できた。代表corpusをgoldmarkと比較し、issue ref直後のhard wrapやcode/link内の`#N`除外もsemantic parityが取れている。残る差はdangerous link neutralize後のDOM形、alert bodyのwrapper div、段落直下の空行なしHTML block解釈、full GFM autolink edge caseである。
 - production buildのsame-origin module assetは現行CSPで動いた。少なくともCSR production経路では、inline JSON `<script type="application/json">` と `/build/assets/*.js` がCSP問題を起こさなかった。Vite dev server/HMR経路は未確認。
 - zatudanでは `public/build` が自動では配信されない。classic fallbackが未知pathを握るため、`/build/{path...}` を明示routeとして登録する必要があった。これはframework skeletonそのままの前提と違う、hybrid app固有の配線である。
 - asset version mismatch時は `409` + `X-Inertia-Location` になりfull reloadへ戻る。これは期待どおりだが、buildとserver restartがずれるdeploy手順では一時的に見えやすい。
@@ -676,7 +676,7 @@ seedデータ上のpayloadも参考になった。local measurementなので速�
 
 この数字は「Inertiaのほうが常に速い」ことは示さない。initial shellは小さいが、最初の操作までにReact entryとpage chunkを読む必要がある。2回目以降のvisit JSONはclassic full HTMLより小さい一方、classic SSRは既にHTMLを直接描画でき、Speculation RulesとView Transitionsで遷移を滑らかにしている。SSE更新もclassicはhint + fragment GET、Inertiaはhint + partial reloadでrequest数は同じで、今回の例ではpartial reloadのほうが小さいが桁が変わる差ではない。したがってUI応答の優位は「document reloadを避けられる」ことにはあるが、現在のenhanced MPAを置き換えるほど決定的ではなかった。
 
-むしろ実装で効いたのはstate semanticsの違いである。Inertiaでは `<details>` やtextarea draftがpartial reloadをまたいで残る。これは便利だが、version付きinline editではlive propsがhidden versionを更新しないようpinしないとoptimistic concurrencyを壊す。error bag、shared/page propsのkey衝突、old input nil、reset後の `:user-invalid`、fragment付きredirectの409、middleware scopeも個別には小さいが、server-driven formとclient stateの境界を常に意識する必要がある。markdownも主要syntaxのparityは取れたものの、`www.`/email autolink、alert icon、raw HTMLの扱いに差が残った。
+むしろ実装で効いたのはstate semanticsの違いである。Inertiaでは `<details>` やtextarea draftがpartial reloadをまたいで残る。これは便利だが、version付きinline editではlive propsがhidden versionを更新しないようpinしないとoptimistic concurrencyを壊す。error bag、shared/page propsのkey衝突、old input nil、reset後の `:user-invalid`、fragment付きredirectの409、middleware scopeも個別には小さいが、server-driven formとclient stateの境界を常に意識する必要がある。markdownもcustom extension/componentを足すと代表corpusのparityは取れたが、full GFM autolink、alert DOM shape、空行なしHTML block解釈などの小さい差を個別に許容する判断は残る。
 
 結論として、**Inertia CSRは技術的には成立するが、現行zatudanのproduction migration先としては採用しない**。理由はReactの表現力不足ではなく、no-JS mutation・single binary・homemade storybook・古典的SSRを固定軸にするこのrepoでは、得られるUI応答差より失う運用・検証・deployment上の単純さが大きいためである。新規にJS必須のReact productをLaravel Go上で作るなら、SPAほどbrowser APIを二重化せずserver validation/PRGを再利用できるInertiaは有力な中間案である。ただしzatudanへ部分的に採用する場合でも、少なくともFS-backed Vite embed、gzip asset、visual fixtureを含むReact検証基盤、markdown parity方針が先に必要である。CSRF mismatchのInertia向けredirect-back自体はprototypeへ実装済みだが、modern browserではfetch metadataにより実効範囲が限られる点はupstream設計として把握しておく。
 
@@ -708,7 +708,7 @@ Inertia実験を「成功した」と言うための最低条件:
 
 - **no-JSとの矛盾**: CSR-onlyなのでInertia modeではno-JS form fallbackは失われる。これは解消するリスクではなく、今回受け入れるtrade-off。classic lineはfallback productではなく比較baselineとして扱い、残すかどうかはPhase 5で別判断とする。
 - **二重実装期間の長さ**: 全resource移行まで classic viewとReact componentを両方維持する必要がある。
-- **markdown parity**: `@tanstack/markdown` + custom extensionでhard wrapと `#N` linkification、table/task/strikeなどのsemantic parityは取れたが、raw HTMLの扱い、`www.`/email autolink、alert iconなどgoldmarkとの差は残る。これらはpreviewだけでなくInertia表示全体の差なので、production移行判断では許容するか拡張で埋めるかを決める必要がある。
+- **markdown parity**: `@tanstack/markdown` + custom extension/componentでhard wrap、`#N` linkification、table/task/strike、`www.`/email autolink、raw HTML omission、alert iconまで代表corpusのsemantic parityは取れた。残るのはdangerous link DOM shape、alert wrapper、空行なしHTML block、full GFM autolink edge caseなので、production移行判断ではこれらを許容するかupstream/custom parserで埋めるかを決める必要がある。
 - **draft/state消失**: issue詳細ではpartial reloadをまたぐtextarea draftと `<details>` open state保持を確認した。ただしlocalStorage draftはbrowser内で共有されるため、multi-tab editingでは別tabの投稿成功が同じkeyの保存draftを消す。開いているeditorのin-memory stateは残るが、今後の複雑なformではstate保持を個別確認する必要がある。
 - **asset deployment**: CSR-onlyでも `public/build` が必要なら、現在の単一binary配布哲学と衝突する。SSR serverは今回の要件ではない。
 - **storybook喪失**: homemade storybookの高速loopをそのまま使えない。

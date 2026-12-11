@@ -100,14 +100,14 @@ draftは `draft:{user-id|anonymous}:{form action path}:{field id}[:version=N]` �
 
 Inertiaの `resetOnSuccess` はDOM fieldを個別に戻すため、成功後のrequired textareaが空でも `:user-invalid` の赤い見た目だけ残ることがあった。`MarkdownEditor` はreset listener内でnative `form.reset()` も呼び、browserのinteraction stateを消す。実ブラウザでは成功後の白い空form、draftクリア、whitespace-only submit時の実validation表示を確認済み。native reset呼び出しはreentrancy guard付きで、reset loopやconsole errorは出なかった。
 
-corpus比較は代表的なcaseをgoldmark出力とReact `renderToStaticMarkup`出力で比較した。semantic parityが取れているもの: hard wrap（issue ref直後の改行を含む）、`#N` linkification（code span/blockと既存link内はlink化しない）、`https://` autolink、table/task list/strikethrough、fenced code escaping、dangerous schemeのneutralize。残る差分:
+corpus比較は代表的なcaseをgoldmark出力とReact `renderToStaticMarkup`出力で比較した。semantic parityが取れているもの: hard wrap（issue ref直後の改行を含む）、`#N` linkification（code span/blockと既存link内はlink化しない）、`https://` autolink、`www.`/email autolink、table/task list/strikethrough、fenced code escaping、raw HTML omission、alert SVG icon、dangerous schemeのneutralize。残る差分:
 
-- goldmarkは `www.example.com` を `http://www.example.com`、emailを `mailto:` へlink化するが、`@tanstack/markdown` のautolink extensionは `http(s)` onlyで両方ともplain textのまま。
-- callout/alertは `markdown-alert-*` / `markdown-alert-title` のclass parityはあるが、client rendererにはgoldmark-alertのSVG iconがなく、bodyを `markdown-alert-content` divで包む。
-- raw HTMLはgoldmarkがomitするのに対し、client rendererはescaped textとして表示する。安全性は保たれるが、見た目は後退する。
 - dangerous linkはgoldmarkが空`href`/`src`を残し、client rendererはlinkをplain text化または`src`なしimgへ寄せる。いずれもunsafe schemeは出ないが、DOM形は違う。
+- alertはiconとclass parityを持つが、client rendererはbodyを `markdown-alert-content` divで包む。goldmark-alertの出力より1層深い。
+- 段落直下に空行なしで書かれた `<div>` は、client rendererではinline HTMLとしてtagだけ除去され本文textが残る。goldmarkではHTML block開始とみなされ、空行までの内容ごとomitされる。空行区切りのHTML blockは両者とも内容ごとomitされる。
+- autolinkは代表的な `www.`/emailをcoverするが、full GFM autolink conformanceではない。
 
-parityをさらに詰めるなら、優先順位は `www.`/email autolink、raw HTMLのomit互換、alert iconである。editor/preview自体は表示本体と同一rendererなので、これらの差はpreview専用の差ではなくInertia表示全体の差である。
+`www.`/email autolinkはcustom `looseAutolinks` extensionでtext nodeをsplitしてlink nodeへ変換する。raw HTMLは `allowHtml` をparserにHTML nodeを認識させる目的だけで有効化し、`omitRawHtml` transformがrender前に `html`/`inlineHtml` nodeを再帰的に除去する。このtransformを外すと `dangerouslySetInnerHTML` 経路が開くので、両者は分けて考えない。alert iconはalert outer `div`/`details` をcustom component化し、最初のtitle elementへgoldmark-alert相当のinline SVG pathを挿入する。editor/preview自体は表示本体と同一rendererなので、これらの差はpreview専用の差ではなくInertia表示全体の差である。
 
 ### SSE invalidation
 
@@ -199,9 +199,8 @@ locatorのaccessible nameはvisible textではなくaria-label優先。例えば
 
 ## 未検証・残件
 
-最終比較は `inertia-rewrite.md` / `docs/ja/decisions.md` へ記録済み。評価を完遂する上での必須条件ではないが、次は残る小さいprotocol/開発経路の確認対象である。
+最終比較は `inertia-rewrite.md` / `docs/ja/decisions.md` へ記録済み。評価を完遂する上での必須条件ではないが、次は残る小さいprotocol/開発経路の確認対象である。markdownの主要残差分は縮小済みで、現時点で未検証の必須項目はない。
 
-- markdown残差分（`www.`/email autolink、alert icon、raw HTML）
 
 ## PR運用メモ
 

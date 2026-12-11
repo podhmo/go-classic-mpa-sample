@@ -108,6 +108,8 @@ function stripRawHtmlBlocks(nodes: BlockNode[]): BlockNode[] {
     });
 }
 
+// allowHtml is enabled only so the parser exposes raw HTML nodes; this
+// transform removes them before React rendering. Do not render without it.
 const omitRawHtml: MarkdownExtension = {
     name: 'omit-raw-html',
     transformDocument(document: MarkdownDocument) {
