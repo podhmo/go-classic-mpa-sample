@@ -232,11 +232,22 @@ function AlertDetails(props: ComponentPropsWithoutRef<'details'>) {
     return <details {...props}>{withAlertIcon(props.children, kind)}</details>;
 }
 
+const neutralizedDangerousURL = '#zatudan-neutralized-dangerous-url';
+
+function urlTransform(value: string, _type: 'image' | 'link', defaultUrl: string) {
+    if (defaultUrl === '' && value.trim() !== '') return neutralizedDangerousURL;
+    return defaultUrl;
+}
+
+function neutralizedURL(value: unknown): string {
+    return value === neutralizedDangerousURL ? '' : typeof value === 'string' ? value : '';
+}
+
 const components = {
     div: AlertDiv,
     details: AlertDetails,
     a(props) {
-        const href = props.href ?? '';
+        const href = neutralizedURL(props.href);
         if (href.startsWith('/')) {
             return (
                 <Link href={href} className={props.className} style={props.style} title={props.title}>
@@ -245,6 +256,9 @@ const components = {
             );
         }
         return <a {...props} href={href} />;
+    },
+    img(props) {
+        return <img {...props} src={neutralizedURL(props.src)} />;
     },
 } satisfies MarkdownComponents;
 
@@ -261,7 +275,7 @@ export function IssueMarkdown({ source, issueURLTemplate }: { source: string; is
         [issueURLTemplate],
     );
     return (
-        <Markdown extensions={extensions} components={components} allowHtml>
+        <Markdown extensions={extensions} components={components} urlTransform={urlTransform} allowHtml>
             {source}
         </Markdown>
     );

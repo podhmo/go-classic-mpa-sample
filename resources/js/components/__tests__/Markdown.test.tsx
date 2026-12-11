@@ -56,6 +56,21 @@ it('omits raw html while keeping ordinary text', async () => {
     expect(body?.querySelector('b')).toBeNull();
 });
 
+it('neutralizes dangerous link schemes with goldmark-like empty link nodes', async () => {
+    await renderMarkdown('[x](javascript:alert(1))\n\n![alt](javascript:evil)\n\n[y](data:text/html,hi)');
+
+    const links = [...document.querySelectorAll<HTMLAnchorElement>('a')];
+    expect(links.map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
+        ['x', ''],
+        ['y', ''],
+    ]);
+    const image = document.querySelector<HTMLImageElement>('img');
+    expect(image?.getAttribute('src')).toBeNull();
+    expect(image?.getAttribute('alt')).toBe('alt');
+    expect(document.documentElement.innerHTML).not.toContain('javascript:alert');
+    expect(document.documentElement.innerHTML).not.toContain('zatudan-neutralized-dangerous-url');
+});
+
 it('renders github-style alert icons without the extra content wrapper', async () => {
     await renderMarkdown('> [!WARNING]\n> careful');
 
