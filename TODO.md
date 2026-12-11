@@ -32,6 +32,9 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
 
 
 
+
+- [ ] **Inertia interactive fixture galleryの評価**: Vite dev server専用のdev-only fixture pageを追加し、React componentをapp DB/serverなしでHMR付きに表示できるか試す。Inertia context依存、CSS配線、production bundle非含有、fixed visual referenceとの使い分けを `inertia-prototype-notes.md` / `inertia-rewrite.md` へ記録する。
+
 - [x] **Inertia visual fixture検証loopの評価**: vitest browser-modeの `toMatchScreenshot` でConfirmDialogとMarkdown rendererのvisual referenceを最小導入し、baseline更新手順、CSS適用、flake耐性、homemade storybook代替としての限界を `inertia-prototype-notes.md` / `inertia-rewrite.md` へ記録する。
 
 - [x] **Inertia markdown残差分の縮小**: `www.`/email autolink、alert icon、raw HTML omissionのうち拡張で小さく埋められるものを `@tanstack/markdown` extension/componentへ実装し、component browser testとgoldmark corpus比較で確認する。残る intentional divergenceを `inertia-prototype-notes.md` / `inertia-rewrite.md` へ記録する。
