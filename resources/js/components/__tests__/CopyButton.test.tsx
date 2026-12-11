@@ -6,7 +6,9 @@ import '../../../static/app.css';
 import { CopyButton } from '../CopyButton';
 
 function renderCopyButton(onCopy: () => Promise<boolean>) {
-    return render(<CopyButton label="Copy as markdown" copiedLabel="Copied" failedLabel="Copy failed" onCopy={onCopy} />);
+    return render(
+        <CopyButton label="Copy as markdown" copiedLabel="Copied" failedLabel="Copy failed" onCopy={onCopy} />,
+    );
 }
 
 it('shows copied feedback in the shared visible live status', async () => {
