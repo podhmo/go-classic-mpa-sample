@@ -172,7 +172,7 @@
 
 ## CSS の browser support policy を Baseline のどこに置くか
 
-状態: 未回答。
+状態: 回答済み（2026-12-12、podhmo）— Baseline newly available の機能は採用しない。`@scope` は他の CSS 改善が完了した後の再調査対象とし、現時点では spike も行わない。
 
 止まっている作業: `docs/sketch/ja/css-improvement.md` の theme fallback 整理、`@scope` spike、将来的な `prefers-color-scheme` fallback 削除。
 
@@ -182,11 +182,11 @@
 - B: Baseline newly available を enhancement-only で採用する。新機能を早く試せるが fallback の二重記述が残る。
 - C: 機能ごとに support 方針を決める。柔軟だが判断基準が散りやすい。
 
-判断: podhmo。A/B/C に加えて、「layout が落ちる機能」と「装飾だけ落ちる機能」を分けるかも決めたい。
+判断: podhmo。`light-dark()` / native nesting のような widely available 済みの機能は使ってよい。`@scope` の再調査 TODO は CSS 構造改善ロードマップの末尾で扱う。
 
 ## CSS audit tooling を常設するか
 
-状態: 未回答。
+状態: 回答済み（2026-12-12、podhmo）— A寄り。script/CI は常設しない。手順は `css-improvement.md` を正とし、見通しを良くする必要が出たら「頻繁には呼ばない」修飾付きの skill/docs へ切り出す。
 
 止まっている作業: `css-improvement.md` の dead code audit 第一回、coverage matrix の固定、監査結果を再現可能にする方法。
 
@@ -196,11 +196,11 @@
 - B: rendered HTML inventory + dynamic class safelist + CDP rule usage を出す read-only script を `tools/` に置く。CI には載せない。
 - C: audit を CI または定期チェックに載せる。検出は早いが、coverage を dead code 判定へ誤用する圧力が増える。
 
-判断: podhmo。B/C にする場合、raw JSON をコミットせずに人が読める差分だけ出す出力形式も決める。
+判断: podhmo。B/C は採用しない。監査で使う一時的な raw JSON はコミットせず、必要になったときに再生成する。
 
 ## stylelint を継続導入するか
 
-状態: 未回答。
+状態: 回答済み（2026-12-12、podhmo）— A: 監査時だけ `npx` で使い、repo には導入しない。
 
 止まっている作業: `css-improvement.md` の logical property 整理、duplicate/descending specificity の監査、CSS invariant test の拡充。
 
@@ -210,11 +210,11 @@
 - B: 少数ルールだけの stylelint config を置き、継続監査する。検出は安定するが npm 依存が増える。
 - C: stylelint は使わず、Go の `TestStaticCSS` invariant だけを育てる。依存は最小だが specificity/property 系の検出力は低い。
 
-判断: podhmo。B にする場合も `property-layout-mappings` の autofix を使うか、警告だけにするかを決める。
+判断: podhmo。stylelint config は repo に置かない。`TestStaticCSS` の invariant は必要なものだけ別途育ててよい。
 
 ## CSS を持たない semantic class の扱いをどこまで統一するか
 
-状態: 未回答。
+状態: 回答済み（2026-12-12、podhmo）— B: behavior hook は `data-*` へ寄せ、semantic state だけ class に残す。
 
 止まっている作業: `css-improvement.md` の「無スタイル class の扱い」、dead code audit で出た `diff-ctx` / `reply-collapsed` / form/label 系命名残りの分類。
 
@@ -224,4 +224,4 @@
 - B: behavior hook は `data-*` へ寄せ、semantic state だけ class に残す。責務は明確だが markup/JS を移行するコストがある。
 - C: CSS/JS/test/partial target のどこにも使われない class は markup から消す sweep を先に行う。noise は減るが semantic 情報を失う可能性がある。
 
-判断: podhmo。A/B/C を排他にするか、「state は class、behavior hook は data-*」のような複合ルールにするかを決めたい。
+判断: podhmo。個別の移行時に semantic state と behavior hook を分類し、behavior hook は `data-*` へ寄せる。

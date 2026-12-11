@@ -7,7 +7,7 @@
 1. **現時点で「明らかに dead」と断定できる class selector は見つからなかった**。前回 `--danger-hover` 系は除去済みで、custom property 側にも未参照の定義は見えない。静的 render に出ない 9 class も、JS state・pagination edge・operation 後の状態として説明できる。
 2. ただし CSS は **約 55KB / 2,342 行 / 309 style rules / 349 selectors / 1,046 declarations** に育っている。`@layer` がなく、component・状態・media query・fallback がファイル末尾に追記型で混ざり始めている。削除より先に、**cascade layers + native nesting による局所化**を入れる価値が高い。
 3. dead code 判定は coverage 単体でやらない。**「rendered HTML の静的在庫」「動的 class family の safelist」「CDP rule usage の union」「visual-diff」**の 4 点セットにする。coverage は削除の証明ではなく、fixture gap と検証盲点を見つける装置。
-4. `@scope` は donut scope / scope proximity に魅力があるが、Baseline 2026 newly available で、2026-12 時点ではまだ widely available ではない。**コアな component style を `@scope` だけに移すのは早い**。まず `@layer`（2022 以降 widely available）と CSS nesting（2023-12 cross-browser、2026 時点で widely available）を使い、`@scope` は非破壊に試せる局所で実験する。
+4. `@scope` は donut scope / scope proximity に魅力があるが、Baseline 2026 newly available で、2026-12 時点ではまだ widely available ではない。2026-12-12 の support policy では **Baseline newly available の機能は採用しない**ことになった。まず `@layer`（2022 以降 widely available）と CSS nesting（2023-12 cross-browser、2026 時点で widely available）を使い、`@scope` は他の CSS 改善完了後に再調査する。
 5. ファイル分割・バンドル・minify は今も不要寄り。gzip 後は約 14.2KB で、versioned URL + immutable cache 済み。性能上の主問題は既に解決している。まずは単一ファイルの中で layer と component 境界を作る。
 
 ## 現状の棚卸し
@@ -172,7 +172,7 @@ storybook の全 story に加えて、少なくとも次の matrix を意識す�
 | Playwright CSS coverage | 実ブラウザの byte coverage が取れる | navigation/stylesheet instance の扱いが不安定。byte coverage は rule/selector 判定に直結しない | 補助。raw CDP を優先 |
 | CDP `CSS.startRuleUsageTracking` | rule offset が取れ、delta を union できる。chrome-devtools/playwright 両方から呼べる | Chromium だけ。pseudo-state/環境 matrix は自分で駆動が必要 | 既存調査と同じく本命 |
 | Project Wallace css-code-coverage / analyzer | coverage の整形、selector/specificity/token の定量化ができる | coverage 側は experimental。npm 依存 | CI 常設ではなく、監査時の `npx`/一時利用が合う |
-| stylelint | duplicate/descending specificity/logical property/unknown property を機械化できる | 既定ルールをそのまま入れると意図的 fallback や viewport 物理配置まで炙り出す。npm toolchain を常設するかの判断が要る | まず ad-hoc 監査。継続導入はルールを絞ってから |
+| stylelint | duplicate/descending specificity/logical property/unknown property を機械化できる | 既定ルールをそのまま入れると意図的 fallback や viewport 物理配置まで炙り出す。npm toolchain を常設するかの判断が要る | ad-hoc 監査のみ。repo/CI には導入しない（2026-12-12 決定） |
 | visual-diff | 見た目を壊したかの最終証拠になる | dead code そのものは検出しない | CSS 削除・並べ替え時の必須安全網 |
 
 repo の方針（single Go binary、npm pipeline を常設しない）を考えると、**常設 linter より「監査手順と invariant test」を育てる方向が合う**。raw 出力や生成物はコミットしない。
@@ -228,20 +228,20 @@ modern-web-guidance の css ガイドは、BEM で specificity を管理する�
 
 文字数や at-rule 数が劇的に減るわけではない。価値は**「この component の状態を全部ここで読める」**こと。nesting の深さは 1〜2 段に止め、descendant を深く追う必要があるものは component root class を増やす。
 
-### `@scope` は慎重に実験する
+### `@scope` は採用せず後で再調査する
 
 `@scope` は scope root と scope limit による donut scope、さらに scope proximity を cascade に導入する。nested theme や card のように「一番近い親の scope を勝たせたい」問題に強い。
 
-ただし MDN では 2026-03 からの Baseline newly available。widely available ではない。この app は新機能を graceful degradation 付きで採用してきたが、component のコア style を `@scope` にだけ書くと、未対応 browser で装飾ではなくレイアウト自体が落ちる。
+ただし MDN では 2026-03 からの Baseline newly available。widely available ではない。2026-12-12 の support policy では Baseline newly available の機能を採用しないことになったため、現時点では spike も行わない。
 
 現実的な順序:
 
 1. まず `@layer` + nesting で component 境界を作る
-2. `@scope` が特に効く場所（`.markdown-body` の typography、nested comment/theme のような proximity が意味を持つ場所）を小さく spike する
-3. fallback の二重記述が増えるなら採用しない。browser support policy を決めてから本導入する
+2. 他の CSS 改善が完了した後に、Baseline status と必要性を再調査する
+3. widely available になり、`.markdown-body` の typography や nested comment/theme のような proximity が意味を持つ場所で利益が残るなら、その時点で spike するか判断する
 
 ```css
-/* 例: 将来の spike。今すぐ全面採用する形ではない */
+/* 例: 将来の再調査で検討する形。現時点では採用しない */
 @scope (.markdown-body) {
   p, li, blockquote {
     max-inline-size: 75ch;
@@ -292,11 +292,11 @@ modern-web-guidance の css ガイドは、BEM で specificity を管理する�
 
 CSS がない class 全てを消すのは危険。`diff-ctx` や `reply-collapsed` のように semantic state として意味がある。一方、`form-inline` や `label-row` のように、使う予定がない命名残りなら markup 側の noise になる。
 
-提案ルール:
+2026-12-12 に決めたルール:
 
 - **見た目上必要なもの**: CSS を足す
-- **JS/test/partial target が使うもの**: class でもよいが、behavior 用なら `data-*` への移行を検討する
-- **semantic stateとして意味があるもの**: CSS がなくても残してよい。ただし ui-rules か component コメントで「無スタイル intentional」と書く
+- **JS/test/partial target が使う behavior hook**: `data-*` へ寄せる
+- **semantic stateとして意味があるもの**: class に残してよい。ただし ui-rules か component コメントで「無スタイル intentional」と書く
 - **どれでもないもの**: markup から消す
 
 これは CSS 削除と混ぜず、別 PR にしたい。
@@ -336,7 +336,7 @@ token 自体は健全だが、次は改善余地がある。
 - pill 共通部を grouped selector か共通 class に寄せる
 - badge variant は「意味が違うなら別名のまま」「同じ意味なら統合」を決める
 
-### F. theme fallback の整理は browser support policy 次第
+### F. theme fallback は widely available policy に基づき整理候補にする
 
 light/dark token は 3 系統で定義している。
 
@@ -344,9 +344,9 @@ light/dark token は 3 系統で定義している。
 2. `prefers-color-scheme` fallback
 3. `light-dark()`
 
-`light-dark()` は 2024-05 以降 Baseline widely available（一部注記あり）なので、もしこの repo が「Baseline widely available を必須」と決めるなら、`prefers-color-scheme` fallback を消して token section をかなり短くできる。ただしそれは CSS テクニックの話ではなく browser support policy の決定。先に policy を `docs/ja/ui-rules.md` か `decisions.md` に明記すべき。
+`light-dark()` は 2024-05 以降 Baseline widely available（一部注記あり）で、2026-12-12 にこの repo は Baseline newly available の機能を採用しない方針を決めた。したがって `prefers-color-scheme` fallback は削除候補にできる。ただし視覚互換の中心なので、layout/nesting の構造変更とは分けた小さな PR で visual-diff を確認しながら行う。
 
-現状でも fallback はコストより安全性が勝っているので、今回の第一弾では触らない候補でよい。
+第一弾では触らず、logical property / token 整理の前後で別途判断する。
 
 ### G. ファイル分割は後回し
 
@@ -374,12 +374,12 @@ light/dark token は 3 系統で定義している。
 ## 推奨ロードマップ
 
 1. **docs だけ先に確定**（この文書）。browser support policy と「coverage を dead code 判定に使わない」既存方針を踏襲する。
-2. **監査スクリプトの試作**（コミットするかは別判断）: rendered story HTML + raw source から class/custom property inventory を出し、CDP rule usage と照合する。
+2. **ad-hoc 監査の準備**: repo には script を常設せず、監査時の一時 script/`npx` で rendered story HTML + raw source から class/custom property inventory を出し、CDP rule usage と照合する。
 3. **layer 導入 PR**: 見た目不変。declaration はほぼ触らない。
 4. **nesting / section 再編 PR**: component ごとに小分け。visual-diff 必須。
 5. **dead code 削除 PR**: inventory で確実なものだけ。現時点では大量削除は期待しない。
 6. **logical property / token 整理 PR**: 手作業で意味判断しながら。
-7. **`@scope` spike**: support policy を決めた後。最初は `.markdown-body` など影響範囲の限定された場所。
+7. **`@scope` の再調査**: 1〜6 が完了した後。現時点では実装せず、Baseline status と必要性を確認して spike の要否を判断する。
 
 ## 参考にした一次情報
 
