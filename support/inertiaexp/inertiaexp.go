@@ -99,11 +99,17 @@ func Share(r *lweb.Request) (inertia.Props, error) {
 		csrfToken = r.Session().Token()
 	}
 
+	var status any
+	if value, ok := r.Session().Get("status").(string); ok && value != "" {
+		status = value
+	}
+
 	return inertia.Props{
 		"locale":    lang,
 		"auth":      map[string]any{"user": user},
 		"appUrls":   paths,
 		"csrfToken": csrfToken,
+		"status":    status,
 		"messages": MessageMap(lang,
 			"AppName",
 			"LayoutSkip",

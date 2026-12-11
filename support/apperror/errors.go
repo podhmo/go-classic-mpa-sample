@@ -5,6 +5,7 @@ import (
 	"maps"
 	"net/http"
 
+	lmiddleware "go.laravel.com/middleware"
 	lweb "go.laravel.com/web"
 
 	"github.com/podhmo/go-classic-mpa-sample/models"
@@ -53,6 +54,12 @@ func Render() func(*lweb.Request, error) *lweb.Response {
 	return func(r *lweb.Request, err error) *lweb.Response {
 		if r.ExpectsJSON() {
 			return nil
+		}
+		if errors.Is(err, lmiddleware.ErrCSRFTokenMismatch) && r.Header.Get("X-Inertia") != "" {
+			lang := uimessages.ResolveLocaleForRoute(r.Request, r.RouteIs("locale")).Lang
+			return lweb.Back().
+				WithStatus(http.StatusSeeOther).
+				With("status", uimessages.MessageText(lang, "ErrPageExpired"))
 		}
 		var invalid *lweb.InputError
 		if errors.As(err, &invalid) {

@@ -72,6 +72,11 @@ export function AppLayout({ children, workspace }: { children: ReactNode; worksp
                 </div>
             </header>
             <main className="container main-content" id="main-content" tabIndex={-1}>
+                {shared.status && (
+                    <p className="field-error" role="alert">
+                        {shared.status}
+                    </p>
+                )}
                 {children}
             </main>
             <footer className="site-footer">

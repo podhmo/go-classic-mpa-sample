@@ -344,6 +344,7 @@ var MessagesJA = Messages{
 	ErrDiffCompute:      "diff を計算できませんでした — ref が移動または削除された可能性があります。",
 	ErrDeleteLastWsH:    "ワークスペースを削除できません",
 	ErrDeleteLastWsM:    "最後に残ったワークスペースは削除できません。",
+	ErrPageExpired:      "ページの有効期限が切れました。もう一度お試しください。",
 	ErrSessionVerify:    "セッションを検証できませんでした。もう一度お試しください。",
 }
 

@@ -354,4 +354,5 @@ type Messages struct {
 	ErrDeleteLastWsH    string
 	ErrDeleteLastWsM    string
 	ErrSessionVerify    string
+	ErrPageExpired      string
 }

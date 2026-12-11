@@ -344,5 +344,6 @@ var MessagesEN = Messages{
 	ErrDiffCompute:      "The diff could not be computed — the refs may have moved or been deleted.",
 	ErrDeleteLastWsH:    "Cannot delete workspace",
 	ErrDeleteLastWsM:    "The last remaining workspace cannot be deleted.",
+	ErrPageExpired:      "The page expired. Please try again.",
 	ErrSessionVerify:    "The session could not be verified. Please try again.",
 }
