@@ -72,6 +72,10 @@ classic templateにはbrowser validation前のpending error placeholderがある
 
 Inertiaではpage自身のpropが同じ名前のshared propを置き換える。初版はshared layout URLを `urls`、page resource URLも `urls` としていたため、issue pageでは `shared.urls.login` が失われ、navigationが `undefined?next=...` になった。layout共通URLは `appUrls`、page resource URLは `urls` へ分ける。新しいshared propを足す時は、各page propsとのkey衝突を確認する。
 
+### root routeのbrowser-relative path
+
+frameworkの `urls.Route` はhome routeをtrailing slashなしのabsolute rootとして生成する。`net/url` でpathだけを取り出すと `/` ではなく空文字になるため、そのまま `appUrls.home` へ入れるとReactのplain `<a href="">` はcurrent documentを指す。`routepath.Path` は空pathを `/` へ正規化する。feature testは `appUrls.home` をassertし、実ブラウザではworkspace propを持たない `/login` でbrand linkの `href="/"` とroot redirectによるissue list landingを確認した。`/workspaces` にはworkspace propがあるためlayoutは `workspace.urls.issues` を使い、home fallbackの検証面にはならない。
+
 ### formごとのerror bag
 
 同じpageに複数formがある時は、POST bodyのhidden `_form` とReact `<Form errorBag>` を同じ名前に揃える。例: comment createは `comment-create`、inline editは `comment-edit-{id}`。serverは `_form` からbagを選び、Reactは `errors[errorBag]` を読む。揃えないと、あるformのvalidation errorが別formへ見える。

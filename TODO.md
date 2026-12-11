@@ -12,7 +12,7 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
 
 ## To Be Implemented
 
-- [ ] **Inertia home URLのroot正規化**: frameworkのhome route URLがtrailing slashなしのabsolute rootで生成され、`routepath.Path` が空pathを返すため `appUrls.home` が `""` になりReact layoutのsite titleがcurrent pageを指す。browser-relative root `/` へ正規化し、feature testと実ブラウザで確認する。
+- [x] **Inertia home URLのroot正規化**: frameworkのhome route URLがtrailing slashなしのabsolute rootで生成され、`routepath.Path` が空pathを返すため `appUrls.home` が `""` になりReact layoutのsite titleがcurrent pageを指す。browser-relative root `/` へ正規化し、feature testと実ブラウザで確認する。
 
 - [x] **dev-server fixed port restartのTIME_WAIT false positive**: active SSE接続を残したserver stop後、`tools/dev-server.sh` のport precheckがGo listenerと違い `SO_REUSEADDR` を付けずserver-side TIME_WAITをport使用中と誤検する。precheckをGoのbind semanticsへ寄せ、fixed port restartが即座に通ることを確認する。
 

@@ -453,6 +453,7 @@ deploy順序も無視できない。productionではframeworkのVite manifest ca
 - shared propsで匿名userをtyped nil mapに入れた初版は `{}` としてserializeされ、client側でtruthyに見えた。`nil interface` として返す必要がある。小さいが実際に踏んだGo/Inertia境界の罠である。
 - classic templateのpending validation messageをReact側へそのまま写すと、comment成功後のreset済みformまで「Body is required」が出ているように見えた。Reactではserver `errors`がある時だけerror textを出し、submit前のbrowser validationへFallback textを混ぜないほうがよい。
 - page propsとshared propsが同じkeyを持つとpage側がshared側を置き換える。初版は両方 `urls` で、layoutのlogin/register/localeリンクが `undefined?next=...` になった。layout共通URLは `appUrls` へ分けるのが正しい。
+- server-generated URLでもrootは特別だった。frameworkのhome routeはtrailing slashなしのabsolute rootとして生成され、browser-relative conversionでは空pathになる。`href=""` はcurrent documentなので、`routepath` 側で `/` へ正規化する必要がある。URL propsの問題はkey namespaceだけでなく、rootの表現差もある。
 - 同じpageに複数formがある場合、hidden `_form` と `<Form errorBag>` をformごとに揃えるとserver validationを局所表示できる。comment create (`comment-create`) とinline edit (`comment-edit-{id}`) で、編集エラーが作成formへ漏れないことを確認した。
 - comment editのversion conflictは、Inertia visitではraw 409 error pageではなく、fragmentなしredirect-back + custom bagのfield errorへ変換するほうがReact UXとして自然だった。classic/non-Inertia callerは従来どおり409を返す。fragmentなしを選ぶのは、fragment付きredirectがInertia protocol上full reload相当になり、open form stateを失うためである。
 - SSE partial reloadはtextarea draftを保持したままpropsを更新する。そのためhidden version inputをlive propsへ直接結ぶとversionだけ自己修復され、利用者が最新本文をreviewしないまま上書きできる。Edit開始時のversionをReact local stateへpinする必要がある。これはoptimistic concurrencyの意味を保つための重要なUI semanticsである。
