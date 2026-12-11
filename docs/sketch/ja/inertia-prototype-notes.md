@@ -146,6 +146,14 @@ fetchしたmarkdownのwriteでは、単に `await fetch` 後に `writeText` す�
 
 実ブラウザでは英語 `Copied`、日本語 `コピーしました` がvisible tipへ出て約2秒で消え、buttonはenabledのままだった。clipboard read permissionを許可した上で実際のclipboard contentが `# <title>` 始まりのmarkdown exportになったことを確認した。copyはasyncなのでclick直後の同期DOMにはtipが出ず、write解決後にfeedbackが出る。
 
+### visual toast
+
+session flash `notice` はvisual toastとしても出す。React側もclassicと同じく `popover="manual"`、named `role="region"`、Close button、`--toast-lift` stacking、8秒のtimed dismissal、focus中はdismiss延期、Close後は次toastまたは元focusへ戻す。発表は `document.ariaNotify` があればそちら、なければsingleton polite live regionへfallbackし、toast自体をlive regionにはしない。
+
+Inertiaではredirect後のpage propsが同じcomponentへ留まるため、`notice` 文字列だけをReact effect依存にすると連続投稿で `"Comment posted."` → `"Comment posted."` のままeffectが再発火しない。そのためmutation側ではflash `notice_id` も一意に発行し、Reactは最後に表示したIDだけをrefで追う。`noticeId` が変われば同じ文言でもtoastを出し、同一propsの再renderでは重複表示しない。
+
+実ブラウザでは英語 `Comment posted.` / Close、日本語 `コメントを投稿しました。` / `閉じる`、focusしていない時の自動消滅、focus中は消えないこと、keyboardでCloseすると直前のcomment textareaへfocusが戻ることを確認した。同一SPA session内の連続投稿でも1投稿につき1件のtoastが出る。
+
 
 ### auth pages
 
