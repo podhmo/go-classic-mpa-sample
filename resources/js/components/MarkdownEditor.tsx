@@ -64,7 +64,16 @@ export function MarkdownEditor({
         if (!textarea || !form) {
             return undefined;
         }
+        let resetting = false;
         const onReset = () => {
+            // Inertia resets fields manually before emitting this event. A native
+            // reset additionally clears the browser's :user-invalid interaction
+            // state after a successful submit.
+            if (!resetting) {
+                resetting = true;
+                form.reset();
+                resetting = false;
+            }
             queueMicrotask(() => {
                 if (draftKey) {
                     try {
