@@ -38,6 +38,7 @@ go vet ./...
 out="$(git ls-files '*.go' | xargs gofmt -l)" && test -z "$out"
 npm run types:check
 npm run check
+npm run test:components
 npm run build
 ```
 
@@ -181,6 +182,17 @@ dev server利用時だけCSPを緩める。`viteReactRefresh` とdebug modeの `
 
 2026-12-11の実ブラウザ検証では、issue一覧がdev server上のmoduleで完全描画され、14件のresourceが `localhost:5173` から読まれた。CSP violationとwebsocket failureはなく、`Issues/Index.tsx` の見出しへのprobe追加・復元の両方で手動reloadなしのFast Refreshを確認した。失敗は従来どおりbenignなfavicon 404だけだった。
 
+
+### React component browser tests
+
+go-spa版と同じvitest browser-mode patternを最小構成で入れた。`npm run test:components` はsystem Chromeを使うためPlaywright browser downloadは不要で、2026-12-11時点の2 test files / 2 testsは約2.1秒だった。`vite-plus@1.8.0` がvitestとbrowser runner依存の多くを既に持っているため、direct追加は `vitest`、`@vitest/browser-playwright`、`vitest-browser-react`、`playwright` の4件で収まった。app build/checkの `vite.config.ts` とは分けて `vitest.config.ts` を使う。
+
+初回実行で `@tanstack/markdown` 系のdependency optimizationがtest中reloadを起こした。安定させるため `vitest.config.ts` の `optimizeDeps.include` に `@tanstack/markdown/extensions/autolinks`、`@tanstack/markdown/extensions/callouts`、`@tanstack/markdown/react` を列挙する。新しい重い依存をcomponent testへ追加した時も同じ警告を見る。
+
+`ConfirmDialog` はInertia `<Form>` を含むが、non-submitのrender/cancelだけならrouter mockなしで動いた。submitやInertia navigationまで検証する場合はrouter harnessかmodule mockが必要。`MarkdownEditor` は `useSharedProps()` がInertia page contextを要求するため、testでは `../../lib/page` だけmodule mockしてmessage fixtureを返す。previewはmock server endpointではなく、本物の `IssueMarkdown` rendererを通して確認できる。
+
+locatorのaccessible nameはvisible textではなくaria-label優先。例えばPreview tabはvisible textが `Preview` でも `aria-label="Preview Body"` なので、`getByRole('tab', { name: 'Preview Body' })` を使う。component testはfast behavioral loopとしては十分小さいが、visual fixture galleryやCSS regressionを兼ねるものではない。homemade storybookの完全代替にはならない。
+
 ### Go feature tests
 
 `webtest` の `ReloadOnly` を使うと、browserなしでpartial reload protocolをassertできる。issue indexで `issues` だけ、issue detailで `comments` だけを要求し、他のpage propsが落ちることを確認した。shared `errors` は `Always` propなのでpartial reloadにも残る。validation/error bagはcomment version conflict、auth login/register、workspace create/last-deleteのtestでcoverしている。まだbrowserのstate保持そのものはGo testでは分からないため、draft/`<details>`/focusのようなDOM stateは実ブラウザ検証へ残す。
@@ -189,7 +201,6 @@ dev server利用時だけCSPを緩める。`viteReactRefresh` とdebug modeの `
 
 最終比較は `inertia-rewrite.md` / `docs/ja/decisions.md` へ記録済み。評価を完遂する上での必須条件ではないが、次は残る小さいprotocol/開発経路の確認対象である。
 
-- React componentのfast verification loop（vitest/Storybook相当）
 - markdown残差分（`www.`/email autolink、alert icon、raw HTML）
 
 ## PR運用メモ

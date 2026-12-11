@@ -430,6 +430,8 @@ deploy順序も無視できない。productionではframeworkのVite manifest ca
 - E2E: 実サーバを `-seed` で起動し、playwright-cliで navigation、validation error、SSE update、draft保持、CSP/console errorを確認。
 - React Storybookを入れるかは実験後。まずvitest + fixtureで十分かを見る。
 
+実験後は、component testを `npm run test:components` として導入済みである。system Chrome上のvitest browser-modeで `ConfirmDialog` のdialog semantics/cancelと、`MarkdownEditor` のdraft保存・本物 `IssueMarkdown` rendererによるpreviewを約2.1秒で確認できる。`MarkdownEditor` では `useSharedProps()` のmodule mockが必要だった。これはfast behavioral loopとして使える一方、visual fixture galleryやCSS regressionを持たないので homemade storybookの完全代替ではない。
+
 ## prototype実施で判明したこと（2026-12-11）
 
 運用・検証・実装上の罠は [inertia-prototype-notes.md](./inertia-prototype-notes.md) に分けて記録する。ここでは設計判断に効く結果だけを残す。
@@ -465,6 +467,7 @@ deploy順序も無視できない。productionではframeworkのVite manifest ca
 
 - Phase 1のauth/workspacesを先に完了しなくても、issues vertical sliceへ直接入れる。今回のprototypeではこの順序で問題なかった。auth/workspacesはprotocol検証用ではなく、移行coverageを広げる後続taskとして扱う。その後login/registerを移行したが、やはり既存POSTとshared error propsの再利用だけで小さく収まり、protocol上の新しい難所は出なかった。workspace pagesも同じくcoverage拡大だったが、予想どおり難所はworkspace deleteのerror semanticsとold input/validationまわりに集中した。
 - asset配信は「skeletonでは動くはず」ではなく、zatudanではexplicit `/build` routeが必須。deployment設計でもこの前提を明示する。
+- React component検証はvitest browser-modeで小さく成立した。Vite Plusがrunner依存の多くを持つため依存追加は小さく、2 testsで約2.1秒。ただしvisual fixture/storybook相当ではなく、Inertia page context依存componentにはmodule mockが要る。
 - Vite dev serverは `npm run dev:vite` + `APP_DEBUG=true` で使える。inline preambleとHMR websocketのため、dev時だけnonce + `http://localhost:5173`/`ws://localhost:5173` をCSPへ加える必要がある。`public/hot` 検出を条件にすればproduction CSPは変えずに済む。
 - CSRF mismatchはInertia visitだけ303 redirect-back + localized flash `status` + `WithInput`へ変換し、non-Inertia callerの403は変えない。ただし現行frameworkは `Sec-Fetch-Site: same-origin` でtoken検証をskipするため、モダンブラウザの通常same-origin POSTではこの経路へほぼ到達しない。実効はfetch-metadata非対応環境や非ブラウザclient向けの防御で、よくあるbrowser session切れの主処置ではない。
 - embedによる単一binary復帰はasset bytesの同梱だけでは実現しない。manifest/tag/version resolutionもdisk前提なので、repo独自adapterを作らず、必要ならframeworkへFS-backed Vite buildとして返す。prototypeのdeploy unitはbinary + `public/build` とする。
@@ -675,15 +678,15 @@ seedデータ上のpayloadも参考になった。local measurementなので速�
 
 むしろ実装で効いたのはstate semanticsの違いである。Inertiaでは `<details>` やtextarea draftがpartial reloadをまたいで残る。これは便利だが、version付きinline editではlive propsがhidden versionを更新しないようpinしないとoptimistic concurrencyを壊す。error bag、shared/page propsのkey衝突、old input nil、reset後の `:user-invalid`、fragment付きredirectの409、middleware scopeも個別には小さいが、server-driven formとclient stateの境界を常に意識する必要がある。markdownも主要syntaxのparityは取れたものの、`www.`/email autolink、alert icon、raw HTMLの扱いに差が残った。
 
-結論として、**Inertia CSRは技術的には成立するが、現行zatudanのproduction migration先としては採用しない**。理由はReactの表現力不足ではなく、no-JS mutation・single binary・homemade storybook・古典的SSRを固定軸にするこのrepoでは、得られるUI応答差より失う運用・検証・deployment上の単純さが大きいためである。新規にJS必須のReact productをLaravel Go上で作るなら、SPAほどbrowser APIを二重化せずserver validation/PRGを再利用できるInertiaは有力な中間案である。ただしzatudanへ部分的に採用する場合でも、少なくともFS-backed Vite embed、gzip asset、React component検証基盤、markdown parity方針が先に必要である。CSRF mismatchのInertia向けredirect-back自体はprototypeへ実装済みだが、modern browserではfetch metadataにより実効範囲が限られる点はupstream設計として把握しておく。
+結論として、**Inertia CSRは技術的には成立するが、現行zatudanのproduction migration先としては採用しない**。理由はReactの表現力不足ではなく、no-JS mutation・single binary・homemade storybook・古典的SSRを固定軸にするこのrepoでは、得られるUI応答差より失う運用・検証・deployment上の単純さが大きいためである。新規にJS必須のReact productをLaravel Go上で作るなら、SPAほどbrowser APIを二重化せずserver validation/PRGを再利用できるInertiaは有力な中間案である。ただしzatudanへ部分的に採用する場合でも、少なくともFS-backed Vite embed、gzip asset、visual fixtureを含むReact検証基盤、markdown parity方針が先に必要である。CSRF mismatchのInertia向けredirect-back自体はprototypeへ実装済みだが、modern browserではfetch metadataにより実効範囲が限られる点はupstream設計として把握しておく。
 
 次の場合だけ再評価する価値がある。
 
 - 高度なclient stateを持つ画面（例: collaborative editor、複雑なdrag/drop、offline queue）がproduct要件になる。
 - frameworkがFS-backed Vite buildとproduction asset servingを提供し、single binary + gzip配信へ戻せる。
-- React componentのfast verification loopができ、homemade storybook喪失を埋められる。
+- component testに加えてvisual fixture/storybook相当の検証ができ、homemade storybook喪失を埋められる。
 
-逆にdiscussions/labels/pullsへ移行を広げるだけでは、issues sliceで見えた構造コストは増えるが評価上の新情報は少ない。現時点ではprototype coverageをこれ以上広げることより、残るReact component検証基盤やmarkdown差分を小さく検証するほうが有益である。CSRF mismatchとVite dev/HMRは実装・検証済みで、前者は実効範囲が限られるprotocol例外として文書化した。
+逆にdiscussions/labels/pullsへ移行を広げるだけでは、issues sliceで見えた構造コストは増えるが評価上の新情報は少ない。現時点ではprototype coverageをこれ以上広げることより、残るmarkdown差分やvisual fixture/storybook相当の検証を小さく試すほうが有益である。CSRF mismatchとVite dev/HMRは実装・検証済みで、前者は実効範囲が限られるprotocol例外として文書化した。
 
 ## acceptance criteria
 
