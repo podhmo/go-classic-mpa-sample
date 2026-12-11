@@ -18,7 +18,10 @@ type Props = {
 export default function Index({ workspace, workspaces, urls, pageMessages }: Props) {
     const shared = useSharedProps();
     const messages = mergedMessages(shared.messages, pageMessages);
-    useEventSourceInvalidation(urls.events, ['workspaces', 'workspace']);
+    useEventSourceInvalidation(urls.events, ['workspaces', 'workspace'], undefined, {
+        message: text(messages, 'JSUpdated'),
+        snapshot: () => workspaces,
+    });
 
     return (
         <AppLayout workspace={workspace}>

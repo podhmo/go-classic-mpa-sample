@@ -61,7 +61,10 @@ function statusURL(base: string, filter: Filter, status: string): string {
 export default function Index({ workspace, issues, labels, filter, pagination, urls, pageMessages }: Props) {
     const shared = useSharedProps();
     const messages = mergedMessages(shared.messages, pageMessages);
-    useEventSourceInvalidation(urls.events, ['issues', 'pagination', 'filter', 'labels']);
+    useEventSourceInvalidation(urls.events, ['issues', 'pagination', 'filter', 'labels'], undefined, {
+        message: text(messages, 'JSUpdated'),
+        snapshot: () => ({ issues, pagination, filter, labels }),
+    });
 
     return (
         <AppLayout workspace={workspace}>

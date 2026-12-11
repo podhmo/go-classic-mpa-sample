@@ -43,16 +43,39 @@ export type InvalidationDecision = {
     disconnect?: boolean;
 };
 
+export type InvalidationChange = {
+    message: string;
+    snapshot: () => unknown;
+};
+
+function stableSnapshot(value: unknown): string {
+    return JSON.stringify(value, (_key, nested) => {
+        if (nested && typeof nested === 'object' && !Array.isArray(nested)) {
+            return Object.fromEntries(
+                Object.keys(nested)
+                    .sort()
+                    .map((key) => [key, nested[key]]),
+            );
+        }
+        return nested;
+    });
+}
+
 export function useEventSourceInvalidation(
     eventsUrl: string,
     only: string[],
     decide?: (event: MessageEvent) => InvalidationDecision | undefined,
+    change?: InvalidationChange,
 ) {
     const onlyKey = only.join('\n');
     const decideRef = useRef(decide);
+    const changeRef = useRef(change);
     useEffect(() => {
         decideRef.current = decide;
     }, [decide]);
+    useEffect(() => {
+        changeRef.current = change;
+    }, [change]);
     useEffect(() => {
         if (!eventsUrl) {
             return undefined;
@@ -60,17 +83,34 @@ export function useEventSourceInvalidation(
         let source: EventSource | undefined;
         let queued: ReturnType<typeof setTimeout> | undefined;
         let pendingAnnouncement: string | undefined;
+        let pendingChangeMessage: string | undefined;
+        let pendingChangeSnapshot: string | undefined;
         let lost = false;
         const invalidate = () => {
             clearTimeout(queued);
             queued = setTimeout(() => {
+                const changeConfig = changeRef.current;
+                if (changeConfig) {
+                    pendingChangeMessage = changeConfig.message;
+                    pendingChangeSnapshot = stableSnapshot(changeConfig.snapshot());
+                }
                 router.reload({
                     only: onlyKey.split('\n'),
                     onSuccess: () => {
                         if (pendingAnnouncement) announce(pendingAnnouncement);
+                        const currentChange = changeRef.current;
+                        if (
+                            currentChange &&
+                            pendingChangeSnapshot !== undefined &&
+                            stableSnapshot(currentChange.snapshot()) !== pendingChangeSnapshot
+                        ) {
+                            announce(pendingChangeMessage ?? currentChange.message);
+                        }
                     },
                     onFinish: () => {
                         pendingAnnouncement = undefined;
+                        pendingChangeMessage = undefined;
+                        pendingChangeSnapshot = undefined;
                     },
                 });
             }, 120);
