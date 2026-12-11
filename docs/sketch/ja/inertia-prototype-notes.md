@@ -138,6 +138,8 @@ SSE eventは内容ではなくhintとして扱い、Inertia partial reloadでpro
 
 live regionはReact rootの外にsingletonの `aria-live="polite"` / `aria-atomic="true"` nodeを作り、100ms遅延で最新messageだけを書く。issue detailのSSE decisionはevent kindごとに分け、edit/statusではreload成功後に `JSEntityUpdated`、現在のcommentsに無いtargetを持つcomment eventでは `JSNewComment` をannounceする。comment edit/hideは同じ `comment` event kindなので、targetが既存commentならannounceしない。remove/resyncもsilentである。他人がissue自体を削除した時はpartial reloadせずSSEをcloseし、classicに近いinline `role="alert"` card（`JSNounDeleted` + issue list link）を出す。これをreloadすると削除済みissueの404 HTMLがInertia error modalへ入るため、delete eventだけはreloadしないことが重要である。
 
+issue listとworkspace indexでもclassic fragment clientの `Updated.` に揃えた。SSE eventだけではvisibleな結果が変わるか分からないため、reload開始直前に該当props（issue listは `issues`/`pagination`/`filter`/`labels`、workspace indexは `workspaces`）をsnapshotし、reload成功後のpropsとstable serializationで比較する。変わった時だけsingleton polite live regionへ `JSUpdated` をannounceする。これによりbody-only editやfilter外issue editではannounceせず、reconnect resyncで実際に変化があればannounceできる。2026-12-11の実ブラウザ検証では、可視issue title editとworkspace issue count更新では日本語 `更新しました。` が1回だけ出て、body-only editとfilter外title editでは出なかった。
+
 自分のcomment投稿はSSE側のannounceに任せず、Inertia visitのcreate redirectだけ session flash `notice` を乗せる。shared propsの `notice` を `AppLayout` が一度だけannounceし、visualには出さない。これによりfragment redirect後も `Comment posted.` / `コメントを投稿しました。` が読み上げられ、reload後は繰り返さない。`status` はerror用の赤いinline alertなので成功noticeへ流用しない。
 
 ### clipboard copy feedback
