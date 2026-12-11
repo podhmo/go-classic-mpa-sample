@@ -264,7 +264,9 @@ variant切替は小さなhash routerだけで足りた。editorのvalidation err
 
 protocol側の複製は遅延middlewareと最小page objectだけで実用上は小さい。ただしserver側validation logic、redirect、session/flash、real app integrationは検証しない。message catalogをfixture responseへ重複して書く必要がある点も小さい摩擦である。production側が `disabled={processing}` の単純配線なら見た目だけならstatic fixtureでも足りるが、reset/error/draft cleanupを含むライフサイクル確認にはlive harnessのほうが適している。
 
-このpageはdirect Vite originで見るため、Go app経由のnonce CSPを検証する場ではない。CSP/SSE/Inertia navigationは従来どおり実サーバ検証が必要。fixture galleryはfree-form props control、action logging、page fixture indexを持たないのでStorybook/homemade storybookの完全代替ではない。それでもalert matrixやerror/empty state、processing lifecycleのような代表stateはvariant列挙とdev endpointで小さくcoverできた。役割分担としては、fixed visual referenceがCIでCSS regressionを止め、fixture galleryがmanualなHMR反復とrenderer/dialog/editor/form lifecycleの代表state確認を受け持つ。
+2026-12-12にはStorybook action loggingの最小代替として、stageのcapture phaseでDOM submit eventを記録するAction logを足した。entryにはmethod/action URL、submitter label、fixture/variant名を出し、最新8件だけを残す。実ブラウザではdelayed success formが `submit POST /fixtures-inertia?outcome=success by Save in Inertia processing / Delayed success`、confirm dialogが `submit POST /fixtures/delete by Delete issue in Confirm dialog / Destructive warning` と記録され、Clearで空状態へ戻った。これはcomponent callbackやcallback引数を記録するStorybook actionsではなく、submit開始だけを見るDOM event logである。validation failureでnetworkへ行かなかったsubmit、Inertia responseのsuccess/error、非formのclick/callbackは追えないため、processing lifecycle本体は従来どおり画面状態で確認する。
+
+このpageはdirect Vite originで見るため、Go app経由のnonce CSPを検証する場ではない。CSP/SSE/Inertia navigationは従来どおり実サーバ検証が必要。fixture確認の直後にproduction buildを検証する時は、`npm run dev:vite` が残した `public/hot` を消してappを再起動し、loaded script URLが `/build/assets/...` であることを確認する。詳細は「Vite dev server / HMR」を参照。fixture galleryはfree-form props controlとpage fixture indexを持たず、action loggingもDOM submit captureの最小代替なのでStorybook/homemade storybookの完全代替ではない。それでもalert matrixやerror/empty state、processing lifecycleのような代表stateはvariant列挙とdev endpointで小さくcoverできた。役割分担としては、fixed visual referenceがCIでCSS regressionを止め、fixture galleryがmanualなHMR反復とrenderer/dialog/editor/form lifecycleの代表state確認を受け持つ。
 
 ### Go feature tests
 
