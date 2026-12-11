@@ -418,7 +418,7 @@ deploymentは大きな論点。framework docsではbuild手順が `npm run build
 
 運用・検証・実装上の罠は [inertia-prototype-notes.md](./inertia-prototype-notes.md) に分けて記録する。ここでは設計判断に効く結果だけを残す。
 
-`devin/inertia-csr-prototype` にvertical sliceを実装し、`ZATUDAN_FRONTEND=inertia`、`-seed`、production buildの組み合わせで実ブラウザ確認した。現時点の対象は issue list/detail/new/edit、status toggle、comment create/edit/hide/unhide/delete、comment deleteのnative dialog confirm、client-side markdown、SSE invalidation、comment editのversion conflict inline表示。issue deleteの本格的なconfirm、Markdown editor/preview、auth/workspace pageは未移行である。
+`devin/inertia-csr-prototype` にvertical sliceを実装し、`ZATUDAN_FRONTEND=inertia`、`-seed`、production buildの組み合わせで実ブラウザ確認した。現時点の対象は issue list/detail/new/edit、status toggle、comment create/edit/hide/unhide/delete、comment/issue deleteのnative dialog confirm、client-side markdown、SSE invalidation、comment editのversion conflict inline表示。Markdown editor/preview、auth/workspace pageは未移行である。
 
 確認できたこと:
 
@@ -436,6 +436,7 @@ deploymentは大きな論点。framework docsではbuild手順が `npm run build
 - 同じpageに複数formがある場合、hidden `_form` と `<Form errorBag>` をformごとに揃えるとserver validationを局所表示できる。comment create (`comment-create`) とinline edit (`comment-edit-{id}`) で、編集エラーが作成formへ漏れないことを確認した。
 - comment editのversion conflictは、Inertia visitではraw 409 error pageではなく、fragmentなしredirect-back + custom bagのfield errorへ変換するほうがReact UXとして自然だった。classic/non-Inertia callerは従来どおり409を返す。fragmentなしを選ぶのは、fragment付きredirectがInertia protocol上full reload相当になり、open form stateを失うためである。
 - SSE partial reloadはtextarea draftを保持したままpropsを更新する。そのためhidden version inputをlive propsへ直接結ぶとversionだけ自己修復され、利用者が最新本文をreviewしないまま上書きできる。Edit開始時のversionをReact local stateへpinする必要がある。これはoptimistic concurrencyの意味を保つための重要なUI semanticsである。
+- destructive confirmはcomment用の一回限りmarkupではなく `ConfirmDialog` として共有できた。issue/commentでtitle/description/confirm labelだけ差し替え、native `<dialog>` のfocus return、Esc、top layer、backdropを再利用できる。Reactでも手動focus trapは不要である。
 
 軌道修正:
 

@@ -85,6 +85,12 @@ comment投稿後の `#comment-N` 付きredirectは、Inertia visit中に `409` +
 
 SSE partial reloadは `preserveState` でtextarea draftを残すが、server props自体は更新される。hidden `<input name="version" value={comment.version}>` をlive propsへ直接結ぶと、他人の編集を検知したreload後にversionだけ新しくなり、未reviewのdraftがlatest versionを素通し上書きする。inline editではEditを開いた時点の `comment.version` をReact local stateへpinし、cancel/reopenで最新baselineへ戻す。これは2タブ実ブラウザで確認済みの重要な差分である。
 
+### destructive confirm dialog
+
+issue/comment deleteでは `ConfirmDialog` componentを共有する。native `<dialog>` を `showModal()` で開き、safe actionのCancelへ `autofocus` を置き、`closedby="any"` でlight dismissを有効にする。`role="dialog"`、`aria-modal`、手動focus trap、Esc handlerは追加しない。`closedby` 非対応browser向けには、press/release両方がdialog外だった時だけcloseするpointer fallbackをcomponent内に持つ。現行Chromeではnative `closedby` が効くためfallback経路は未実測である。
+
+dialog titleはmodal内の先頭headingとして `h1` を使う。既存classic markupは `h2` なので、CSSは `:is(h1, h2)` で両方を同じ見た目にしている。
+
 ### markdown renderer
 
 `@tanstack/markdown` + custom extensionで、hard wrap、`#N` linkification、URL autolink、calloutは確認済み。raw HTML、`www.`/email autolink、alert icon、既存goldmark rendererとの細かい差はcorpus test未実施である。preview/editorを作る時は表示本体と同じclient rendererを使う。
@@ -95,7 +101,6 @@ SSE eventは内容ではなくhintとして扱い、Inertia partial reloadでpro
 
 ## 未検証・残件
 
-- issue deleteの本格的なconfirm UI
 - Markdown editor/previewとdraft restore
 - markdown corpus parity
 - hidden tabそのもののE2E

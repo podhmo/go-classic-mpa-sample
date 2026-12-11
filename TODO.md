@@ -16,7 +16,9 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
 
 - [x] **Inertia shared URL propsの衝突解消**: page-level `urls` propがshared `urls`を上書きし、headerのlogin/register/localeリンクが `undefined?...` になる既存defectを直す。shared navigation URLとresource URLのnamespace分離をfeature testで固定し、判断を `docs/sketch/ja/inertia-rewrite.md` / `docs/sketch/ja/inertia-prototype-notes.md` へ記録する。
 
-- [ ] **Inertia issue delete confirm**: issue詳細のdeleteを `window.confirm` からnative `<dialog>` confirmへ置き換え、cancel focus/backdrop/keyboard挙動と削除後redirectを実ブラウザで確認する。comment deleteで使ったconfirm dialog patternを共通化できるか判断し、結果を `docs/sketch/ja/inertia-prototype-notes.md` へ記録する。
+- [x] **Inertia issue delete confirm**: issue詳細のdeleteを `window.confirm` からnative `<dialog>` confirmへ置き換え、cancel focus/backdrop/keyboard挙動と削除後redirectを実ブラウザで確認する。comment deleteで使ったconfirm dialog patternを共通化できるか判断し、結果を `docs/sketch/ja/inertia-prototype-notes.md` へ記録する。
+
+- [ ] **Inertia markdown editor/preview**: issue create/editとcomment formのtextareaへMarkdown editor/previewを統合し、表示本体と同じclient rendererでlocal previewする。draft restore、Ctrl+Enter、error表示、SSE partial reload中のstate保持を確認し、markdown corpus parityの不足分を `docs/sketch/ja/inertia-prototype-notes.md` へ記録する。
 
 - [x] **Inertia CSR prototype**: `docs/sketch/ja/inertia-rewrite.md` のCSR-only方針を、startup flagで切り替えられる実験prototypeとして検証する。目的はproduction同等の全面移行ではなく、server-driven props/forms/partial reloadとclient markdownの実際の摩擦を測ること。
   - [x] **frontend build/bootstrap**: Vite + React + Inertiaの最小build配線、`resources/views/app.html`、`resources/js/app.tsx`、typecheck/build commandを追加する。
