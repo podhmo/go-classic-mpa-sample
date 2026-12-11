@@ -201,8 +201,12 @@ function AlertIcon({ kind }: { kind: AlertKind }) {
     );
 }
 
+function isAlertContent(className: unknown): boolean {
+    return typeof className === 'string' && className.includes('markdown-alert-content');
+}
+
 function alertKind(className: unknown): AlertKind | undefined {
-    if (typeof className !== 'string' || className.includes('markdown-alert-content')) return undefined;
+    if (typeof className !== 'string' || isAlertContent(className)) return undefined;
     const match = /(?:^|\s)markdown-alert-(note|tip|important|warning|caution)(?:\s|$)/.exec(className);
     return match?.[1] as AlertKind | undefined;
 }
@@ -216,6 +220,7 @@ function withAlertIcon(children: ReactNode, kind: AlertKind) {
 }
 
 function AlertDiv(props: ComponentPropsWithoutRef<'div'>) {
+    if (isAlertContent(props.className)) return <>{props.children}</>;
     const kind = alertKind(props.className);
     if (!kind) return <div {...props} />;
     return <div {...props}>{withAlertIcon(props.children, kind)}</div>;

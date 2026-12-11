@@ -56,12 +56,15 @@ it('omits raw html while keeping ordinary text', async () => {
     expect(body?.querySelector('b')).toBeNull();
 });
 
-it('renders github-style alert icons', async () => {
+it('renders github-style alert icons without the extra content wrapper', async () => {
     await renderMarkdown('> [!WARNING]\n> careful');
 
-    const icon = document.querySelector('.markdown-alert-warning .markdown-alert-title svg');
+    const alert = document.querySelector('.markdown-alert-warning');
+    const icon = alert?.querySelector('.markdown-alert-title svg');
     expect(icon?.getAttribute('class')).toContain('markdown-icon-warning');
     expect(icon?.getAttribute('aria-hidden')).toBe('true');
+    expect(alert?.querySelector(':scope > .markdown-alert-content')).toBeNull();
+    expect(alert?.querySelector(':scope > p:not(.markdown-alert-title)')?.textContent).toBe('careful');
 });
 
 it('matches the markdown visual reference', async () => {
