@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 )
 
 func TestBuildAssetsUseGzipAndETag(t *testing.T) {
@@ -142,14 +141,14 @@ func TestBuildAssetsReloadChangedFilesAndServeHeadAndRanges(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(root, "assets"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	name := filepath.Join(root, "assets", "mutable-test.js")
+	name := filepath.Join(root, "mutable-test.js")
 	if err := os.WriteFile(name, []byte("console.log('before');\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	handler := buildHandler(root)
 
 	readIdentity := func() (string, string) {
-		req := httptest.NewRequest(http.MethodGet, "/build/assets/mutable-test.js", nil)
+		req := httptest.NewRequest(http.MethodGet, "/build/mutable-test.js", nil)
 		req.Header.Set("Accept-Encoding", "identity")
 		resp := httptest.NewRecorder()
 		handler.ServeHTTP(resp, req)
@@ -163,15 +162,15 @@ func TestBuildAssetsReloadChangedFilesAndServeHeadAndRanges(t *testing.T) {
 		t.Fatalf("initial body = %q", before)
 	}
 
-	updated := "console.log('after!');\n"
-	if err := os.WriteFile(name, []byte(updated), 0o644); err != nil {
-		t.Fatal(err)
-	}
 	info, err := os.Stat(name)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Chtimes(name, time.Now(), info.ModTime().Add(time.Second)); err != nil {
+	updated := "console.log('after!');\n"
+	if err := os.WriteFile(name, []byte(updated), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(name, info.ModTime(), info.ModTime()); err != nil {
 		t.Fatal(err)
 	}
 	after, afterETag := readIdentity()
@@ -182,7 +181,7 @@ func TestBuildAssetsReloadChangedFilesAndServeHeadAndRanges(t *testing.T) {
 		t.Fatal("ETag did not change after rebuild")
 	}
 
-	req := httptest.NewRequest(http.MethodHead, "/build/assets/mutable-test.js", nil)
+	req := httptest.NewRequest(http.MethodHead, "/build/mutable-test.js", nil)
 	req.Header.Set("Accept-Encoding", "identity")
 	resp := httptest.NewRecorder()
 	handler.ServeHTTP(resp, req)
@@ -196,7 +195,7 @@ func TestBuildAssetsReloadChangedFilesAndServeHeadAndRanges(t *testing.T) {
 		t.Fatal("HEAD Content-Length is empty")
 	}
 
-	req = httptest.NewRequest(http.MethodGet, "/build/assets/mutable-test.js", nil)
+	req = httptest.NewRequest(http.MethodGet, "/build/mutable-test.js", nil)
 	req.Header.Set("Accept-Encoding", "identity")
 	req.Header.Set("Range", "bytes=0-9")
 	resp = httptest.NewRecorder()
@@ -209,6 +208,39 @@ func TestBuildAssetsReloadChangedFilesAndServeHeadAndRanges(t *testing.T) {
 	}
 	if got := resp.Header().Get("Content-Range"); !strings.HasPrefix(got, "bytes 0-9/") {
 		t.Fatalf("Content-Range = %q", got)
+	}
+}
+
+func TestBuildAssetsCacheImmutableArtifacts(t *testing.T) {
+	root := t.TempDir()
+	if err := os.Mkdir(filepath.Join(root, "assets"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	name := filepath.Join(root, "assets", "immutable-test.js")
+	if err := os.WriteFile(name, []byte("console.log('immutable');\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	handler := buildHandler(root)
+
+	request := func() *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodGet, "/build/assets/immutable-test.js", nil)
+		req.Header.Set("Accept-Encoding", "identity")
+		resp := httptest.NewRecorder()
+		handler.ServeHTTP(resp, req)
+		return resp
+	}
+	if resp := request(); resp.Code != http.StatusOK {
+		t.Fatalf("initial status = %d, want 200", resp.Code)
+	}
+	if err := os.Remove(name); err != nil {
+		t.Fatal(err)
+	}
+	resp := request()
+	if resp.Code != http.StatusOK {
+		t.Fatalf("cached immutable status = %d, want 200", resp.Code)
+	}
+	if !strings.Contains(resp.Body.String(), "immutable") {
+		t.Fatalf("cached immutable body = %q", resp.Body.String())
 	}
 }
 

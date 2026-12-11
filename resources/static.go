@@ -335,8 +335,6 @@ type buildAsset struct {
 	etag        string
 	gzipETag    string
 	contentType string
-	modTime     time.Time
-	size        int64
 	useGzip     bool
 }
 
@@ -378,13 +376,20 @@ func buildFileName(name string) (string, bool) {
 	return filepath.FromSlash(strings.TrimPrefix(cleaned, "/")), true
 }
 
-// loadBuildAsset caches by file metadata because the experimental build is
-// disk-backed even though its hashed asset filenames are immutable. A local
-// rebuild can therefore replace files without restarting the dev process.
-func loadBuildAsset(root *buildAssetRoot, name string) (*buildAsset, error) {
+// loadBuildAsset treats files below /build/assets as immutable content-addressed
+// artifacts and caches them without metadata revalidation. Manifest and other
+// non-immutable files are read for every request, so same-size replacements do
+// not depend on filesystem timestamps.
+func loadBuildAsset(root *buildAssetRoot, name string, cacheImmutable bool) (*buildAsset, error) {
 	filename, ok := buildFileName(name)
 	if !ok {
 		return nil, os.ErrNotExist
+	}
+	cacheKey := root.path + "\x00" + filename
+	if cacheImmutable {
+		if cached, ok := buildAssets.Load(cacheKey); ok {
+			return cached.(*buildAsset), nil
+		}
 	}
 	filesystem, err := root.get()
 	if err != nil {
@@ -396,13 +401,6 @@ func loadBuildAsset(root *buildAssetRoot, name string) (*buildAsset, error) {
 	}
 	if !info.Mode().IsRegular() {
 		return nil, os.ErrNotExist
-	}
-	cacheKey := root.path + "\x00" + filename
-	if cached, ok := buildAssets.Load(cacheKey); ok {
-		asset := cached.(*buildAsset)
-		if asset.modTime.Equal(info.ModTime()) && asset.size == info.Size() {
-			return asset, nil
-		}
 	}
 	body, err := filesystem.ReadFile(filename)
 	if err != nil {
@@ -432,16 +430,16 @@ func loadBuildAsset(root *buildAssetRoot, name string) (*buildAsset, error) {
 		etag:        `"` + hex.EncodeToString(sum[:16]) + `"`,
 		gzipETag:    `"` + hex.EncodeToString(gzipSum[:16]) + `"`,
 		contentType: contentType,
-		modTime:     info.ModTime(),
-		size:        info.Size(),
 	}
-	buildAssets.Store(cacheKey, asset)
+	if cacheImmutable {
+		buildAssets.Store(cacheKey, asset)
+	}
 	return asset, nil
 }
 
 func serveBuildAsset(root *buildAssetRoot, name string, immutable bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		asset, err := loadBuildAsset(root, name)
+		asset, err := loadBuildAsset(root, name, immutable)
 		if err != nil {
 			http.NotFound(w, r)
 			return
