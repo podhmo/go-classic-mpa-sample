@@ -54,6 +54,10 @@ zatudanではclassic fallbackが未知pathを握るため、`public/build` はfr
 
 buildだけ更新した後など、Inertia asset versionが古いbrowser pageと合わない時は `409` + `X-Inertia-Location` になり、clientはfull reloadへ戻る。これはInertia protocolどおりである。deploy手順ではbuildとserver restartのずれとして現れることがある。
 
+2026-12-11の実ブラウザ検証では、ignoredな `public/build/manifest.json` にnewline 1つだけを足してraw manifest hashを変え、同じportでserver restartすることでdeployずれを再現した。version `306f003608c1395c` の開きっぱなしissue listからissue detail linkをclickすると、server log上は `GET 409 /w/default/issues/1` の直後に `GET 200 /w/default/issues/1` が続き、browserではfull reload後のdetailが正常描画された。DOM上のversionは `0dd6b1d0e0546d22` へ変わり、build assetsも再取得され、console error/CSP violationはなかった。manifestをbyte復元して再起動するとversionも元へ戻った。したがってnetwork logの409自体はユーザー向けfailureではなく、old browser pageを新しいdeployへ引き戻すprotocol上の自己修復である。
+
+この検証で固定port restartは2回とも最初 `bind: address already in use` になり、約60〜65秒待って成功した。直前までbrowserがSSE `/events` を保持していたため、server側でsocketをcloseしたTIME_WAITが原因だった可能性はあるが未検証である。同じoriginのstale pageを残す必要がある検証では、tabをhiddenへ切り替えてSSE closeを待ってからrestartするか、readiness前に待機時間を入れる。通常の使い捨てserverでは固定portを避けるのが簡単である。
+
 ### validation errorのReact表示
 
 classic templateにはbrowser validation前のpending error placeholderがあるが、Reactへそのまま持ち込まない。Reactではserverから来た `errors` がある時だけerror textを表示する。placeholderを写すと、comment成功後にresetされた空formまでserver errorのように見える。

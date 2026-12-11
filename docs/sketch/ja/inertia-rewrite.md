@@ -447,7 +447,7 @@ deploy順序も無視できない。productionではframeworkのVite manifest ca
 - `@tanstack/markdown` でhard wrap、`#N` linkification、table/task/strike、fenced code escaping、`https://`/`www.`/email autolink、callout、raw HTML omission、alert SVG iconが表示できた。代表corpusをgoldmarkと比較し、issue ref直後のhard wrapやcode/link内の`#N`除外もsemantic parityが取れている。残る差はdangerous link neutralize後のDOM形、alert bodyのwrapper div、段落直下の空行なしHTML block解釈、full GFM autolink edge caseである。
 - production buildのsame-origin module assetは現行CSPで動いた。少なくともCSR production経路では、inline JSON `<script type="application/json">` と `/build/assets/*.js` がCSP問題を起こさなかった。Vite dev server/HMR経路も、`public/hot` 検出時だけnonceとlocalhost origin/websocketを許可する分離CSPで確認した。
 - zatudanでは `public/build` が自動では配信されない。classic fallbackが未知pathを握るため、`/build/{path...}` を明示routeとして登録する必要があった。これはframework skeletonそのままの前提と違う、hybrid app固有の配線である。
-- asset version mismatch時は `409` + `X-Inertia-Location` になりfull reloadへ戻る。これは期待どおりだが、buildとserver restartがずれるdeploy手順では一時的に見えやすい。
+- asset version mismatch時は `409` + `X-Inertia-Location` になりfull reloadへ戻る。manifest hashだけを変えたdeploy restart simulationでも、stale pageからのlink clickが409後200のfull reloadへ回復し、new versionのReact pageがconsole/CSP errorなしで描画された。これは期待どおりの自己修復だが、buildとserver restartがずれるdeploy手順では一時的に見えやすい。
 - binary単体deployの実験では、`public/build` 不在でもInertia pageのinitial response自体は200で返り、headに `<!-- Vite manifest not found -->` が出るだけだった。CSR-onlyなので実際にはReactが起動しないinert pageであり、HTTP statusだけではdeploy失敗を検出できない。`public/build` を添えたartifact bundleではasset 200とmanifest versionを確認できた。
 - `/build` assetはrepo-local handlerでgzip/encoding別ETag/`Vary`/immutable cacheを付けられる。entry bundleはidentity 358,653 bytes、gzip 109,767 bytesで約69%減り、conditional requestの304とencoding跨ぎのfalse 304回避を実サーバで確認した。これでdirect binary deployment時のasset transfer差はほぼ解消したが、manifest/tag/version resolutionはdisk前提のままなのでsingle binary問題は解けない。
 - shared propsで匿名userをtyped nil mapに入れた初版は `{}` としてserializeされ、client側でtruthyに見えた。`nil interface` として返す必要がある。小さいが実際に踏んだGo/Inertia境界の罠である。
@@ -686,7 +686,7 @@ seedデータ上のpayloadも参考になった。local measurementなので速�
 - frameworkがFS-backed Vite buildとproduction asset servingを提供し、single binary + gzip配信へ戻せる。
 - 今回のfixed visual referenceとvariant付きfixture galleryを超えて、free-form props control・page fixture index・action loggingを持つStorybook相当の検証ができ、homemade storybook喪失を埋められる。
 
-逆にdiscussions/labels/pullsへ移行を広げるだけでは、issues sliceで見えた構造コストは増えるが評価上の新情報は少ない。markdown残差分の縮小、fixed visual reference、variant付きinteractive fixture gallery、delayed endpointによるprocessing harness、`/build` asset gzip servingの評価は済んだ。fixture galleryはGo app/DBなしのin-place HMR loopとrepresentative state確認として成立したが、free-form props control、page fixture index、action loggingはない。CSRF mismatchとVite dev/HMRは実装・検証済みで、前者は実効範囲が限られるprotocol例外として文書化した。
+逆にdiscussions/labels/pullsへ移行を広げるだけでは、issues sliceで見えた構造コストは増えるが評価上の新情報は少ない。markdown残差分の縮小、fixed visual reference、variant付きinteractive fixture gallery、delayed endpointによるprocessing harness、`/build` asset gzip serving、asset version mismatch recoveryの評価は済んだ。fixture galleryはGo app/DBなしのin-place HMR loopとrepresentative state確認として成立したが、free-form props control、page fixture index、action loggingはない。CSRF mismatchとVite dev/HMRは実装・検証済みで、前者は実効範囲が限られるprotocol例外として文書化した。
 
 ## acceptance criteria
 
