@@ -24,6 +24,7 @@ node_modules/
 
 # Inertia/Vite build output
 public/build/
+public/hot
 
 # Go workspace file
 go.work
