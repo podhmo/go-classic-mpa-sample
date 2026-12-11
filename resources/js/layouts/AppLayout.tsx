@@ -56,8 +56,8 @@ export function AppLayout({ children, workspace }: { children: ReactNode; worksp
                                 </>
                             ) : (
                                 <>
-                                    <a href={loginURL}>{text(messages, 'LayoutNavLogin')}</a>
-                                    <a href={registerURL}>{text(messages, 'LayoutNavRegister')}</a>
+                                    <Link href={loginURL}>{text(messages, 'LayoutNavLogin')}</Link>
+                                    <Link href={registerURL}>{text(messages, 'LayoutNavRegister')}</Link>
                                 </>
                             )}
                             <a
