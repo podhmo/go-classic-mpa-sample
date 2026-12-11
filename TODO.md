@@ -585,6 +585,6 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
 
 - [x] **Markdown GFM autolink edge parity**: `www.`/email/HTTP autolinkの代表caseは揃ったが、trailing punctuation（`*`/`_`/`~`）、entity-like suffix、apostrophe、`ftp://`などgoldmark linkify testdataのedgeが残る。upstream parserを丸ごと複製せずに小さく埋められるcaseをcomponent testで固定し、残るnon-goalをdocsへ記録する。
 
-- [ ] **Markdown special HTML block parity**: `<script>`/`pre`/`style`/`textarea`/commentが段落を中断した時、goldmarkは終端行までをHTML blockとしてomitし、終端後の本文を別paragraphとして残す。type-6向けinline transformではparagraph分割と後続block消去を表現できないため、document transformで代表caseを揃え、indentや処理命令/CDATAなど残るedgeを記録する。
+- [x] **Markdown special HTML block parity**: `<script>`/`pre`/`style`/`textarea`/commentが段落を中断した時、goldmarkは終端行までをHTML blockとしてomitし、終端後の本文を別paragraphとして残す。type-6向けinline transformではparagraph分割と後続block消去を表現できないため、document transformで代表caseを揃え、indentや処理命令/CDATAなど残るedgeを記録する。
 
 Guides referenced below are in the `modern-web-guidance` catalog (`.agents/skills/modern-web-guidance/`): run `npx -y modern-web-guidance@latest retrieve "<id>"` before implementing. Prefer declarative HTML/CSS; JavaScript is allowed only when its behavior can be verified via the storybook (`docs/ja/decisions.md` "JavaScript 方針") — entries marked **JS** need a `/static/` external file (CSP `script-src 'self'`; inline `<script>` stays blocked). When the first JS file lands, update the "No JavaScript." claim in `layout.html`'s footer.
