@@ -589,4 +589,6 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
 
 - [x] **Markdown processing/CDATA HTML block parity**: comment/script系に揃えたdocument transformへ、processing instruction・declaration・CDATAの終端规则を追加する。TanStack parserがclosed constructを1つの`inlineHtml` nodeへまとめるため小さく実装し、unterminated/parser unrecognized formは残差分として記録する。
 
+- [ ] **Build asset symlink deployment semantics**: `/build` の `os.Root` がsymlinked release directoryを一度openすると旧targetへpinされるはずなので、atomic symlink swap中に長寿命processが新manifestを混在配信しないことをunit testで固定し、restart前提deploymentとの整合をdocsへ記録する。
+
 Guides referenced below are in the `modern-web-guidance` catalog (`.agents/skills/modern-web-guidance/`): run `npx -y modern-web-guidance@latest retrieve "<id>"` before implementing. Prefer declarative HTML/CSS; JavaScript is allowed only when its behavior can be verified via the storybook (`docs/ja/decisions.md` "JavaScript 方針") — entries marked **JS** need a `/static/` external file (CSP `script-src 'self'`; inline `<script>` stays blocked). When the first JS file lands, update the "No JavaScript." claim in `layout.html`'s footer.
