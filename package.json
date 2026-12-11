@@ -5,6 +5,7 @@
         "dev:vite": "vp dev",
         "build": "vp build",
         "types:check": "tsc --noEmit",
+        "test:components": "vitest run",
         "check": "vp check",
         "check:fix": "vp check --fix"
     },
@@ -22,8 +23,12 @@
     },
     "devDependencies": {
         "@types/node": "^22.13.5",
+        "@vitest/browser-playwright": "^5.1.1",
         "laravel-vite-plugin": "^3.2.0",
-        "vite-plus": "1.8.0"
+        "playwright": "^1.65.1",
+        "vite-plus": "1.8.0",
+        "vitest": "^5.1.1",
+        "vitest-browser-react": "^2.3.0"
     },
     "overrides": {
         "vite": "npm:@voidzero-dev/vite-plus-core@8.3.8001"
