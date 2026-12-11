@@ -12,6 +12,8 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
 
 ## To Be Implemented
 
+- [ ] **Inertia visual toast parity**: comment投稿成功などのsession flash `notice`は現在non-visual announcementだけ。classic `toast.js` と同じく `popover="manual"` visual toast、named region、Close button、stacking、focus restore、timed dismissal pauseをReact側へ移植し、実ブラウザで日英のvisual/announcement/focus挙動を確認する。
+
 - [x] **Inertia copy markdown feedback parity**: issue detailの `Copy as markdown` はReact化後もfetch+clipboard自体は動くが、classicの `copy-tip` / `role=status` feedbackがなく、fetch後writeなのでuser activationも弱い。Async ClipboardのClipboardItem pathとfallbackを持つcopy helper、success/failure bubble、repeat click/timer cleanupを実装し、実ブラウザでclipboard内容と日英feedbackを確認する。
 
 - [x] **Inertia issue detail SSE delete/a11y parity**: 現在は他人がissueを削除するとpartial reloadが404 HTMLを返し、Inertiaの全画面error modalが出る。classicのようにinline deleted noticeへ留め、 centralized polite live regionを追加してedit/status/new commentのreload成功をannounceする。comment edit/hide/removeの過剰announceは避け、実ブラウザでdelete/edit/new comment/localeを確認する。
