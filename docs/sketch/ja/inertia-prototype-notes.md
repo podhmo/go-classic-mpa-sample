@@ -164,7 +164,7 @@ binaryは起動directory（または `APP_BASE_PATH`）の `public/build` を見
 
 2026-12-11の検証では、binaryだけを空directoryへ置くと `GET /w/default/issues` が200で返ってもheadに `<!-- Vite manifest not found -->` が入り、module scriptが出ず `/build/assets/...` は404だった。CSR-onlyなのでbrowser上はinert pageになる。deploy verificationではHTTP 200だけでなく、root HTMLに `/build/assets/*.js` のscript tagとmanifest versionがあること、実際のasset URLが200であることを見る。
 
-`/build` handlerはimmutable cacheを付けるがgzipしない。現在のentryは358,653 bytesでgzip後110,224 bytesだった。reverse proxy圧縮がない単独運用ではclassic `/static` のpre-gzip配信より初回transferが悪い。embed化はasset bytesだけでなくmanifest/tag/version resolutionも必要なので、prototypeでは実装しない。単一binaryが必須ならframework upstreamのFS-backed Vite buildとして扱う。
+`/build` handlerはdisk-backed assetを初回requestで読み込み、gzip bodyとidentity/gzip別ETagをcacheする。`/build/assets/` だけimmutable cacheを付け、manifestなどhashなしfileには付けない。`Accept-Encoding: gzip` にはprecompressed bytesと `Content-Encoding: gzip`、`Vary: Accept-Encoding` を返し、encoding別ETagのconditional GETは304になる。2026-12-11の実サーバ測定ではentry JSはidentity 358,653 bytes、gzip 109,767 bytesで約69%減だった。cold-startかつ `public/hot` なしの実ブラウザでも `/build/assets` 経由でissue list/detailが描画され、network上transfer 110,067 bytes / decoded 358,653 bytesだった。encoding間でETagを共有しないため、gzip cacheのvalidatorをidentity requestへ送ってもfalse 304にはならない。reverse proxy圧縮がない単独運用での初回transfer差はほぼ解消した。embed化はasset bytesだけでなくmanifest/tag/version resolutionも必要なので、prototypeでは実装しない。単一binaryが必須ならframework upstreamのFS-backed Vite buildとして扱う。
 
 
 ### Vite dev server / HMR
@@ -176,7 +176,7 @@ npm run dev:vite
 ZATUDAN_FRONTEND=inertia APP_DEBUG=true tools/dev-server.sh start verify-vite
 ```
 
-`npm run dev:vite` は `public/hot` を作り、frameworkの `vite` helperはそこへentry/module URLを向ける。`APP_DEBUG=true` ではhot fileをrequestごとに読むため、dev server停止後の次回app再起動はproduction buildへ戻りやすい。debug offではhot/manifestのcacheが効くので、Vite dev serverをappより先に起動し、停止・再開時はappも再起動する。`public/hot` は生成物なのでgitへ入れない。Vite dev serverの正常終了時には削除される。
+`npm run dev:vite` は `public/hot` を作り、frameworkの `vite` helperはそこへentry/module URLを向ける。`APP_DEBUG=true` ではhot fileをrequestごとに読むため、dev server停止後の次回app再起動はproduction buildへ戻りやすい。debug offではhot/manifestのcacheが効くので、Vite dev serverをappより先に起動し、停止・再開時はappも再起動する。production build/asset配信を検証したい時は、Vite dev serverを止めて `public/hot` が消えたことを確認してからappを起動する。`public/hot` がある状態でdebug offのappを起動すると、後からhot fileを消してもHTMLはVite dev serverを指し続け、`/build/assets` の検証にならない（2026-12-11再現）。`public/hot` は生成物なのでgitへ入れない。Vite dev serverの正常終了時には削除される。
 
 dev server利用時だけCSPを緩める。`viteReactRefresh` とdebug modeの `/_laravel/reload` listenerはinline module scriptなのでrequestごとのnonceをcontextへ入れ、framework生成tagへ付ける。Viteのmodule graphとHMR websocketは別origin/別schemeなので、`http://localhost:5173` をscript/style/connect sourceへ、`ws://localhost:5173` をconnect sourceへ加える。`public/hot` がないresponseではproduction CSPを変えない。custom hostやhttps dev serverを使う場合はhot fileのURLがそのままCSP sourceになる。
 

@@ -2234,3 +2234,8 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 - **InertiaはJS必須のReact productを新規に作る場合の有力な中間案として評価する**: 既存URL、POST action、validation、session、CSRF、SSEを再利用でき、SPAのようにbrowser専用JSON APIを最初から二重化しなくてよい。一方でGo props + React componentの二重構造、asset build/manifest、client state semantics、markdown parity、実ブラウザ検証依存は無視できない。
 - **zatudanでInertiaを再評価する条件は限定する**: collaborative editorやoffline queueのような高度なclient stateがproduct要件になる、frameworkがFS-backed Vite buildとgzip付きproduction asset servingを提供する、React componentのfast verification loopができる、のいずれかが満たされた場合に限る。現時点でdiscussions/labels/pullsへcoverageを広げても評価上の新情報は少ない。
 - **deployment上の未解決はupstream課題として扱い、repo独自のembed複製は作らない**: `public/build` のasset bytesだけでなくmanifest/tag/version resolutionがdisk前提なので、single binary化はframeworkのFS-backed Vite buildとして扱う。runtime temporary directoryへの展開やzatudan独自manifest parserは採用しない。
+
+## Inertia build asset gzip配信はrepo-local handlerで補えるがsingle binary条件は変わらない（2026-12-11）
+
+- PR #171の `/build` handlerはdisk-backed assetをmemory cacheし、gzip body、identity/gzip別ETag、`Vary: Accept-Encoding`、`/build/assets/` のimmutable cacheを返す。entry JSのlocal測定はidentity 358,653 bytes、gzip 109,767 bytesで約69%減り、conditional GETの304とencoding跨ぎのfalse 304回避、hotなしproduction buildでの実ブラウザbootまで確認した。これはclassic `/static` と同じく小さいrepo-local最適化として許容する。
+- この改善はasset transfer差をほぼ解消するが、Inertia採否の結論を変えない。`public/build` のdisk artifact、manifest/tag/version resolution、deploy verification負荷は残り、single binary復帰は引き続きframework upstreamのFS-backed Vite buildを必要とする。repo独自manifest parserやruntime展開には広げない。
