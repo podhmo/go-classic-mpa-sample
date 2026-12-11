@@ -156,6 +156,8 @@ Inertiaではredirect後のpage propsが同じcomponentへ留まるため、`not
 
 実ブラウザでは英語 `Comment posted.` / Close、日本語 `コメントを投稿しました。` / `閉じる`、focusしていない時の自動消滅、focus中は消えないこと、keyboardでCloseすると直前のcomment textareaへfocusが戻ることを確認した。同一SPA session内の連続投稿でも1投稿につき1件のtoastが出る。
 
+issue close/reopenとcomment hide/unhideもclassic partial-submitの文言でflash noticeを出す。statusのようにfragmentを持たないredirectは303 `Location` のままInertia clientが処理し、comment hide/unhideのようなfragment付きredirectは409 `X-Inertia-Redirect` になる。実ブラウザでは英語 `Issue closed.` / `Issue reopened.` / `Comment hidden.` / `Comment restored.`、日本語 `イシューをクローズしました。` / `コメントを非表示にしました。` を確認し、連続mutationでも1回につき1件だけ出た。status mutationではSSE側のnon-visual `Issue updated.` announcementも残る。これはvisualには重複しないが、screen readerでは近接した2種類の通知になりうる既存のlive-update設計上の粗さとして記録する。
+
 
 ### auth pages
 

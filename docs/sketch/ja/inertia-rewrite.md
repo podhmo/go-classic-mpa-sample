@@ -390,7 +390,7 @@ Inertia 3.11にはlive propsがあるが、framework docsどおりEcho/Reverbの
 | `enter-submit.js` | MarkdownEditor内のkey handler |
 | `comment-submit-disabled.js` | `<Form processing>` stateによるdisable |
 | `form-errors.js` | `<Form>` slotの `errors` / `aria-invalid` / `data-error` へ再実装 |
-| `toast.js` / `announcer.js` | singleton polite live region + shared flash `notice` / SSE decisionで再実装。comment投稿noticeは`popover="manual"` visual toast、named region、Close、focus restore、timed dismissalまで移植 |
+| `toast.js` / `announcer.js` | singleton polite live region + shared flash `notice` / SSE decisionで再実装。comment投稿/status toggle/comment hide-unhideのnoticeは`popover="manual"` visual toast、named region、Close、focus restore、timed dismissalまで移植 |
 | `copy-*.js` / `markdown-export.js` / `diff-collapse.js` 等 | 小さいReact component/hookへ移植。copy markdown/comment permalinkはClipboardItem/fallback付きhelperとvisible live statusで再実装 |
 | Invoker Commands `command`/`commandfor` によるconfirm dialog | Reactでは `<dialog>` stateかbutton eventで再実装。native属性利用はmodern-web-guidanceを再確認 |
 
