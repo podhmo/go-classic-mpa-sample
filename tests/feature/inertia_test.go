@@ -201,3 +201,41 @@ func TestInertiaWorkspaceDestroyRedirectsToIndex(t *testing.T) {
 		AssertStatus(http.StatusSeeOther).
 		AssertHeader("Location", "/workspaces")
 }
+
+func TestInertiaPartialReloadReturnsOnlyRequestedProps(t *testing.T) {
+	t.Setenv("ZATUDAN_FRONTEND", "inertia")
+	client := tests.New(t, laraveltest.SeedOnce("demo"))
+
+	index := client.Get("/w/default/issues").AssertOK().AssertInertia("Issues/Index")
+	index.ReloadOnly("issues").AssertOK().
+		AssertInertia("Issues/Index").
+		AssertProp("issues.0.id", 6).
+		AssertPropMissing("workspace").
+		AssertPropMissing("labels").
+		AssertPropMissing("filter").
+		AssertPropMissing("pagination").
+		AssertPropMissing("urls")
+
+	detail := client.Get("/w/default/issues/1").AssertOK().AssertInertia("Issues/Show")
+	detail.ReloadOnly("comments").AssertOK().
+		AssertInertia("Issues/Show").
+		AssertProp("comments.0.id", 1).
+		AssertPropMissing("workspace").
+		AssertPropMissing("issue").
+		AssertPropMissing("hideReasons").
+		AssertPropMissing("urls")
+}
+
+func TestInertiaMiddlewareDoesNotWrapClassicFragmentsOrMarkdown(t *testing.T) {
+	t.Setenv("ZATUDAN_FRONTEND", "inertia")
+	client := tests.New(t, laraveltest.SeedOnce("demo")).WithHeader("X-Inertia", "true")
+
+	client.Get("/w/default/issues/fragments/list").AssertOK().
+		AssertSee(`id="issue-list"`).
+		AssertDontSee(`data-page=`)
+	client.Get("/w/default/issues/1/markdown").AssertOK().
+		AssertDontSee(`data-page=`)
+	client.Get("/workspaces/fragments/list").AssertOK().
+		AssertSee(`id="workspace-list"`).
+		AssertDontSee(`data-page=`)
+}
