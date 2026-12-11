@@ -76,6 +76,10 @@ Inertiaではpage自身のpropが同じ名前のshared propを置き換える。
 
 frameworkの `urls.Route` はhome routeをtrailing slashなしのabsolute rootとして生成する。`net/url` でpathだけを取り出すと `/` ではなく空文字になるため、そのまま `appUrls.home` へ入れるとReactのplain `<a href="">` はcurrent documentを指す。`routepath.Path` は空pathを `/` へ正規化する。feature testは `appUrls.home` をassertし、実ブラウザではworkspace propを持たない `/login` でbrand linkの `href="/"` とroot redirectによるissue list landingを確認した。`/workspaces` にはworkspace propがあるためlayoutは `workspace.urls.issues` を使い、home fallbackの検証面にはならない。
 
+### message catalog coverage
+
+pageごとの `pageMessages` はGo側で手動列挙するため、Reactだけが使うkeyを落としやすい。実際に `Issues/Index.tsx` の `IssuesFilterAria` だけ漏れており、search formのaria-labelがraw keyへfallbackしていた。2026-12-11のad hoc auditでは、TSX内の静的な `text(messages, '...')` 参照を抽出し、実サーバが返す `messages` / `pageMessages` unionと比較した。dynamic key（`Tab${...}`）やternary key（`'IssueClose' : 'IssueReopen'`）、component間の正確なpage mappingまでは静的に追っていないため網羅監査ではないが、この近似でも代表的なpageでは他の欠落は見つからなかった。修正後はfeature testで `pageMessages.IssuesFilterAria` をassertし、実ブラウザでは英語 `Filter issues` / 日本語 `イシューを絞り込み` のaria-labelを確認した。
+
 ### formごとのerror bag
 
 同じpageに複数formがある時は、POST bodyのhidden `_form` とReact `<Form errorBag>` を同じ名前に揃える。例: comment createは `comment-create`、inline editは `comment-edit-{id}`。serverは `_form` からbagを選び、Reactは `errors[errorBag]` を読む。揃えないと、あるformのvalidation errorが別formへ見える。
