@@ -18,6 +18,8 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
 
 - [x] **Inertia issue delete confirm**: issue詳細のdeleteを `window.confirm` からnative `<dialog>` confirmへ置き換え、cancel focus/backdrop/keyboard挙動と削除後redirectを実ブラウザで確認する。comment deleteで使ったconfirm dialog patternを共通化できるか判断し、結果を `docs/sketch/ja/inertia-prototype-notes.md` へ記録する。
 
+- [ ] **Inertia deployment/embed設計評価**: `npm run build` 由来の `public/build`、explicit `/build` route、classic `public/static`、embed FS/単一binaryとの関係を調べ、production deploy手順とupstream/embed化選択肢を `inertia-rewrite.md` / `inertia-prototype-notes.md` へ記録する。必要なら最小のbuild/testで単一binary可否を確認する。
+
 - [x] **Inertia middleware scopeとfeature test拡充**: Inertia middlewareをReact page/mutation経路へ限定し、fragment/SSE/markdown等のclassic endpointへ共有props/asset-version/error-page変換を適用しない構成へ整理する。`ReloadOnly` を使うpartial reload testとvalidation/error bag testを追加し、判断を `docs/sketch/ja/inertia-prototype-notes.md` へ記録する。
 
 - [x] **Inertia workspace pages**: workspaces index/new/deleteを `inertia.Render` 化し、既存POST validation/delete semanticsを再利用する。slug validation、作成成功、last workspace delete拒否、delete confirm/cancel戻りをfeature testと実ブラウザで確認し、判断を `docs/sketch/ja/inertia-prototype-notes.md` へ記録する。
