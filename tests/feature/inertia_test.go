@@ -26,7 +26,8 @@ func TestInertiaIssuePages(t *testing.T) {
 		AssertProp("workspace.slug", "default").
 		AssertProp("appUrls.home", "/").
 		AssertProp("appUrls.login", "/login").
-		AssertProp("urls.index", "/w/default/issues")
+		AssertProp("urls.index", "/w/default/issues").
+		AssertProp("pageMessages.IssuesFilterAria", uimessages.MessageText("en", "IssuesFilterAria"))
 
 	client.Get("/w/default/issues/1").AssertOK().
 		AssertInertia("Issues/Show").

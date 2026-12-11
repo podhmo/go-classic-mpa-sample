@@ -170,7 +170,7 @@ func IndexInertia(r *lweb.Request) *lweb.Response {
 		},
 		"pageMessages": inertiaexp.MessageMap(lang,
 			"IssuesTitle", "TabsStatusAria", "TabOpen", "TabClosed", "TabAll",
-			"FilterSearch", "FilterSearchPh", "IssuesFilterLabel", "IssuesFilterAllLabels",
+			"FilterSearch", "FilterSearchPh", "IssuesFilterAria", "IssuesFilterLabel", "IssuesFilterAllLabels",
 			"FilterSort", "SortNewest", "SortOldest", "FilterApply", "FilterClear",
 			"IssuesCount", "IssuesEmptyFiltered", "IssuesEmptyNone", "IssuesEmptyCreate",
 			"EmptyTryPre", "EmptyClearLink", "EmptyTryTail", "PagerAria", "PagerPrev", "PagerNext", "PagerInfo",
