@@ -12,6 +12,8 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
 
 ## To Be Implemented
 
+- [ ] **Inertia message catalog dependency coverage**: `TestInertiaMessageCatalogCoversReactReferences` はpage TSX直下のmessage keyだけを見るため、importされた子component固有keyを落とす近似監査のままである。local importをたどる小さいdependency graph extractionへ強化し、限界を `docs/sketch/ja/inertia-prototype-notes.md` / `docs/sketch/ja/inertia-rewrite.md` へ記録する。
+
 - [x] **Markdown dangerous-link DOM parity**: corpusではdangerous scheme neutralize自体はできているが、goldmarkが空`href`/`src`を残すのに対しclient rendererはlinkをplain text化またはsrcなしimgへ寄せる差が残っている。実際の `@tanstack/markdown` component hook上の出力を確認し、可能なら空URL DOM shapeをgoldmarkへ合わせてcomponent testで固定する。
 
 - [x] **Inertia mutation success toast parity**: classic partial-submitではissue close/reopenとcomment hide/unhide成功時にvisual toastが出るが、React/Inertia redirectではcomment post以外noticeがない。`notice_id` 仕組みを再利用してstatus/hide/unhideのInertia mutationへlocalized flash noticeを載せ、feature testと実ブラウザでvisual toast/announcementを確認する。
