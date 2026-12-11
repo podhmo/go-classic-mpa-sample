@@ -23,7 +23,9 @@ it('links www URLs and email addresses like goldmark', async () => {
 });
 
 it('matches goldmark autolink boundaries and nesting rules', async () => {
-    await renderMarkdown('see www.example.com. **www.example.com** `www.example.com` [www.example.com](https://example.com)');
+    await renderMarkdown(
+        'see www.example.com. **www.example.com** `www.example.com` [www.example.com](https://example.com)',
+    );
 
     const links = [...document.querySelectorAll<HTMLAnchorElement>('a')];
     expect(links.map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
