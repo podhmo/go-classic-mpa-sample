@@ -641,9 +641,52 @@ func IndexInertia(r *lweb.Request) *lweb.Response {
 
 `version` はoptimistic concurrency用。inline editではrender時点のlive propsではなく、Editを開いた時点のversionをReact local stateへpinする。SSE partial reloadでserver propsだけ更新されても、未review draftがlatest versionを素通し上書きしないようにするためである。server側のsentinel errorや409 semanticsは既存POSTを再利用する限り変えないが、Inertia visitではinline form errorへ変換するadapterを置ける。draft keyはhidden inputで既存server cleanup cookieに合わせる。Reactだけで成功時刻を確実に識別するより、cookieをInertia navigation後のcleanup triggerとして残すほうが小さいことが分かった。
 
+## 実験後の比較結論（2026-12-11）
+
+acceptance 9の観点で、simple classic SSR / Laravel SSR / Inertia CSR / SPAを比較した。ここでのsimple classic SSRはfrozen comparison corpusとして残る元の手書きMPA、Laravel SSRは現在productionで使う `resources/views` + `X-Partial` + SSEのMPAを指す。
+
+| 観点 | simple classic SSR | Laravel SSR | Inertia CSR | SPA |
+| --- | --- | --- | --- | --- |
+| rendering / navigation | server HTMLをそのまま表示。CRUDはno-JSで成立する | 同じくserver HTMLを表示しつつ、`X-Partial` fragment・SSE・View Transitions・Speculation Rulesを足す | 初回shell + React hydration、その後はdocument reloadなしのvisit | JSONを読んでclient rendering。操作は最もclient側へ寄る |
+| server側の再利用 | handler/storeへ直結するがframework構造は弱い | routes/models/actions/validation/sessionをframework構造で使う | URL、POST action、validation、session、CSRF、SSEを再利用できた。browser専用JSON APIは不要 | browser frontend用API contractを別途育てる必要がある。既存 `/api/v1` はCLI向けfrozen contractなので、そのままbrowser UIの正にすると歪む |
+| implementation ownership | templateと少量JSで小さいが、interactive化はすべて自前 | template/fragment/live JSの二重構造は残るが、production構造としては整理済み | Go側props + React pageの二重構造。今回の部分的なissues/auth/workspaceだけでもTS/TSX 1,854行、Go Inertia handler/support 764行、feature test 241行を追加し、package lock約3,000行とVite/TS設定を持つ | UI state、routing、loading/error、auth、API型をclient側へ最も多く持つ。component testは作りやすいが総量は最大 |
+| test / verification | curlとGo test、 homemade storybookが強い | Go feature testとhomemade storybookのloopを維持できる | `AssertInertia` / `AssertProp` / `ReloadOnly` は有効。ただしDOM state、focus、dialog、draft、markdown表示は実ブラウザ依存で、React Storybookは未整備 | vitest browser-modeのcomponent testは相性がよい。反面server API contractとbrowser behaviorの両方をtestする |
+| deployment | embed済みsingle binary | embed済みsingle binary。gzip/ETag付き `/static` | binary + `public/build`。manifest/tag/versionがdisk前提でgzipもなく、single binaryへ戻すにはframework upstreamのFS-backed Vite buildが要る | static SPAならembed配信しやすく、同一originならsingle binary化はInertiaより容易。別配備ならCORS/CSRF/Bearer運用が重い |
+| JS要件 / fallback | mutationまでno-JSで成立 | mutationまでno-JSで成立し、JSはenhancement | JS必須。asset欠落時は200のinert shellになりうる | JS必須。API error/loading/offlineもclient側で設計する |
+| zatudanとの適合 | 思想には合うが、手書きinfrastructureへ戻る理由はない | 現行の正。固定軸と矛盾しない | server-driven Reactとしては成立するが、固定軸とdeployment哲学に反する | 高度なclient UIには強いが、このrepoのbrowser UIには過剰 |
+
+seedデータ上のpayloadも参考になった。local measurementなので速度そのものではなくresponse sizeの比較である。
+
+| response | bytes（非圧縮） |
+| --- | ---: |
+| Laravel SSR issue list initial HTML | 8,687 |
+| Laravel SSR issue detail initial HTML | 13,654 |
+| Laravel SSR issue list fragment | 3,204 |
+| Inertia issue list initial shell（`data-page`込み、JS assetを除く） | 4,610 |
+| Inertia issue detail initial shell（同上） | 5,842 |
+| Inertia issue list X-Inertia visit JSON | 3,968 |
+| Inertia issue detail X-Inertia visit JSON | 5,094 |
+| Inertia issue list `issues` only partial reload | 1,444 |
+| Inertia issue list初回に必要なJS assets合計 | 367,102 |
+| Inertia issue detail初回に必要なJS assets合計 | 394,430 |
+
+この数字は「Inertiaのほうが常に速い」ことは示さない。initial shellは小さいが、最初の操作までにReact entryとpage chunkを読む必要がある。2回目以降のvisit JSONはclassic full HTMLより小さい一方、classic SSRは既にHTMLを直接描画でき、Speculation RulesとView Transitionsで遷移を滑らかにしている。SSE更新もclassicはhint + fragment GET、Inertiaはhint + partial reloadでrequest数は同じで、今回の例ではpartial reloadのほうが小さいが桁が変わる差ではない。したがってUI応答の優位は「document reloadを避けられる」ことにはあるが、現在のenhanced MPAを置き換えるほど決定的ではなかった。
+
+むしろ実装で効いたのはstate semanticsの違いである。Inertiaでは `<details>` やtextarea draftがpartial reloadをまたいで残る。これは便利だが、version付きinline editではlive propsがhidden versionを更新しないようpinしないとoptimistic concurrencyを壊す。error bag、shared/page propsのkey衝突、old input nil、reset後の `:user-invalid`、fragment付きredirectの409、middleware scopeも個別には小さいが、server-driven formとclient stateの境界を常に意識する必要がある。markdownも主要syntaxのparityは取れたものの、`www.`/email autolink、alert icon、raw HTMLの扱いに差が残った。
+
+結論として、**Inertia CSRは技術的には成立するが、現行zatudanのproduction migration先としては採用しない**。理由はReactの表現力不足ではなく、no-JS mutation・single binary・homemade storybook・古典的SSRを固定軸にするこのrepoでは、得られるUI応答差より失う運用・検証・deployment上の単純さが大きいためである。新規にJS必須のReact productをLaravel Go上で作るなら、SPAほどbrowser APIを二重化せずserver validation/PRGを再利用できるInertiaは有力な中間案である。ただしzatudanへ部分的に採用する場合でも、少なくともFS-backed Vite embed、gzip asset、CSRF mismatch UX、React component検証基盤、markdown parity方針が先に必要である。
+
+次の場合だけ再評価する価値がある。
+
+- 高度なclient stateを持つ画面（例: collaborative editor、複雑なdrag/drop、offline queue）がproduct要件になる。
+- frameworkがFS-backed Vite buildとproduction asset servingを提供し、single binary + gzip配信へ戻せる。
+- React componentのfast verification loopができ、homemade storybook喪失を埋められる。
+
+逆にdiscussions/labels/pullsへ移行を広げるだけでは、issues sliceで見えた構造コストは増えるが評価上の新情報は少ない。現時点ではprototype coverageをこれ以上広げることより、残るprotocol例外（CSRF mismatch）や開発経路（Vite dev/HMR）を小さく検証するほうが有益である。
+
 ## acceptance criteria
 
-2026-12-11のprototype時点では、1〜6はseedデータ上の実ブラウザ確認済み、7は一部確認、8は文書化済み、9は未実施である。4はhidden tab自体のE2Eでも詳細comment/list issueのresyncを確認した。7には `TestInertiaIssuePages` などの代表testに加え、auth/workspace validation、comment error bag、`ReloadOnly` partial reload、middleware scope exclusionのtestを追加済みである。
+2026-12-11のprototype時点では、1〜6はseedデータ上の実ブラウザ確認済み、7は代表testと実ブラウザ検証で確認済み、8〜9は文書化済みである。4はhidden tab自体のE2Eでも詳細comment/list issueのresyncを確認した。7には `TestInertiaIssuePages` などの代表testに加え、auth/workspace validation、comment error bag、`ReloadOnly` partial reload、middleware scope exclusionのtestを追加済みである。
 
 Inertia実験を「成功した」と言うための最低条件:
 

@@ -162,7 +162,12 @@ binaryは起動directory（または `APP_BASE_PATH`）の `public/build` を見
 
 ## 未検証・残件
 
-- classic / Laravel SSR / Inertia / SPAの比較結論をacceptance 9としてdecisionsへ書く
+最終比較は `inertia-rewrite.md` / `docs/ja/decisions.md` へ記録済み。評価を完遂する上での必須条件ではないが、次は残る小さいprotocol/開発経路の確認対象である。
+
+- CSRF mismatch時のInertia error UX
+- Vite dev server/HMR経路とCSP
+- React componentのfast verification loop（vitest/Storybook相当）
+- markdown残差分（`www.`/email autolink、alert icon、raw HTML）
 
 ## PR運用メモ
 

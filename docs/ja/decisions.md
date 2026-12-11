@@ -2226,3 +2226,11 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 
 - demo seedingで同一parent配下のhomogeneous child rowsは、parent keyを個別loopへ複写せず `CreateManyRelated` へ寄せる。issue comments、discussion threads、thread repliesではchild sliceの順序がそのtable内のinsert orderなので、batch化してもper-table ID順は変わらない。thread idは成功後のcopybackを使ってreplyのparentへ渡す。
 - batch化によりthread群のinsertがreply群より先へまとまるが、異なるtable間のinsert interleavingはproduct contractではない。fixed timestamp、label `Attach`、category association、parent aggregate自体のper-row create/activity計算はそれぞれfixture contractやownershipが異なるので、このsliceへ混ぜない。
+
+## Inertia CSR prototypeの評価結論（2026-12-11）
+
+- **現行zatudanのproduction migration先として Inertia + React への全面移行は採用しない**: PR #171のprototypeでserver-driven React自体は成立したが、no-JS PRG/progressive enhancement、single binary deploy、homemade storybook、古典的SSRを固定軸にするこのrepoでは、得られるUI応答差より運用・検証・deployment上の構造コストが大きい。詳細な比較は `docs/sketch/ja/inertia-rewrite.md` の「実験後の比較結論」を正とする。
+- **production browser UIの正は引き続きLaravel SSR + `X-Partial` + SSE invalidationとする**: simple classic SSRは比較baselineとして価値を残すが、手書きinfrastructureへ戻す理由はない。SPAはclient表現力が最大な一方、browser frontend用API contract、auth/CORS/CSRF、loading/error state、配備を別系統で育てる必要があり、このrepoのbrowser UIには過剰である。
+- **InertiaはJS必須のReact productを新規に作る場合の有力な中間案として評価する**: 既存URL、POST action、validation、session、CSRF、SSEを再利用でき、SPAのようにbrowser専用JSON APIを最初から二重化しなくてよい。一方でGo props + React componentの二重構造、asset build/manifest、client state semantics、markdown parity、実ブラウザ検証依存は無視できない。
+- **zatudanでInertiaを再評価する条件は限定する**: collaborative editorやoffline queueのような高度なclient stateがproduct要件になる、frameworkがFS-backed Vite buildとgzip付きproduction asset servingを提供する、React componentのfast verification loopができる、のいずれかが満たされた場合に限る。現時点でdiscussions/labels/pullsへcoverageを広げても評価上の新情報は少ない。
+- **deployment上の未解決はupstream課題として扱い、repo独自のembed複製は作らない**: `public/build` のasset bytesだけでなくmanifest/tag/version resolutionがdisk前提なので、single binary化はframeworkのFS-backed Vite buildとして扱う。runtime temporary directoryへの展開やzatudan独自manifest parserは採用しない。
