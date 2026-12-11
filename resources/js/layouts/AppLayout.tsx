@@ -8,9 +8,9 @@ export function AppLayout({ children, workspace }: { children: ReactNode; worksp
     const shared = useSharedProps();
     const messages = shared.messages;
     const currentPath = window.location.pathname + window.location.search;
-    const loginURL = `${shared.urls.login}?next=${encodeURIComponent(currentPath)}`;
-    const registerURL = `${shared.urls.register}?next=${encodeURIComponent(currentPath)}`;
-    const localeURL = `${shared.urls.locale}?lang=${shared.locale === 'en' ? 'ja' : 'en'}`;
+    const loginURL = `${shared.appUrls.login}?next=${encodeURIComponent(currentPath)}`;
+    const registerURL = `${shared.appUrls.register}?next=${encodeURIComponent(currentPath)}`;
+    const localeURL = `${shared.appUrls.locale}?lang=${shared.locale === 'en' ? 'ja' : 'en'}`;
 
     return (
         <>
@@ -20,7 +20,7 @@ export function AppLayout({ children, workspace }: { children: ReactNode; worksp
             <header className="site-header">
                 <div className="header-bar">
                     <div className="container header-inner">
-                        <a className="site-title" href={workspace ? workspace.urls.issues : shared.urls.home}>
+                        <a className="site-title" href={workspace ? workspace.urls.issues : shared.appUrls.home}>
                             Zatudan
                         </a>
                         <nav className="site-nav" aria-label={text(messages, 'LayoutNavMain')}>
@@ -33,7 +33,7 @@ export function AppLayout({ children, workspace }: { children: ReactNode; worksp
                                     <a href={workspace.urls.labels}>{text(messages, 'LayoutNavLabels')}</a>
                                 </>
                             )}
-                            <a href={shared.urls.workspaces}>{text(messages, 'LayoutNavWorkspaces')}</a>
+                            <a href={shared.appUrls.workspaces}>{text(messages, 'LayoutNavWorkspaces')}</a>
                             {workspace && (
                                 <Link className="btn" href={workspace.urls.issueCreate}>
                                     {text(messages, 'LayoutNavNewIssue')}
@@ -42,7 +42,7 @@ export function AppLayout({ children, workspace }: { children: ReactNode; worksp
                             {shared.auth.user ? (
                                 <>
                                     <span className="user-handle">@{shared.auth.user.name}</span>
-                                    <form method="post" action={shared.urls.logout} className="inline-form">
+                                    <form method="post" action={shared.appUrls.logout} className="inline-form">
                                         <input type="hidden" name="_token" value={shared.csrfToken} />
                                         <button type="submit" className="btn btn-quiet">
                                             {text(messages, 'LayoutNavLogout')}

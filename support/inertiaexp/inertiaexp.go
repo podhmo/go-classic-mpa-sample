@@ -65,7 +65,7 @@ func Share(r *lweb.Request) (inertia.Props, error) {
 	return inertia.Props{
 		"locale":    lang,
 		"auth":      map[string]any{"user": user},
-		"urls":      paths,
+		"appUrls":   paths,
 		"csrfToken": csrfToken,
 		"messages": MessageMap(lang,
 			"AppName",

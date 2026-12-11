@@ -10,7 +10,7 @@ export type SharedProps = {
     auth: {
         user: SharedUser | null;
     };
-    urls: {
+    appUrls: {
         home: string;
         workspaces: string;
         login: string;
