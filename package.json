@@ -6,6 +6,7 @@
         "build": "vp build",
         "types:check": "tsc --noEmit",
         "test:components": "vitest run",
+        "test:components:update": "vitest run -u",
         "check": "vp check",
         "check:fix": "vp check --fix"
     },

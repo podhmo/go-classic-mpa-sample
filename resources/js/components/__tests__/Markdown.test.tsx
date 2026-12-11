@@ -1,11 +1,12 @@
 import { expect, it } from 'vitest';
 import { render } from 'vitest-browser-react';
 
+import '../../../static/app.css';
 import { IssueMarkdown } from '../Markdown';
 
 function renderMarkdown(source: string) {
     return render(
-        <div className="markdown-body">
+        <div className="markdown-body" style={{ width: 320, padding: 16, background: 'white' }}>
             <IssueMarkdown source={source} issueURLTemplate="/w/default/issues/__ID__" />
         </div>,
     );
@@ -61,4 +62,17 @@ it('renders github-style alert icons', async () => {
     const icon = document.querySelector('.markdown-alert-warning .markdown-alert-title svg');
     expect(icon?.getAttribute('class')).toContain('markdown-icon-warning');
     expect(icon?.getAttribute('aria-hidden')).toBe('true');
+});
+
+it('matches the markdown visual reference', async () => {
+    await renderMarkdown(
+        '**bold** #12 www.example.com\nuser@example.com\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n> [!WARNING]\n> careful',
+    );
+
+    const body = document.querySelector<HTMLElement>('.markdown-body');
+    expect(body).not.toBeNull();
+    await expect.element(body).toMatchScreenshot('markdown-visual', {
+        comparatorName: 'pixelmatch',
+        comparatorOptions: { allowedMismatchedPixelRatio: 0.01 },
+    });
 });
