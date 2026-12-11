@@ -80,7 +80,7 @@ frameworkの `urls.Route` はhome routeをtrailing slashなしのabsolute root�
 
 pageごとの `pageMessages` はGo側で手動列挙するため、Reactだけが使うkeyを落としやすい。実際に `Issues/Index.tsx` の `IssuesFilterAria` だけ漏れており、search formのaria-labelがraw keyへfallbackしていた。修正後はfeature testで `pageMessages.IssuesFilterAria` をassertし、実ブラウザでは英語 `Filter issues` / 日本語 `イシューを絞り込み` のaria-labelを確認した。
 
-2026-12-11には、このad hoc auditを `TestInertiaMessageCatalogCoversReactReferences` へ移した。testはpage TSXの `text(messages, ...)` からliteral/ternary keyをregex抽出し、既知の `Tab${status...}` だけ明示展開して、representative page responseの `messages` / `pageMessages` にkeyがあることを確認する。shared layoutと `MarkdownEditor` のkeyは `/login` responseのshared `messages` に対して確認する。実装コストは小さいが、あくまで近似監査である。React component dependency graph、importされた子component固有key、任意のdynamic template keyまでは追っていない。新しいdynamic keyを足す時はtest側の展開も更新する必要がある。
+2026-12-11には、このad hoc auditを `TestInertiaMessageCatalogCoversReactReferences` へ移した。testはpage TSXの `text(messages, ...)` からliteral/ternary keyをregex抽出し、既知の `Tab${status...}` だけ明示展開して、representative page responseの `messages` / `pageMessages` にkeyがあることを確認する。shared layoutと `MarkdownEditor` のkeyは `/login` responseのshared `messages` に対して確認する。2026-12-12には静的なlocal import/exportを辿る小さいdependency graph extractionを足し、pageがimportする子componentやshared componentのtransitive dependencyにある `text(messages, ...)` も同じrepresentative responseへ対して確認するようにした。import解決はextensionlessな `.tsx` / `.ts` / `index.tsx` / `index.ts` だけを追うregex近似であり、dynamic import、TS path alias、実行時 conditional import、任意のdynamic template keyまでは追わない。またruntimeの `mergedMessages` と同じくshared/page側のunionへ対して確認するため、keyの所有者がshared catalogとpage catalogのどちらであるべきかまでは検査しない。新しいdynamic keyを足す時はtest側の展開も更新する必要がある。
 
 ### issue listのfilter/pagination URL
 

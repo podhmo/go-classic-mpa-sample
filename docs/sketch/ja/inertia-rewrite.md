@@ -713,7 +713,7 @@ Inertia実験を「成功した」と言うための最低条件:
 - **draft/state消失**: issue詳細ではpartial reloadをまたぐtextarea draftと `<details>` open state保持を確認した。ただしlocalStorage draftはbrowser内で共有されるため、multi-tab editingでは別tabの投稿成功が同じkeyの保存draftを消す。開いているeditorのin-memory stateは残るが、今後の複雑なformではstate保持を個別確認する必要がある。
 - **asset deployment**: CSR-onlyでも `public/build` が必要なら、現在の単一binary配布哲学と衝突する。gzip/ETag配信はrepo-local handlerで補えたが、manifest/tag/version resolutionを含むsingle binary復帰は未解決である。SSR serverは今回の要件ではない。
 - **storybook喪失**: homemade storybookの高速loopをそのまま使えない。fixed visual referenceとdev-only interactive fixture galleryでrepresentative stateとprocessing lifecycleまで一部は埋められたが、free-form props control、action logging、page fixture indexはない。
-- **i18n/message選択の手動二重化**: 現在のprototypeはGo struct catalogを単一sourceとし、locale解決済みの必要keyだけを `messages` / `pageMessages` としてReactへ送る。TS catalog全体は持たないためgo-spa型のcatalog乖離は避けられる一方、pageごとの必要key列挙がGo/React間で手動二重化になる。実際に `IssuesFilterAria` が漏れ、React fallbackによりaria-labelへraw keyが出た。literal/ternary keyと既知のdynamic Tab keyを対象にした近似coverage testは追加済みだが、component dependency graphや任意template keyまでは追えない。長期的には型付き生成またはコンパイル時解決が必要である。
+- **i18n/message選択の手動二重化**: 現在のprototypeはGo struct catalogを単一sourceとし、locale解決済みの必要keyだけを `messages` / `pageMessages` としてReactへ送る。TS catalog全体は持たないためgo-spa型のcatalog乖離は避けられる一方、pageごとの必要key列挙がGo/React間で手動二重化になる。実際に `IssuesFilterAria` が漏れ、React fallbackによりaria-labelへraw keyが出た。coverage testはliteral/ternary keyと既知のdynamic Tab keyに加え、静的なlocal import/exportを辿って子componentのkeyも見る近似監査へ強化済みだが、dynamic import、TS path alias、任意template key、catalog ownershipまでは追えない。長期的には型付き生成またはコンパイル時解決が必要である。
 
 ## 推奨する最初の合意事項
 
