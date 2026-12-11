@@ -8,7 +8,9 @@ import (
 	"encoding/hex"
 	"mime"
 	"net/http"
+	"os"
 	"path"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -327,15 +329,134 @@ func StaticPaths() []string { return append([]string(nil), staticRouteList...) }
 // StaticHandler serves the embedded public asset routes.
 func StaticHandler() http.Handler { return staticMux }
 
+type buildAsset struct {
+	body        []byte
+	gzipBody    []byte
+	etag        string
+	gzipETag    string
+	contentType string
+	modTime     time.Time
+	size        int64
+}
+
+var buildAssets sync.Map
+
+func buildFilePath(root, name string) (string, bool) {
+	if name == "" || strings.ContainsRune(name, 0) {
+		return "", false
+	}
+	cleaned := path.Clean("/" + name)
+	if cleaned == "/" {
+		return "", false
+	}
+	return filepath.Join(root, filepath.FromSlash(strings.TrimPrefix(cleaned, "/"))), true
+}
+
+// loadBuildAsset caches by file metadata because the experimental build is
+// disk-backed even though its hashed asset filenames are immutable. A local
+// rebuild can therefore replace files without restarting the dev process.
+func loadBuildAsset(root, name string) (*buildAsset, error) {
+	filename, ok := buildFilePath(root, name)
+	if !ok {
+		return nil, os.ErrNotExist
+	}
+	info, err := os.Stat(filename)
+	if err != nil {
+		return nil, err
+	}
+	if info.IsDir() {
+		return nil, os.ErrNotExist
+	}
+	cacheKey := filename
+	if cached, ok := buildAssets.Load(cacheKey); ok {
+		asset := cached.(*buildAsset)
+		if asset.modTime.Equal(info.ModTime()) && asset.size == info.Size() {
+			return asset, nil
+		}
+	}
+	body, err := os.ReadFile(filename)
+	if err != nil {
+		return nil, err
+	}
+	sum := sha256.Sum256(body)
+	var compressed bytes.Buffer
+	zw, err := gzip.NewWriterLevel(&compressed, gzip.BestCompression)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := zw.Write(body); err != nil {
+		return nil, err
+	}
+	if err := zw.Close(); err != nil {
+		return nil, err
+	}
+	gzipSum := sha256.Sum256(compressed.Bytes())
+	contentType := mime.TypeByExtension(path.Ext(name))
+	if contentType == "" {
+		contentType = http.DetectContentType(body)
+	}
+	asset := &buildAsset{
+		body:        body,
+		gzipBody:    compressed.Bytes(),
+		etag:        `"` + hex.EncodeToString(sum[:16]) + `"`,
+		gzipETag:    `"` + hex.EncodeToString(gzipSum[:16]) + `"`,
+		contentType: contentType,
+		modTime:     info.ModTime(),
+		size:        info.Size(),
+	}
+	buildAssets.Store(cacheKey, asset)
+	return asset, nil
+}
+
+func serveBuildAsset(root, name string, immutable bool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		asset, err := loadBuildAsset(root, name)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		body := asset.body
+		etag := asset.etag
+		useGzip := acceptsGzip(r.Header.Get("Accept-Encoding"))
+		if useGzip {
+			body = asset.gzipBody
+			etag = asset.gzipETag
+		}
+		h := w.Header()
+		if immutable {
+			h.Set("Cache-Control", "public, max-age=31536000, immutable")
+		}
+		h.Set("ETag", etag)
+		h.Add("Vary", "Accept-Encoding")
+		if asset.contentType != "" {
+			h.Set("Content-Type", asset.contentType)
+		}
+		if ifNoneMatch(r.Header.Get("If-None-Match"), etag) {
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+		if useGzip {
+			h.Set("Content-Encoding", "gzip")
+		}
+		http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(body))
+	}
+}
+
 // BuildHandler serves the experimental Vite production build. Unlike the
 // embedded classic assets these files are deployment artifacts on disk; the
 // prototype uses them only when ZATUDAN_FRONTEND=inertia is enabled.
 func BuildHandler() http.Handler {
-	files := http.StripPrefix("/build", http.FileServer(http.Dir("public/build")))
+	return buildHandler("public/build")
+}
+
+func buildHandler(root string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if strings.HasPrefix(r.URL.Path, "/build/assets/") {
-			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+		name := strings.TrimPrefix(r.URL.Path, "/build/")
+		if name == r.URL.Path {
+			http.NotFound(w, r)
+			return
 		}
-		files.ServeHTTP(w, r)
+		immutable := strings.HasPrefix(r.URL.Path, "/build/assets/")
+		serveBuildAsset(root, name, immutable).ServeHTTP(w, r)
 	})
 }

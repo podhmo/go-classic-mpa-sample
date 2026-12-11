@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"go.laravel.com/laraveltest"
@@ -249,6 +251,26 @@ func TestInertiaWorkspaceDestroyRedirectsToIndex(t *testing.T) {
 	client.WithHeader("X-Inertia", "true").WithoutRedirects().Post("/w/disposable-inertia/delete", url.Values{}).
 		AssertStatus(http.StatusSeeOther).
 		AssertHeader("Location", "/workspaces")
+}
+
+func TestInertiaBuildAssetRouteUsesGzip(t *testing.T) {
+	t.Setenv("ZATUDAN_FRONTEND", "inertia")
+	t.Chdir("../..")
+	if err := os.MkdirAll(filepath.Join("public", "build", "assets"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	name := "gzip-route-test.js"
+	filename := filepath.Join("public", "build", "assets", name)
+	if err := os.WriteFile(filename, []byte("console.log('gzip route test');\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Remove(filename)
+
+	client := tests.New(t)
+	client.WithHeader("Accept-Encoding", "gzip").Get("/build/assets/"+name).AssertOK().
+		AssertHeader("Content-Encoding", "gzip").
+		AssertHeader("Cache-Control", "public, max-age=31536000, immutable").
+		AssertHeader("Vary", "Accept-Encoding")
 }
 
 func TestInertiaPartialReloadReturnsOnlyRequestedProps(t *testing.T) {
