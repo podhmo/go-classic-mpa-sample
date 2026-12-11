@@ -1,6 +1,7 @@
 import { router, usePage } from '@inertiajs/react';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 
+import { announce } from './announce';
 import type { Messages, SharedProps } from '../types';
 
 export function useSharedProps(): SharedProps {
@@ -36,20 +37,63 @@ export function formatDateTime(value: string, locale: string): string {
 
 const changeEvents = ['new', 'edit', 'status', 'comment', 'delete', 'remove', 'resync'];
 
-export function useEventSourceInvalidation(eventsUrl: string, only: string[]) {
+export type InvalidationDecision = {
+    announce?: string;
+    reload?: boolean;
+    disconnect?: boolean;
+};
+
+export function useEventSourceInvalidation(
+    eventsUrl: string,
+    only: string[],
+    decide?: (event: MessageEvent) => InvalidationDecision | undefined,
+) {
     const onlyKey = only.join('\n');
+    const decideRef = useRef(decide);
+    useEffect(() => {
+        decideRef.current = decide;
+    }, [decide]);
     useEffect(() => {
         if (!eventsUrl) {
             return undefined;
         }
         let source: EventSource | undefined;
         let queued: ReturnType<typeof setTimeout> | undefined;
+        let pendingAnnouncement: string | undefined;
         let lost = false;
         const invalidate = () => {
             clearTimeout(queued);
             queued = setTimeout(() => {
-                router.reload({ only: onlyKey.split('\n') });
+                router.reload({
+                    only: onlyKey.split('\n'),
+                    onSuccess: () => {
+                        if (pendingAnnouncement) announce(pendingAnnouncement);
+                    },
+                    onFinish: () => {
+                        pendingAnnouncement = undefined;
+                    },
+                });
             }, 120);
+        };
+        const disconnect = () => {
+            source?.close();
+            source = undefined;
+        };
+        const handleEvent = (event: MessageEvent) => {
+            const decision = decideRef.current?.(event);
+            if (decision?.disconnect) {
+                disconnect();
+                if (decision.announce) announce(decision.announce);
+                return;
+            }
+            if (decision?.reload === false) {
+                if (decision.announce) announce(decision.announce);
+                return;
+            }
+            if (decision?.announce) {
+                pendingAnnouncement = decision.announce;
+            }
+            invalidate();
         };
         const connect = () => {
             if (source || document.visibilityState === 'hidden') {
@@ -57,7 +101,7 @@ export function useEventSourceInvalidation(eventsUrl: string, only: string[]) {
             }
             source = new EventSource(eventsUrl);
             for (const event of changeEvents) {
-                source.addEventListener(event, invalidate);
+                source.addEventListener(event, handleEvent);
             }
             source.onerror = () => {
                 lost = true;
@@ -68,10 +112,6 @@ export function useEventSourceInvalidation(eventsUrl: string, only: string[]) {
                 }
                 lost = false;
             };
-        };
-        const disconnect = () => {
-            source?.close();
-            source = undefined;
         };
         const onVisibilityChange = () => {
             if (document.visibilityState === 'hidden') {
