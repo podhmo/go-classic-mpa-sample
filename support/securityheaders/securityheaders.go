@@ -2,7 +2,11 @@
 // response header policy.
 package securityheaders
 
-import "net/http"
+import (
+	"net/http"
+	"net/url"
+	"strings"
+)
 
 // contentSecurityPolicy is the enforced CSP for every response. The app
 // serves every byte itself — one stylesheet plus a data: favicon — so the
@@ -46,6 +50,52 @@ const contentSecurityPolicy = "default-src 'none'; " +
 	"base-uri 'none'; " +
 	"form-action 'self'; " +
 	"frame-ancestors 'none'"
+
+// ApplyViteDev writes the standard policy with the narrow allowances needed by
+// Vite's development server. The nonce authorizes framework-generated inline
+// bootstrap scripts; the loopback dev-server origin is still listed because
+// module graph imports and HMR websocket connections are separate resource
+// loads. Call this only when public/hot says that the dev server is running;
+// production responses keep Apply unchanged.
+func ApplyViteDev(h http.Header, nonce, hotURL string) {
+	Apply(h)
+	if hotURL == "" {
+		return
+	}
+
+	policy := contentSecurityPolicy
+	scriptSrc := "script-src 'self'"
+	if nonce != "" {
+		scriptSrc += " 'nonce-" + nonce + "'"
+	}
+	scriptSrc += " " + hotURL
+	policy = strings.Replace(policy, "script-src 'self'", scriptSrc, 1)
+
+	connectSrc := "connect-src 'self' " + hotURL
+	if wsURL := websocketURL(hotURL); wsURL != "" {
+		connectSrc += " " + wsURL
+	}
+	policy = strings.Replace(policy, "connect-src 'self'", connectSrc, 1)
+	policy = strings.Replace(policy, "style-src 'self'", "style-src 'self' "+hotURL, 1)
+
+	h.Set("Content-Security-Policy", policy)
+}
+
+func websocketURL(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return ""
+	}
+	switch u.Scheme {
+	case "http":
+		u.Scheme = "ws"
+	case "https":
+		u.Scheme = "wss"
+	default:
+		return ""
+	}
+	return u.String()
+}
 
 // permissionsPolicy denies powerful features the app never uses; CSP has no
 // directive covering them.
