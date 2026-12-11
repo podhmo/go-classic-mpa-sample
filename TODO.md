@@ -577,4 +577,6 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
 
 - [x] **Inertia build asset serving hardening tests**: `/build`配信はgzip/ETag/immutableまで確認済みだが、cache invalidation、HEAD/range、小さいassetでのgzip効率、symlink/irregular fileなどdeployment artifact固有の端条件は未評価。unit/feature testで現行挙動を固定し、明らかなcorrectness問題だけ最小修正して `inertia-prototype-notes.md` / `inertia-rewrite.md` へ記録する。
 
+- [ ] **Inertia list SSE updated announcement parity**: issue listとworkspace indexではSSE partial reload自体は動くが、classic fragment clientの `Updated.` announcementがない。filter外イベントや無変化resyncで過剰announceしないよう、reload前後の該当props snapshotが変わった時だけpolite live regionへ通知し、実ブラウザで外部変更/無変化/フィルタ外を確認する。
+
 Guides referenced below are in the `modern-web-guidance` catalog (`.agents/skills/modern-web-guidance/`): run `npx -y modern-web-guidance@latest retrieve "<id>"` before implementing. Prefer declarative HTML/CSS; JavaScript is allowed only when its behavior can be verified via the storybook (`docs/ja/decisions.md` "JavaScript 方針") — entries marked **JS** need a `/static/` external file (CSP `script-src 'self'`; inline `<script>` stays blocked). When the first JS file lands, update the "No JavaScript." claim in `layout.html`'s footer.
