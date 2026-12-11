@@ -13,6 +13,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/models"
 	"github.com/podhmo/go-classic-mpa-sample/support/i18n"
 	"github.com/podhmo/go-classic-mpa-sample/support/inertiaexp"
+	"github.com/podhmo/go-classic-mpa-sample/support/moderation"
 	"github.com/podhmo/go-classic-mpa-sample/support/routepath"
 	"github.com/podhmo/go-classic-mpa-sample/support/uimessages"
 	"github.com/podhmo/go-classic-mpa-sample/support/workspace"
@@ -53,16 +54,29 @@ type inertiaIssueDetailProps struct {
 	Labels     []inertiaLabelProps `json:"labels"`
 }
 
+type inertiaCommentURLs struct {
+	Update  string `json:"update"`
+	Destroy string `json:"destroy"`
+	Hide    string `json:"hide"`
+	Unhide  string `json:"unhide"`
+}
+
 type inertiaCommentProps struct {
-	ID               int64      `json:"id"`
-	Body             string     `json:"body"`
-	Version          int64      `json:"version"`
-	CreatedAt        time.Time  `json:"createdAt"`
-	EditedAt         *time.Time `json:"editedAt"`
-	AuthorName       string     `json:"authorName"`
-	Hidden           bool       `json:"hidden"`
-	HiddenReason     string     `json:"hiddenReason"`
-	HiddenReasonText string     `json:"hiddenReasonText"`
+	ID               int64              `json:"id"`
+	Body             string             `json:"body"`
+	Version          int64              `json:"version"`
+	CreatedAt        time.Time          `json:"createdAt"`
+	EditedAt         *time.Time         `json:"editedAt"`
+	AuthorName       string             `json:"authorName"`
+	Hidden           bool               `json:"hidden"`
+	HiddenReason     string             `json:"hiddenReason"`
+	HiddenReasonText string             `json:"hiddenReasonText"`
+	URLs             inertiaCommentURLs `json:"urls"`
+}
+
+type inertiaHideReasonProps struct {
+	Value string `json:"value"`
+	Label string `json:"label"`
 }
 
 func inertiaAuthorName(lang string, user *models.User) string {
@@ -197,10 +211,27 @@ func inertiaIssueDetail(r *lweb.Request, lang string, issue *models.Issue) inert
 	}
 }
 
-func inertiaComment(lang string, comment *models.Comment) inertiaCommentProps {
+func inertiaComment(r *lweb.Request, lang string, ws *models.Workspace, issueID int64, comment *models.Comment) (inertiaCommentProps, error) {
 	reason := ""
 	if comment.HiddenReason != nil {
 		reason = *comment.HiddenReason
+	}
+	params := []any{"workspace", ws, "id", issueID, "cid", comment.ID}
+	updateURL, err := routepath.Path(r, "issues.comments.update", params...)
+	if err != nil {
+		return inertiaCommentProps{}, err
+	}
+	destroyURL, err := routepath.Path(r, "issues.comments.destroy", params...)
+	if err != nil {
+		return inertiaCommentProps{}, err
+	}
+	hideURL, err := routepath.Path(r, "issues.comments.hide", params...)
+	if err != nil {
+		return inertiaCommentProps{}, err
+	}
+	unhideURL, err := routepath.Path(r, "issues.comments.unhide", params...)
+	if err != nil {
+		return inertiaCommentProps{}, err
 	}
 	return inertiaCommentProps{
 		ID:               comment.ID,
@@ -212,7 +243,24 @@ func inertiaComment(lang string, comment *models.Comment) inertiaCommentProps {
 		Hidden:           comment.Hidden(),
 		HiddenReason:     reason,
 		HiddenReasonText: uimessages.HideReasonLabelFor(lang, reason),
+		URLs: inertiaCommentURLs{
+			Update:  updateURL,
+			Destroy: destroyURL,
+			Hide:    hideURL,
+			Unhide:  unhideURL,
+		},
+	}, nil
+}
+
+func inertiaHideReasons(lang string) []inertiaHideReasonProps {
+	reasons := make([]inertiaHideReasonProps, 0, len(moderation.HideReasons))
+	for _, reason := range moderation.HideReasons {
+		reasons = append(reasons, inertiaHideReasonProps{
+			Value: reason,
+			Label: uimessages.HideReasonLabelFor(lang, reason),
+		})
 	}
+	return reasons
 }
 
 func ShowInertia(r *lweb.Request) *lweb.Response {
@@ -223,7 +271,11 @@ func ShowInertia(r *lweb.Request) *lweb.Response {
 	lang := inertiaLang(r)
 	comments := make([]inertiaCommentProps, 0, len(page.Comments))
 	for _, comment := range page.Comments {
-		comments = append(comments, inertiaComment(lang, comment))
+		item, err := inertiaComment(r, lang, page.Workspace, page.Issue.ID, comment)
+		if err != nil {
+			return lweb.Fail(err)
+		}
+		comments = append(comments, item)
 	}
 
 	indexURL, err := routepath.Path(r, "issues.index", "workspace", page.Workspace)
@@ -262,9 +314,14 @@ func ShowInertia(r *lweb.Request) *lweb.Response {
 
 	head.Merge(r, head.Head{Title: fmt.Sprintf("#%d %s", page.Issue.ID, page.Issue.Title)})
 	return inertia.Render("Issues/Show", inertia.Props{
-		"workspace": inertiaWorkspace(r, page.Workspace),
-		"issue":     inertiaIssueDetail(r, lang, page.Issue),
-		"comments":  comments,
+		"workspace":   inertiaWorkspace(r, page.Workspace),
+		"issue":       inertiaIssueDetail(r, lang, page.Issue),
+		"comments":    comments,
+		"hideReasons": inertiaHideReasons(lang),
+		"nouns": map[string]string{
+			"comment":      uimessages.NounFor(lang, "comment"),
+			"commentTitle": uimessages.NounTitleFor(lang, "comment"),
+		},
 		"urls": map[string]string{
 			"index":            indexURL,
 			"edit":             editURL,
@@ -277,11 +334,13 @@ func ShowInertia(r *lweb.Request) *lweb.Response {
 		},
 		"pageMessages": inertiaexp.MessageMap(lang,
 			"BreadcrumbAria", "LayoutNavIssues", "StatusOpen", "StatusClosed", "NoDescription",
-			"BtnEdit", "IssueClose", "IssueReopen", "CopyMarkdown", "BtnDelete", "BtnCancel",
+			"BtnEdit", "IssueClose", "IssueReopen", "CopyMarkdown", "BtnDelete", "BtnCancel", "BtnSaveChanges",
 			"CommentsHeading", "CommentsEmpty", "CommentFormLabel", "BodyRequired", "MarkdownHint",
 			"PostingAs", "PostingAnonPre", "LoginLink", "PostingAnonTail", "BtnComment",
 			"Commented", "Edited", "MetaOpenedBy", "MetaLastUpdated", "BackToTop", "BackToTopAria",
-			"MarkedAs", "ShowNoun",
+			"MarkedAs", "ShowNoun", "ActHide", "ActUnhide", "AriaEditNoun", "AriaHideNoun", "AriaUnhideNoun",
+			"AriaDeleteNoun", "HideReasonLabel", "HideSelect", "HideNounSubmit", "DeleteNounConfirm",
+			"DeleteNounWarn", "BtnDeleteNoun", "EditComment", "DeleteComment", "JSVersionConflict",
 		),
 	})
 }
