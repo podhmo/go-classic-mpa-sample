@@ -449,7 +449,7 @@ deploy順序も無視できない。productionではframeworkのVite manifest ca
 - zatudanでは `public/build` が自動では配信されない。classic fallbackが未知pathを握るため、`/build/{path...}` を明示routeとして登録する必要があった。これはframework skeletonそのままの前提と違う、hybrid app固有の配線である。
 - asset version mismatch時は `409` + `X-Inertia-Location` になりfull reloadへ戻る。manifest hashだけを変えたdeploy restart simulationでも、stale pageからのlink clickが409後200のfull reloadへ回復し、new versionのReact pageがconsole/CSP errorなしで描画された。これは期待どおりの自己修復だが、buildとserver restartがずれるdeploy手順では一時的に見えやすい。
 - binary単体deployの実験では、`public/build` 不在でもInertia pageのinitial response自体は200で返り、headに `<!-- Vite manifest not found -->` が出るだけだった。CSR-onlyなので実際にはReactが起動しないinert pageであり、HTTP statusだけではdeploy失敗を検出できない。`public/build` を添えたartifact bundleではasset 200とmanifest versionを確認できた。
-- `/build` assetはrepo-local handlerでgzip/encoding別ETag/`Vary`/immutable cacheを付けられる。entry bundleはidentity 358,653 bytes、gzip 109,767 bytesで約69%減り、conditional requestの304とencoding跨ぎのfalse 304回避を実サーバで確認した。これでdirect binary deployment時のasset transfer差はほぼ解消したが、manifest/tag/version resolutionはdisk前提のままなのでsingle binary問題は解けない。
+- `/build` assetはrepo-local handlerでgzip/encoding別ETag/`Vary`/immutable cacheを付けられる。root escape/symlink escape/non-regular fileは `os.Root` とregular file checkで404へ落とし、gzipはidentityより小さい時だけ使う。HEAD/byte range、same-size rebuildのmetadata cache invalidationもtestで固定した。entry bundleはidentity 359,024 bytes、gzip 109,936 bytesで約69%減り、conditional requestの304とencoding跨ぎのfalse 304回避を実サーバで確認した。これでdirect binary deployment時のasset transfer差はほぼ解消したが、manifest/tag/version resolutionはdisk前提のままなのでsingle binary問題は解けない。
 - shared propsで匿名userをtyped nil mapに入れた初版は `{}` としてserializeされ、client側でtruthyに見えた。`nil interface` として返す必要がある。小さいが実際に踏んだGo/Inertia境界の罠である。
 - classic templateのpending validation messageをReact側へそのまま写すと、comment成功後のreset済みformまで「Body is required」が出ているように見えた。Reactではserver `errors`がある時だけerror textを出し、submit前のbrowser validationへFallback textを混ぜないほうがよい。
 - page propsとshared propsが同じkeyを持つとpage側がshared側を置き換える。初版は両方 `urls` で、layoutのlogin/register/localeリンクが `undefined?next=...` になった。layout共通URLは `appUrls` へ分けるのが正しい。
@@ -691,7 +691,7 @@ seedデータ上のpayloadも参考になった。local measurementなので速�
 
 ## acceptance criteria
 
-2026-12-11のprototype時点では、1〜6はseedデータ上の実ブラウザ確認済み、7は代表testと実ブラウザ検証で確認済み、8〜9は文書化済みである。4はhidden tab自体のE2Eでも詳細comment/list issueのresyncを確認した。2はissue listのfilter/status/sort/label/pagination matrixで、Inertia XHR遷移、Back/Forward、direct reload、label付きpager URLの保持まで確認した。7には `TestInertiaIssuePages` などの代表testに加え、auth/workspace validation、comment error bag、`ReloadOnly` partial reload、middleware scope exclusion、CSRF mismatch redirect-back/localization/non-Inertia 403、`/build` asset gzip route、React message key coverage、issue list pager URL filter保持のtestを追加済みである。
+2026-12-11のprototype時点では、1〜6はseedデータ上の実ブラウザ確認済み、7は代表testと実ブラウザ検証で確認済み、8〜9は文書化済みである。4はhidden tab自体のE2Eでも詳細comment/list issueのresyncを確認した。2はissue listのfilter/status/sort/label/pagination matrixで、Inertia XHR遷移、Back/Forward、direct reload、label付きpager URLの保持まで確認した。7には `TestInertiaIssuePages` などの代表testに加え、auth/workspace validation、comment error bag、`ReloadOnly` partial reload、middleware scope exclusion、CSRF mismatch redirect-back/localization/non-Inertia 403、`/build` asset gzip/route hardening、React message key coverage、issue list pager URL filter保持のtestを追加済みである。
 
 Inertia実験を「成功した」と言うための最低条件:
 
