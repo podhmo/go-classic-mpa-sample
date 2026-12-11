@@ -1,0 +1,62 @@
+import { expect, it } from 'vitest';
+import { render } from 'vitest-browser-react';
+
+import { IssueMarkdown } from '../Markdown';
+
+function renderMarkdown(source: string) {
+    return render(
+        <div className="markdown-body">
+            <IssueMarkdown source={source} issueURLTemplate="/w/default/issues/__ID__" />
+        </div>,
+    );
+}
+
+it('links www URLs and email addresses like goldmark', async () => {
+    await renderMarkdown('www.example.com and user@example.com');
+
+    expect(document.querySelector<HTMLAnchorElement>('a[href="http://www.example.com"]')?.textContent).toBe(
+        'www.example.com',
+    );
+    expect(document.querySelector<HTMLAnchorElement>('a[href="mailto:user@example.com"]')?.textContent).toBe(
+        'user@example.com',
+    );
+});
+
+it('matches goldmark autolink boundaries and nesting rules', async () => {
+    await renderMarkdown('see www.example.com. **www.example.com** `www.example.com` [www.example.com](https://example.com)');
+
+    const links = [...document.querySelectorAll<HTMLAnchorElement>('a')];
+    expect(links.map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
+        ['www.example.com', 'http://www.example.com'],
+        ['www.example.com', 'http://www.example.com'],
+        ['www.example.com', 'https://example.com'],
+    ]);
+    expect(document.querySelector('strong a')).not.toBeNull();
+    expect(document.querySelector('code a')).toBeNull();
+});
+
+it('does not link www text in the middle of a word', async () => {
+    await renderMarkdown('xwww.example.com a.user@example.com');
+
+    expect(document.querySelector('a[href^="http://xwww"]')).toBeNull();
+    expect(document.querySelector<HTMLAnchorElement>('a[href="mailto:a.user@example.com"]')?.textContent).toBe(
+        'a.user@example.com',
+    );
+});
+
+it('omits raw html while keeping ordinary text', async () => {
+    await renderMarkdown('before <b>bold</b> after\n\n<div>\nhidden\n</div>');
+
+    const body = document.querySelector('.markdown-body');
+    expect(body?.textContent).toContain('before bold after');
+    expect(body?.textContent).not.toContain('hidden');
+    expect(body?.querySelector('b')).toBeNull();
+});
+
+it('renders github-style alert icons', async () => {
+    await renderMarkdown('> [!WARNING]\n> careful');
+
+    const icon = document.querySelector('.markdown-alert-warning .markdown-alert-title svg');
+    expect(icon?.getAttribute('class')).toContain('markdown-icon-warning');
+    expect(icon?.getAttribute('aria-hidden')).toBe('true');
+});
