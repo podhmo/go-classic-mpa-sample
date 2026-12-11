@@ -12,6 +12,8 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
 
 ## To Be Implemented
 
+- [ ] **Inertia build asset gzip配信の評価**: `/build/assets` のimmutable JS assetを `Accept-Encoding: gzip` へ対応させ、ETag/Vary/304/cache correctnessとpayload削減をfeature testと実サーバで確認する。single binary未解決とは分けて `inertia-prototype-notes.md` / `inertia-rewrite.md` へ記録する。
+
 - [x] **Inertia processing fixture harnessの評価**: `fixtures.html` のpending-static限界に対し、Vite dev server専用のdelayed endpointかrouter/form harnessでsubmit→processing→completion/validation errorの動的遷移を再現できるか試す。必要なprotocol response、console error、実用性を `inertia-prototype-notes.md` / `inertia-rewrite.md` へ記録する。
 
 - [x] **Inertia fixture galleryのstorybook-lite拡張評価**: `fixtures.html` にvariant切替とerror/empty/pendingなどの代表stateを追加し、props controlなしの小さい仕組みでhomemade storybook不足分をどこまで埋められるか評価する。実装コストと残る限界を `inertia-prototype-notes.md` / `inertia-rewrite.md` へ記録する。
