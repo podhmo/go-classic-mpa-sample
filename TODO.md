@@ -12,14 +12,14 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
 
 ## To Be Implemented
 
-- [-] **Inertia CSR prototype**: `docs/sketch/ja/inertia-rewrite.md` のCSR-only方針を、startup flagで切り替えられる実験prototypeとして検証する。目的はproduction同等の全面移行ではなく、server-driven props/forms/partial reloadとclient markdownの実際の摩擦を測ること。
+- [x] **Inertia CSR prototype**: `docs/sketch/ja/inertia-rewrite.md` のCSR-only方針を、startup flagで切り替えられる実験prototypeとして検証する。目的はproduction同等の全面移行ではなく、server-driven props/forms/partial reloadとclient markdownの実際の摩擦を測ること。
   - [x] **frontend build/bootstrap**: Vite + React + Inertiaの最小build配線、`resources/views/app.html`、`resources/js/app.tsx`、typecheck/build commandを追加する。
   - [x] **shared props/layout**: auth user、locale、共通URL、flash/error propsをInertia middlewareへ載せ、React layoutでnavigation/headerを表示する。
   - [x] **issues read vertical slice**: issue一覧（filter/pagination/labels）と詳細（body/comments/meta）を`inertia.Render`へ移し、server生成URL propsで画面遷移する。
   - [x] **issues mutation vertical slice**: issue作成/編集/status更新/comment投稿をInertia form POSTへつなぎ、validation redirect-backとPRG redirectを確認する。
   - [x] **client markdown prototype**: `@tanstack/markdown`でissue/comment bodyを描画し、`#N` issue referenceとhard wrap extensionのparityを確認する。
   - [x] **SSE invalidation prototype**: 既存SSE endpointを残し、fragment fetchではなくInertia partial reload/reloadでlist/detailを更新する。
-  - [ ] **prototype evaluation**: 実装中に判明したずれを`docs/sketch/ja/inertia-rewrite.md`へ反映し、次に進む範囲とやめどきを記録する。
+  - [x] **prototype evaluation**: 実装中に判明したずれを`docs/sketch/ja/inertia-rewrite.md`へ反映し、次に進む範囲とやめどきを記録する。
 
 - [x] **seed sibling batch ownership**: demo seedingで同一parent配下のhomogeneous child rows（issue comments、discussion threads/replies）を `CreateManyRelated` へ寄せ、cross-table insert groupingとfixture timestamp/ID contractの境界をdecisions/sketchへ記録する。
 - [x] **id oldest ordering vocabulary**: production queryでid昇順が「最も古いrowを選ぶ」意味を持つseed workspace fallbackとlabel duplicate tiebreakを `Oldest("id")` へ寄せ、単なるdeterministic/test orderingとの境界をdecisions/sketchへ記録する。
