@@ -310,3 +310,54 @@ func TestBuildAssetsDoNotUseGzipWhenItGrowsTinyFiles(t *testing.T) {
 		t.Fatalf("tiny asset body = %q", resp.Body.String())
 	}
 }
+
+func TestBuildAssetsPinSymlinkedReleaseUntilRestart(t *testing.T) {
+	base := t.TempDir()
+	release1 := filepath.Join(base, "release-1")
+	release2 := filepath.Join(base, "release-2")
+	for _, release := range []string{release1, release2} {
+		if err := os.Mkdir(release, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(release1, "manifest.json"), []byte(`{"release":1}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(release2, "manifest.json"), []byte(`{"release":2}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	current := filepath.Join(base, "current")
+	if err := os.Symlink(release1, current); err != nil {
+		t.Fatal(err)
+	}
+
+	readManifest := func(handler http.Handler) string {
+		req := httptest.NewRequest(http.MethodGet, "/build/manifest.json", nil)
+		req.Header.Set("Accept-Encoding", "identity")
+		resp := httptest.NewRecorder()
+		handler.ServeHTTP(resp, req)
+		if resp.Code != http.StatusOK {
+			t.Fatalf("manifest status = %d, want 200", resp.Code)
+		}
+		return resp.Body.String()
+	}
+
+	handler := buildHandler(current)
+	if body := readManifest(handler); !strings.Contains(body, `"release":1`) {
+		t.Fatalf("initial manifest = %q", body)
+	}
+
+	next := filepath.Join(base, "current-next")
+	if err := os.Symlink(release2, next); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(next, current); err != nil {
+		t.Fatal(err)
+	}
+	if body := readManifest(handler); !strings.Contains(body, `"release":1`) {
+		t.Fatalf("long-lived handler manifest after symlink swap = %q, want pinned release 1", body)
+	}
+	if body := readManifest(buildHandler(current)); !strings.Contains(body, `"release":2`) {
+		t.Fatalf("restarted handler manifest after symlink swap = %q, want release 2", body)
+	}
+}
