@@ -1,10 +1,17 @@
 package feature_test
 
 import (
+	"fmt"
+	"net/http"
+	"net/url"
 	"testing"
 
 	"go.laravel.com/laraveltest"
 
+	"github.com/podhmo/go-classic-mpa-sample/actions"
+	"github.com/podhmo/go-classic-mpa-sample/database/factories"
+	"github.com/podhmo/go-classic-mpa-sample/models"
+	"github.com/podhmo/go-classic-mpa-sample/support/uimessages"
 	"github.com/podhmo/go-classic-mpa-sample/tests"
 )
 
@@ -31,4 +38,35 @@ func TestInertiaIssuePages(t *testing.T) {
 	client.Get("/w/default/issues/new").AssertOK().
 		AssertInertia("Issues/Form").
 		AssertProp("workspace.slug", "default")
+}
+
+func TestInertiaCommentVersionConflictUsesFormErrorBag(t *testing.T) {
+	t.Setenv("ZATUDAN_FRONTEND", "inertia")
+	client := tests.New(t)
+	ws := workspaceBySlug(t, client.Context(), "default")
+	issue := client.Create(factories.Issue.For("workspace", ws), func(issue *models.Issue) {
+		issue.Title = "inertia comment conflict"
+		issue.Body = "body"
+	})
+	comment, err := actions.CreateComment(client.Context(), issue.ID, "before", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := actions.UpdateComment(client.Context(), issue.ID, comment.ID, "concurrent body", comment.Version); err != nil {
+		t.Fatal(err)
+	}
+
+	detailURL := fmt.Sprintf("/w/default/issues/%d", issue.ID)
+	editURL := fmt.Sprintf("%s/comments/%d/edit", detailURL, comment.ID)
+	bag := fmt.Sprintf("comment-edit-%d", comment.ID)
+	inertiaClient := client.WithHeader("X-Inertia", "true")
+	inertiaClient.WithoutRedirects().Post(editURL, url.Values{
+		"_form":   {bag},
+		"body":    {"stale body"},
+		"version": {fmt.Sprint(comment.Version)},
+	}).AssertStatus(http.StatusFound).AssertHeader("Location", detailURL)
+
+	client.Get(detailURL).AssertOK().
+		AssertInertia("Issues/Show").
+		AssertProp("errors."+bag+".body", uimessages.MessageText("en", "JSVersionConflict"))
 }

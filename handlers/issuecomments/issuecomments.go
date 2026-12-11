@@ -13,6 +13,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/support/comments"
 	"github.com/podhmo/go-classic-mpa-sample/support/draft"
 	"github.com/podhmo/go-classic-mpa-sample/support/i18n"
+	"github.com/podhmo/go-classic-mpa-sample/support/inertiaexp"
 	"github.com/podhmo/go-classic-mpa-sample/support/issueload"
 	"github.com/podhmo/go-classic-mpa-sample/support/layout"
 	"github.com/podhmo/go-classic-mpa-sample/support/partial"
@@ -139,6 +140,15 @@ func Update(r *lweb.Request) *lweb.Response {
 	}
 	if err := actions.UpdateComment(r, page.Issue.ID, page.Comment.ID, form.Body, form.Version); err != nil {
 		if errors.Is(err, actions.ErrVersionConflict) {
+			if inertiaexp.IsVisit(r) {
+				detailURL, err := routepath.Path(r, "issues.show", "workspace", page.Workspace, "id", page.Issue.ID)
+				if err != nil {
+					return lweb.Fail(err)
+				}
+				return lweb.Redirect(detailURL).
+					WithError("body", uimessages.MessageText(lang, "JSVersionConflict")).
+					WithInput()
+			}
 			return lweb.Abort(http.StatusConflict)
 		}
 		return workspace.Error(err)

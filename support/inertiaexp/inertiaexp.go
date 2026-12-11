@@ -26,6 +26,13 @@ func Middleware() inertia.Middleware {
 	}
 }
 
+// IsVisit reports an Inertia client visit. Mutation handlers can use it to
+// adapt browser error affordances while keeping the classic endpoint contract
+// for non-Inertia callers.
+func IsVisit(r *lweb.Request) bool {
+	return r.Header.Get("X-Inertia") != ""
+}
+
 func MessageMap(lang string, names ...string) map[string]string {
 	messages := make(map[string]string, len(names))
 	for _, name := range names {
