@@ -185,13 +185,17 @@ dev server利用時だけCSPを緩める。`viteReactRefresh` とdebug modeの `
 
 ### React component browser tests
 
-go-spa版と同じvitest browser-mode patternを最小構成で入れた。`npm run test:components` はsystem Chromeを使うためPlaywright browser downloadは不要で、2026-12-11時点の2 test files / 2 testsは約2.1秒だった。`vite-plus@1.8.0` がvitestとbrowser runner依存の多くを既に持っているため、direct追加は `vitest`、`@vitest/browser-playwright`、`vitest-browser-react`、`playwright` の4件で収まった。app build/checkの `vite.config.ts` とは分けて `vitest.config.ts` を使う。
+go-spa版と同じvitest browser-mode patternを最小構成で入れた。`npm run test:components` はsystem Chromeを使うためPlaywright browser downloadは不要で、初回の2 test files / 2 testsは約2.1秒だった。visual reference追加後の3 test files / 8 testsでも約2.4秒だった。`vite-plus@1.8.0` がvitestとbrowser runner依存の多くを既に持っているため、direct追加は `vitest`、`@vitest/browser-playwright`、`vitest-browser-react`、`playwright` の4件で収まった。app build/checkの `vite.config.ts` とは分けて `vitest.config.ts` を使う。
 
 初回実行で `@tanstack/markdown` 系のdependency optimizationがtest中reloadを起こした。安定させるため `vitest.config.ts` の `optimizeDeps.include` に `@tanstack/markdown/extensions/autolinks`、`@tanstack/markdown/extensions/callouts`、`@tanstack/markdown/react` を列挙する。新しい重い依存をcomponent testへ追加した時も同じ警告を見る。
 
 `ConfirmDialog` はInertia `<Form>` を含むが、non-submitのrender/cancelだけならrouter mockなしで動いた。submitやInertia navigationまで検証する場合はrouter harnessかmodule mockが必要。`MarkdownEditor` は `useSharedProps()` がInertia page contextを要求するため、testでは `../../lib/page` だけmodule mockしてmessage fixtureを返す。previewはmock server endpointではなく、本物の `IssueMarkdown` rendererを通して確認できる。
 
-locatorのaccessible nameはvisible textではなくaria-label優先。例えばPreview tabはvisible textが `Preview` でも `aria-label="Preview Body"` なので、`getByRole('tab', { name: 'Preview Body' })` を使う。component testはfast behavioral loopとしては十分小さいが、visual fixture galleryやCSS regressionを兼ねるものではない。homemade storybookの完全代替にはならない。
+locatorのaccessible nameはvisible textではなくaria-label優先。例えばPreview tabはvisible textが `Preview` でも `aria-label="Preview Body"` なので、`getByRole('tab', { name: 'Preview Body' })` を使う。
+
+visual regressionも同じlaneへ最小導入した。`ConfirmDialog` とrepresentative markdown fixtureで `expect.element(...).toMatchScreenshot()` を使い、reference PNGをtest file横の `__screenshots__/` へcommitする。baseline更新は `npm run test:components:update`、mismatch時のactual/diffは `.vitest/attachments` へ出るので `.vitest/` はignoreする。CSSを見るtestは `resources/static/app.css` をimportしないとunstyledなDOMを撮る。fixture幅はtest iframe内に収める。Vitest browser UIの右側panelまで要素が伸びると、element screenshotにrunner UIが写り込む。今回はmarkdown fixtureを320px幅へ固定し、`allowedMismatchedPixelRatio: 0.001` で連続実行が安定した。
+
+このvisual referenceはfixed fixtureのCSS regressionを小さく検出できるが、interactive gallery、propsを触るUI、page単位のfixture indexを持たない。またpixel tolerance未満の小さな文字差はbehavior assertion側で担保する必要がある。したがってhomemade storybookの完全代替ではないが、「component behavior + minimal visual fixture」のfast loopとしては成立した。
 
 ### Go feature tests
 
