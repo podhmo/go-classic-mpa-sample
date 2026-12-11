@@ -57,14 +57,109 @@ const issueReferences = (issueURLTemplate: string): MarkdownExtension => ({
     },
 });
 
+const htmlBlockTags = new Set([
+    'address',
+    'article',
+    'aside',
+    'base',
+    'basefont',
+    'blockquote',
+    'body',
+    'caption',
+    'center',
+    'col',
+    'colgroup',
+    'dd',
+    'details',
+    'dialog',
+    'dir',
+    'div',
+    'dl',
+    'dt',
+    'fieldset',
+    'figcaption',
+    'figure',
+    'footer',
+    'form',
+    'frame',
+    'frameset',
+    'h1',
+    'h2',
+    'h3',
+    'h4',
+    'h5',
+    'h6',
+    'head',
+    'header',
+    'hr',
+    'html',
+    'iframe',
+    'legend',
+    'li',
+    'link',
+    'main',
+    'menu',
+    'menuitem',
+    'nav',
+    'noframes',
+    'ol',
+    'optgroup',
+    'option',
+    'p',
+    'param',
+    'search',
+    'section',
+    'summary',
+    'table',
+    'tbody',
+    'td',
+    'tfoot',
+    'th',
+    'thead',
+    'title',
+    'tr',
+    'track',
+    'ul',
+]);
+
+function startsHtmlBlock(value: string): boolean {
+    const tag = /^<\/?([A-Za-z][A-Za-z0-9-]*)/.exec(value)?.[1]?.toLowerCase();
+    return tag !== undefined && htmlBlockTags.has(tag);
+}
+
 function stripRawHtmlInlines(nodes: InlineNode[]): InlineNode[] {
-    return nodes.flatMap((node) => {
-        if (node.type === 'inlineHtml') return [];
-        if ('children' in node && ['strong', 'emphasis', 'strike', 'link'].includes(node.type)) {
-            return [{ ...node, children: stripRawHtmlInlines(node.children) }];
+    const result: InlineNode[] = [];
+    let omittingHtmlBlock = false;
+    for (const node of nodes) {
+        if (omittingHtmlBlock) continue;
+        if (node.type === 'inlineHtml') {
+            const previous = result.at(-1);
+            const startsLine =
+                result.length === 0 ||
+                previous?.type === 'break' ||
+                (previous?.type === 'text' && previous.value.endsWith('\n'));
+            if (startsLine && startsHtmlBlock(node.value)) {
+                if (previous?.type === 'break') {
+                    result.pop();
+                } else if (previous?.type === 'text') {
+                    const value = previous.value.replace(/\n$/, '');
+                    if (value) {
+                        result[result.length - 1] = { ...previous, value };
+                    } else {
+                        result.pop();
+                    }
+                }
+                omittingHtmlBlock = true;
+            }
+            continue;
         }
-        return [node];
-    });
+        if ('children' in node && ['strong', 'emphasis', 'strike', 'link'].includes(node.type)) {
+            result.push({ ...node, children: stripRawHtmlInlines(node.children) });
+            continue;
+        }
+        result.push(node);
+    }
+    return result;
 }
 
 function stripRawHtmlBlocks(nodes: BlockNode[]): BlockNode[] {

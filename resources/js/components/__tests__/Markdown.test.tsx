@@ -56,6 +56,26 @@ it('omits raw html while keeping ordinary text', async () => {
     expect(body?.querySelector('b')).toBeNull();
 });
 
+it('omits type-6 html blocks that interrupt a paragraph', async () => {
+    await renderMarkdown('before\n<div>\nhidden\nafter\n\nnext');
+
+    const body = document.querySelector('.markdown-body');
+    expect(body?.textContent).toContain('before');
+    expect(body?.textContent).toContain('next');
+    expect(body?.textContent).not.toContain('hidden');
+    expect(body?.textContent).not.toContain('after');
+    expect(body?.querySelector('br')).toBeNull();
+});
+
+it('keeps inline html line contents that goldmark does not treat as a block', async () => {
+    await renderMarkdown('before\n<span>\nhidden\n\nafter');
+
+    const body = document.querySelector('.markdown-body');
+    expect(body?.textContent).toContain('before');
+    expect(body?.textContent).toContain('hidden');
+    expect(body?.textContent).toContain('after');
+});
+
 it('neutralizes dangerous link schemes with goldmark-like empty link nodes', async () => {
     await renderMarkdown('[x](javascript:alert(1))\n\n![alt](javascript:evil)\n\n[y](data:text/html,hi)');
 
