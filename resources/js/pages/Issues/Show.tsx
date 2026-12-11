@@ -31,6 +31,15 @@ type Props = {
     pageMessages: Messages;
 };
 
+function changeTarget(event: MessageEvent): number | undefined {
+    try {
+        const data = JSON.parse(event.data) as { target?: unknown };
+        return typeof data.target === 'number' ? data.target : undefined;
+    } catch {
+        return undefined;
+    }
+}
+
 async function copyMarkdown(url: string) {
     const response = await fetch(url);
     if (!response.ok) {
@@ -211,8 +220,24 @@ export default function Show({ workspace, issue, comments, hideReasons, nouns, u
     const shared = useSharedProps();
     const deleteIssueDialogRef = useRef<HTMLDialogElement>(null);
     const messages = mergedMessages(shared.messages, pageMessages);
+    const [issueDeleted, setIssueDeleted] = useState(false);
     const commentDraftKey = markdownDraftKey(urls.comments, shared.auth.user?.id ?? null, 'comment-body');
-    useEventSourceInvalidation(urls.events, ['issue', 'comments']);
+    useEventSourceInvalidation(urls.events, ['issue', 'comments'], (event) => {
+        const issueNoun = text(messages, 'JSNounIssue');
+        const target = changeTarget(event);
+        if (event.type === 'delete' && target === issue.id) {
+            setIssueDeleted(true);
+            return { reload: false, disconnect: true };
+        }
+        if (event.type === 'edit' || event.type === 'status') {
+            const entity = issueNoun.charAt(0).toUpperCase() + issueNoun.slice(1);
+            return { announce: text(messages, 'JSEntityUpdated', entity) };
+        }
+        if (event.type === 'comment' && target !== undefined && !comments.some((comment) => comment.id === target)) {
+            return { announce: text(messages, 'JSNewComment') };
+        }
+        return undefined;
+    });
 
     return (
         <AppLayout workspace={workspace}>
@@ -309,6 +334,13 @@ export default function Show({ workspace, issue, comments, hideReasons, nouns, u
                     title={text(messages, 'DialogDeleteIssueT', issue.id)}
                 />
             </article>
+
+            {issueDeleted && (
+                <p className="card" role="alert">
+                    {text(messages, 'JSNounDeleted', text(messages, 'JSNounIssue'))}{' '}
+                    <Link href={urls.index}>{text(messages, 'JSBackTo', text(messages, 'JSListIssues'))}</Link>
+                </p>
+            )}
 
             <section id="comments" className="comments">
                 <h2>
