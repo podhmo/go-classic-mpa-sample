@@ -138,6 +138,14 @@ live regionはReact rootの外にsingletonの `aria-live="polite"` / `aria-atomi
 
 自分のcomment投稿はSSE側のannounceに任せず、Inertia visitのcreate redirectだけ session flash `notice` を乗せる。shared propsの `notice` を `AppLayout` が一度だけannounceし、visualには出さない。これによりfragment redirect後も `Comment posted.` / `コメントを投稿しました。` が読み上げられ、reload後は繰り返さない。`status` はerror用の赤いinline alertなので成功noticeへ流用しない。
 
+### clipboard copy feedback
+
+issue detailの `Copy as markdown` は、classicの `.copy-tip` / `role="status"` feedbackをReact componentで再実装した。`.copy-tip` はopacityで消すだけなのでaccessibility treeに残り、visible feedbackとlive regionを1要素で兼ねられる。feedback中はbuttonをdisableせず、2秒後にstate属性とtextを清める。繰り返し同じmessageを出す時はVoiceOverが読み飛ばさないようno-break spaceを足す。
+
+fetchしたmarkdownのwriteでは、単に `await fetch` 後に `writeText` するとSafari系ではuser activationが切れやすい。そのためClipboard APIが `ClipboardItem` を持つ環境では、click handler内でpromiseを受け取る `ClipboardItem` へfetch promiseを渡す。失敗時だけ通常の `writeText` 経路へ落とし、さらに拒否された場合はdeprecatedな `execCommand("copy")` を最後のfallbackにする。fallbackではtemporary textarea選択でfocusが動くため、失敗しても元のfocusを戻す。
+
+実ブラウザでは英語 `Copied`、日本語 `コピーしました` がvisible tipへ出て約2秒で消え、buttonはenabledのままだった。clipboard read permissionを許可した上で実際のclipboard contentが `# <title>` 始まりのmarkdown exportになったことを確認した。copyはasyncなのでclick直後の同期DOMにはtipが出ず、write解決後にfeedbackが出る。
+
 
 ### auth pages
 

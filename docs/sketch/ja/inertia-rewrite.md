@@ -345,7 +345,7 @@ client-side rendererを正にすると、次が変わる。
 
 - raw HTML: prototypeでは `allowHtml` parser認識 + `omitRawHtml` transformでgoldmark同様にomitする。inline tagはtextを残し、空行区切りblockは内容ごと落ちる。段落直下の空行なし `<div>` だけはTanStackがinline扱いになり、goldmarkのblock interruptionとは差が残る。
 - autolink: custom `looseAutolinks` extensionで代表的な `www.`/emailをlink化する。full GFM autolink conformanceではないが、zatudanの代表corpusではgoldmarkと揃った。
-- alert icon: alert outerをcustom component化し、goldmark-alert相当のSVG pathをtitleへ挿入する。bodyが `markdown-alert-content` に包まれるDOM差だけ残る。
+- alert icon: alert outerをcustom component化し、goldmark-alert相当のSVG pathをtitleへ挿入する。`markdown-alert-content` wrapperはCSS/semantic役割がないのでflattenし、goldmarkと同じbody構造に合わせた。
 - hard wrap / issue refs: custom extensionで再現できるが、nested inlineや既存link、code境界のregression testが必要。
 
 したがって、レビューでの「TanStack Markdownを使って全部client sideにするか」という方向は **CSR-only前提では有力で、この実験ではclient-side renderingを正にする** のがよい。server HTML propsは最終形ではなく、Strangler Fig的な移行期間とparity比較のためだけに残す。
@@ -391,7 +391,7 @@ Inertia 3.11にはlive propsがあるが、framework docsどおりEcho/Reverbの
 | `comment-submit-disabled.js` | `<Form processing>` stateによるdisable |
 | `form-errors.js` | `<Form>` slotの `errors` / `aria-invalid` / `data-error` へ再実装 |
 | `toast.js` / `announcer.js` | singleton polite live region + shared flash `notice` / SSE decisionで再実装。visual toast本体は未移植 |
-| `copy-*.js` / `markdown-export.js` / `diff-collapse.js` 等 | 小さいReact component/hookへ移植 |
+| `copy-*.js` / `markdown-export.js` / `diff-collapse.js` 等 | 小さいReact component/hookへ移植。copy markdownはClipboardItem/fallback付きhelperとvisible live statusで再実装 |
 | Invoker Commands `command`/`commandfor` によるconfirm dialog | Reactでは `<dialog>` stateかbutton eventで再実装。native属性利用はmodern-web-guidanceを再確認 |
 
 `X-Partial` はInertia requestでは送られないため、既存handlerの partial branchはInertia clientからは使われない。混在期間はclassic mode用に残り、全resource移行後に削除できる。
@@ -677,7 +677,7 @@ seedデータ上のpayloadも参考になった。local measurementなので速�
 
 この数字は「Inertiaのほうが常に速い」ことは示さない。initial shellは小さいが、最初の操作までにReact entryとpage chunkを読む必要がある。2回目以降のvisit JSONはclassic full HTMLより小さい一方、classic SSRは既にHTMLを直接描画でき、Speculation RulesとView Transitionsで遷移を滑らかにしている。SSE更新もclassicはhint + fragment GET、Inertiaはhint + partial reloadでrequest数は同じで、今回の例ではpartial reloadのほうが小さいが桁が変わる差ではない。したがってUI応答の優位は「document reloadを避けられる」ことにはあるが、現在のenhanced MPAを置き換えるほど決定的ではなかった。
 
-むしろ実装で効いたのはstate semanticsの違いである。Inertiaでは `<details>` やtextarea draftがpartial reloadをまたいで残る。これは便利だが、version付きinline editではlive propsがhidden versionを更新しないようpinしないとoptimistic concurrencyを壊す。error bag、shared/page propsのkey衝突、old input nil、reset後の `:user-invalid`、fragment付きredirectの409、middleware scopeも個別には小さいが、server-driven formとclient stateの境界を常に意識する必要がある。markdownもcustom extension/componentを足すと代表corpusのparityは取れたが、full GFM autolink、alert DOM shape、空行なしHTML block解釈などの小さい差を個別に許容する判断は残る。
+むしろ実装で効いたのはstate semanticsの違いである。Inertiaでは `<details>` やtextarea draftがpartial reloadをまたいで残る。これは便利だが、version付きinline editではlive propsがhidden versionを更新しないようpinしないとoptimistic concurrencyを壊す。error bag、shared/page propsのkey衝突、old input nil、reset後の `:user-invalid`、fragment付きredirectの409、middleware scopeも個別には小さいが、server-driven formとclient stateの境界を常に意識する必要がある。markdownもcustom extension/componentを足すと代表corpusのparityは取れたが、full GFM autolink、空行なしHTML block解釈、dangerous linkのDOM shapeなどの小さい差を個別に許容する判断は残る。
 
 結論として、**Inertia CSRは技術的には成立するが、現行zatudanのproduction migration先としては採用しない**。理由はReactの表現力不足ではなく、no-JS mutation・single binary・homemade storybook・古典的SSRを固定軸にするこのrepoでは、得られるUI応答差より失う運用・検証・deployment上の単純さが大きいためである。新規にJS必須のReact productをLaravel Go上で作るなら、SPAほどbrowser APIを二重化せずserver validation/PRGを再利用できるInertiaは有力な中間案である。gzip asset自体はrepo-local handlerで小さく補えたが、zatudanへ部分的に採用する場合でも、少なくともFS-backed Vite embed、visual fixtureを含むReact検証基盤、markdown parity方針が先に必要である。CSRF mismatchのInertia向けredirect-back自体はprototypeへ実装済みだが、modern browserではfetch metadataにより実効範囲が限られる点はupstream設計として把握しておく。
 
