@@ -414,7 +414,33 @@ deploymentは大きな論点。framework docsではbuild手順が `npm run build
 - E2E: 実サーバを `-seed` で起動し、playwright-cliで navigation、validation error、SSE update、draft保持、CSP/console errorを確認。
 - React Storybookを入れるかは実験後。まずvitest + fixtureで十分かを見る。
 
+## prototype実施で判明したこと（2026-12-11）
+
+`devin/inertia-csr-prototype` に最小vertical sliceを実装し、`ZATUDAN_FRONTEND=inertia`、`-seed`、production buildの組み合わせで実ブラウザ確認した。現時点の対象は issue list/detail/new/edit、status toggle、comment create、client-side markdown、SSE invalidation。comment edit/hide/delete、issue deleteの本格的なconfirm、Markdown editor/preview、auth/workspace pageは未移行である。
+
+確認できたこと:
+
+- 既存POST/actionを変えずに、issue作成・編集・status toggle・comment投稿がInertia `<Form>` から動いた。`label_id[]` checkbox配列も既存binderへ届いた。
+- validation redirect-backは動いた。空白だけのtitleではserver-side localized errorがfieldへ表示された。一方、完全に空のrequired inputはbrowser-native validationがnetwork前に止める。server validationのtestではこの差を意識する必要がある。
+- fragment付きredirectはInertia visit中に `409` + `X-Inertia-Location` へ変換され、clientは最終的に `#comment-N` 付きURLへ着地した。network上で409が見えるのは異常ではなく、framework protocolどおりである。
+- SSE invalidationは動いた。別processの `zatu issue create --db ...` で作ったissueも、browser側のlistがpartial reloadで更新された。初版hookは常時接続だったため、hidden tabではcloseし、visible復帰時とreconnect時にinvalidateする形へ修正した。
+- `@tanstack/markdown` でhard wrap、`#N` linkification、URL autolink、calloutが表示できた。ただしcorpus testによるclassic rendererとのparity確認はまだである。
+- production buildのsame-origin module assetは現行CSPで動いた。少なくともCSR production経路では、inline JSON `<script type="application/json">` と `/build/assets/*.js` がCSP問題を起こさなかった。Vite dev server/HMR経路は未確認。
+- zatudanでは `public/build` が自動では配信されない。classic fallbackが未知pathを握るため、`/build/{path...}` を明示routeとして登録する必要があった。これはframework skeletonそのままの前提と違う、hybrid app固有の配線である。
+- asset version mismatch時は `409` + `X-Inertia-Location` になりfull reloadへ戻る。これは期待どおりだが、buildとserver restartがずれるdeploy手順では一時的に見えやすい。
+- shared propsで匿名userをtyped nil mapに入れた初版は `{}` としてserializeされ、client側でtruthyに見えた。`nil interface` として返す必要がある。小さいが実際に踏んだGo/Inertia境界の罠である。
+- classic templateのpending validation messageをReact側へそのまま写すと、comment成功後のreset済みformまで「Body is required」が出ているように見えた。Reactではserver `errors`がある時だけerror textを出し、submit前のbrowser validationへFallback textを混ぜないほうがよい。
+
+軌道修正:
+
+- Phase 1のauth/workspacesを先に完了しなくても、issues vertical sliceへ直接入れる。今回のprototypeではこの順序で問題なかった。auth/workspacesはprotocol検証用ではなく、移行coverageを広げる後続taskとして扱う。
+- asset配信は「skeletonでは動くはず」ではなく、zatudanではexplicit `/build` routeが必須。deployment設計でもこの前提を明示する。
+- SSE replacementはfragment fetchよりかなり薄く書ける。一方で、partial reload中のtextarea draftや `<details>` open stateの保持は未検証であり、React reconciliationに暗黙依存せず次の評価対象にする。
+- 現行prototypeではmiddlewareをissue route全体にかけている。mutationのvalidation/errorにも必要だが、fragment/SSE endpointまで含む。今のところ成功経路では問題なかったものの、error response semanticsを本格化する時はGET page/mutationとfragment/SSEのscopeを再整理する。
+
 ## 段階計画
+
+2026-12-11時点のprototypeは、Phase 0とPhase 2の一部（read/create/edit/status/comment create/markdown/SSE）を先に実施済みである。以下は当初の段階を残すが、厳密な直列順ではなく、残件の大きさを示す分類として読む。
 
 ### Phase 0: Inertia shellだけを入れる
 
@@ -584,6 +610,8 @@ func IndexInertia(r *lweb.Request) *lweb.Response {
 `version` はoptimistic concurrency用。server側のsentinel errorや409 semanticsは既存POSTを再利用する限り変えない。draft keyは最初hidden inputで既存server cleanup cookieに合わせ、React側でlocalStorage cleanupを完結できるなら後でserver cookieを削除候補にする。
 
 ## acceptance criteria
+
+2026-12-11のprototype時点では、1〜3はseedデータ上の手動確認済み、4は通常SSE更新を手動確認しhidden/reconnect処理を実装済みだがhidden tab自体のE2Eは未確認、5〜8は一部確認、9は未実施である。7には `TestInertiaIssuePages` として代表testを追加済みだが、validationやpartial reloadまで含む自動testはまだ薄い。
 
 Inertia実験を「成功した」と言うための最低条件:
 
