@@ -4,6 +4,13 @@ import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
     plugins: [react()],
+    optimizeDeps: {
+        include: [
+            '@tanstack/markdown/extensions/autolinks',
+            '@tanstack/markdown/extensions/callouts',
+            '@tanstack/markdown/react',
+        ],
+    },
     test: {
         browser: {
             enabled: true,
