@@ -425,7 +425,7 @@ deploymentは大きな論点。framework docsではbuild手順が `npm run build
 - 既存POST/actionを変えずに、issue作成・編集・status toggle・comment投稿がInertia `<Form>` から動いた。`label_id[]` checkbox配列も既存binderへ届いた。
 - validation redirect-backは動いた。空白だけのtitleではserver-side localized errorがfieldへ表示された。一方、完全に空のrequired inputはbrowser-native validationがnetwork前に止める。server validationのtestではこの差を意識する必要がある。
 - fragment付きredirectはInertia visit中に `409` + `X-Inertia-Location` へ変換され、clientは最終的に `#comment-N` 付きURLへ着地した。network上で409が見えるのは異常ではなく、framework protocolどおりである。
-- SSE invalidationは動いた。別processの `zatu issue create --db ...` で作ったissueも、browser側のlistがpartial reloadで更新された。初版hookは常時接続だったため、hidden tabではcloseし、visible復帰時とreconnect時にinvalidateする形へ修正した。
+- SSE invalidationは動いた。別processの `zatu issue create --db ...` で作ったissueも、browser側のlistがpartial reloadで更新された。初版hookは常時接続だったため、hidden tabではcloseし、visible復帰時とreconnect時にinvalidateする形へ修正した。実際にtabをhiddenへ切り替えるE2Eでも、詳細commentとlistの新issueが復帰時に手動reloadなしで出現し、server log上の `/events` 切断/再接続も確認できた。
 - `@tanstack/markdown` でhard wrap、`#N` linkification、table/task/strike、fenced code escaping、`https://` autolink、calloutが表示できた。代表corpusをgoldmarkと比較し、issue ref直後のhard wrapやcode/link内の`#N`除外もsemantic parityが取れている。残る差は `www.`/email autolink欠落、alert SVG icon欠落、raw HTMLがomitではなくescaped text表示になる点、dangerous link neutralize後のDOM形である。
 - production buildのsame-origin module assetは現行CSPで動いた。少なくともCSR production経路では、inline JSON `<script type="application/json">` と `/build/assets/*.js` がCSP問題を起こさなかった。Vite dev server/HMR経路は未確認。
 - zatudanでは `public/build` が自動では配信されない。classic fallbackが未知pathを握るため、`/build/{path...}` を明示routeとして登録する必要があった。これはframework skeletonそのままの前提と違う、hybrid app固有の配線である。
@@ -445,7 +445,7 @@ deploymentは大きな論点。framework docsではbuild手順が `npm run build
 
 - Phase 1のauth/workspacesを先に完了しなくても、issues vertical sliceへ直接入れる。今回のprototypeではこの順序で問題なかった。auth/workspacesはprotocol検証用ではなく、移行coverageを広げる後続taskとして扱う。
 - asset配信は「skeletonでは動くはず」ではなく、zatudanではexplicit `/build` routeが必須。deployment設計でもこの前提を明示する。
-- SSE replacementはfragment fetchよりかなり薄く書ける。inline edit textareaのdraft保持は確認したが、`<details>` open state保持とhidden tabそのもののE2Eは未検証であり、React reconciliationに暗黙依存せず次の評価対象にする。
+- SSE replacementはfragment fetchよりかなり薄く書ける。hidden tabそのもののE2Eでもresyncでき、partial reload後に `<details>` open stateとcomment draftが保持された。`<details>` はReactが `open` propを制御しないためDOM stateが残る。multi-tabで同じdraft keyを開く場合のlocalStorage共有だけは設計上の留意点として残る。
 - draft restoreはReact localStorageへ置き換えられるが、server cleanup cookieを残すとInertia navigationとfull reloadの両方で破棄を完結できる。完全client化せず、既存server contractを移行期の接着剤として使うほうが小さい。
 - 現行prototypeではmiddlewareをissue route全体にかけている。mutationのvalidation/errorにも必要だが、fragment/SSE endpointまで含む。今のところ成功経路では問題なかったものの、error response semanticsを本格化する時はGET page/mutationとfragment/SSEのscopeを再整理する。
 
@@ -622,7 +622,7 @@ func IndexInertia(r *lweb.Request) *lweb.Response {
 
 ## acceptance criteria
 
-2026-12-11のprototype時点では、1〜3はseedデータ上の実ブラウザ確認済み、4は通常SSE更新とreconnect/resync処理を確認済みだがhidden tab自体のE2Eは未確認、5はeditor/previewと代表corpus差分の確認済み、6は確認済み、7は一部確認、8〜9は未実施である。7には `TestInertiaIssuePages` などの代表testを追加済みだが、validationやpartial reloadまで含む自動testはまだ薄い。
+2026-12-11のprototype時点では、1〜6はseedデータ上の実ブラウザ確認済み、7は一部確認、8〜9は未実施である。4はhidden tab自体のE2Eでも詳細comment/list issueのresyncを確認した。7には `TestInertiaIssuePages` などの代表testを追加済みだが、validationやpartial reloadまで含む自動testはまだ薄い。
 
 Inertia実験を「成功した」と言うための最低条件:
 
@@ -641,7 +641,7 @@ Inertia実験を「成功した」と言うための最低条件:
 - **no-JSとの矛盾**: CSR-onlyなのでInertia modeではno-JS form fallbackは失われる。これは解消するリスクではなく、今回受け入れるtrade-off。classic lineはfallback productではなく比較baselineとして扱い、残すかどうかはPhase 5で別判断とする。
 - **二重実装期間の長さ**: 全resource移行まで classic viewとReact componentを両方維持する必要がある。
 - **markdown parity**: `@tanstack/markdown` + custom extensionでhard wrapと `#N` linkification、table/task/strikeなどのsemantic parityは取れたが、raw HTMLの扱い、`www.`/email autolink、alert iconなどgoldmarkとの差は残る。これらはpreviewだけでなくInertia表示全体の差なので、production移行判断では許容するか拡張で埋めるかを決める必要がある。
-- **draft/state消失**: partial reloadでtextareaや `<details>` のlocal stateを失うと、現行X-Partial版より退化する。
+- **draft/state消失**: issue詳細ではpartial reloadをまたぐtextarea draftと `<details>` open state保持を確認した。ただしlocalStorage draftはbrowser内で共有されるため、multi-tab editingでは別tabの投稿成功が同じkeyの保存draftを消す。開いているeditorのin-memory stateは残るが、今後の複雑なformではstate保持を個別確認する必要がある。
 - **asset deployment**: CSR-onlyでも `public/build` が必要なら、現在の単一binary配布哲学と衝突する。SSR serverは今回の要件ではない。
 - **storybook喪失**: homemade storybookの高速loopをそのまま使えない。
 - **i18n/catalog二重化**: Go struct catalogとTS catalogがずれる。長期的には生成または単一source化が必要。

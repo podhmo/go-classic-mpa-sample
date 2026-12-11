@@ -110,11 +110,12 @@ parityをさらに詰めるなら、優先順位は `www.`/email autolink、raw 
 
 ### SSE invalidation
 
-SSE eventは内容ではなくhintとして扱い、Inertia partial reloadでpropsを取り直す。初版は常時接続だったが、現在はhidden tabでcloseし、visible復帰時とreconnect時にinvalidateする。inline edit textareaのdraft保持は2タブ検証で確認したが、実際のhidden tabを使ったE2Eと `<details>` open state保持はまだ未確認で、React reconciliationへの暗黙依存を前提にしない。
+SSE eventは内容ではなくhintとして扱い、Inertia partial reloadでpropsを取り直す。初版は常時接続だったが、現在はhidden tabでcloseし、visible復帰時とreconnect時にinvalidateする。実際のhidden tabを使うE2Eでは、issue詳細でhidden化中に別tabで投稿したcommentが復帰時に手動reloadなしで出現し、issue listでもhidden化中に作られたissueが復帰時に出現した。server logではhidden化時の `/events` 切断（499）と復帰後の再接続が確認でき、invalidation loopや重複commentはなかった。
+
+このpartial reloadをまたいで、開いていた `<details>`（comment hide menu）と未送信comment draftは保持された。`<details>` はReact propsで `open` を制御していないためreconciliationでDOM stateが残る。draftはlocalStorage復元だけでなく、開いているeditor componentのin-memory stateも残る。ただしlocalStorage draft keyはbrowser内で共有されるため、別tabで同じformを開くとdraftがprefillされ、片方のtabで投稿成功するとlocalStorage上のdraftは消える。開いている他tabのin-memory textは残るので実害は限定的だが、multi-tab editingの意味論としては覚えておく。
 
 ## 未検証・残件
 
-- hidden tabそのもののE2E
 - auth/workspace pagesのInertia化
 - validation/partial reloadを含むGo feature testの厚み
 - `public/build` を必要とするdeployment、embed化、単一binary復帰の是非
