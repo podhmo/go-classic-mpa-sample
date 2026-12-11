@@ -921,3 +921,10 @@ go-spa-sample#23 で修正された SPA 側の comment mutation regression を M
 - **help は階層ごとに役割を分ける**: トップレベルは command group・backend 選択・agent coordination の入口、group help は resource の使い分けと典型 flow、leaf help は usage/flags に加えて `leafHelpExtras` の summary/examples/notes を出す。flag 一覧は引き続き `flag.PrintDefaults` を唯一のソースにし、詳細な運用知識は skill に置く。
 - **issue/discussion の使い分けを CLI メッセージ側にも持たせる**: issue は actionable work、issue comment は progress/handoff log、discussion は open question、thread は top-level response、answer mark は resolving thread。skill だけに閉じず、help を読んだエージェントが同じ判断をできるようにする。
 - **leaf の flag parse error も leaf help を出す**: 検証中に `zatu issue edit 1 --state closed` が top-level help を出し、`issue close` へ辿りにくいことが分かった。`parseLeaf` 由来の usage error には pre-render した leaf help を持たせ、`issue edit` の notes で state change は close/reopen だと明示する。
+
+## CSS の support policy・監査 tooling・class 役割（2026-12-12、css-improvement 対応）
+
+- **Baseline newly available の機能は採用しない**: `@layer` や native nesting、`light-dark()` のような widely available 済みの機能は使ってよいが、`@scope` のような newly available の機能は現時点では spike を含めて使わない。`@scope` は他の CSS 構造改善が完了した後に、Baseline status と必要性を再調査する。
+- **CSS audit tooling は常設しない**: dead code audit は監査時の一時 script / `npx` で行い、read-only script の `tools/` 常設や CI 組み込みはしない。raw JSON などの監査生出力はコミットせず、必要時に再生成する。手順の正は `docs/sketch/ja/css-improvement.md` とし、見通しを良くする必要が出たら「頻繁には呼ばない」修飾付きの skill/docs へ切り出す。
+- **stylelint は repo に導入しない**: logical property や specificity の確認には監査時だけ `npx` で使う。継続的な機械検査が必要なものは、stylelint config を持たず `TestStaticCSS` の低コスト invariant として必要なものだけ育てる。
+- **behavior hook は `data-*`、semantic state は class に残す**: JS/test/partial target が使う behavior hook は `data-*` へ寄せ、`diff-ctx` のような意味のある state/structure class は CSS がなくても残してよい。どちらでもない命名残りは markup から消す。

@@ -14,5 +14,13 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
 
 - [x] **zatu agent coordination guide**: `zatudan-agent-guide` skill、階層化された CLI help、共有 DB opt-in 手順、2 cwd での issue/discussion 往復確認を行う。対象は [issue #168](https://github.com/podhmo/go-classic-mpa-sample/issues/168)。CLI/server の既定 DB は cwd の `zatudan.db` のまま維持する。
 - [x] **minigo storybook 更新追従**: 最新の `x/storybook`（fixture generation 等）で全 story / app mount / export が動くことを確認し、古い制限由来の迂回実装や手順を素直な使い方へ整理する。見つかった upstream 側の不足は minigo issue へ返す。
+- [ ] **CSS 構造改善ロードマップ**: `docs/sketch/ja/css-improvement.md` に沿って `internal/web/static/app.css` を段階的に整理する。各段階は `tools/visual-diff.sh update` で baseline を作り、変更後に `check` する小さな PR へ分ける。
+  - [ ] **CSS audit の fixture gap を埋める**: storybook に workspace/auth、pagination 端ページ、markdown editor runtime state などの観測面を足し、coverage が DOM state を見られるようにする。まず coverage matrix のどこを storybook・visual-diff・実ブラウザに分担するかを `css-improvement.md` に沿って固定する。
+  - [ ] **CSS dead code audit の第一回を実行する**: repo には audit tooling を常設せず、監査時の一時 script/`npx` で rendered HTML inventory、dynamic class family safelist、CDP rule usage、visual-diff を組み合わせる。確実な custom property/selector だけを小さく消し、fixture gap と fallback は削除しない。
+  - [ ] **`@layer` を導入する**: 全 rule を `reset` / `base` / `layout` / `components` / `utilities` / `overrides` に分ける。selector/declaration 変更は避け、unlayered 残留と layer 順を確認する。
+  - [ ] **状態/fallback を native nesting へ寄せる**: `.label-badge` `.toast` `.copy-btn` `.nav-menu` などで hover/focus/reduced-motion/`@supports` を component 近くに集約する。1〜2 段までに止め、見た目を変えない。
+  - [ ] **logical properties と design token を整理する**: stylelint `property-layout-mappings` を参考に component 単位で inline/block direction へ直し、shadow/scrim/badge pill の重複を semantic token または共通部へ寄せる。viewport 固定配置と 1px clip は例外判断し、`prefers-color-scheme` fallback の削除可否もここで評価する。
+  - [ ] **CSS invariant test を拡充する**: `TestStaticCSS` に custom property 未定義参照や dynamic class family safelist、layer order などの低コスト invariant を追加する。dead code 検出ではなく regression を防ぐ範囲に留める。
+  - [ ] **`@scope` の採用可否を再調査する**: 他の CSS 構造改善がすべて完了した後に着手する。Baseline status と browser support policy を確認し、policy を満たす場合だけ spike の要否を判断する。現時点では実装しない。
 
 Guides referenced below are in the `modern-web-guidance` catalog (`.agents/skills/modern-web-guidance/`): run `npx -y modern-web-guidance@latest retrieve "<id>"` before implementing. Prefer declarative HTML/CSS; JavaScript is allowed only when its behavior can be verified via the storybook (`docs/ja/decisions.md` "JavaScript 方針") — entries marked **JS** need a `/static/` external file (CSP `script-src 'self'`; inline `<script>` stays blocked). When the first JS file lands, update the "No JavaScript." claim in `layout.html`'s footer.
