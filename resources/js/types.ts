@@ -20,6 +20,7 @@ export type SharedProps = {
     };
     csrfToken: string;
     status: string | null;
+    notice: string | null;
     messages: Messages;
 };
 

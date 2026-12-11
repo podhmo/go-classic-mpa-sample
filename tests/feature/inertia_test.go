@@ -241,6 +241,30 @@ func TestInertiaCommentCreateCleansMarkdownDraft(t *testing.T) {
 	}).AssertStatus(http.StatusSeeOther).AssertCookie("zatudan_draft_posted", draftKey)
 }
 
+func TestInertiaCommentCreateFlashesPoliteNotice(t *testing.T) {
+	t.Setenv("ZATUDAN_FRONTEND", "inertia")
+	client := tests.New(t)
+	ws := workspaceBySlug(t, client.Context(), "default")
+	issue := client.Create(factories.Issue.For("workspace", ws), func(issue *models.Issue) {
+		issue.Title = "inertia comment notice"
+		issue.Body = "body"
+	})
+
+	detailURL := fmt.Sprintf("/w/default/issues/%d", issue.ID)
+	inertiaClient := client.WithHeader("X-Inertia", "true")
+	res := inertiaClient.WithoutRedirects().Post(detailURL+"/comments", url.Values{
+		"body": {"created comment"},
+	}).AssertStatus(http.StatusConflict).AssertHeaderPresent("X-Inertia-Redirect")
+
+	location, err := url.Parse(res.Header.Get("X-Inertia-Redirect"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.Get(location.Path).AssertOK().
+		AssertInertia("Issues/Show").
+		AssertProp("notice", uimessages.MessageText("en", "JSCommentPosted"))
+}
+
 func TestInertiaAuthPages(t *testing.T) {
 	t.Setenv("ZATUDAN_FRONTEND", "inertia")
 	client := tests.New(t)

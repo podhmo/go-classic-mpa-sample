@@ -77,6 +77,10 @@ func Store(r *lweb.Request) *lweb.Response {
 	commentID := comment.ID
 	if !partial.Wants(r) {
 		res := lweb.Redirect(detailURL).WithFragment(fmt.Sprintf("comment-%d", commentID)).WithStatus(http.StatusSeeOther)
+		if inertiaexp.IsVisit(r) {
+			lang := i18n.StateFrom(r.Context()).Lang
+			res.With("notice", uimessages.MessageText(lang, "JSCommentPosted"))
+		}
 		return draft.WithCookie(res, form.DraftKey)
 	}
 

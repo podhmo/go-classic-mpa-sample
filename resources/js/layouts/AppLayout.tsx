@@ -2,6 +2,7 @@ import { Link } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 import { useEffect } from 'react';
 
+import { announce } from '../lib/announce';
 import { clearPostedDraft } from '../lib/draft';
 import { text, useSharedProps } from '../lib/page';
 import type { Workspace } from '../types';
@@ -11,6 +12,9 @@ export function AppLayout({ children, workspace }: { children: ReactNode; worksp
     useEffect(() => {
         clearPostedDraft();
     });
+    useEffect(() => {
+        if (shared.notice) announce(shared.notice);
+    }, [shared.notice]);
     const messages = shared.messages;
     const currentPath = window.location.pathname + window.location.search;
     const loginURL = `${shared.appUrls.login}?next=${encodeURIComponent(currentPath)}`;
