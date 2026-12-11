@@ -96,7 +96,7 @@ issue listのGET filter、status tab、label link、pagerはserver-generated URL
 
 ### fragment付きredirectの409
 
-comment投稿後の `#comment-N` 付きredirectは、Inertia visit中に `409` + `X-Inertia-Location` へ変換される。network logで409が見えても、最終的に正しいfragmentへ着地していればprotocolどおりである。
+comment投稿後の `#comment-N` 付きredirectは、Inertia visit中に `409` + `X-Inertia-Redirect` へ変換される。network logで409が見えても、最終的に正しいfragmentへ着地していればprotocolどおりである。`X-Inertia-Location` はasset version mismatchやexplicit external locationのfull reload用で、fragment redirectとはheaderが違う。
 
 一方、validation errorやversion conflictをinline edit formへ返したい時はfragmentなしredirectを選ぶ。fragment付きredirectはfull reload相当になり、React local state上のopen formやerror bag表示を失いやすい。comment editのversion conflictはissue detailへfragmentなしでredirectし、flashed errorを `comment-edit-{id}` bagへ入れている。issue本体のeditも同じ理由で、Inertia visitではbare 409ではなくedit pageへのfragmentなしredirect-back + `errors.version` + old inputへ変換する。non-Inertia callerは従来どおり409である。
 
@@ -133,6 +133,10 @@ corpus比較は代表的なcaseをgoldmark出力とReact `renderToStaticMarkup`�
 SSE eventは内容ではなくhintとして扱い、Inertia partial reloadでpropsを取り直す。初版は常時接続だったが、現在はhidden tabでcloseし、visible復帰時とreconnect時にinvalidateする。実際のhidden tabを使うE2Eでは、issue詳細でhidden化中に別tabで投稿したcommentが復帰時に手動reloadなしで出現し、issue listでもhidden化中に作られたissueが復帰時に出現した。server logではhidden化時の `/events` 切断（499）と復帰後の再接続が確認でき、invalidation loopや重複commentはなかった。
 
 このpartial reloadをまたいで、開いていた `<details>`（comment hide menu）と未送信comment draftは保持された。`<details>` はReact propsで `open` を制御していないためreconciliationでDOM stateが残る。draftはlocalStorage復元だけでなく、開いているeditor componentのin-memory stateも残る。ただしlocalStorage draft keyはbrowser内で共有されるため、別tabで同じformを開くとdraftがprefillされ、片方のtabで投稿成功するとlocalStorage上のdraftは消える。開いている他tabのin-memory textは残るので実害は限定的だが、multi-tab editingの意味論としては覚えておく。
+
+live regionはReact rootの外にsingletonの `aria-live="polite"` / `aria-atomic="true"` nodeを作り、100ms遅延で最新messageだけを書く。issue detailのSSE decisionはevent kindごとに分け、edit/statusではreload成功後に `JSEntityUpdated`、現在のcommentsに無いtargetを持つcomment eventでは `JSNewComment` をannounceする。comment edit/hideは同じ `comment` event kindなので、targetが既存commentならannounceしない。remove/resyncもsilentである。他人がissue自体を削除した時はpartial reloadせずSSEをcloseし、classicに近いinline `role="alert"` card（`JSNounDeleted` + issue list link）を出す。これをreloadすると削除済みissueの404 HTMLがInertia error modalへ入るため、delete eventだけはreloadしないことが重要である。
+
+自分のcomment投稿はSSE側のannounceに任せず、Inertia visitのcreate redirectだけ session flash `notice` を乗せる。shared propsの `notice` を `AppLayout` が一度だけannounceし、visualには出さない。これによりfragment redirect後も `Comment posted.` / `コメントを投稿しました。` が読み上げられ、reload後は繰り返さない。`status` はerror用の赤いinline alertなので成功noticeへ流用しない。
 
 
 ### auth pages

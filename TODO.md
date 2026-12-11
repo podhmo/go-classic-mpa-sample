@@ -12,7 +12,7 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
 
 ## To Be Implemented
 
-- [ ] **Inertia issue detail SSE delete/a11y parity**: 現在は他人がissueを削除するとpartial reloadが404 HTMLを返し、Inertiaの全画面error modalが出る。classicのようにinline deleted noticeへ留め、 centralized polite live regionを追加してedit/status/new commentのreload成功をannounceする。comment edit/hide/removeの過剰announceは避け、実ブラウザでdelete/edit/new comment/localeを確認する。
+- [x] **Inertia issue detail SSE delete/a11y parity**: 現在は他人がissueを削除するとpartial reloadが404 HTMLを返し、Inertiaの全画面error modalが出る。classicのようにinline deleted noticeへ留め、 centralized polite live regionを追加してedit/status/new commentのreload成功をannounceする。comment edit/hide/removeの過剰announceは避け、実ブラウザでdelete/edit/new comment/localeを確認する。
 
 - [x] **Markdown alert content wrapper差分の解消**: goldmark-alertはalert bodyを `.markdown-alert` 直下へ出すが、`@tanstack/markdown` は `.markdown-alert-content` wrapperを足す。CSS/semantic役割のないwrapperなのでReact custom rendererではfragment化し、component structure testとvisual referenceで parity差分を1つ減らす。
 
