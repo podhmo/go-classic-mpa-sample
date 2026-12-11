@@ -3,8 +3,10 @@ import type React from 'react';
 import { useRef, useState } from 'react';
 
 import { ConfirmDialog } from '../../components/ConfirmDialog';
+import { CopyButton } from '../../components/CopyButton';
 import { MarkdownEditor, markdownDraftKey } from '../../components/MarkdownEditor';
 import { IssueMarkdown } from '../../components/Markdown';
+import { writeFetched } from '../../lib/clipboard';
 import { formatDateTime, mergedMessages, text, useEventSourceInvalidation, useSharedProps } from '../../lib/page';
 import { AppLayout } from '../../layouts/AppLayout';
 import type { HideReason, IssueComment, IssueDetail, Messages, Workspace } from '../../types';
@@ -38,14 +40,6 @@ function changeTarget(event: MessageEvent): number | undefined {
     } catch {
         return undefined;
     }
-}
-
-async function copyMarkdown(url: string) {
-    const response = await fetch(url);
-    if (!response.ok) {
-        throw new Error(`markdown fetch failed: ${response.status}`);
-    }
-    await navigator.clipboard.writeText(await response.text());
 }
 
 type CommentItemProps = {
@@ -306,15 +300,20 @@ export default function Show({ workspace, issue, comments, hideReasons, nouns, u
                             {text(messages, issue.status === 'open' ? 'IssueClose' : 'IssueReopen')}
                         </button>
                     </Form>
-                    <button
-                        type="button"
-                        className="btn"
-                        onClick={() => {
-                            void copyMarkdown(urls.markdown);
-                        }}
-                    >
-                        {text(messages, 'CopyMarkdown')}
-                    </button>
+                    <CopyButton
+                        label={text(messages, 'CopyMarkdown')}
+                        copiedLabel={text(messages, 'JSCopied')}
+                        failedLabel={text(messages, 'JSCopyFailed')}
+                        onCopy={() =>
+                            writeFetched(async () => {
+                                const response = await fetch(urls.markdown);
+                                if (!response.ok) {
+                                    throw new Error(`markdown fetch failed: ${response.status}`);
+                                }
+                                return response.text();
+                            })
+                        }
+                    />
                     <button
                         type="button"
                         className="btn btn-danger"
