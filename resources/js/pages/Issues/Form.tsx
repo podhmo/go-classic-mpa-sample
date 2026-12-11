@@ -1,6 +1,7 @@
 import { Form, Link } from '@inertiajs/react';
 import type React from 'react';
 
+import { MarkdownEditor, markdownDraftKey } from '../../components/MarkdownEditor';
 import { mergedMessages, text, useSharedProps } from '../../lib/page';
 import { AppLayout } from '../../layouts/AppLayout';
 import type { Label, Messages, Workspace } from '../../types';
@@ -18,6 +19,7 @@ type Props = {
         action: string;
         index: string;
         detail: string;
+        issueUrlTemplate: string;
     };
     heading: string;
     submitLabel: string;
@@ -28,6 +30,12 @@ export default function IssueForm({ workspace, input, labels, urls, heading, sub
     const shared = useSharedProps();
     const messages = mergedMessages(shared.messages, pageMessages);
     const cancelURL = urls.detail || urls.index;
+    const bodyDraftKey = markdownDraftKey(
+        urls.action,
+        shared.auth.user?.id ?? null,
+        'f-body',
+        input.expectedVersion > 0 ? input.expectedVersion : undefined,
+    );
 
     return (
         <AppLayout workspace={workspace}>
@@ -41,6 +49,7 @@ export default function IssueForm({ workspace, input, labels, urls, heading, sub
                         {input.expectedVersion > 0 && (
                             <input type="hidden" name="version" value={input.expectedVersion} />
                         )}
+                        <input type="hidden" name="draft_key" value={bodyDraftKey} />
                         <p className="form-note" dangerouslySetInnerHTML={{ __html: text(messages, 'FormNoteHTML') }} />
 
                         <div className="field">
@@ -70,13 +79,15 @@ export default function IssueForm({ workspace, input, labels, urls, heading, sub
 
                         <div className="field">
                             <label htmlFor="f-body">{text(messages, 'FieldBody')}</label>
-                            <textarea
+                            <MarkdownEditor
                                 id="f-body"
-                                name="body"
                                 rows={10}
                                 defaultValue={input.body}
-                                aria-invalid={Boolean(errors.body)}
-                                aria-describedby="f-body-hint"
+                                draftKey={bodyDraftKey}
+                                issueURLTemplate={urls.issueUrlTemplate}
+                                ariaInvalid={Boolean(errors.body)}
+                                ariaDescribedby="f-body-hint"
+                                targetLabel={text(messages, 'FieldBody')}
                             />
                             {errors.body && (
                                 <p className="field-error" id="f-body-error">

@@ -3,6 +3,7 @@ import type React from 'react';
 import { useRef, useState } from 'react';
 
 import { ConfirmDialog } from '../../components/ConfirmDialog';
+import { MarkdownEditor, markdownDraftKey } from '../../components/MarkdownEditor';
 import { IssueMarkdown } from '../../components/Markdown';
 import { formatDateTime, mergedMessages, text, useEventSourceInvalidation, useSharedProps } from '../../lib/page';
 import { AppLayout } from '../../layouts/AppLayout';
@@ -48,11 +49,17 @@ type CommentItemProps = {
 };
 
 function CommentItem({ comment, hideReasons, issueURLTemplate, locale, messages, noun }: CommentItemProps) {
+    const shared = useSharedProps();
     const [editVersion, setEditVersion] = useState<number | null>(null);
     const deleteDialogRef = useRef<HTMLDialogElement>(null);
     const editBag = `comment-edit-${comment.id}`;
     const editErrorId = `comment-edit-error-${comment.id}`;
     const editHintId = `comment-edit-hint-${comment.id}`;
+    const editFieldId = `comment-edit-body-${comment.id}`;
+    const editDraftKey =
+        editVersion === null
+            ? undefined
+            : markdownDraftKey(comment.urls.update, shared.auth.user?.id ?? null, editFieldId, editVersion);
 
     return (
         <li className={`card comment ${comment.hidden ? 'comment-hidden' : ''}`} id={`comment-${comment.id}`}>
@@ -76,18 +83,19 @@ function CommentItem({ comment, hideReasons, issueURLTemplate, locale, messages,
                         <>
                             <input type="hidden" name="_form" value={editBag} />
                             <input type="hidden" name="version" value={editVersion} />
+                            {editDraftKey && <input type="hidden" name="draft_key" value={editDraftKey} />}
                             <div className="field">
-                                <label htmlFor={`comment-edit-body-${comment.id}`}>
-                                    {text(messages, 'FieldComment')}
-                                </label>
-                                <textarea
-                                    id={`comment-edit-body-${comment.id}`}
-                                    name="body"
+                                <label htmlFor={editFieldId}>{text(messages, 'FieldComment')}</label>
+                                <MarkdownEditor
+                                    id={editFieldId}
                                     rows={6}
                                     required
                                     defaultValue={comment.body}
-                                    aria-invalid={Boolean(errors.body)}
-                                    aria-describedby={`${editErrorId} ${editHintId}`}
+                                    draftKey={editDraftKey}
+                                    issueURLTemplate={issueURLTemplate}
+                                    ariaInvalid={Boolean(errors.body)}
+                                    ariaDescribedby={`${editErrorId} ${editHintId}`}
+                                    targetLabel={text(messages, 'FieldComment')}
                                 />
                                 <p
                                     className={`field-error ${errors.body ? '' : 'field-error-pending'}`}
@@ -203,6 +211,7 @@ export default function Show({ workspace, issue, comments, hideReasons, nouns, u
     const shared = useSharedProps();
     const deleteIssueDialogRef = useRef<HTMLDialogElement>(null);
     const messages = mergedMessages(shared.messages, pageMessages);
+    const commentDraftKey = markdownDraftKey(urls.comments, shared.auth.user?.id ?? null, 'comment-body');
     useEventSourceInvalidation(urls.events, ['issue', 'comments']);
 
     return (
@@ -335,15 +344,19 @@ export default function Show({ workspace, issue, comments, hideReasons, nouns, u
                     {({ errors, processing }) => (
                         <>
                             <input type="hidden" name="_form" value="comment-create" />
+                            <input type="hidden" name="draft_key" value={commentDraftKey} />
                             <div className="field">
                                 <label htmlFor="comment-body">{text(messages, 'CommentFormLabel')}</label>
-                                <textarea
+                                <MarkdownEditor
                                     id="comment-body"
-                                    name="body"
                                     rows={4}
                                     required
-                                    aria-invalid={Boolean(errors.body)}
-                                    aria-describedby="comment-error comment-hint"
+                                    defaultValue=""
+                                    draftKey={commentDraftKey}
+                                    issueURLTemplate={urls.issueUrlTemplate}
+                                    ariaInvalid={Boolean(errors.body)}
+                                    ariaDescribedby="comment-error comment-hint"
+                                    targetLabel={text(messages, 'CommentFormLabel')}
                                 />
                                 <p
                                     className={`field-error ${errors.body ? '' : 'field-error-pending'}`}

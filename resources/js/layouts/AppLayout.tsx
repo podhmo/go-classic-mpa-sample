@@ -1,11 +1,16 @@
 import { Link } from '@inertiajs/react';
 import type { ReactNode } from 'react';
+import { useEffect } from 'react';
 
+import { clearPostedDraft } from '../lib/draft';
 import { text, useSharedProps } from '../lib/page';
 import type { Workspace } from '../types';
 
 export function AppLayout({ children, workspace }: { children: ReactNode; workspace?: Workspace }) {
     const shared = useSharedProps();
+    useEffect(() => {
+        clearPostedDraft();
+    });
     const messages = shared.messages;
     const currentPath = window.location.pathname + window.location.search;
     const loginURL = `${shared.appUrls.login}?next=${encodeURIComponent(currentPath)}`;
