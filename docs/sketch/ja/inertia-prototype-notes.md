@@ -207,9 +207,13 @@ HMRには2つ罠がある。entry moduleがexportを持たないとViteはself-a
 
 variant切替は小さなhash routerだけで足りた。editorのvalidation error、empty preview、rendererのalert matrix/hard wrap、Confirm dialogのwarning有無をmanual確認できる。variant切替時はcontrolled componentのstateが残らないよう、stageへ `key={fixture.id:variant.id}` を付けてremountする。draft keyはvariantごとに分けるか、state確認用variantでは省略する。同じkeyを使うとlocalStorage restoreがvariantの初期stateを覆して見える。
 
-pending stateには限界がある。fixture entryは実際のInertia form submissionを行わないため、`processing` のsubmit→disable→復帰という動的遷移は再現できない。今回の `pending-static` は `disabled` end stateの視覚確認だけで、実際のprocessingは実アプリ+遅延serverかrouter/form harnessが必要である。production側が `disabled={processing}` の単純配線なら、見た目上重要な部分は静的fixtureで確認できる。
+`pending-static` は `disabled` end stateの視覚確認だけだったが、動的なprocessingも小さく再現できた。`vite.config.ts` の `apply: 'serve'` pluginがdev-only `POST /fixtures-inertia?outcome=success|error` を約900ms遅延させ、最小限の `X-Inertia` JSON pageを返す。fixture側は実際の `<Form>` + `MarkdownEditor` を使うため、submit中のdisabled/label変化、`resetOnSuccess`、localStorage draft cleanup、`recentlySuccessful`、validation error時の入力保持と `aria-invalid` まで実HTTP越しに確認できる。production bundleやGo serverには影響しない。
 
-このpageはdirect Vite originで見るため、Go app経由のnonce CSPを検証する場ではない。CSP/SSE/Inertia navigationは従来どおり実サーバ検証が必要。fixture galleryはfree-form props control、action logging、page fixture indexを持たないのでStorybook/homemade storybookの完全代替ではない。それでもalert matrixやerror/empty stateのような代表stateはvariant列挙で小さくcoverできた。役割分担としては、fixed visual referenceがCIでCSS regressionを止め、fixture galleryがmanualなHMR反復とrenderer/dialog/editorの代表state確認を受け持つ。
+このharnessでは `<Form options={{ preserveUrl: true }}>` が必要だった。fixture/variant位置は `#...` のclient-only stateで、server responseの `url` には乗らない。`preserveUrl` がないとsubmit後にInertiaがresponse URLへreplaceし、hashを落としてcopy-link/refresh時のvariant復元を壊す。fixture用のsynthetic page URLは実際のentry path `/fixtures.html` へ揃える。
+
+protocol側の複製は遅延middlewareと最小page objectだけで実用上は小さい。ただしserver側validation logic、redirect、session/flash、real app integrationは検証しない。message catalogをfixture responseへ重複して書く必要がある点も小さい摩擦である。production側が `disabled={processing}` の単純配線なら見た目だけならstatic fixtureでも足りるが、reset/error/draft cleanupを含むライフサイクル確認にはlive harnessのほうが適している。
+
+このpageはdirect Vite originで見るため、Go app経由のnonce CSPを検証する場ではない。CSP/SSE/Inertia navigationは従来どおり実サーバ検証が必要。fixture galleryはfree-form props control、action logging、page fixture indexを持たないのでStorybook/homemade storybookの完全代替ではない。それでもalert matrixやerror/empty state、processing lifecycleのような代表stateはvariant列挙とdev endpointで小さくcoverできた。役割分担としては、fixed visual referenceがCIでCSS regressionを止め、fixture galleryがmanualなHMR反復とrenderer/dialog/editor/form lifecycleの代表state確認を受け持つ。
 
 ### Go feature tests
 
