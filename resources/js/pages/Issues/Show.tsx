@@ -47,7 +47,7 @@ type CommentItemProps = {
 };
 
 function CommentItem({ comment, hideReasons, issueURLTemplate, locale, messages, noun }: CommentItemProps) {
-    const [editing, setEditing] = useState(false);
+    const [editVersion, setEditVersion] = useState<number | null>(null);
     const deleteDialogRef = useRef<HTMLDialogElement>(null);
     const editBag = `comment-edit-${comment.id}`;
     const editErrorId = `comment-edit-error-${comment.id}`;
@@ -66,18 +66,18 @@ function CommentItem({ comment, hideReasons, issueURLTemplate, locale, messages,
                 {comment.editedAt && <span className="comment-edited">· {text(messages, 'Edited')}</span>}
             </header>
 
-            {editing ? (
+            {editVersion !== null ? (
                 <Form
                     method="post"
                     action={comment.urls.update}
                     className="comment-form comment-edit-form"
                     errorBag={editBag}
-                    onSuccess={() => setEditing(false)}
+                    onSuccess={() => setEditVersion(null)}
                 >
                     {({ errors, processing }) => (
                         <>
                             <input type="hidden" name="_form" value={editBag} />
-                            <input type="hidden" name="version" value={comment.version} />
+                            <input type="hidden" name="version" value={editVersion} />
                             <div className="field">
                                 <label htmlFor={`comment-edit-body-${comment.id}`}>
                                     {text(messages, 'FieldComment')}
@@ -105,7 +105,7 @@ function CommentItem({ comment, hideReasons, issueURLTemplate, locale, messages,
                                 <button type="submit" className="btn btn-primary" disabled={processing}>
                                     {text(messages, 'BtnSaveChanges')}
                                 </button>
-                                <button type="button" className="btn" onClick={() => setEditing(false)}>
+                                <button type="button" className="btn" onClick={() => setEditVersion(null)}>
                                     {text(messages, 'BtnCancel')}
                                 </button>
                             </div>
@@ -129,12 +129,12 @@ function CommentItem({ comment, hideReasons, issueURLTemplate, locale, messages,
             )}
 
             <div className="comment-actions">
-                {!editing && (
+                {editVersion === null && (
                     <button
                         type="button"
                         className="comment-action"
                         aria-label={text(messages, 'AriaEditNoun', noun, comment.id)}
-                        onClick={() => setEditing(true)}
+                        onClick={() => setEditVersion(comment.version)}
                     >
                         {text(messages, 'BtnEdit')}
                     </button>
