@@ -82,6 +82,10 @@ pageごとの `pageMessages` はGo側で手動列挙するため、Reactだけ�
 
 2026-12-11には、このad hoc auditを `TestInertiaMessageCatalogCoversReactReferences` へ移した。testはpage TSXの `text(messages, ...)` からliteral/ternary keyをregex抽出し、既知の `Tab${status...}` だけ明示展開して、representative page responseの `messages` / `pageMessages` にkeyがあることを確認する。shared layoutと `MarkdownEditor` のkeyは `/login` responseのshared `messages` に対して確認する。実装コストは小さいが、あくまで近似監査である。React component dependency graph、importされた子component固有key、任意のdynamic template keyまでは追っていない。新しいdynamic keyを足す時はtest側の展開も更新する必要がある。
 
+### issue listのfilter/pagination URL
+
+issue listのGET filter、status tab、label link、pagerはserver-generated URLとInertia `<Form method="get">` / `<Link>` の組合せで足りた。2026-12-11の実ブラウザmatrixでは、22件のopen issueで `page=2` への遷移がfull reloadなしのInertia XHRとなり、Back/Forward、direct reload、`q=urlprobe`、`sort=oldest`、`status=all`、Feature label絞り込み、label付きpaginationのいずれでもURL・結果・form controlが保持された。label絞り込み時のpager href自体も `label=<id>&page=2&status=all` を保持していた。HTML form由来の `label=&sort=newest` のような空/default query parameterはclassicと同じく出るが、動作上の問題ではない。Go側では `TestInertiaIssueListURLsPreserveFilters` がpager URL内のq/label/sort/status/pageをquery parameter単位でassertする。browser history上のuncontrolled input復元はInertia/Reactのstate remount semanticsに依存するため、server propsだけのGo testではなくこの実ブラウザmatrixで確認する。
+
 ### formごとのerror bag
 
 同じpageに複数formがある時は、POST bodyのhidden `_form` とReact `<Form errorBag>` を同じ名前に揃える。例: comment createは `comment-create`、inline editは `comment-edit-{id}`。serverは `_form` からbagを選び、Reactは `errors[errorBag]` を読む。揃えないと、あるformのvalidation errorが別formへ見える。

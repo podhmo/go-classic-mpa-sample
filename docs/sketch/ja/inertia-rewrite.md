@@ -691,7 +691,7 @@ seedデータ上のpayloadも参考になった。local measurementなので速�
 
 ## acceptance criteria
 
-2026-12-11のprototype時点では、1〜6はseedデータ上の実ブラウザ確認済み、7は代表testと実ブラウザ検証で確認済み、8〜9は文書化済みである。4はhidden tab自体のE2Eでも詳細comment/list issueのresyncを確認した。7には `TestInertiaIssuePages` などの代表testに加え、auth/workspace validation、comment error bag、`ReloadOnly` partial reload、middleware scope exclusion、CSRF mismatch redirect-back/localization/non-Inertia 403、`/build` asset gzip route、React message key coverageのtestを追加済みである。
+2026-12-11のprototype時点では、1〜6はseedデータ上の実ブラウザ確認済み、7は代表testと実ブラウザ検証で確認済み、8〜9は文書化済みである。4はhidden tab自体のE2Eでも詳細comment/list issueのresyncを確認した。2はissue listのfilter/status/sort/label/pagination matrixで、Inertia XHR遷移、Back/Forward、direct reload、label付きpager URLの保持まで確認した。7には `TestInertiaIssuePages` などの代表testに加え、auth/workspace validation、comment error bag、`ReloadOnly` partial reload、middleware scope exclusion、CSRF mismatch redirect-back/localization/non-Inertia 403、`/build` asset gzip route、React message key coverage、issue list pager URL filter保持のtestを追加済みである。
 
 Inertia実験を「成功した」と言うための最低条件:
 
