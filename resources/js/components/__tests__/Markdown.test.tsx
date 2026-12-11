@@ -38,6 +38,30 @@ it('matches goldmark autolink boundaries and nesting rules', async () => {
     expect(document.querySelector('code a')).toBeNull();
 });
 
+it('matches goldmark autolink trailing punctuation and entity rules', async () => {
+    await renderMarkdown('(www.example.com/x.)\n\nwww.google.com/search?q=commonmark&hl;');
+
+    const links = [...document.querySelectorAll<HTMLAnchorElement>('a')];
+    expect(links.map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
+        ['www.example.com/x', 'http://www.example.com/x'],
+        ['www.google.com/search?q=commonmark', 'http://www.google.com/search?q=commonmark'],
+    ]);
+    expect(document.querySelector('.markdown-body')?.textContent).toContain('(www.example.com/x.)');
+    expect(document.querySelector('.markdown-body')?.textContent).toContain('&hl;');
+});
+
+it('matches goldmark scheme autolink edge cases', async () => {
+    await renderMarkdown("__http://test.com/~__\n\nftp://foo.bar.baz.\n\nhttps://github.com/sunday's");
+
+    const links = [...document.querySelectorAll<HTMLAnchorElement>('a')];
+    expect(links.map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
+        ['http://test.com/', 'http://test.com/'],
+        ['ftp://foo.bar.baz', 'ftp://foo.bar.baz'],
+        ["https://github.com/sunday's", "https://github.com/sunday's"],
+    ]);
+    expect(document.querySelector('strong')?.textContent).toBe('http://test.com/~');
+});
+
 it('does not link www text in the middle of a word', async () => {
     await renderMarkdown('xwww.example.com a.user@example.com');
 

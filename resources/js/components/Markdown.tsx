@@ -1,6 +1,13 @@
 import { Link } from '@inertiajs/react';
-import type { BlockNode, InlineNode, MarkdownDocument, MarkdownExtension, TextNode } from '@tanstack/markdown';
-import { autolinksExtension } from '@tanstack/markdown/extensions/autolinks';
+import type {
+    BlockNode,
+    InlineNode,
+    InlineParseContext,
+    InlineParseResult,
+    MarkdownDocument,
+    MarkdownExtension,
+    TextNode,
+} from '@tanstack/markdown';
 import { calloutsExtension } from '@tanstack/markdown/extensions/callouts';
 import { Markdown, type MarkdownComponents } from '@tanstack/markdown/react';
 import {
@@ -212,23 +219,85 @@ const omitRawHtml: MarkdownExtension = {
     },
 };
 
-const looseAutolinkPattern =
-    /(?<![\p{L}\p{N}\p{M}_/@\\])(www\.[^\s<>"'`\\]+|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})/gu;
-const trailingAutolinkPunctuation = /[.,!?;:]/;
+const schemeAutolinkProtocol = /(?:https?|ftp):\/\//iy;
+const schemeAutolinkBoundary = /(?<=[\p{L}\p{N}\p{M}_/@<\\])/uy;
+const schemeAutolinkTerminator = /[\s\u007f<>"`\\]/;
+const trailingAutolinkPunctuation = /[.,!?;:*_~]/;
+const trailingAutolinkEntity = /&(?:[A-Za-z][A-Za-z0-9]*|#[0-9]+|#x[0-9A-Fa-f]+);$/;
 
+function trimAutolinkEnd(value: string): number {
+    let end = value.length;
+    for (;;) {
+        const before = end;
+        const entity = trailingAutolinkEntity.exec(value.slice(0, end));
+        if (entity) end -= entity[0].length;
+        while (end > 0 && trailingAutolinkPunctuation.test(value[end - 1])) end--;
+        if (end === before) return end;
+    }
+}
+
+function parseSchemeAutolink({ source, index, options, inLink }: InlineParseContext): InlineParseResult | undefined {
+    if (inLink) return undefined;
+    const angle = source[index] === '<';
+    schemeAutolinkBoundary.lastIndex = index;
+    if (!angle && schemeAutolinkBoundary.test(source)) return undefined;
+    const start = index + Number(angle);
+    schemeAutolinkProtocol.lastIndex = start;
+    if (!schemeAutolinkProtocol.test(source)) return undefined;
+
+    let end = schemeAutolinkProtocol.lastIndex;
+    const depth = [0, 0, 0];
+    while (end < source.length) {
+        const char = source[end];
+        if (char.charCodeAt(0) <= 0x20 || schemeAutolinkTerminator.test(char)) break;
+        if (!angle) {
+            const open = '([{'.indexOf(char);
+            const close = ')]}'.indexOf(char);
+            if (open !== -1) depth[open]++;
+            if (close !== -1 && depth[close]-- === 0) break;
+        }
+        end++;
+    }
+    if (!angle) end = Math.min(end, start + trimAutolinkEnd(source.slice(start, end)));
+    const url = source.slice(start, end);
+    const closed = !angle || source[end] === '>';
+    const length = end + Number(angle && closed) - index;
+    let valid = closed && url.length > schemeAutolinkProtocol.lastIndex - start;
+    if (valid) {
+        try {
+            new URL(url);
+        } catch {
+            valid = false;
+        }
+    }
+    const href = valid ? (options.urlTransform ? options.urlTransform(url, 'link', url) : url) : null;
+    const label = { type: 'text', value: valid ? url : source.slice(index, index + length) } as const;
+    return { length, node: href ? { type: 'link' as const, href, children: [label] } : label };
+}
+
+const schemeAutolinks: MarkdownExtension = {
+    name: 'scheme-autolinks',
+    inlineParser: { markers: 'hHfF<', parse: parseSchemeAutolink },
+};
+
+const looseAutolinkPattern =
+    /(?<![\p{L}\p{N}\p{M}_/@\\])(www\.[^\s<>"`\\]+|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})/gu;
 function trimAutolinkCandidate(value: string) {
     let end = value.length;
-    while (end > 0 && trailingAutolinkPunctuation.test(value[end - 1])) end--;
-
     const pairs: Record<string, string> = { ')': '(', ']': '[', '}': '{' };
-    while (end > 0 && value[end - 1] in pairs) {
-        const close = value[end - 1];
-        const open = pairs[close];
-        const candidate = value.slice(0, end);
-        const opens = candidate.split(open).length - 1;
-        const closes = candidate.split(close).length - 1;
-        if (closes <= opens) break;
-        end--;
+    for (;;) {
+        const before = end;
+        end = trimAutolinkEnd(value.slice(0, end));
+        while (end > 0 && value[end - 1] in pairs) {
+            const close = value[end - 1];
+            const open = pairs[close];
+            const candidate = value.slice(0, end);
+            const opens = candidate.split(open).length - 1;
+            const closes = candidate.split(close).length - 1;
+            if (closes <= opens) break;
+            end--;
+        }
+        if (end === before) break;
     }
     return value.slice(0, end);
 }
@@ -361,7 +430,7 @@ export function IssueMarkdown({ source, issueURLTemplate }: { source: string; is
     const extensions = useMemo(
         () => [
             calloutsExtension(),
-            autolinksExtension(),
+            schemeAutolinks,
             issueReferences(issueURLTemplate),
             looseAutolinks,
             omitRawHtml,
