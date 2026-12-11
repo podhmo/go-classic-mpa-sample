@@ -465,6 +465,7 @@ deploy順序も無視できない。productionではframeworkのVite manifest ca
 
 - Phase 1のauth/workspacesを先に完了しなくても、issues vertical sliceへ直接入れる。今回のprototypeではこの順序で問題なかった。auth/workspacesはprotocol検証用ではなく、移行coverageを広げる後続taskとして扱う。その後login/registerを移行したが、やはり既存POSTとshared error propsの再利用だけで小さく収まり、protocol上の新しい難所は出なかった。workspace pagesも同じくcoverage拡大だったが、予想どおり難所はworkspace deleteのerror semanticsとold input/validationまわりに集中した。
 - asset配信は「skeletonでは動くはず」ではなく、zatudanではexplicit `/build` routeが必須。deployment設計でもこの前提を明示する。
+- CSRF mismatchはInertia visitだけ303 redirect-back + localized flash `status` + `WithInput`へ変換し、non-Inertia callerの403は変えない。ただし現行frameworkは `Sec-Fetch-Site: same-origin` でtoken検証をskipするため、モダンブラウザの通常same-origin POSTではこの経路へほぼ到達しない。実効はfetch-metadata非対応環境や非ブラウザclient向けの防御で、よくあるbrowser session切れの主処置ではない。
 - embedによる単一binary復帰はasset bytesの同梱だけでは実現しない。manifest/tag/version resolutionもdisk前提なので、repo独自adapterを作らず、必要ならframeworkへFS-backed Vite buildとして返す。prototypeのdeploy unitはbinary + `public/build` とする。
 - SSE replacementはfragment fetchよりかなり薄く書ける。hidden tabそのもののE2Eでもresyncでき、partial reload後に `<details>` open stateとcomment draftが保持された。`<details>` はReactが `open` propを制御しないためDOM stateが残る。multi-tabで同じdraft keyを開く場合のlocalStorage共有だけは設計上の留意点として残る。
 - draft restoreはReact localStorageへ置き換えられるが、server cleanup cookieを残すとInertia navigationとfull reloadの両方で破棄を完結できる。完全client化せず、既存server contractを移行期の接着剤として使うほうが小さい。
@@ -491,7 +492,6 @@ deploy順序も無視できない。productionではframeworkのVite manifest ca
 - shared auth/locale/flash props
 - `<Form method="post">` から既存POSTへの到達
 - validation errorのredirect backとfield表示
-- CSRF token mismatch時のredirect back / notice recovery
 - title/head merge
 - Inertia asset version mismatch時のreload
 
@@ -674,7 +674,7 @@ seedデータ上のpayloadも参考になった。local measurementなので速�
 
 むしろ実装で効いたのはstate semanticsの違いである。Inertiaでは `<details>` やtextarea draftがpartial reloadをまたいで残る。これは便利だが、version付きinline editではlive propsがhidden versionを更新しないようpinしないとoptimistic concurrencyを壊す。error bag、shared/page propsのkey衝突、old input nil、reset後の `:user-invalid`、fragment付きredirectの409、middleware scopeも個別には小さいが、server-driven formとclient stateの境界を常に意識する必要がある。markdownも主要syntaxのparityは取れたものの、`www.`/email autolink、alert icon、raw HTMLの扱いに差が残った。
 
-結論として、**Inertia CSRは技術的には成立するが、現行zatudanのproduction migration先としては採用しない**。理由はReactの表現力不足ではなく、no-JS mutation・single binary・homemade storybook・古典的SSRを固定軸にするこのrepoでは、得られるUI応答差より失う運用・検証・deployment上の単純さが大きいためである。新規にJS必須のReact productをLaravel Go上で作るなら、SPAほどbrowser APIを二重化せずserver validation/PRGを再利用できるInertiaは有力な中間案である。ただしzatudanへ部分的に採用する場合でも、少なくともFS-backed Vite embed、gzip asset、CSRF mismatch UX、React component検証基盤、markdown parity方針が先に必要である。
+結論として、**Inertia CSRは技術的には成立するが、現行zatudanのproduction migration先としては採用しない**。理由はReactの表現力不足ではなく、no-JS mutation・single binary・homemade storybook・古典的SSRを固定軸にするこのrepoでは、得られるUI応答差より失う運用・検証・deployment上の単純さが大きいためである。新規にJS必須のReact productをLaravel Go上で作るなら、SPAほどbrowser APIを二重化せずserver validation/PRGを再利用できるInertiaは有力な中間案である。ただしzatudanへ部分的に採用する場合でも、少なくともFS-backed Vite embed、gzip asset、React component検証基盤、markdown parity方針が先に必要である。CSRF mismatchのInertia向けredirect-back自体はprototypeへ実装済みだが、modern browserではfetch metadataにより実効範囲が限られる点はupstream設計として把握しておく。
 
 次の場合だけ再評価する価値がある。
 
@@ -682,11 +682,11 @@ seedデータ上のpayloadも参考になった。local measurementなので速�
 - frameworkがFS-backed Vite buildとproduction asset servingを提供し、single binary + gzip配信へ戻せる。
 - React componentのfast verification loopができ、homemade storybook喪失を埋められる。
 
-逆にdiscussions/labels/pullsへ移行を広げるだけでは、issues sliceで見えた構造コストは増えるが評価上の新情報は少ない。現時点ではprototype coverageをこれ以上広げることより、残るprotocol例外（CSRF mismatch）や開発経路（Vite dev/HMR）を小さく検証するほうが有益である。
+逆にdiscussions/labels/pullsへ移行を広げるだけでは、issues sliceで見えた構造コストは増えるが評価上の新情報は少ない。現時点ではprototype coverageをこれ以上広げることより、残る開発経路（Vite dev/HMR）を小さく検証するほうが有益である。CSRF mismatchは実装・検証済みだが、実効範囲が限られるprotocol例外として文書化した。
 
 ## acceptance criteria
 
-2026-12-11のprototype時点では、1〜6はseedデータ上の実ブラウザ確認済み、7は代表testと実ブラウザ検証で確認済み、8〜9は文書化済みである。4はhidden tab自体のE2Eでも詳細comment/list issueのresyncを確認した。7には `TestInertiaIssuePages` などの代表testに加え、auth/workspace validation、comment error bag、`ReloadOnly` partial reload、middleware scope exclusionのtestを追加済みである。
+2026-12-11のprototype時点では、1〜6はseedデータ上の実ブラウザ確認済み、7は代表testと実ブラウザ検証で確認済み、8〜9は文書化済みである。4はhidden tab自体のE2Eでも詳細comment/list issueのresyncを確認した。7には `TestInertiaIssuePages` などの代表testに加え、auth/workspace validation、comment error bag、`ReloadOnly` partial reload、middleware scope exclusion、CSRF mismatch redirect-back/localization/non-Inertia 403のtestを追加済みである。
 
 Inertia実験を「成功した」と言うための最低条件:
 

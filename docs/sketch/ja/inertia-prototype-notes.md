@@ -136,6 +136,15 @@ old inputにはoptional fieldでもkeyだけ存在して値がnilになること
 
 
 
+
+### CSRF mismatch / page expired
+
+Inertia visitでの `middleware.ErrCSRFTokenMismatch` だけは、`apperror.Render` でbuilt-in 403 error pageへ進ませず、303 redirect-back + localized flash `status` + `WithInput` へ変換する。shared propsにはnullable `status` を載せ、`AppLayout` がmain先頭に `role="alert"` のinline noticeとして描画する。non-Inertia callerは従来どおり403のままである。
+
+`WithInput` だけではissue formへ値は戻らない。Inertiaのissue create/edit GETは `title` / `body` / `label_id` / `version` のold inputを明示的にpropsへ写す。これでCSRF redirect-back後だけでなく、通常のvalidation redirect-backでも入力値が復元される。実ブラウザ検証ではredirect-back後の赤いinline alert、title/body復元、選択labelのchecked復元、built-in 403 modal非表示を確認した。feature testはEnglish/Japaneseのflash message、input/label復元、non-Inertia 403をassertする。
+
+重要な到達性の注意として、現行Chromeのsame-origin POSTではcookie内の `XSRF-TOKEN` を破壊してもmismatchにならなかった。frameworkのCSRF middlewareは `Sec-Fetch-Site: same-origin` を見てtoken検証自体をskipするため、モダンブラウザの通常フォーム送信ではこの経路へほぼ到達しない。fetch-metadata非対応ブラウザ、非ブラウザclient、またはtestのように `Sec-Fetch-Site: cross-site` を明示したrequestに限られる。実ブラウザ検証もcurlでmismatchを起こしてflash/sessionを作り、そのsessionをheaded browserへ移植して描画を確認した。したがってこれは日常のbrowser recoveryというより、Inertia clientへ403 modalを見せないためのdefense-in-depth/protocol parityと位置づける。
+
 ### deployment / artifact bundle
 
 現状のInertia production deploy unitはbinary単体ではなく、binary + `public/build`。最低限の流れは次。
@@ -164,7 +173,6 @@ binaryは起動directory（または `APP_BASE_PATH`）の `public/build` を見
 
 最終比較は `inertia-rewrite.md` / `docs/ja/decisions.md` へ記録済み。評価を完遂する上での必須条件ではないが、次は残る小さいprotocol/開発経路の確認対象である。
 
-- CSRF mismatch時のInertia error UX
 - Vite dev server/HMR経路とCSP
 - React componentのfast verification loop（vitest/Storybook相当）
 - markdown残差分（`www.`/email autolink、alert icon、raw HTML）
