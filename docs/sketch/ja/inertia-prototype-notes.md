@@ -78,7 +78,9 @@ frameworkの `urls.Route` はhome routeをtrailing slashなしのabsolute root�
 
 ### message catalog coverage
 
-pageごとの `pageMessages` はGo側で手動列挙するため、Reactだけが使うkeyを落としやすい。実際に `Issues/Index.tsx` の `IssuesFilterAria` だけ漏れており、search formのaria-labelがraw keyへfallbackしていた。2026-12-11のad hoc auditでは、TSX内の静的な `text(messages, '...')` 参照を抽出し、実サーバが返す `messages` / `pageMessages` unionと比較した。dynamic key（`Tab${...}`）やternary key（`'IssueClose' : 'IssueReopen'`）、component間の正確なpage mappingまでは静的に追っていないため網羅監査ではないが、この近似でも代表的なpageでは他の欠落は見つからなかった。修正後はfeature testで `pageMessages.IssuesFilterAria` をassertし、実ブラウザでは英語 `Filter issues` / 日本語 `イシューを絞り込み` のaria-labelを確認した。
+pageごとの `pageMessages` はGo側で手動列挙するため、Reactだけが使うkeyを落としやすい。実際に `Issues/Index.tsx` の `IssuesFilterAria` だけ漏れており、search formのaria-labelがraw keyへfallbackしていた。修正後はfeature testで `pageMessages.IssuesFilterAria` をassertし、実ブラウザでは英語 `Filter issues` / 日本語 `イシューを絞り込み` のaria-labelを確認した。
+
+2026-12-11には、このad hoc auditを `TestInertiaMessageCatalogCoversReactReferences` へ移した。testはpage TSXの `text(messages, ...)` からliteral/ternary keyをregex抽出し、既知の `Tab${status...}` だけ明示展開して、representative page responseの `messages` / `pageMessages` にkeyがあることを確認する。shared layoutと `MarkdownEditor` のkeyは `/login` responseのshared `messages` に対して確認する。実装コストは小さいが、あくまで近似監査である。React component dependency graph、importされた子component固有key、任意のdynamic template keyまでは追っていない。新しいdynamic keyを足す時はtest側の展開も更新する必要がある。
 
 ### formごとのerror bag
 
