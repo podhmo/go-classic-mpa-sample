@@ -398,7 +398,7 @@ Inertia 3.11にはlive propsがあるが、framework docsどおりEcho/Reverbの
 
 ## 9. CSP / asset / deployment
 
-現在のCSPは `script-src 'self'`、`connect-src 'self'` などを持つ。production buildならsame-originのVite assetは概ね合うが、開発時のVite dev server/HMR/react refreshは `localhost:5173` やinline/modulepreload関連の追加扱いが必要になる。framework vite docsはnonce middlewareの例を示しているが、zatudanでは開発とproductionでCSPを分けるほうが小さい。少なくとも実験中はconsoleのCSP errorをacceptanceに含める。
+現在のCSPは `script-src 'self'`、`connect-src 'self'` などを持つ。production buildならsame-originのVite assetは概ね合う。開発時のVite dev server/HMR/react refreshはinline preambleと `localhost:5173` のmodule/websocketを使うため、prototypeでは `public/hot` 検出時だけrequest nonceとloopback dev-server originを許可する。`public/hot` がないresponseではproduction CSPを変えない。実ブラウザではCSP violationなしでFast Refreshが動いた。
 
 deploymentは大きな論点。framework docsではbuild手順が `npm run build` + `go build` で、binaryの隣に `public/` と `storage/`、SSRなら `bootstrap/ssr/` を置く。CSR-onlyの今回の実験では `bootstrap/ssr/` とNode SSR serverは対象外だが、`public/build` は残る。これは現行zatudanの「単一Go binaryにclassic static/viewをembed」から外れる。
 
@@ -465,6 +465,7 @@ deploy順序も無視できない。productionではframeworkのVite manifest ca
 
 - Phase 1のauth/workspacesを先に完了しなくても、issues vertical sliceへ直接入れる。今回のprototypeではこの順序で問題なかった。auth/workspacesはprotocol検証用ではなく、移行coverageを広げる後続taskとして扱う。その後login/registerを移行したが、やはり既存POSTとshared error propsの再利用だけで小さく収まり、protocol上の新しい難所は出なかった。workspace pagesも同じくcoverage拡大だったが、予想どおり難所はworkspace deleteのerror semanticsとold input/validationまわりに集中した。
 - asset配信は「skeletonでは動くはず」ではなく、zatudanではexplicit `/build` routeが必須。deployment設計でもこの前提を明示する。
+- Vite dev serverは `npm run dev:vite` + `APP_DEBUG=true` で使える。inline preambleとHMR websocketのため、dev時だけnonce + `http://localhost:5173`/`ws://localhost:5173` をCSPへ加える必要がある。`public/hot` 検出を条件にすればproduction CSPは変えずに済む。
 - CSRF mismatchはInertia visitだけ303 redirect-back + localized flash `status` + `WithInput`へ変換し、non-Inertia callerの403は変えない。ただし現行frameworkは `Sec-Fetch-Site: same-origin` でtoken検証をskipするため、モダンブラウザの通常same-origin POSTではこの経路へほぼ到達しない。実効はfetch-metadata非対応環境や非ブラウザclient向けの防御で、よくあるbrowser session切れの主処置ではない。
 - embedによる単一binary復帰はasset bytesの同梱だけでは実現しない。manifest/tag/version resolutionもdisk前提なので、repo独自adapterを作らず、必要ならframeworkへFS-backed Vite buildとして返す。prototypeのdeploy unitはbinary + `public/build` とする。
 - SSE replacementはfragment fetchよりかなり薄く書ける。hidden tabそのもののE2Eでもresyncでき、partial reload後に `<details>` open stateとcomment draftが保持された。`<details>` はReactが `open` propを制御しないためDOM stateが残る。multi-tabで同じdraft keyを開く場合のlocalStorage共有だけは設計上の留意点として残る。
@@ -682,7 +683,7 @@ seedデータ上のpayloadも参考になった。local measurementなので速�
 - frameworkがFS-backed Vite buildとproduction asset servingを提供し、single binary + gzip配信へ戻せる。
 - React componentのfast verification loopができ、homemade storybook喪失を埋められる。
 
-逆にdiscussions/labels/pullsへ移行を広げるだけでは、issues sliceで見えた構造コストは増えるが評価上の新情報は少ない。現時点ではprototype coverageをこれ以上広げることより、残る開発経路（Vite dev/HMR）を小さく検証するほうが有益である。CSRF mismatchは実装・検証済みだが、実効範囲が限られるprotocol例外として文書化した。
+逆にdiscussions/labels/pullsへ移行を広げるだけでは、issues sliceで見えた構造コストは増えるが評価上の新情報は少ない。現時点ではprototype coverageをこれ以上広げることより、残るReact component検証基盤やmarkdown差分を小さく検証するほうが有益である。CSRF mismatchとVite dev/HMRは実装・検証済みで、前者は実効範囲が限られるprotocol例外として文書化した。
 
 ## acceptance criteria
 

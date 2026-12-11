@@ -25,7 +25,7 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
 - [x] **Inertia CSRF mismatch UX**: 有効期限切れ/不一致tokenでのPOSTがbuilt-in 403 modalになる経路を確認し、Inertia visitだけredirect-back + flash statusへ変換する。non-Inertia callerの403を変えないこと、localized notice、feature test、実ブラウザ表示を確認し、判断を `inertia-prototype-notes.md` / `inertia-rewrite.md` へ記録する。
 
 
-- [ ] **Inertia Vite dev server/HMR経路の評価**: production build以外に `npm run dev` / framework vite dev integrationでInertia prototypeを起動できるか確認し、HMR/react refresh、CSP、asset URL、Go server側の必要環境変数を整理する。実現に必要な最小設定だけを行い、判断と運用上の罠を `inertia-prototype-notes.md` / `inertia-rewrite.md` へ記録する。
+- [x] **Inertia Vite dev server/HMR経路の評価**: production build以外に `npm run dev` / framework vite dev integrationでInertia prototypeを起動できるか確認し、HMR/react refresh、CSP、asset URL、Go server側の必要環境変数を整理する。実現に必要な最小設定だけを行い、判断と運用上の罠を `inertia-prototype-notes.md` / `inertia-rewrite.md` へ記録する。
 
 - [x] **Inertia middleware scopeとfeature test拡充**: Inertia middlewareをReact page/mutation経路へ限定し、fragment/SSE/markdown等のclassic endpointへ共有props/asset-version/error-page変換を適用しない構成へ整理する。`ReloadOnly` を使うpartial reload testとvalidation/error bag testを追加し、判断を `docs/sketch/ja/inertia-prototype-notes.md` へ記録する。
 

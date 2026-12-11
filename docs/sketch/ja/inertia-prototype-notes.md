@@ -22,10 +22,10 @@ frontend関連ファイル:
 
 守ること:
 
-- `node_modules/` と `public/build/` はcommitしない。両方ともignore済み。
+- `node_modules/`、`public/build/`、`public/hot` はcommitしない。すべてignore済み。
 - `public/build` は生成物。実サーバ検証前に `npm run build` を実行する。
 - `package-lock.json` が変わった後は `npm install` を実行する。
-- Vite dev server/HMR経路はまだ検証していない。まずproduction buildで確認する。
+- Vite dev server/HMR経路は検証済み。詳細は下の「Vite dev server / HMR」を参照。
 - Devinのrepo blueprintには条件付き `npm install` を入れる提案済み。反映されていないsessionでは手動で `npm install` する。
 
 ## 検証コマンド
@@ -165,6 +165,22 @@ binaryは起動directory（または `APP_BASE_PATH`）の `public/build` を見
 
 `/build` handlerはimmutable cacheを付けるがgzipしない。現在のentryは358,653 bytesでgzip後110,224 bytesだった。reverse proxy圧縮がない単独運用ではclassic `/static` のpre-gzip配信より初回transferが悪い。embed化はasset bytesだけでなくmanifest/tag/version resolutionも必要なので、prototypeでは実装しない。単一binaryが必須ならframework upstreamのFS-backed Vite buildとして扱う。
 
+
+### Vite dev server / HMR
+
+production buildとは別に、Vite dev server経路も使える。最小の起動は次。
+
+```sh
+npm run dev:vite
+ZATUDAN_FRONTEND=inertia APP_DEBUG=true tools/dev-server.sh start verify-vite
+```
+
+`npm run dev:vite` は `public/hot` を作り、frameworkの `vite` helperはそこへentry/module URLを向ける。`APP_DEBUG=true` ではhot fileをrequestごとに読むため、dev server停止後の次回app再起動はproduction buildへ戻りやすい。debug offではhot/manifestのcacheが効くので、Vite dev serverをappより先に起動し、停止・再開時はappも再起動する。`public/hot` は生成物なのでgitへ入れない。Vite dev serverの正常終了時には削除される。
+
+dev server利用時だけCSPを緩める。`viteReactRefresh` とdebug modeの `/_laravel/reload` listenerはinline module scriptなのでrequestごとのnonceをcontextへ入れ、framework生成tagへ付ける。Viteのmodule graphとHMR websocketは別origin/別schemeなので、`http://localhost:5173` をscript/style/connect sourceへ、`ws://localhost:5173` をconnect sourceへ加える。`public/hot` がないresponseではproduction CSPを変えない。custom hostやhttps dev serverを使う場合はhot fileのURLがそのままCSP sourceになる。
+
+2026-12-11の実ブラウザ検証では、issue一覧がdev server上のmoduleで完全描画され、14件のresourceが `localhost:5173` から読まれた。CSP violationとwebsocket failureはなく、`Issues/Index.tsx` の見出しへのprobe追加・復元の両方で手動reloadなしのFast Refreshを確認した。失敗は従来どおりbenignなfavicon 404だけだった。
+
 ### Go feature tests
 
 `webtest` の `ReloadOnly` を使うと、browserなしでpartial reload protocolをassertできる。issue indexで `issues` だけ、issue detailで `comments` だけを要求し、他のpage propsが落ちることを確認した。shared `errors` は `Always` propなのでpartial reloadにも残る。validation/error bagはcomment version conflict、auth login/register、workspace create/last-deleteのtestでcoverしている。まだbrowserのstate保持そのものはGo testでは分からないため、draft/`<details>`/focusのようなDOM stateは実ブラウザ検証へ残す。
@@ -173,7 +189,6 @@ binaryは起動directory（または `APP_BASE_PATH`）の `public/build` を見
 
 最終比較は `inertia-rewrite.md` / `docs/ja/decisions.md` へ記録済み。評価を完遂する上での必須条件ではないが、次は残る小さいprotocol/開発経路の確認対象である。
 
-- Vite dev server/HMR経路とCSP
 - React componentのfast verification loop（vitest/Storybook相当）
 - markdown残差分（`www.`/email autolink、alert icon、raw HTML）
 
