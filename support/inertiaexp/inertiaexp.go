@@ -4,6 +4,7 @@ package inertiaexp
 import (
 	"fmt"
 	"os"
+	"time"
 
 	"go.laravel.com/inertia"
 	lweb "go.laravel.com/web"
@@ -61,6 +62,13 @@ func Middleware() inertia.Middleware {
 // for non-Inertia callers.
 func IsVisit(r *lweb.Request) bool {
 	return r.Header.Get("X-Inertia") != ""
+}
+
+// FlashNotice flashes a success toast and a unique identity for it. React uses
+// the identity because consecutive redirects may otherwise carry the same
+// localized notice string without changing the props value.
+func FlashNotice(res *lweb.Response, message string) *lweb.Response {
+	return res.With("notice", message).With("notice_id", time.Now().UnixNano())
 }
 
 func MessageMap(lang string, names ...string) map[string]string {

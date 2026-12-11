@@ -15,6 +15,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/actions"
 	"github.com/podhmo/go-classic-mpa-sample/database/factories"
 	"github.com/podhmo/go-classic-mpa-sample/models"
+	"github.com/podhmo/go-classic-mpa-sample/support/moderation"
 	"github.com/podhmo/go-classic-mpa-sample/support/uimessages"
 	"github.com/podhmo/go-classic-mpa-sample/tests"
 )
@@ -256,7 +257,11 @@ func TestInertiaCommentCreateFlashesPoliteNotice(t *testing.T) {
 		"body": {"created comment"},
 	}).AssertStatus(http.StatusConflict).AssertHeaderPresent("X-Inertia-Redirect")
 
-	location, err := url.Parse(res.Header.Get("X-Inertia-Redirect"))
+	redirect := res.Header.Get("X-Inertia-Redirect")
+	if redirect == "" {
+		redirect = res.Header.Get("Location")
+	}
+	location, err := url.Parse(redirect)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -290,6 +295,61 @@ func TestInertiaCommentCreateFlashesPoliteNotice(t *testing.T) {
 	if firstNoticeID == secondNoticeID {
 		t.Fatalf("notice ids should differ between posts, both were %q", firstNoticeID)
 	}
+}
+
+func TestInertiaMutationSuccessFlashNotices(t *testing.T) {
+	t.Setenv("ZATUDAN_FRONTEND", "inertia")
+	client := tests.New(t)
+	ws := workspaceBySlug(t, client.Context(), "default")
+	issue := client.Create(factories.Issue.For("workspace", ws), func(issue *models.Issue) {
+		issue.Title = "inertia mutation notices"
+		issue.Body = "body"
+	})
+	comment, err := actions.CreateComment(client.Context(), issue.ID, "moderated comment", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	detailURL := fmt.Sprintf("/w/default/issues/%d", issue.ID)
+	inertiaClient := client.WithHeader("X-Inertia", "true")
+	follow := func(res *webtest.Response) *webtest.Response {
+		t.Helper()
+		redirect := res.Header.Get("X-Inertia-Redirect")
+		if redirect == "" {
+			redirect = res.Header.Get("Location")
+		}
+		location, err := url.Parse(redirect)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return client.Get(location.Path).AssertOK().AssertInertia("Issues/Show")
+	}
+	assertNoticeID := func(res *webtest.Response) {
+		t.Helper()
+		res.AssertInertiaMatches(func(props *webtest.JSON) {
+			props.Where("noticeId", func(id string) bool { return id != "" }).Etc()
+		})
+	}
+
+	res := inertiaClient.WithoutRedirects().Post(detailURL+"/status", url.Values{"status": {models.IssueStatusClosed}}).
+		AssertStatus(http.StatusSeeOther).AssertHeaderPresent("Location")
+	pageRes := follow(res)
+	pageRes.AssertProp("notice", uimessages.MessageText("en", "AnnounceIssueClosed"))
+	assertNoticeID(pageRes)
+
+	hideURL := fmt.Sprintf("%s/comments/%d/hide", detailURL, comment.ID)
+	res = inertiaClient.WithoutRedirects().Post(hideURL, url.Values{"reason": {moderation.HideReasonSpam}}).
+		AssertStatus(http.StatusConflict).AssertHeaderPresent("X-Inertia-Redirect")
+	pageRes = follow(res)
+	pageRes.AssertProp("notice", fmt.Sprintf(uimessages.MessageText("en", "AnnounceHidden"), uimessages.NounTitleFor("en", "comment")))
+	assertNoticeID(pageRes)
+
+	unhideURL := fmt.Sprintf("%s/comments/%d/unhide", detailURL, comment.ID)
+	res = inertiaClient.WithoutRedirects().Post(unhideURL, url.Values{}).
+		AssertStatus(http.StatusConflict).AssertHeaderPresent("X-Inertia-Redirect")
+	pageRes = follow(res)
+	pageRes.AssertProp("notice", fmt.Sprintf(uimessages.MessageText("en", "AnnounceRestored"), uimessages.NounTitleFor("en", "comment")))
+	assertNoticeID(pageRes)
 }
 
 func TestInertiaAuthPages(t *testing.T) {

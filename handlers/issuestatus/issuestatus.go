@@ -11,9 +11,12 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/actions"
 	"github.com/podhmo/go-classic-mpa-sample/models"
 	"github.com/podhmo/go-classic-mpa-sample/support/apperror"
+	"github.com/podhmo/go-classic-mpa-sample/support/i18n"
+	"github.com/podhmo/go-classic-mpa-sample/support/inertiaexp"
 	"github.com/podhmo/go-classic-mpa-sample/support/issueload"
 	"github.com/podhmo/go-classic-mpa-sample/support/partial"
 	"github.com/podhmo/go-classic-mpa-sample/support/routepath"
+	"github.com/podhmo/go-classic-mpa-sample/support/uimessages"
 	"github.com/podhmo/go-classic-mpa-sample/support/viewdata"
 	"github.com/podhmo/go-classic-mpa-sample/support/workspace"
 )
@@ -43,7 +46,16 @@ func Store(r *lweb.Request) *lweb.Response {
 		return lweb.Fail(err)
 	}
 	if !partial.Wants(r) {
-		return lweb.Redirect(detailURL).WithStatus(http.StatusSeeOther)
+		res := lweb.Redirect(detailURL).WithStatus(http.StatusSeeOther)
+		if inertiaexp.IsVisit(r) {
+			key := "AnnounceIssueReopened"
+			if form.Status == models.IssueStatusClosed {
+				key = "AnnounceIssueClosed"
+			}
+			lang := i18n.StateFrom(r.Context()).Lang
+			inertiaexp.FlashNotice(res, uimessages.MessageText(lang, key))
+		}
+		return res
 	}
 
 	issue, err := issueload.IssueInWorkspace(r, page.Workspace.ID, page.Issue.ID)

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"time"
 
 	lweb "go.laravel.com/web"
 
@@ -80,8 +79,7 @@ func Store(r *lweb.Request) *lweb.Response {
 		res := lweb.Redirect(detailURL).WithFragment(fmt.Sprintf("comment-%d", commentID)).WithStatus(http.StatusSeeOther)
 		if inertiaexp.IsVisit(r) {
 			lang := i18n.StateFrom(r.Context()).Lang
-			res.With("notice", uimessages.MessageText(lang, "JSCommentPosted")).
-				With("notice_id", time.Now().UnixNano())
+			inertiaexp.FlashNotice(res, uimessages.MessageText(lang, "JSCommentPosted"))
 		}
 		return draft.WithCookie(res, form.DraftKey)
 	}

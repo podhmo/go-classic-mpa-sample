@@ -10,10 +10,13 @@ import (
 
 	"github.com/podhmo/go-classic-mpa-sample/actions"
 	"github.com/podhmo/go-classic-mpa-sample/support/apperror"
+	"github.com/podhmo/go-classic-mpa-sample/support/i18n"
+	"github.com/podhmo/go-classic-mpa-sample/support/inertiaexp"
 	"github.com/podhmo/go-classic-mpa-sample/support/issueload"
 	"github.com/podhmo/go-classic-mpa-sample/support/moderation"
 	"github.com/podhmo/go-classic-mpa-sample/support/partial"
 	"github.com/podhmo/go-classic-mpa-sample/support/routepath"
+	"github.com/podhmo/go-classic-mpa-sample/support/uimessages"
 	"github.com/podhmo/go-classic-mpa-sample/support/viewdata"
 	"github.com/podhmo/go-classic-mpa-sample/support/workspace"
 )
@@ -54,7 +57,17 @@ func setHidden(r *lweb.Request, hide bool) *lweb.Response {
 		return lweb.Fail(err)
 	}
 	if !partial.Wants(r) {
-		return lweb.Redirect(detailURL).WithFragment(fmt.Sprintf("comment-%d", page.Comment.ID)).WithStatus(http.StatusSeeOther)
+		res := lweb.Redirect(detailURL).WithFragment(fmt.Sprintf("comment-%d", page.Comment.ID)).WithStatus(http.StatusSeeOther)
+		if inertiaexp.IsVisit(r) {
+			lang := i18n.StateFrom(r.Context()).Lang
+			key := "AnnounceRestored"
+			if hide {
+				key = "AnnounceHidden"
+			}
+			message := fmt.Sprintf(uimessages.MessageText(lang, key), uimessages.NounTitleFor(lang, "comment"))
+			inertiaexp.FlashNotice(res, message)
+		}
+		return res
 	}
 	comment, err := issueload.CommentInIssue(r, page.Issue.ID, page.Comment.ID)
 	if err != nil {
