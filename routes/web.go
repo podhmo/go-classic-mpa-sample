@@ -83,13 +83,24 @@ func WebWithFallback(legacy http.Handler) func(*routing.Router, *config.Config) 
 		scoped := route.Prefix("/w/{workspace}").Where("id", routing.Number).Where("cid", routing.Number).Where("tid", routing.Number)
 		i18n.Localized(scoped.Post("/preview", preview.Store).Middleware(lweb.MiddlewareFunc(crossorigin.Only)).Without(stateless(lmiddleware.StartSession{}, lmiddleware.ValidateCSRFToken{})...).Limits(lweb.Limits{Body: inputlimits.MaxFormBytes})).Name("preview.workspace.store")
 		workspaceRoutes := route.Prefix("/workspaces").Name("workspaces.")
-		i18n.Localized(workspaceRoutes.Get("/", workspaces.Index)).Name("index")
-		i18n.Localized(workspaceRoutes.Get("/new", workspaces.Create)).Name("create")
+		workspaceDeleteScoped := scoped
+		workspaceIndex := workspaces.Index
+		workspaceCreate := workspaces.Create
+		workspaceDelete := workspaces.Delete
+		if inertiaexp.Enabled() {
+			workspaceRoutes = workspaceRoutes.Middleware(inertiaexp.Middleware())
+			workspaceDeleteScoped = workspaceDeleteScoped.Middleware(inertiaexp.Middleware())
+			workspaceIndex = workspaces.IndexInertia
+			workspaceCreate = workspaces.CreateInertia
+			workspaceDelete = workspaces.DeleteInertia
+		}
+		i18n.Localized(workspaceRoutes.Get("/", workspaceIndex)).Name("index")
+		i18n.Localized(workspaceRoutes.Get("/new", workspaceCreate)).Name("create")
 		i18n.Localized(workspaceRoutes.Post("/", workspaces.Store)).Name("store")
 		i18n.Localized(workspaceRoutes.Get("/fragments/list", workspaces.ListFragment)).Name("fragments.list")
 		i18n.Localized(workspaceRoutes.Get("/events", workspaces.Events)).Name("events")
-		i18n.Localized(scoped.Get("/delete", workspaces.Delete)).Name("workspaces.delete")
-		i18n.Localized(scoped.Post("/delete", workspaces.Destroy)).Name("workspaces.destroy")
+		i18n.Localized(workspaceDeleteScoped.Get("/delete", workspaceDelete)).Name("workspaces.delete")
+		i18n.Localized(workspaceDeleteScoped.Post("/delete", workspaces.Destroy)).Name("workspaces.destroy")
 		issueIndex := issues.Index
 		issueCreate := issues.Create
 		issueShow := issues.Show

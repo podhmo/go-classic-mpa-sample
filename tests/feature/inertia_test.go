@@ -142,3 +142,62 @@ func TestInertiaAuthValidationUsesSharedErrorProps(t *testing.T) {
 		AssertProp("errors.name", uimessages.MessageText("en", "AuthLoginFailed")).
 		AssertProp("input.name", "missing-user")
 }
+
+func TestInertiaWorkspacePages(t *testing.T) {
+	t.Setenv("ZATUDAN_FRONTEND", "inertia")
+	client := tests.New(t)
+
+	client.Get("/workspaces").AssertOK().
+		AssertInertia("Workspaces/Index").
+		AssertProp("workspace.slug", "default").
+		AssertProp("workspaces.0.slug", "default").
+		AssertProp("workspaces.0.urls.delete", "/w/default/delete").
+		AssertProp("urls.events", "/workspaces/events")
+
+	client.Get("/workspaces/new").AssertOK().
+		AssertInertia("Workspaces/Create").
+		AssertProp("urls.action", "/workspaces").
+		AssertProp("urls.index", "/workspaces").
+		AssertProp("pageMessages.NewWorkspace", "New workspace")
+
+	client.Get("/w/default/delete").AssertOK().
+		AssertInertia("Workspaces/Delete").
+		AssertProp("workspace.slug", "default").
+		AssertProp("urls.destroy", "/w/default/delete").
+		AssertProp("deleteDescriptionHTML", "This deletes the workspace <strong>w/default</strong> and everything in it — 0 issues and 0 discussions. This cannot be undone.")
+}
+
+func TestInertiaWorkspaceValidationAndLastDeleteUseSharedErrors(t *testing.T) {
+	t.Setenv("ZATUDAN_FRONTEND", "inertia")
+	client := tests.New(t)
+	inertiaClient := client.WithHeader("X-Inertia", "true")
+
+	inertiaClient.WithoutRedirects().Post("/workspaces", url.Values{
+		"slug": {"default"},
+		"name": {"Duplicate"},
+	}).AssertStatus(http.StatusFound)
+	client.Get("/workspaces/new").AssertOK().
+		AssertInertia("Workspaces/Create").
+		AssertProp("errors.slug", uimessages.MessageText("en", "ErrSlugTaken")).
+		AssertProp("input.slug", "default").
+		AssertProp("input.name", "Duplicate")
+
+	inertiaClient.WithoutRedirects().Post("/w/default/delete", url.Values{}).
+		AssertStatus(http.StatusSeeOther).
+		AssertHeader("Location", "/w/default/delete")
+	client.Get("/w/default/delete").AssertOK().
+		AssertInertia("Workspaces/Delete").
+		AssertProp("errors.workspace", uimessages.MessageText("en", "DeleteLastWorkspace"))
+}
+
+func TestInertiaWorkspaceDestroyRedirectsToIndex(t *testing.T) {
+	t.Setenv("ZATUDAN_FRONTEND", "inertia")
+	client := tests.New(t)
+	if _, err := actions.CreateWorkspace(client.Context(), actions.WorkspaceInput{Slug: "disposable-inertia"}); err != nil {
+		t.Fatal(err)
+	}
+
+	client.WithHeader("X-Inertia", "true").WithoutRedirects().Post("/w/disposable-inertia/delete", url.Values{}).
+		AssertStatus(http.StatusSeeOther).
+		AssertHeader("Location", "/workspaces")
+}

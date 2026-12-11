@@ -8,6 +8,7 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/actions"
 	"github.com/podhmo/go-classic-mpa-sample/models"
 	"github.com/podhmo/go-classic-mpa-sample/support/i18n"
+	"github.com/podhmo/go-classic-mpa-sample/support/inertiaexp"
 	"github.com/podhmo/go-classic-mpa-sample/support/inputlimits"
 	"github.com/podhmo/go-classic-mpa-sample/support/layout"
 	"github.com/podhmo/go-classic-mpa-sample/support/routepath"
@@ -153,6 +154,7 @@ func Delete(r *lweb.Request) *lweb.Response {
 }
 
 func Destroy(r *lweb.Request) *lweb.Response {
+	lang := i18n.StateFrom(r.Context()).Lang
 	ws, err := workspace.FromRoute(r)
 	if err != nil {
 		return workspace.Error(err)
@@ -160,6 +162,15 @@ func Destroy(r *lweb.Request) *lweb.Response {
 
 	if err := actions.DeleteWorkspace(r, ws.Slug); err != nil {
 		if errors.Is(err, actions.ErrLastWorkspace) {
+			if inertiaexp.IsVisit(r) {
+				deleteURL, pathErr := routepath.Path(r, "workspaces.delete", "workspace", ws)
+				if pathErr != nil {
+					return lweb.Fail(pathErr)
+				}
+				return lweb.Redirect(deleteURL).
+					WithError("workspace", uimessages.MessageText(lang, "DeleteLastWorkspace")).
+					WithStatus(http.StatusSeeOther)
+			}
 			page, pageErr := page(r)
 			if pageErr != nil {
 				return lweb.Fail(pageErr)
