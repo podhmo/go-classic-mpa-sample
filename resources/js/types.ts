@@ -21,6 +21,7 @@ export type SharedProps = {
     csrfToken: string;
     status: string | null;
     notice: string | null;
+    noticeId: string | null;
     messages: Messages;
 };
 

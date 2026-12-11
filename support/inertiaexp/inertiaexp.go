@@ -107,6 +107,10 @@ func Share(r *lweb.Request) (inertia.Props, error) {
 	if value, ok := r.Session().Get("notice").(string); ok && value != "" {
 		notice = value
 	}
+	var noticeID any
+	if value := r.Session().Get("notice_id"); value != nil {
+		noticeID = fmt.Sprint(value)
+	}
 
 	return inertia.Props{
 		"locale":    lang,
@@ -115,6 +119,7 @@ func Share(r *lweb.Request) (inertia.Props, error) {
 		"csrfToken": csrfToken,
 		"status":    status,
 		"notice":    notice,
+		"noticeId":  noticeID,
 		"messages": MessageMap(lang,
 			"AppName",
 			"LayoutSkip",

@@ -260,9 +260,36 @@ func TestInertiaCommentCreateFlashesPoliteNotice(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	var firstNoticeID string
 	client.Get(location.Path).AssertOK().
 		AssertInertia("Issues/Show").
-		AssertProp("notice", uimessages.MessageText("en", "JSCommentPosted"))
+		AssertProp("notice", uimessages.MessageText("en", "JSCommentPosted")).
+		AssertInertiaMatches(func(props *webtest.JSON) {
+			props.Where("noticeId", func(id string) bool {
+				firstNoticeID = id
+				return id != ""
+			}).Etc()
+		})
+
+	res = inertiaClient.WithoutRedirects().Post(detailURL+"/comments", url.Values{
+		"body": {"second comment"},
+	}).AssertStatus(http.StatusConflict).AssertHeaderPresent("X-Inertia-Redirect")
+	location, err = url.Parse(res.Header.Get("X-Inertia-Redirect"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var secondNoticeID string
+	client.Get(location.Path).AssertOK().
+		AssertInertia("Issues/Show").
+		AssertInertiaMatches(func(props *webtest.JSON) {
+			props.Where("noticeId", func(id string) bool {
+				secondNoticeID = id
+				return id != ""
+			}).Etc()
+		})
+	if firstNoticeID == secondNoticeID {
+		t.Fatalf("notice ids should differ between posts, both were %q", firstNoticeID)
+	}
 }
 
 func TestInertiaAuthPages(t *testing.T) {

@@ -1,6 +1,6 @@
 import { Link } from '@inertiajs/react';
 import type { ReactNode } from 'react';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 
 import { clearPostedDraft } from '../lib/draft';
 import { toast } from '../lib/toast';
@@ -12,14 +12,15 @@ export function AppLayout({ children, workspace }: { children: ReactNode; worksp
     useEffect(() => {
         clearPostedDraft();
     });
+    const toastedNoticeRef = useRef<string | null | undefined>(undefined);
     useEffect(() => {
-        if (shared.notice) {
-            toast(shared.notice, {
-                closeLabel: text(shared.messages, 'JSToastClose'),
-                regionLabel: text(shared.messages, 'JSToastNotifications'),
-            });
-        }
-    }, [shared.notice, shared.messages]);
+        if (!shared.notice || shared.noticeId == null || toastedNoticeRef.current === shared.noticeId) return;
+        toastedNoticeRef.current = shared.noticeId;
+        toast(shared.notice, {
+            closeLabel: text(shared.messages, 'JSToastClose'),
+            regionLabel: text(shared.messages, 'JSToastNotifications'),
+        });
+    });
     const messages = shared.messages;
     const currentPath = window.location.pathname + window.location.search;
     const loginURL = `${shared.appUrls.login}?next=${encodeURIComponent(currentPath)}`;
