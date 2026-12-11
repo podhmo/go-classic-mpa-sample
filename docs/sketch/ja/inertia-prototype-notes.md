@@ -197,6 +197,16 @@ visual regressionも同じlaneへ最小導入した。`ConfirmDialog` とreprese
 
 このvisual referenceはfixed fixtureのCSS regressionを小さく検出できるが、interactive gallery、propsを触るUI、page単位のfixture indexを持たない。またpixel tolerance未満の小さな文字差はbehavior assertion側で担保する必要がある。したがってhomemade storybookの完全代替ではないが、「component behavior + minimal visual fixture」のfast loopとしては成立した。
 
+### dev-only interactive fixture gallery
+
+manualな反復確認用に、Vite dev server専用の `fixtures.html` を追加した。`npm run dev:vite` だけを起動し、`http://localhost:5173/fixtures.html` を開く。Go app server、DB、seed dataは不要で、hash navigationでMarkdown editor / Markdown renderer / Confirm dialogを切り替える。production `npm run build` にはfixture entryもassetも含まれないことをmanifestと `public/build/assets` で確認した。
+
+fixture entryはsyntheticなInertia `initialPage` を `<InertiaApp>` へ渡し、`messages` や `errors` のshared propsだけを最低限入れる。これにより `MarkdownEditor` のようなInertia page context依存componentをmodule mockなしでmanual確認できる。app全体のURLやauth stateを必要とするcomponentは、まだfixture propsへ明示的に写す必要がある。
+
+HMRには2つ罠がある。entry moduleがexportを持たないとViteはself-accept境界を作れずfull reloadへ落ちる。またentryをそのまま再実行すると `createRoot()` を同じcontainerへ二重呼び出しする。`FixtureGallery` をexportし、React rootを `import.meta.hot.data` へcacheしてself-acceptすると、この両方を避けられる。export追加直後だけはmodule shape変更で一度reloadされるが、その後は `window` 上のmarkerが残ることを確認できる真のin-place HMRになった。
+
+このpageはdirect Vite originで見るため、Go app経由のnonce CSPを検証する場ではない。CSP/SSE/Inertia navigationは従来どおり実サーバ検証が必要。fixture galleryはprops control、action logging、visual matrix、page fixture indexを持たないのでStorybook/homemade storybookの完全代替ではない。役割分担としては、fixed visual referenceがCIでCSS regressionを止め、fixture galleryがmanualなHMR反復とrenderer/dialog/editorの挙動確認を受け持つ。
+
 ### Go feature tests
 
 `webtest` の `ReloadOnly` を使うと、browserなしでpartial reload protocolをassertできる。issue indexで `issues` だけ、issue detailで `comments` だけを要求し、他のpage propsが落ちることを確認した。shared `errors` は `Always` propなのでpartial reloadにも残る。validation/error bagはcomment version conflict、auth login/register、workspace create/last-deleteのtestでcoverしている。まだbrowserのstate保持そのものはGo testでは分からないため、draft/`<details>`/focusのようなDOM stateは実ブラウザ検証へ残す。
