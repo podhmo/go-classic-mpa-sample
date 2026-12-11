@@ -83,13 +83,17 @@ func TestInertiaCSRFMismatchRedirectsBackWithStatus(t *testing.T) {
 		From(formURL)
 
 	inertiaClient.WithoutRedirects().Post("/w/default/issues", url.Values{
-		"title": {"expired csrf"},
-		"body":  {"body"},
+		"title":      {"expired csrf"},
+		"body":       {"body"},
+		"label_id[]": {"1"},
 	}).AssertStatus(http.StatusSeeOther).AssertHeader("Location", formURL)
 
 	client.Get(formURL).AssertOK().
 		AssertInertia("Issues/Form").
-		AssertProp("status", uimessages.MessageText("en", "ErrPageExpired"))
+		AssertProp("status", uimessages.MessageText("en", "ErrPageExpired")).
+		AssertProp("input.title", "expired csrf").
+		AssertProp("input.body", "body").
+		AssertProp("input.labelIds.0", float64(1))
 }
 
 func TestCSRFMismatchOutsideInertiaKeepsForbidden(t *testing.T) {

@@ -59,7 +59,8 @@ func Render() func(*lweb.Request, error) *lweb.Response {
 			lang := uimessages.ResolveLocaleForRoute(r.Request, r.RouteIs("locale")).Lang
 			return lweb.Back().
 				WithStatus(http.StatusSeeOther).
-				With("status", uimessages.MessageText(lang, "ErrPageExpired"))
+				With("status", uimessages.MessageText(lang, "ErrPageExpired")).
+				WithInput()
 		}
 		var invalid *lweb.InputError
 		if errors.As(err, &invalid) {

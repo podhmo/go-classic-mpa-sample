@@ -1,7 +1,9 @@
 package issues
 
 import (
+	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -11,6 +13,7 @@ import (
 
 	"github.com/podhmo/go-classic-mpa-sample/actions"
 	"github.com/podhmo/go-classic-mpa-sample/models"
+	"github.com/podhmo/go-classic-mpa-sample/support/forminput"
 	"github.com/podhmo/go-classic-mpa-sample/support/i18n"
 	"github.com/podhmo/go-classic-mpa-sample/support/inertiaexp"
 	"github.com/podhmo/go-classic-mpa-sample/support/moderation"
@@ -325,6 +328,29 @@ func ShowInertia(r *lweb.Request) *lweb.Response {
 	})
 }
 
+func inertiaIssueOldInput(r *lweb.Request, input actions.IssueInput) actions.IssueInput {
+	if _, ok := r.Session().OldInput("title"); ok {
+		input.Title = inertiaexp.OldInputString(r, "title")
+	}
+	if _, ok := r.Session().OldInput("body"); ok {
+		input.Body = inertiaexp.OldInputString(r, "body")
+	}
+	if value, ok := r.Session().OldInput("label_id"); ok {
+		if encoded, err := json.Marshal(value); err == nil {
+			var ids []forminput.QuietPositiveID
+			if json.Unmarshal(encoded, &ids) == nil {
+				input.LabelIDs = forminput.PositiveIDs(ids)
+			}
+		}
+	}
+	if value, ok := r.Session().OldInput("version"); ok {
+		if version, err := strconv.ParseInt(fmt.Sprint(value), 10, 64); err == nil {
+			input.ExpectedVersion = version
+		}
+	}
+	return input
+}
+
 func inertiaFormProps(r *lweb.Request, page issueFormPage, component string) *lweb.Response {
 	lang := inertiaLang(r)
 	inputLabelIDs := make([]int64, len(page.Input.LabelIDs))
@@ -374,7 +400,7 @@ func CreateInertia(r *lweb.Request) *lweb.Response {
 	if err != nil {
 		return lweb.Fail(err)
 	}
-	page, err := formPage(r, actions.IssueInput{}, uimessages.MessageText(lang, "NewIssue"), action, uimessages.MessageText(lang, "CreateIssue"), "")
+	page, err := formPage(r, inertiaIssueOldInput(r, actions.IssueInput{}), uimessages.MessageText(lang, "NewIssue"), action, uimessages.MessageText(lang, "CreateIssue"), "")
 	if err != nil {
 		return workspace.Error(err)
 	}
@@ -386,5 +412,6 @@ func EditInertia(r *lweb.Request) *lweb.Response {
 	if err != nil {
 		return workspace.Error(err)
 	}
+	page.Input = inertiaIssueOldInput(r, page.Input)
 	return inertiaFormProps(r, page, "Issues/Form")
 }
