@@ -24,6 +24,7 @@ func TestInertiaIssuePages(t *testing.T) {
 	client.Get("/w/default/issues").AssertOK().
 		AssertInertia("Issues/Index").
 		AssertProp("workspace.slug", "default").
+		AssertProp("appUrls.home", "/").
 		AssertProp("appUrls.login", "/login").
 		AssertProp("urls.index", "/w/default/issues")
 

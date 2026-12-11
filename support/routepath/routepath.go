@@ -20,6 +20,9 @@ func Path(ctx context.Context, name string, params ...any) (string, error) {
 		return "", err
 	}
 	path := parsed.EscapedPath()
+	if path == "" {
+		path = "/"
+	}
 	if parsed.RawQuery != "" {
 		path += "?" + parsed.RawQuery
 	}
