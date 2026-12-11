@@ -54,6 +54,27 @@
     color: var(--text-muted);
 }
 
+.fixture-variant-nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 0 0 12px;
+}
+
+.fixture-variant-nav a {
+    padding: 4px 8px;
+    color: var(--text);
+    text-decoration: none;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+}
+
+.fixture-variant-nav a[aria-current='page'] {
+    color: var(--accent);
+    background: var(--surface);
+    font-weight: 600;
+}
+
 .fixture-stage {
     padding: 20px;
     background: var(--surface);

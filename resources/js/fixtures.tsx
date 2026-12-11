@@ -10,8 +10,9 @@ import './fixtures.css';
 
 const issueURLTemplate = '/w/default/issues/__ID__';
 
-function ConfirmDialogFixture() {
+function ConfirmDialogFixture({ warning = true }: { warning?: boolean }) {
     const dialogRef = useRef<HTMLDialogElement | null>(null);
+    const suffix = warning ? 'warning' : 'plain';
     return (
         <>
             <button type="button" className="btn btn-danger" onClick={() => dialogRef.current?.showModal()}>
@@ -23,31 +24,56 @@ function ConfirmDialogFixture() {
                 confirmLabel="Delete issue"
                 description="Delete issue 1?"
                 dialogRef={dialogRef}
-                idPrefix="fixture-delete-issue"
+                idPrefix={`fixture-delete-issue-${suffix}`}
                 title="Delete issue"
-                warning="This cannot be undone."
+                warning={warning ? 'This cannot be undone.' : undefined}
             />
         </>
     );
 }
 
-function MarkdownRendererFixture() {
-    const source = [
-        '**bold** #12 www.example.com',
-        'user@example.com',
-        '',
-        '| state | owner |',
-        '|---|---|',
-        '| open | devin |',
-        '',
-        '- [x] hard wrap',
-        '- [ ] remaining task',
-        '',
-        'before <b>inline html</b> after',
-        '',
-        '> [!WARNING]',
-        '> careful',
-    ].join('\n');
+const rendererSource = [
+    '**bold** #12 www.example.com',
+    'user@example.com',
+    '',
+    '| state | owner |',
+    '|---|---|',
+    '| open | devin |',
+    '',
+    '- [x] hard wrap',
+    '- [ ] remaining task',
+    '',
+    'before <b>inline html</b> after',
+    '',
+    '> [!WARNING]',
+    '> careful',
+].join('\n');
+
+const alertMatrixSource = [
+    '> [!NOTE]',
+    '> note body',
+    '',
+    '> [!TIP]',
+    '> tip body',
+    '',
+    '> [!IMPORTANT]',
+    '> important body',
+    '',
+    '> [!WARNING]',
+    '> warning body',
+    '',
+    '> [!CAUTION]',
+    '> caution body',
+].join('\n');
+
+const hardWrapSource = [
+    'single line break',
+    'becomes a rendered break',
+    '',
+    'A very long paragraph keeps wrapping naturally at the fixture width rather than relying on a server-rendered page. It includes #12 and www.example.com so wrapping can be checked beside rendered inline markup.',
+].join('\n');
+
+function MarkdownRendererFixture({ source }: { source: string }) {
     return (
         <div className="markdown-body">
             <IssueMarkdown source={source} issueURLTemplate={issueURLTemplate} />
@@ -55,67 +81,171 @@ function MarkdownRendererFixture() {
     );
 }
 
-function MarkdownEditorFixture() {
+function MarkdownEditorFixture({
+    defaultValue,
+    draftKey,
+    invalid = false,
+    pending = false,
+}: {
+    defaultValue: string;
+    draftKey?: string;
+    invalid?: boolean;
+    pending?: boolean;
+}) {
+    const errorID = 'fixture-body-error';
+    const hintID = 'fixture-body-hint';
     return (
         <form className="fixture-editor-form" onSubmit={(event) => event.preventDefault()}>
-            <MarkdownEditor
-                id="fixture-body"
-                rows={7}
-                required
-                defaultValue={'**draft** #12\n\n> [!TIP]\n> Edit this text; Vite HMR keeps the fixture loop fast.'}
-                draftKey="draft:fixture:markdown-editor"
-                issueURLTemplate={issueURLTemplate}
-                targetLabel="Body"
-            />
+            <div className="field">
+                <label htmlFor="fixture-body">Body</label>
+                <MarkdownEditor
+                    id="fixture-body"
+                    rows={7}
+                    required
+                    defaultValue={defaultValue}
+                    draftKey={draftKey}
+                    issueURLTemplate={issueURLTemplate}
+                    targetLabel="Body"
+                    ariaInvalid={invalid}
+                    ariaDescribedby={invalid ? `${errorID} ${hintID}` : hintID}
+                />
+                {invalid && (
+                    <p className="field-error" id={errorID}>
+                        Body is required.
+                    </p>
+                )}
+                <p className="field-hint" id={hintID}>
+                    Markdown is supported. Single line breaks become line breaks.
+                </p>
+            </div>
+            <div className="form-actions">
+                <button type="submit" className="btn btn-primary" disabled={pending}>
+                    Save
+                </button>
+            </div>
         </form>
     );
 }
 
-type Fixture = {
-    description: string;
+type FixtureVariant = {
+    description?: string;
     id: string;
     render: () => ReactNode;
     title: string;
+};
+
+type Fixture = {
+    description: string;
+    id: string;
+    title: string;
+    variants: FixtureVariant[];
 };
 
 const fixtures: Fixture[] = [
     {
         id: 'markdown-editor',
         title: 'Markdown editor',
-        description:
-            'Interactive Write/Preview tabs, localStorage draft restore, Ctrl+Enter submit prevention fixture.',
-        render: () => <MarkdownEditorFixture />,
+        description: 'Interactive Write/Preview tabs, localStorage draft restore, and form state variants.',
+        variants: [
+            {
+                id: 'default',
+                title: 'Default draft',
+                description: 'Type, switch Write/Preview, reload, and confirm localStorage draft restore.',
+                render: () => (
+                    <MarkdownEditorFixture
+                        defaultValue={
+                            '**draft** #12\n\n> [!TIP]\n> Edit this text; Vite HMR keeps the fixture loop fast.'
+                        }
+                        draftKey="draft:fixture:markdown-editor"
+                    />
+                ),
+            },
+            {
+                id: 'validation-error',
+                title: 'Validation error',
+                description: 'Server-error markup shape: aria-invalid, describedby, error text, and hint together.',
+                render: () => <MarkdownEditorFixture defaultValue="" invalid />,
+            },
+            {
+                id: 'pending-static',
+                title: 'Pending static',
+                description:
+                    'Visual approximation of Inertia processing: only the submit button disabled state is fixed here.',
+                render: () => (
+                    <MarkdownEditorFixture defaultValue={'A body submitted while processing is pending.'} pending />
+                ),
+            },
+            {
+                id: 'empty',
+                title: 'Empty preview',
+                description: 'Start empty, then open Preview manually to inspect the localized empty placeholder.',
+                render: () => <MarkdownEditorFixture defaultValue="" />,
+            },
+        ],
     },
     {
         id: 'markdown-renderer',
         title: 'Markdown renderer',
-        description:
-            'Representative typography, issue references, autolinks, table, task list, raw HTML stripping, and alert icon.',
-        render: () => <MarkdownRendererFixture />,
+        description: 'Representative typography and state matrices for the shared client markdown renderer.',
+        variants: [
+            {
+                id: 'representative',
+                title: 'Representative corpus',
+                description:
+                    'Issue references, autolinks, table, task list, raw HTML stripping, and one warning alert.',
+                render: () => <MarkdownRendererFixture source={rendererSource} />,
+            },
+            {
+                id: 'alert-matrix',
+                title: 'Alert matrix',
+                description: 'All goldmark-alert-compatible callout kinds and their SVG icons.',
+                render: () => <MarkdownRendererFixture source={alertMatrixSource} />,
+            },
+            {
+                id: 'hard-wrap',
+                title: 'Hard wrap and long text',
+                description: 'Manual line breaks plus a long paragraph for natural wrapping checks.',
+                render: () => <MarkdownRendererFixture source={hardWrapSource} />,
+            },
+        ],
     },
     {
         id: 'confirm-dialog',
         title: 'Confirm dialog',
-        description:
-            'Native modal destructive confirmation with cancel, backdrop, and keyboard behavior available for manual inspection.',
-        render: () => <ConfirmDialogFixture />,
+        description: 'Native modal destructive confirmation variants.',
+        variants: [
+            {
+                id: 'warning',
+                title: 'Destructive warning',
+                description: 'Canonical destructive copy with warning text included in aria-describedby.',
+                render: () => <ConfirmDialogFixture />,
+            },
+            {
+                id: 'plain',
+                title: 'Without warning',
+                description: 'Optional warning omitted; useful for checking spacing and accessible description wiring.',
+                render: () => <ConfirmDialogFixture warning={false} />,
+            },
+        ],
     },
 ];
 
-function fixtureIDFromHash() {
-    return window.location.hash.replace(/^#/, '') || fixtures[0].id;
+function fixtureLocationFromHash() {
+    const [fixtureID, variantID] = window.location.hash.replace(/^#/, '').split('/');
+    return { fixtureID: fixtureID || fixtures[0].id, variantID: variantID || '' };
 }
 
 // Keep this entry export-shaped so Vite can self-accept HMR updates in place.
 export function FixtureGallery() {
-    const [fixtureID, setFixtureID] = useState(fixtureIDFromHash);
+    const [location, setLocation] = useState(fixtureLocationFromHash);
     useEffect(() => {
-        const onHashChange = () => setFixtureID(fixtureIDFromHash());
+        const onHashChange = () => setLocation(fixtureLocationFromHash());
         window.addEventListener('hashchange', onHashChange);
         return () => window.removeEventListener('hashchange', onHashChange);
     }, []);
 
-    const fixture = fixtures.find((item) => item.id === fixtureID) ?? fixtures[0];
+    const fixture = fixtures.find((item) => item.id === location.fixtureID) ?? fixtures[0];
+    const variant = fixture.variants.find((item) => item.id === location.variantID) ?? fixture.variants[0];
     return (
         <div className="fixture-shell">
             <nav className="fixture-nav" aria-label="Fixture navigation">
@@ -133,8 +263,24 @@ export function FixtureGallery() {
             <main className="fixture-main">
                 <h2>{fixture.title}</h2>
                 <p className="fixture-description">{fixture.description}</p>
-                <section className="fixture-stage" aria-label={`${fixture.title} fixture`}>
-                    {fixture.render()}
+                <nav className="fixture-variant-nav" aria-label={`${fixture.title} variants`}>
+                    {fixture.variants.map((item) => (
+                        <a
+                            href={`#${fixture.id}/${item.id}`}
+                            aria-current={item.id === variant.id ? 'page' : undefined}
+                            key={item.id}
+                        >
+                            {item.title}
+                        </a>
+                    ))}
+                </nav>
+                {variant.description && <p className="fixture-description">{variant.description}</p>}
+                <section
+                    className="fixture-stage"
+                    aria-label={`${fixture.title}: ${variant.title} fixture`}
+                    key={`${fixture.id}:${variant.id}`}
+                >
+                    {variant.render()}
                 </section>
             </main>
         </div>
