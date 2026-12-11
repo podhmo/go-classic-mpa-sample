@@ -31,6 +31,9 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
 - [x] **Inertia React component検証loopの評価**: homemade storybookを代替する最小のcomponent-first検証として、go-spa版のvitest browser-mode patternを1コンポーネントへ適用できるか試す。依存追加の重さ、Vite Plusとの共存、実行速度、Inertia mockの必要範囲を評価し、判断を `inertia-prototype-notes.md` / `inertia-rewrite.md` へ記録する。
 
 
+
+- [ ] **Inertia visual fixture検証loopの評価**: vitest browser-modeの `toMatchScreenshot` でConfirmDialogとMarkdown rendererのvisual referenceを最小導入し、baseline更新手順、CSS適用、flake耐性、homemade storybook代替としての限界を `inertia-prototype-notes.md` / `inertia-rewrite.md` へ記録する。
+
 - [x] **Inertia markdown残差分の縮小**: `www.`/email autolink、alert icon、raw HTML omissionのうち拡張で小さく埋められるものを `@tanstack/markdown` extension/componentへ実装し、component browser testとgoldmark corpus比較で確認する。残る intentional divergenceを `inertia-prototype-notes.md` / `inertia-rewrite.md` へ記録する。
 
 - [x] **Inertia middleware scopeとfeature test拡充**: Inertia middlewareをReact page/mutation経路へ限定し、fragment/SSE/markdown等のclassic endpointへ共有props/asset-version/error-page変換を適用しない構成へ整理する。`ReloadOnly` を使うpartial reload testとvalidation/error bag testを追加し、判断を `docs/sketch/ja/inertia-prototype-notes.md` へ記録する。
