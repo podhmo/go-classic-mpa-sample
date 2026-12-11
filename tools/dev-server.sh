@@ -54,6 +54,9 @@ port_free() {
 import socket
 import sys
 with socket.socket() as s:
+    # Match the Go listener: an inactive TIME_WAIT socket left by SSE or a
+    # previous request must not block an immediate fixed-port restart.
+    s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     try:
         s.bind(("127.0.0.1", int(sys.argv[1])))
     except OSError:
