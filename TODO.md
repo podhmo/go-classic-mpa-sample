@@ -12,6 +12,8 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
 
 ## To Be Implemented
 
+- [ ] **Inertia issue list filter/pagination/share URL検証**: acceptance criterionの「URLは共有/reload可能」をissue listの実操作matrixへ具体化し、GET filter submit、status tab、label/sort、pagination、direct reload/share URL、browser back/forwardで結果とform stateが保たれることを実ブラウザ確認する。bugがあれば修正する。
+
 - [x] **Inertia message key coverage test**: ad hoc auditで見つかった `IssuesFilterAria` 欠落を一度きりの修正にしないため、page TSXが参照する静的/ternary message keyと既知のdynamic Tab keyを抽出し、representative Inertia pagesの `messages` / `pageMessages` に存在することをfeature testで確認する。component dependency graphや任意template keyまで追えない限界を明記する。
 
 - [x] **Inertia issue filter aria message欠落**: `Issues/Index.tsx` が使う `IssuesFilterAria` だけ `pageMessages` へ載っておらず、search formのaria-labelがraw keyへfallbackする。message mapへ追加し、feature testと実ブラウザでaccessible nameを確認する。ad hoc auditの限界も `inertia-prototype-notes.md` へ記録する。
