@@ -12,7 +12,7 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
 
 ## To Be Implemented
 
-- [ ] **Inertia fixture galleryのstorybook-lite拡張評価**: `fixtures.html` にvariant切替とerror/empty/pendingなどの代表stateを追加し、props controlなしの小さい仕組みでhomemade storybook不足分をどこまで埋められるか評価する。実装コストと残る限界を `inertia-prototype-notes.md` / `inertia-rewrite.md` へ記録する。
+- [x] **Inertia fixture galleryのstorybook-lite拡張評価**: `fixtures.html` にvariant切替とerror/empty/pendingなどの代表stateを追加し、props controlなしの小さい仕組みでhomemade storybook不足分をどこまで埋められるか評価する。実装コストと残る限界を `inertia-prototype-notes.md` / `inertia-rewrite.md` へ記録する。
 
 - [x] **Inertia issue comment moderation**: PR #171のissues vertical sliceにcomment edit/hide/unhide/deleteを追加し、既存POST endpointsとlocalized moderation vocabularyをInertia props/formsへつなぐ。version conflictやdelete confirmのReact表現もこのsliceで確認し、残る差分は `docs/sketch/ja/inertia-prototype-notes.md` と `docs/sketch/ja/inertia-rewrite.md` へ記録する。
 

@@ -430,7 +430,7 @@ deploy順序も無視できない。productionではframeworkのVite manifest ca
 - E2E: 実サーバを `-seed` で起動し、playwright-cliで navigation、validation error、SSE update、draft保持、CSP/console errorを確認。
 - React Storybookを入れるかは実験後。まずvitest + fixtureで十分かを見る。
 
-実験後は、component testを `npm run test:components` として導入済みである。system Chrome上のvitest browser-modeで `ConfirmDialog` のdialog semantics/cancelとvisual reference、`MarkdownEditor` のdraft保存・本物 `IssueMarkdown` rendererによるpreview、markdown parity fixtureのvisual referenceまで8 tests約2.4秒で確認できる。`MarkdownEditor` では `useSharedProps()` のmodule mockが必要だった。visual regressionはtest file横のreference PNGと `npm run test:components:update` で運用できる。さらにmanualな反復用として、Vite dev serverだけで開ける `fixtures.html` のdev-only fixture galleryを追加した。Go app/DBなしでMarkdown editor/rendererとConfirm dialogをin-place HMR付きで確認できる。ただしprops control、action logging、visual matrix、page fixture indexはなく、direct Vite originなのでGo経由CSPも検証しない。したがってhomemade storybookの完全代替ではなく、CI寄りのfixed visual referenceとmanual寄りのfixture galleryを組み合わせた小さい代替である。
+実験後は、component testを `npm run test:components` として導入済みである。system Chrome上のvitest browser-modeで `ConfirmDialog` のdialog semantics/cancelとvisual reference、`MarkdownEditor` のdraft保存・本物 `IssueMarkdown` rendererによるpreview、markdown parity fixtureのvisual referenceまで8 tests約2.4秒で確認できる。`MarkdownEditor` では `useSharedProps()` のmodule mockが必要だった。visual regressionはtest file横のreference PNGと `npm run test:components:update` で運用できる。さらにmanualな反復用として、Vite dev serverだけで開ける `fixtures.html` のdev-only fixture galleryを追加した。Go app/DBなしでMarkdown editor/rendererとConfirm dialogをin-place HMR付きで確認でき、variant hashでvalidation error、empty preview、alert matrix、hard wrap、dialog warning有無をdeep linkできる。ただしfree-form props control、action logging、page fixture indexはなく、pendingはstatic approximationで、direct Vite originなのでGo経由CSPも検証しない。したがってhomemade storybookの完全代替ではなく、CI寄りのfixed visual referenceとmanual寄りのfixture galleryを組み合わせた小さい代替である。
 
 ## prototype実施で判明したこと（2026-12-11）
 
@@ -467,7 +467,7 @@ deploy順序も無視できない。productionではframeworkのVite manifest ca
 
 - Phase 1のauth/workspacesを先に完了しなくても、issues vertical sliceへ直接入れる。今回のprototypeではこの順序で問題なかった。auth/workspacesはprotocol検証用ではなく、移行coverageを広げる後続taskとして扱う。その後login/registerを移行したが、やはり既存POSTとshared error propsの再利用だけで小さく収まり、protocol上の新しい難所は出なかった。workspace pagesも同じくcoverage拡大だったが、予想どおり難所はworkspace deleteのerror semanticsとold input/validationまわりに集中した。
 - asset配信は「skeletonでは動くはず」ではなく、zatudanではexplicit `/build` routeが必須。deployment設計でもこの前提を明示する。
-- React component検証はvitest browser-modeで小さく成立した。Vite Plusがrunner依存の多くを持つため依存追加は小さく、初期2 testsで約2.1秒、visual reference追加後の8 testsでも約2.4秒。`toMatchScreenshot` のfixed fixtureはCSS regressionを小さくcoverでき、dev-only `fixtures.html` はmanualなin-place HMR loopを提供する。ただしgalleryはprops controlやpage fixture indexを持たず、Inertia page context依存componentにはtestではmodule mock、fixtureではsynthetic shared propsが要る。
+- React component検証はvitest browser-modeで小さく成立した。Vite Plusがrunner依存の多くを持つため依存追加は小さく、初期2 testsで約2.1秒、visual reference追加後の8 testsでも約2.4秒。`toMatchScreenshot` のfixed fixtureはCSS regressionを小さくcoverでき、dev-only `fixtures.html` はmanualなin-place HMR loopとvariant別representative stateを提供する。ただしgalleryはfree-form props controlやpage fixture indexを持たず、真のInertia processing遷移は再現できない。Inertia page context依存componentにはtestではmodule mock、fixtureではsynthetic shared propsが要る。
 - Vite dev serverは `npm run dev:vite` + `APP_DEBUG=true` で使える。inline preambleとHMR websocketのため、dev時だけnonce + `http://localhost:5173`/`ws://localhost:5173` をCSPへ加える必要がある。`public/hot` 検出を条件にすればproduction CSPは変えずに済む。
 - CSRF mismatchはInertia visitだけ303 redirect-back + localized flash `status` + `WithInput`へ変換し、non-Inertia callerの403は変えない。ただし現行frameworkは `Sec-Fetch-Site: same-origin` でtoken検証をskipするため、モダンブラウザの通常same-origin POSTではこの経路へほぼ到達しない。実効はfetch-metadata非対応環境や非ブラウザclient向けの防御で、よくあるbrowser session切れの主処置ではない。
 - embedによる単一binary復帰はasset bytesの同梱だけでは実現しない。manifest/tag/version resolutionもdisk前提なので、repo独自adapterを作らず、必要ならframeworkへFS-backed Vite buildとして返す。prototypeのdeploy unitはbinary + `public/build` とする。
@@ -654,7 +654,7 @@ acceptance 9の観点で、simple classic SSR / Laravel SSR / Inertia CSR / SPA�
 | rendering / navigation | server HTMLをそのまま表示。CRUDはno-JSで成立する | 同じくserver HTMLを表示しつつ、`X-Partial` fragment・SSE・View Transitions・Speculation Rulesを足す | 初回shell + React hydration、その後はdocument reloadなしのvisit | JSONを読んでclient rendering。操作は最もclient側へ寄る |
 | server側の再利用 | handler/storeへ直結するがframework構造は弱い | routes/models/actions/validation/sessionをframework構造で使う | URL、POST action、validation、session、CSRF、SSEを再利用できた。browser専用JSON APIは不要 | browser frontend用API contractを別途育てる必要がある。既存 `/api/v1` はCLI向けfrozen contractなので、そのままbrowser UIの正にすると歪む |
 | implementation ownership | templateと少量JSで小さいが、interactive化はすべて自前 | template/fragment/live JSの二重構造は残るが、production構造としては整理済み | Go側props + React pageの二重構造。今回の部分的なissues/auth/workspaceだけでもTS/TSX 1,854行、Go Inertia handler/support 764行、feature test 241行を追加し、package lock約3,000行とVite/TS設定を持つ | UI state、routing、loading/error、auth、API型をclient側へ最も多く持つ。component testは作りやすいが総量は最大 |
-| test / verification | curlとGo test、 homemade storybookが強い | Go feature testとhomemade storybookのloopを維持できる | `AssertInertia` / `AssertProp` / `ReloadOnly` は有効。vitest browser-modeのbehavior/visual referenceとdev-only fixture galleryも小さく成立したが、DOM state、focus、draft、SSE中の見た目は実ブラウザ依存で、galleryはStorybook相当のprops controlやpage fixture indexを持たない | vitest browser-modeのcomponent testは相性がよい。反面server API contractとbrowser behaviorの両方をtestする |
+| test / verification | curlとGo test、 homemade storybookが強い | Go feature testとhomemade storybookのloopを維持できる | `AssertInertia` / `AssertProp` / `ReloadOnly` は有効。vitest browser-modeのbehavior/visual referenceとdev-only fixture galleryも小さく成立したが、DOM state、focus、draft、SSE中の見た目は実ブラウザ依存で、galleryはStorybook相当のfree-form props controlやpage fixture indexを持たない | vitest browser-modeのcomponent testは相性がよい。反面server API contractとbrowser behaviorの両方をtestする |
 | deployment | embed済みsingle binary | embed済みsingle binary。gzip/ETag付き `/static` | binary + `public/build`。manifest/tag/versionがdisk前提でgzipもなく、single binaryへ戻すにはframework upstreamのFS-backed Vite buildが要る | static SPAならembed配信しやすく、同一originならsingle binary化はInertiaより容易。別配備ならCORS/CSRF/Bearer運用が重い |
 | JS要件 / fallback | mutationまでno-JSで成立 | mutationまでno-JSで成立し、JSはenhancement | JS必須。asset欠落時は200のinert shellになりうる | JS必須。API error/loading/offlineもclient側で設計する |
 | zatudanとの適合 | 思想には合うが、手書きinfrastructureへ戻る理由はない | 現行の正。固定軸と矛盾しない | server-driven Reactとしては成立するが、固定軸とdeployment哲学に反する | 高度なclient UIには強いが、このrepoのbrowser UIには過剰 |
@@ -684,9 +684,9 @@ seedデータ上のpayloadも参考になった。local measurementなので速�
 
 - 高度なclient stateを持つ画面（例: collaborative editor、複雑なdrag/drop、offline queue）がproduct要件になる。
 - frameworkがFS-backed Vite buildとproduction asset servingを提供し、single binary + gzip配信へ戻せる。
-- 今回のfixed visual referenceと最小fixture galleryを超えて、props control・page fixture index・visual matrixを持つStorybook相当の検証ができ、homemade storybook喪失を埋められる。
+- 今回のfixed visual referenceとvariant付きfixture galleryを超えて、free-form props control・page fixture index・真のprocessing harnessを持つStorybook相当の検証ができ、homemade storybook喪失を埋められる。
 
-逆にdiscussions/labels/pullsへ移行を広げるだけでは、issues sliceで見えた構造コストは増えるが評価上の新情報は少ない。markdown残差分の縮小、fixed visual reference、最小interactive fixture galleryの評価は済んだ。fixture galleryはGo app/DBなしのin-place HMR loopとして成立したが、Storybook相当の編集性やfixture網羅性はないため、次に評価価値があるのは不足分をどこまで小さく埋められるかである。CSRF mismatchとVite dev/HMRは実装・検証済みで、前者は実効範囲が限られるprotocol例外として文書化した。
+逆にdiscussions/labels/pullsへ移行を広げるだけでは、issues sliceで見えた構造コストは増えるが評価上の新情報は少ない。markdown残差分の縮小、fixed visual reference、variant付きinteractive fixture galleryの評価は済んだ。fixture galleryはGo app/DBなしのin-place HMR loopとrepresentative state確認として成立したが、free-form props control、page fixture index、真のprocessing harnessはない。CSRF mismatchとVite dev/HMRは実装・検証済みで、前者は実効範囲が限られるprotocol例外として文書化した。
 
 ## acceptance criteria
 
@@ -711,7 +711,7 @@ Inertia実験を「成功した」と言うための最低条件:
 - **markdown parity**: `@tanstack/markdown` + custom extension/componentでhard wrap、`#N` linkification、table/task/strike、`www.`/email autolink、raw HTML omission、alert iconまで代表corpusのsemantic parityは取れた。残るのはdangerous link DOM shape、alert wrapper、空行なしHTML block、full GFM autolink edge caseなので、production移行判断ではこれらを許容するかupstream/custom parserで埋めるかを決める必要がある。
 - **draft/state消失**: issue詳細ではpartial reloadをまたぐtextarea draftと `<details>` open state保持を確認した。ただしlocalStorage draftはbrowser内で共有されるため、multi-tab editingでは別tabの投稿成功が同じkeyの保存draftを消す。開いているeditorのin-memory stateは残るが、今後の複雑なformではstate保持を個別確認する必要がある。
 - **asset deployment**: CSR-onlyでも `public/build` が必要なら、現在の単一binary配布哲学と衝突する。SSR serverは今回の要件ではない。
-- **storybook喪失**: homemade storybookの高速loopをそのまま使えない。fixed visual referenceとdev-only interactive fixture galleryで一部は埋められたが、props control、action logging、visual matrix、page fixture indexはない。
+- **storybook喪失**: homemade storybookの高速loopをそのまま使えない。fixed visual referenceとdev-only interactive fixture galleryで一部は埋められたが、free-form props control、action logging、page fixture index、真のprocessing harnessはない。
 - **i18n/catalog二重化**: Go struct catalogとTS catalogがずれる。長期的には生成または単一source化が必要。
 
 ## 推奨する最初の合意事項

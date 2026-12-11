@@ -199,13 +199,17 @@ visual regressionも同じlaneへ最小導入した。`ConfirmDialog` とreprese
 
 ### dev-only interactive fixture gallery
 
-manualな反復確認用に、Vite dev server専用の `fixtures.html` を追加した。`npm run dev:vite` だけを起動し、`http://localhost:5173/fixtures.html` を開く。Go app server、DB、seed dataは不要で、hash navigationでMarkdown editor / Markdown renderer / Confirm dialogを切り替える。production `npm run build` にはfixture entryもassetも含まれないことをmanifestと `public/build/assets` で確認した。
+manualな反復確認用に、Vite dev server専用の `fixtures.html` を追加した。`npm run dev:vite` だけを起動し、`http://localhost:5173/fixtures.html` を開く。Go app server、DB、seed dataは不要で、hash navigationでMarkdown editor / Markdown renderer / Confirm dialogを切り替える。fixture内のvariantも `#markdown-editor/validation-error` のようなhashでdeep linkできる。production `npm run build` にはfixture entryもassetも含まれないことをmanifestと `public/build/assets` で確認した。
 
 fixture entryはsyntheticなInertia `initialPage` を `<InertiaApp>` へ渡し、`messages` や `errors` のshared propsだけを最低限入れる。これにより `MarkdownEditor` のようなInertia page context依存componentをmodule mockなしでmanual確認できる。app全体のURLやauth stateを必要とするcomponentは、まだfixture propsへ明示的に写す必要がある。
 
 HMRには2つ罠がある。entry moduleがexportを持たないとViteはself-accept境界を作れずfull reloadへ落ちる。またentryをそのまま再実行すると `createRoot()` を同じcontainerへ二重呼び出しする。`FixtureGallery` をexportし、React rootを `import.meta.hot.data` へcacheしてself-acceptすると、この両方を避けられる。export追加直後だけはmodule shape変更で一度reloadされるが、その後は `window` 上のmarkerが残ることを確認できる真のin-place HMRになった。
 
-このpageはdirect Vite originで見るため、Go app経由のnonce CSPを検証する場ではない。CSP/SSE/Inertia navigationは従来どおり実サーバ検証が必要。fixture galleryはprops control、action logging、visual matrix、page fixture indexを持たないのでStorybook/homemade storybookの完全代替ではない。役割分担としては、fixed visual referenceがCIでCSS regressionを止め、fixture galleryがmanualなHMR反復とrenderer/dialog/editorの挙動確認を受け持つ。
+variant切替は小さなhash routerだけで足りた。editorのvalidation error、empty preview、rendererのalert matrix/hard wrap、Confirm dialogのwarning有無をmanual確認できる。variant切替時はcontrolled componentのstateが残らないよう、stageへ `key={fixture.id:variant.id}` を付けてremountする。draft keyはvariantごとに分けるか、state確認用variantでは省略する。同じkeyを使うとlocalStorage restoreがvariantの初期stateを覆して見える。
+
+pending stateには限界がある。fixture entryは実際のInertia form submissionを行わないため、`processing` のsubmit→disable→復帰という動的遷移は再現できない。今回の `pending-static` は `disabled` end stateの視覚確認だけで、実際のprocessingは実アプリ+遅延serverかrouter/form harnessが必要である。production側が `disabled={processing}` の単純配線なら、見た目上重要な部分は静的fixtureで確認できる。
+
+このpageはdirect Vite originで見るため、Go app経由のnonce CSPを検証する場ではない。CSP/SSE/Inertia navigationは従来どおり実サーバ検証が必要。fixture galleryはfree-form props control、action logging、page fixture indexを持たないのでStorybook/homemade storybookの完全代替ではない。それでもalert matrixやerror/empty stateのような代表stateはvariant列挙で小さくcoverできた。役割分担としては、fixed visual referenceがCIでCSS regressionを止め、fixture galleryがmanualなHMR反復とrenderer/dialog/editorの代表state確認を受け持つ。
 
 ### Go feature tests
 
