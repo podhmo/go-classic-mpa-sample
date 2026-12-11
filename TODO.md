@@ -12,6 +12,8 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
 
 ## To Be Implemented
 
+- [ ] **Inertia fixture gallery free-form control evaluation**: markdown renderer fixtureへ汎用text control mechanismとfree-form source variantを追加し、Storybook props controlsの最小代替として役立つか評価する。boolean/select/reset/share serializationやcomponent props型連携がない限界を `docs/sketch/ja/inertia-prototype-notes.md` / `docs/sketch/ja/inertia-rewrite.md` へ記録する。
+
 - [x] **Inertia fixture gallery action logging evaluation**: dev-only fixture galleryにStorybook action loggingの最小代替としてDOM submit/action記録を追加し、processing formとconfirm dialogで役立つか評価する。component callback単位ではない限界を `docs/sketch/ja/inertia-prototype-notes.md` / `docs/sketch/ja/inertia-rewrite.md` へ記録する。
 
 - [x] **Inertia autolink conformance inventory**: goldmark linkify testdataの残件をpass/fail/対象外で整理し、小さく埋められる代表edgeだけcomponent testとcustom parserへ反映する。full conformanceを目標にせず、残差分と判断を `docs/sketch/ja/inertia-prototype-notes.md` / `docs/sketch/ja/inertia-rewrite.md` へ記録する。

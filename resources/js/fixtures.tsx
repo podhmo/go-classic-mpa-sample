@@ -174,10 +174,20 @@ function InertiaProcessingFixture({ outcome }: { outcome: 'success' | 'error' })
     );
 }
 
+type FixtureControlValues = Record<string, string>;
+
+type FixtureTextControl = {
+    defaultValue: string;
+    id: string;
+    rows?: number;
+    title: string;
+};
+
 type FixtureVariant = {
+    controls?: FixtureTextControl[];
     description?: string;
     id: string;
-    render: () => ReactNode;
+    render: (values: FixtureControlValues) => ReactNode;
     title: string;
 };
 
@@ -264,6 +274,20 @@ const fixtures: Fixture[] = [
                 render: () => <MarkdownRendererFixture source={rendererSource} />,
             },
             {
+                id: 'free-form',
+                title: 'Free-form source',
+                description: 'Edit the markdown source control and inspect the renderer output immediately.',
+                controls: [
+                    {
+                        id: 'source',
+                        title: 'Markdown source',
+                        defaultValue: rendererSource,
+                        rows: 10,
+                    },
+                ],
+                render: (values) => <MarkdownRendererFixture source={values.source ?? ''} />,
+            },
+            {
                 id: 'alert-matrix',
                 title: 'Alert matrix',
                 description: 'All goldmark-alert-compatible callout kinds and their SVG icons.',
@@ -312,6 +336,7 @@ type FixtureAction = {
 export function FixtureGallery() {
     const [location, setLocation] = useState(fixtureLocationFromHash);
     const [actions, setActions] = useState<FixtureAction[]>([]);
+    const [controlValues, setControlValues] = useState<Record<string, FixtureControlValues>>({});
     const nextActionID = useRef(1);
     useEffect(() => {
         const onHashChange = () => setLocation(fixtureLocationFromHash());
@@ -321,6 +346,18 @@ export function FixtureGallery() {
 
     const fixture = fixtures.find((item) => item.id === location.fixtureID) ?? fixtures[0];
     const variant = fixture.variants.find((item) => item.id === location.variantID) ?? fixture.variants[0];
+    const variantKey = `${fixture.id}:${variant.id}`;
+    const defaultControlValues: FixtureControlValues = {};
+    for (const control of variant.controls ?? []) {
+        defaultControlValues[control.id] = control.defaultValue;
+    }
+    const values = { ...defaultControlValues, ...controlValues[variantKey] };
+    const setControlValue = (id: string, value: string) => {
+        setControlValues((current) => ({
+            ...current,
+            [variantKey]: { ...current[variantKey], [id]: value },
+        }));
+    };
 
     const logSubmit = (event: FormEvent<HTMLElement>) => {
         if (!(event.target instanceof HTMLFormElement)) return;
@@ -370,11 +407,35 @@ export function FixtureGallery() {
                 <section
                     className="fixture-stage"
                     aria-label={`${fixture.title}: ${variant.title} fixture`}
-                    key={`${fixture.id}:${variant.id}`}
+                    key={variantKey}
                     onSubmitCapture={logSubmit}
                 >
-                    {variant.render()}
+                    {variant.render(values)}
                 </section>
+                {variant.controls && (
+                    <form
+                        className="fixture-controls"
+                        aria-labelledby="fixture-controls-title"
+                        onSubmit={(event) => event.preventDefault()}
+                    >
+                        <h3 id="fixture-controls-title">Props</h3>
+                        {variant.controls.map((control) => {
+                            const controlID = `fixture-control-${fixture.id}-${variant.id}-${control.id}`;
+                            return (
+                                <div className="fixture-control" key={control.id}>
+                                    <label htmlFor={controlID}>{control.title}</label>
+                                    <textarea
+                                        id={controlID}
+                                        name={control.id}
+                                        rows={control.rows ?? 5}
+                                        value={values[control.id] ?? ''}
+                                        onChange={(event) => setControlValue(control.id, event.target.value)}
+                                    />
+                                </div>
+                            );
+                        })}
+                    </form>
+                )}
                 <section className="fixture-actions" aria-labelledby="fixture-actions-title">
                     <div className="fixture-actions-header">
                         <h3 id="fixture-actions-title">Action log</h3>

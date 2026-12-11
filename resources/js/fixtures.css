@@ -126,3 +126,28 @@
     color: var(--text-muted);
     font-variant-numeric: tabular-nums;
 }
+
+.fixture-controls {
+    margin-top: 12px;
+    padding: 12px 16px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+}
+
+.fixture-controls h3 {
+    margin: 0 0 8px;
+    font-size: 0.95rem;
+}
+
+.fixture-control {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.fixture-control textarea {
+    max-height: 24rem;
+    overflow: auto;
+    font-family: var(--font-mono);
+}
