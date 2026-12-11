@@ -341,6 +341,7 @@ func ShowInertia(r *lweb.Request) *lweb.Response {
 			"MarkedAs", "ShowNoun", "ActHide", "ActUnhide", "AriaEditNoun", "AriaHideNoun", "AriaUnhideNoun",
 			"AriaDeleteNoun", "HideReasonLabel", "HideSelect", "HideNounSubmit", "DeleteNounConfirm",
 			"DeleteNounWarn", "BtnDeleteNoun", "EditComment", "DeleteComment", "JSVersionConflict",
+			"DialogDeleteIssueT", "IssueDeleteWarn", "BtnDeleteIssue",
 		),
 	})
 }

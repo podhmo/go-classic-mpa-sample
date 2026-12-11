@@ -2,6 +2,7 @@ import { Form, Link } from '@inertiajs/react';
 import type React from 'react';
 import { useRef, useState } from 'react';
 
+import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { IssueMarkdown } from '../../components/Markdown';
 import { formatDateTime, mergedMessages, text, useEventSourceInvalidation, useSharedProps } from '../../lib/page';
 import { AppLayout } from '../../layouts/AppLayout';
@@ -52,9 +53,6 @@ function CommentItem({ comment, hideReasons, issueURLTemplate, locale, messages,
     const editBag = `comment-edit-${comment.id}`;
     const editErrorId = `comment-edit-error-${comment.id}`;
     const editHintId = `comment-edit-hint-${comment.id}`;
-    const deleteTitleId = `delete-comment-title-${comment.id}`;
-    const deleteConfirmId = `delete-comment-confirm-${comment.id}`;
-    const deleteWarningId = `delete-comment-warning-${comment.id}`;
 
     return (
         <li className={`card comment ${comment.hidden ? 'comment-hidden' : ''}`} id={`comment-${comment.id}`}>
@@ -187,40 +185,23 @@ function CommentItem({ comment, hideReasons, issueURLTemplate, locale, messages,
                 </button>
             </div>
 
-            <dialog
-                ref={deleteDialogRef}
-                className="confirm-dialog"
-                aria-labelledby={deleteTitleId}
-                aria-describedby={`${deleteConfirmId} ${deleteWarningId}`}
-                {...({ closedby: 'any' } as Record<string, string>)}
-            >
-                <h2 id={deleteTitleId}>{text(messages, 'DeleteComment', comment.id)}</h2>
-                <p id={deleteConfirmId}>{text(messages, 'DeleteNounConfirm', noun)}</p>
-                <p id={deleteWarningId}>{text(messages, 'DeleteNounWarn', noun, '')}</p>
-                <Form method="post" action={comment.urls.destroy} className="form-actions">
-                    {({ processing }) => (
-                        <>
-                            <button
-                                type="button"
-                                className="btn"
-                                autoFocus
-                                onClick={() => deleteDialogRef.current?.close()}
-                            >
-                                {text(messages, 'BtnCancel')}
-                            </button>
-                            <button type="submit" className="btn btn-danger" disabled={processing}>
-                                {text(messages, 'BtnDeleteNoun', noun)}
-                            </button>
-                        </>
-                    )}
-                </Form>
-            </dialog>
+            <ConfirmDialog
+                action={comment.urls.destroy}
+                cancelLabel={text(messages, 'BtnCancel')}
+                confirmLabel={text(messages, 'BtnDeleteNoun', noun)}
+                description={text(messages, 'DeleteNounConfirm', noun)}
+                dialogRef={deleteDialogRef}
+                idPrefix={`delete-comment-${comment.id}`}
+                title={text(messages, 'DeleteComment', comment.id)}
+                warning={text(messages, 'DeleteNounWarn', noun, '')}
+            />
         </li>
     );
 }
 
 export default function Show({ workspace, issue, comments, hideReasons, nouns, urls, pageMessages }: Props) {
     const shared = useSharedProps();
+    const deleteIssueDialogRef = useRef<HTMLDialogElement>(null);
     const messages = mergedMessages(shared.messages, pageMessages);
     useEventSourceInvalidation(urls.events, ['issue', 'comments']);
 
@@ -300,20 +281,24 @@ export default function Show({ workspace, issue, comments, hideReasons, nouns, u
                     >
                         {text(messages, 'CopyMarkdown')}
                     </button>
-                    <Form method="post" action={urls.destroy} className="inline-form">
-                        <button
-                            type="submit"
-                            className="btn btn-danger"
-                            onClick={(event) => {
-                                if (!window.confirm(issue.title)) {
-                                    event.preventDefault();
-                                }
-                            }}
-                        >
-                            {text(messages, 'BtnDelete')}
-                        </button>
-                    </Form>
+                    <button
+                        type="button"
+                        className="btn btn-danger"
+                        onClick={() => deleteIssueDialogRef.current?.showModal()}
+                    >
+                        {text(messages, 'BtnDelete')}
+                    </button>
                 </div>
+
+                <ConfirmDialog
+                    action={urls.destroy}
+                    cancelLabel={text(messages, 'BtnCancel')}
+                    confirmLabel={text(messages, 'BtnDeleteIssue')}
+                    description={text(messages, 'IssueDeleteWarn')}
+                    dialogRef={deleteIssueDialogRef}
+                    idPrefix="delete-issue"
+                    title={text(messages, 'DialogDeleteIssueT', issue.id)}
+                />
             </article>
 
             <section id="comments" className="comments">

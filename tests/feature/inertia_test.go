@@ -33,7 +33,8 @@ func TestInertiaIssuePages(t *testing.T) {
 		AssertProp("comments.0.urls.destroy", "/w/default/issues/1/comments/1/delete").
 		AssertProp("comments.0.urls.hide", "/w/default/issues/1/comments/1/hide").
 		AssertProp("comments.0.urls.unhide", "/w/default/issues/1/comments/1/unhide").
-		AssertProp("hideReasons.0.value", "spam")
+		AssertProp("hideReasons.0.value", "spam").
+		AssertProp("pageMessages.BtnDeleteIssue", "Delete issue")
 
 	client.Get("/w/default/issues/new").AssertOK().
 		AssertInertia("Issues/Form").

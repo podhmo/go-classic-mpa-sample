@@ -1182,7 +1182,7 @@ fieldset.field:has(:is(:user-invalid, [aria-invalid="true"])) {
   overscroll-behavior: contain;
 }
 
-.confirm-dialog h2 {
+.confirm-dialog :is(h1, h2) {
   margin: 0 0 8px;
   font-size: 1.15rem;
 }
