@@ -22,6 +22,8 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
 
 - [x] **Inertia最終比較結論**: acceptance 9として、classic SSR / Laravel SSR / Inertia CSR / SPAの実装量・UI応答・test容易性・JS必須化・deployment差分を整理し、prototypeの採用/非採用判断と残る移行候補を `docs/sketch/ja/inertia-rewrite.md` と `docs/ja/decisions.md` へ記録する。
 
+- [ ] **Inertia CSRF mismatch UX**: 有効期限切れ/不一致tokenでのPOSTがbuilt-in 403 modalになる経路を確認し、Inertia visitだけredirect-back + flash statusへ変換する。non-Inertia callerの403を変えないこと、localized notice、feature test、実ブラウザ表示を確認し、判断を `inertia-prototype-notes.md` / `inertia-rewrite.md` へ記録する。
+
 - [x] **Inertia middleware scopeとfeature test拡充**: Inertia middlewareをReact page/mutation経路へ限定し、fragment/SSE/markdown等のclassic endpointへ共有props/asset-version/error-page変換を適用しない構成へ整理する。`ReloadOnly` を使うpartial reload testとvalidation/error bag testを追加し、判断を `docs/sketch/ja/inertia-prototype-notes.md` へ記録する。
 
 - [x] **Inertia workspace pages**: workspaces index/new/deleteを `inertia.Render` 化し、既存POST validation/delete semanticsを再利用する。slug validation、作成成功、last workspace delete拒否、delete confirm/cancel戻りをfeature testと実ブラウザで確認し、判断を `docs/sketch/ja/inertia-prototype-notes.md` へ記録する。
