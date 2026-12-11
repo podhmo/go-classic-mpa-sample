@@ -12,11 +12,15 @@ export function CopyButton({
     copiedLabel,
     failedLabel,
     onCopy,
+    className = 'btn',
+    accessibleSuffix,
 }: {
     label: string;
     copiedLabel: string;
     failedLabel: string;
     onCopy: () => Promise<boolean>;
+    className?: string;
+    accessibleSuffix?: string;
 }) {
     const [feedback, setFeedback] = useState<Feedback | null>(null);
     const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -39,7 +43,7 @@ export function CopyButton({
         <span className="copy-wrap">
             <button
                 type="button"
-                className="btn"
+                className={className}
                 data-copied={feedback?.ok ? '' : undefined}
                 data-failed={feedback && !feedback.ok ? '' : undefined}
                 onClick={() => {
@@ -50,6 +54,7 @@ export function CopyButton({
                 }}
             >
                 {label}
+                {accessibleSuffix && <span className="visually-hidden"> {accessibleSuffix}</span>}
             </button>
             <span className="copy-tip" role="status">
                 {feedback?.message ?? ''}

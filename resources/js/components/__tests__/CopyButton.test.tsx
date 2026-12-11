@@ -33,3 +33,20 @@ it('shows failure feedback without disabling retry', async () => {
     expect(button?.getAttribute('data-failed')).toBe('');
     expect(button?.hasAttribute('disabled')).toBe(false);
 });
+
+it('supports copy-link styling and a hidden accessible target suffix', async () => {
+    await render(
+        <CopyButton
+            label="copy link"
+            copiedLabel="Copied"
+            failedLabel="Copy failed"
+            className="copy-btn"
+            accessibleSuffix="(comment 2)"
+            onCopy={async () => true}
+        />,
+    );
+
+    const button = page.getByRole('button', { name: 'copy link (comment 2)' }).element();
+    expect(button.getAttribute('class')).toBe('copy-btn');
+    expect(button.querySelector('.visually-hidden')?.textContent).toBe(' (comment 2)');
+});

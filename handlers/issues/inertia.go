@@ -320,6 +320,7 @@ func ShowInertia(r *lweb.Request) *lweb.Response {
 			"CommentsHeading", "CommentsEmpty", "CommentFormLabel", "FieldComment", "BodyRequired", "MarkdownHint",
 			"PostingAs", "PostingAnonPre", "LoginLink", "PostingAnonTail", "BtnComment",
 			"Commented", "Edited", "MetaOpenedBy", "MetaLastUpdated", "BackToTop", "BackToTopAria",
+			"CopyLink", "PermalinkPost",
 			"MarkedAs", "ShowNoun", "ActHide", "ActUnhide", "AriaEditNoun", "AriaHideNoun", "AriaUnhideNoun",
 			"AriaDeleteNoun", "HideReasonLabel", "HideSelect", "HideNounSubmit", "DeleteNounConfirm",
 			"DeleteNounWarn", "BtnDeleteNoun", "EditComment", "DeleteComment", "JSVersionConflict",

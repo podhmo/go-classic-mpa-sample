@@ -6,7 +6,7 @@ import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { CopyButton } from '../../components/CopyButton';
 import { MarkdownEditor, markdownDraftKey } from '../../components/MarkdownEditor';
 import { IssueMarkdown } from '../../components/Markdown';
-import { writeFetched } from '../../lib/clipboard';
+import { writeFetched, writeText } from '../../lib/clipboard';
 import { formatDateTime, mergedMessages, text, useEventSourceInvalidation, useSharedProps } from '../../lib/page';
 import { AppLayout } from '../../layouts/AppLayout';
 import type { HideReason, IssueComment, IssueDetail, Messages, Workspace } from '../../types';
@@ -46,12 +46,13 @@ type CommentItemProps = {
     comment: IssueComment;
     hideReasons: HideReason[];
     issueURLTemplate: string;
+    issueID: number;
     locale: string;
     messages: Messages;
     noun: string;
 };
 
-function CommentItem({ comment, hideReasons, issueURLTemplate, locale, messages, noun }: CommentItemProps) {
+function CommentItem({ comment, hideReasons, issueURLTemplate, issueID, locale, messages, noun }: CommentItemProps) {
     const shared = useSharedProps();
     const [editVersion, setEditVersion] = useState<number | null>(null);
     const deleteDialogRef = useRef<HTMLDialogElement>(null);
@@ -63,6 +64,10 @@ function CommentItem({ comment, hideReasons, issueURLTemplate, locale, messages,
         editVersion === null
             ? undefined
             : markdownDraftKey(comment.urls.update, shared.auth.user?.id ?? null, editFieldId, editVersion);
+    const permalinkURL = new URL(
+        `${issueURLTemplate.replace('__ID__', String(issueID))}#comment-${comment.id}`,
+        window.location.href,
+    ).href;
 
     return (
         <li className={`card comment ${comment.hidden ? 'comment-hidden' : ''}`} id={`comment-${comment.id}`}>
@@ -72,6 +77,14 @@ function CommentItem({ comment, hideReasons, issueURLTemplate, locale, messages,
                     <time dateTime={comment.createdAt}>{formatDateTime(comment.createdAt, locale)}</time>
                 </a>
                 {comment.editedAt && <span className="comment-edited">· {text(messages, 'Edited')}</span>}
+                <CopyButton
+                    label={text(messages, 'CopyLink')}
+                    copiedLabel={text(messages, 'JSCopied')}
+                    failedLabel={text(messages, 'JSCopyFailed')}
+                    className="copy-btn"
+                    accessibleSuffix={text(messages, 'PermalinkPost', noun, comment.id)}
+                    onCopy={() => writeText(permalinkURL)}
+                />
             </header>
 
             {editVersion !== null ? (
@@ -355,6 +368,7 @@ export default function Show({ workspace, issue, comments, hideReasons, nouns, u
                                 comment={comment}
                                 hideReasons={hideReasons}
                                 issueURLTemplate={urls.issueUrlTemplate}
+                                issueID={issue.id}
                                 locale={shared.locale}
                                 messages={messages}
                                 noun={nouns.comment}

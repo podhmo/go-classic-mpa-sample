@@ -14,7 +14,7 @@ function legacyCopy(text: string): boolean {
     }
 }
 
-async function writeText(text: string): Promise<boolean> {
+export async function writeText(text: string): Promise<boolean> {
     try {
         await navigator.clipboard.writeText(text);
         return true;
