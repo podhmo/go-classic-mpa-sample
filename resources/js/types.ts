@@ -34,6 +34,19 @@ export type Workspace = {
     };
 };
 
+export type WorkspaceListItem = {
+    id: number;
+    slug: string;
+    name: string;
+    description: string;
+    issuesCount: number;
+    discussionsCount: number;
+    urls: {
+        issues: string;
+        delete: string;
+    };
+};
+
 export type Label = {
     id: number;
     name: string;

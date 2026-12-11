@@ -38,7 +38,7 @@ export function AppLayout({ children, workspace }: { children: ReactNode; worksp
                                     <a href={workspace.urls.labels}>{text(messages, 'LayoutNavLabels')}</a>
                                 </>
                             )}
-                            <a href={shared.appUrls.workspaces}>{text(messages, 'LayoutNavWorkspaces')}</a>
+                            <Link href={shared.appUrls.workspaces}>{text(messages, 'LayoutNavWorkspaces')}</Link>
                             {workspace && (
                                 <Link className="btn" href={workspace.urls.issueCreate}>
                                     {text(messages, 'LayoutNavNewIssue')}
