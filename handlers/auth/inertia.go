@@ -1,7 +1,6 @@
 package auth
 
 import (
-	"fmt"
 	"net/http"
 
 	"go.laravel.com/head"
@@ -14,14 +13,6 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/support/routepath"
 	"github.com/podhmo/go-classic-mpa-sample/support/uimessages"
 )
-
-func inertiaOldString(r *lweb.Request, key string) string {
-	value, ok := r.Session().OldInput(key)
-	if !ok {
-		return ""
-	}
-	return fmt.Sprint(value)
-}
 
 func inertiaOldBool(r *lweb.Request, key string) bool {
 	value, ok := r.Session().OldInput(key)
@@ -69,7 +60,7 @@ func inertiaAuthPage(r *lweb.Request, component string, register bool) *lweb.Res
 	return inertia.Render(component, inertia.Props{
 		"next": next,
 		"input": map[string]any{
-			"name":     inertiaOldString(r, "name"),
+			"name":     inertiaexp.OldInputString(r, "name"),
 			"remember": inertiaOldBool(r, "remember"),
 		},
 		"urls": map[string]string{

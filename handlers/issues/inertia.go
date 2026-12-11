@@ -19,13 +19,6 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/support/workspace"
 )
 
-type inertiaWorkspaceProps struct {
-	ID   int64             `json:"id"`
-	Slug string            `json:"slug"`
-	Name string            `json:"name"`
-	URLs map[string]string `json:"urls"`
-}
-
 type inertiaLabelProps struct {
 	ID    int64  `json:"id"`
 	Name  string `json:"name"`
@@ -110,20 +103,6 @@ func inertiaIssueSummary(r *lweb.Request, lang string, ws *models.Workspace, iss
 	}, nil
 }
 
-func inertiaWorkspace(r *lweb.Request, ws *models.Workspace) inertiaWorkspaceProps {
-	return inertiaWorkspaceProps{
-		ID:   ws.ID,
-		Slug: ws.Slug,
-		Name: ws.Name,
-		URLs: map[string]string{
-			"issues":      routepath.MustPath(r, "issues.index", "workspace", ws),
-			"issueCreate": routepath.MustPath(r, "issues.create", "workspace", ws),
-			"discussions": routepath.MustPath(r, "discussions.index", "workspace", ws),
-			"labels":      routepath.MustPath(r, "labels.index", "workspace", ws),
-		},
-	}
-}
-
 func inertiaLang(r *lweb.Request) string {
 	return i18n.StateFrom(r.Context()).Lang
 }
@@ -161,7 +140,7 @@ func IndexInertia(r *lweb.Request) *lweb.Response {
 
 	head.Merge(r, head.Head{Title: uimessages.MessageText(lang, "IssuesTitle")})
 	return inertia.Render("Issues/Index", inertia.Props{
-		"workspace": inertiaWorkspace(r, page.Workspace),
+		"workspace": inertiaexp.Workspace(r, page.Workspace),
 		"issues":    items,
 		"labels":    labels,
 		"filter": map[string]any{
@@ -314,7 +293,7 @@ func ShowInertia(r *lweb.Request) *lweb.Response {
 
 	head.Merge(r, head.Head{Title: fmt.Sprintf("#%d %s", page.Issue.ID, page.Issue.Title)})
 	return inertia.Render("Issues/Show", inertia.Props{
-		"workspace":   inertiaWorkspace(r, page.Workspace),
+		"workspace":   inertiaexp.Workspace(r, page.Workspace),
 		"issue":       inertiaIssueDetail(r, lang, page.Issue),
 		"comments":    comments,
 		"hideReasons": inertiaHideReasons(lang),
@@ -366,7 +345,7 @@ func inertiaFormProps(r *lweb.Request, page issueFormPage, component string) *lw
 
 	head.Merge(r, head.Head{Title: page.Heading})
 	return inertia.Render(component, inertia.Props{
-		"workspace": inertiaWorkspace(r, page.Workspace),
+		"workspace": inertiaexp.Workspace(r, page.Workspace),
 		"input": map[string]any{
 			"title":           page.Input.Title,
 			"body":            page.Input.Body,

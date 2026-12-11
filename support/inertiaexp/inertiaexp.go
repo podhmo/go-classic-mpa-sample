@@ -2,6 +2,7 @@
 package inertiaexp
 
 import (
+	"fmt"
 	"os"
 
 	"go.laravel.com/inertia"
@@ -17,6 +18,35 @@ import (
 // baseline, while ZATUDAN_FRONTEND=inertia replaces only the migrated routes.
 func Enabled() bool {
 	return os.Getenv("ZATUDAN_FRONTEND") == "inertia"
+}
+
+type WorkspaceProps struct {
+	ID   int64             `json:"id"`
+	Slug string            `json:"slug"`
+	Name string            `json:"name"`
+	URLs map[string]string `json:"urls"`
+}
+
+func Workspace(r *lweb.Request, ws *models.Workspace) WorkspaceProps {
+	return WorkspaceProps{
+		ID:   ws.ID,
+		Slug: ws.Slug,
+		Name: ws.Name,
+		URLs: map[string]string{
+			"issues":      routepath.MustPath(r, "issues.index", "workspace", ws),
+			"issueCreate": routepath.MustPath(r, "issues.create", "workspace", ws),
+			"discussions": routepath.MustPath(r, "discussions.index", "workspace", ws),
+			"labels":      routepath.MustPath(r, "labels.index", "workspace", ws),
+		},
+	}
+}
+
+func OldInputString(r *lweb.Request, key string) string {
+	value, ok := r.Session().OldInput(key)
+	if !ok {
+		return ""
+	}
+	return fmt.Sprint(value)
 }
 
 func Middleware() inertia.Middleware {
