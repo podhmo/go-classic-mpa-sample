@@ -71,6 +71,43 @@ it('does not link www text in the middle of a word', async () => {
     );
 });
 
+it('matches goldmark email domain edge cases', async () => {
+    await renderMarkdown('a.b-c_d@a.b\n\na.b-c_d@a.b.\n\na.b-c_d@a.b-\n\na.b-c_d@a.b_');
+
+    const links = [...document.querySelectorAll<HTMLAnchorElement>('a')];
+    expect(links.map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
+        ['a.b-c_d@a.b', 'mailto:a.b-c_d@a.b'],
+        ['a.b-c_d@a.b', 'mailto:a.b-c_d@a.b'],
+    ]);
+    const paragraphs = [...document.querySelectorAll<HTMLParagraphElement>('p')];
+    expect(paragraphs[2].textContent).toBe('a.b-c_d@a.b-');
+    expect(paragraphs[3].textContent).toBe('a.b-c_d@a.b_');
+});
+
+it('keeps greater-than inside scheme autolinks and stops at escaped punctuation', async () => {
+    await renderMarkdown('https://github.com?q=stars:>1\n\nwww.example.com\\_bar\n\nhttps://example.com\\_foo');
+
+    const links = [...document.querySelectorAll<HTMLAnchorElement>('a')];
+    expect(links.map((link) => link.textContent)).toEqual([
+        'https://github.com?q=stars:>1',
+        'www.example.com',
+        'https://example.com',
+    ]);
+    expect(decodeURIComponent(links[0].getAttribute('href') ?? '')).toBe('https://github.com?q=stars:>1');
+    expect(document.querySelector('.markdown-body')?.textContent).toContain('www.example.com_bar');
+    expect(document.querySelector('.markdown-body')?.textContent).toContain('https://example.com_foo');
+});
+
+it('uses goldmark trigger boundaries for loose autolinks', async () => {
+    await renderMarkdown('-www.example.com\n\n(www.example.com)');
+
+    const links = [...document.querySelectorAll<HTMLAnchorElement>('a')];
+    expect(links.map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
+        ['www.example.com', 'http://www.example.com'],
+    ]);
+    expect(document.querySelector('.markdown-body')?.textContent).toContain('-www.example.com');
+});
+
 it('omits raw html while keeping ordinary text', async () => {
     await renderMarkdown('before <b>bold</b> after\n\n<div>\nhidden\n</div>');
 

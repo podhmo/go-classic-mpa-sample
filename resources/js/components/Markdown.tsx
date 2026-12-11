@@ -6,7 +6,6 @@ import type {
     InlineParseResult,
     MarkdownDocument,
     MarkdownExtension,
-    TextNode,
 } from '@tanstack/markdown';
 import { calloutsExtension } from '@tanstack/markdown/extensions/callouts';
 import { Markdown, type MarkdownComponents } from '@tanstack/markdown/react';
@@ -359,48 +358,125 @@ const omitRawHtml: MarkdownExtension = {
 };
 
 const schemeAutolinkProtocol = /(?:https?|ftp):\/\//iy;
-const schemeAutolinkBoundary = /(?<=[\p{L}\p{N}\p{M}_/@<\\])/uy;
-const schemeAutolinkTerminator = /[\s\u007f<>"`\\]/;
-const trailingAutolinkPunctuation = /[.,!?;:*_~]/;
-const trailingAutolinkEntity = /&(?:[A-Za-z][A-Za-z0-9]*|#[0-9]+|#x[0-9A-Fa-f]+);$/;
+const angleSchemeAutolinkTerminator = /[\s\u007f<>"`\\]/;
+const trailingAutolinkPunctuation = /[?!.,:*_~'"]/;
 
-function trimAutolinkEnd(value: string): number {
-    let end = value.length;
+function isASCIIAlphaNumeric(char: string | undefined): boolean {
+    return (
+        char !== undefined &&
+        ((char >= '0' && char <= '9') || (char >= 'A' && char <= 'Z') || (char >= 'a' && char <= 'z'))
+    );
+}
+
+function scanDomainLabel(value: string, start: number): number {
+    if (!isASCIIAlphaNumeric(value[start])) return 0;
+    const limit = Math.min(value.length, start + 63);
+    let end = start + 1;
+    while (end < limit && (isASCIIAlphaNumeric(value[end]) || value[end] === '-')) end++;
+    while (end > start + 1 && value[end - 1] === '-') end--;
+    return end - start;
+}
+
+function scanDomain(value: string, start: number): number {
+    let length = scanDomainLabel(value, start);
+    if (length === 0) return 0;
     for (;;) {
-        const before = end;
-        const entity = trailingAutolinkEntity.exec(value.slice(0, end));
-        if (entity) end -= entity[0].length;
-        while (end > 0 && trailingAutolinkPunctuation.test(value[end - 1])) end--;
-        if (end === before) return end;
+        const dot = start + length;
+        if (value[dot] !== '.') break;
+        const label = scanDomainLabel(value, dot + 1);
+        if (label === 0) break;
+        length += 1 + label;
+        if (length > 255) return 0;
     }
+    return length;
+}
+
+function scanAutolinkTail(value: string, start: number, initialEnd: number): number {
+    let end = initialEnd;
+    while (end < value.length && !/\s/.test(value[end]) && value[end] !== '<') end++;
+    const backslash = value.indexOf('\\', start);
+    if (backslash !== -1 && backslash < end) end = backslash;
+    return end;
+}
+
+function trimGoldmarkAutolinkEnd(value: string): number {
+    let end = value.length;
+    const opening = value.split('(').length - 1;
+    let closing = value.split(')').length - 1;
+    while (end > 1) {
+        const char = value[end - 1];
+        if (trailingAutolinkPunctuation.test(char)) {
+            end--;
+            continue;
+        }
+        if (char === ')') {
+            if (closing <= opening) break;
+            closing--;
+            end--;
+            continue;
+        }
+        if (char === ';') {
+            let entityStart = end - 2;
+            for (; entityStart > 0; entityStart--) {
+                if (!isASCIIAlphaNumeric(value[entityStart])) break;
+            }
+            if (entityStart === end - 2 || value[entityStart] !== '&') break;
+            end = entityStart;
+            continue;
+        }
+        break;
+    }
+    return end;
+}
+
+function hasGoldmarkAutolinkBoundary(source: string, index: number): boolean {
+    if (index === 0) return true;
+    const before = source[index - 1];
+    return /\s/.test(before) || before === '*' || before === '_' || before === '~' || before === '(';
+}
+
+function parseBareSchemeAutolink(
+    source: string,
+    index: number,
+    options: InlineParseContext['options'],
+): InlineParseResult | undefined {
+    if (!hasGoldmarkAutolinkBoundary(source, index)) return undefined;
+    schemeAutolinkProtocol.lastIndex = index;
+    if (!schemeAutolinkProtocol.test(source)) return undefined;
+
+    const domainStart = schemeAutolinkProtocol.lastIndex;
+    const domainLength = scanDomain(source, domainStart);
+    if (domainLength === 0) return undefined;
+    const rawEnd = scanAutolinkTail(source, index, domainStart + domainLength);
+    const end = index + trimGoldmarkAutolinkEnd(source.slice(index, rawEnd));
+    if (end <= domainStart) return undefined;
+
+    const url = source.slice(index, end);
+    const href = options.urlTransform ? options.urlTransform(url, 'link', url) : url;
+    const label = { type: 'text', value: url } as const;
+    return {
+        length: url.length,
+        node: href ? { type: 'link' as const, href, children: [label] } : label,
+    };
 }
 
 function parseSchemeAutolink({ source, index, options, inLink }: InlineParseContext): InlineParseResult | undefined {
     if (inLink) return undefined;
-    const angle = source[index] === '<';
-    schemeAutolinkBoundary.lastIndex = index;
-    if (!angle && schemeAutolinkBoundary.test(source)) return undefined;
-    const start = index + Number(angle);
+    if (source[index] !== '<') return parseBareSchemeAutolink(source, index, options);
+
+    const start = index + 1;
     schemeAutolinkProtocol.lastIndex = start;
     if (!schemeAutolinkProtocol.test(source)) return undefined;
 
     let end = schemeAutolinkProtocol.lastIndex;
-    const depth = [0, 0, 0];
     while (end < source.length) {
         const char = source[end];
-        if (char.charCodeAt(0) <= 0x20 || schemeAutolinkTerminator.test(char)) break;
-        if (!angle) {
-            const open = '([{'.indexOf(char);
-            const close = ')]}'.indexOf(char);
-            if (open !== -1) depth[open]++;
-            if (close !== -1 && depth[close]-- === 0) break;
-        }
+        if (char.charCodeAt(0) <= 0x20 || angleSchemeAutolinkTerminator.test(char)) break;
         end++;
     }
-    if (!angle) end = Math.min(end, start + trimAutolinkEnd(source.slice(start, end)));
     const url = source.slice(start, end);
-    const closed = !angle || source[end] === '>';
-    const length = end + Number(angle && closed) - index;
+    const closed = source[end] === '>';
+    const length = end + Number(closed) - index;
     let valid = closed && url.length > schemeAutolinkProtocol.lastIndex - start;
     if (valid) {
         try {
@@ -419,61 +495,65 @@ const schemeAutolinks: MarkdownExtension = {
     inlineParser: { markers: 'hHfF<', parse: parseSchemeAutolink },
 };
 
-const looseAutolinkPattern =
-    /(?<![\p{L}\p{N}\p{M}_/@\\])(www\.[^\s<>"`\\]+|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})/gu;
-function trimAutolinkCandidate(value: string) {
-    let end = value.length;
-    const pairs: Record<string, string> = { ')': '(', ']': '[', '}': '{' };
-    for (;;) {
-        const before = end;
-        end = trimAutolinkEnd(value.slice(0, end));
-        while (end > 0 && value[end - 1] in pairs) {
-            const close = value[end - 1];
-            const open = pairs[close];
-            const candidate = value.slice(0, end);
-            const opens = candidate.split(open).length - 1;
-            const closes = candidate.split(close).length - 1;
-            if (closes <= opens) break;
-            end--;
+const emailLocalChars = new Set("!#$%&'*+-./0123456789=?ABCDEFGHIJKLMNOPQRSTUVWXYZ^_`abcdefghijklmnopqrstuvwxyz{|}~");
+
+function scanEmail(value: string, start: number): number {
+    // Goldmark rejects punctuation-initial email candidates. This also keeps
+    // email scanning from consuming opening emphasis delimiters.
+    if (!isASCIIAlphaNumeric(value[start])) return -1;
+    const limit = Math.min(value.length, start + 64);
+    let end = start;
+    while (end < limit && emailLocalChars.has(value[end])) end++;
+    if (end === start || value[end] !== '@') return -1;
+    const domainStart = end + 1;
+    if (domainStart >= value.length) return -1;
+    const domainLength = scanDomain(value, domainStart);
+    if (domainLength === 0) return -1;
+
+    let stop = domainStart + domainLength;
+    const domain = value.slice(domainStart, stop - 1);
+    if (!domain.includes('.')) return -1;
+    if (value[stop - 1] === '.') stop--;
+    if (stop < value.length && (value[stop] === '-' || value[stop] === '_')) return -1;
+    return stop - start;
+}
+
+function parseLooseAutolink({ source, index, options, inLink }: InlineParseContext): InlineParseResult | undefined {
+    if (inLink || !hasGoldmarkAutolinkBoundary(source, index)) return undefined;
+
+    let kind: 'www' | 'email' | undefined;
+    let scanLength = -1;
+    if (source.startsWith('www.', index)) {
+        const domainLength = scanDomain(source, index);
+        if (domainLength > 'www.'.length) {
+            kind = 'www';
+            const rawEnd = scanAutolinkTail(source, index, index + domainLength);
+            scanLength = trimGoldmarkAutolinkEnd(source.slice(index, rawEnd));
         }
-        if (end === before) break;
     }
-    return value.slice(0, end);
-}
-
-function autolinkTextNode(node: TextNode): InlineNode[] {
-    const nodes: InlineNode[] = [];
-    let last = 0;
-    for (const match of node.value.matchAll(looseAutolinkPattern)) {
-        const raw = match[0];
-        const candidate = trimAutolinkCandidate(raw);
-        if (!candidate || match.index === undefined) continue;
-
-        const start = match.index;
-        const end = start + candidate.length;
-        if (start > last) nodes.push({ type: 'text', value: node.value.slice(last, start) });
-        const href = candidate.startsWith('www.') ? `http://${candidate}` : `mailto:${candidate}`;
-        nodes.push({ type: 'link', href, children: [{ type: 'text', value: candidate }] });
-        last = end;
-    }
-    if (!nodes.length) return [node];
-    if (last < node.value.length) nodes.push({ type: 'text', value: node.value.slice(last) });
-    return nodes;
-}
-
-function looseAutolinkNodes(nodes: InlineNode[]): InlineNode[] {
-    return nodes.flatMap((node) => {
-        if (node.type === 'text') return autolinkTextNode(node);
-        if ('children' in node && ['strong', 'emphasis', 'strike'].includes(node.type)) {
-            return [{ ...node, children: looseAutolinkNodes(node.children) }];
+    if (kind === undefined) {
+        const emailLength = scanEmail(source, index);
+        if (emailLength !== -1) {
+            kind = 'email';
+            scanLength = trimGoldmarkAutolinkEnd(source.slice(index, index + emailLength));
         }
-        return [node];
-    });
+    }
+    if (kind === undefined || scanLength <= 0) return undefined;
+
+    const text = source.slice(index, index + scanLength);
+    const rawHref = kind === 'www' ? `http://${text}` : `mailto:${text}`;
+    const href = options.urlTransform ? options.urlTransform(rawHref, 'link', rawHref) : rawHref;
+    const label = { type: 'text', value: text } as const;
+    return {
+        length: scanLength,
+        node: href ? { type: 'link' as const, href, children: [label] } : label,
+    };
 }
 
+const looseAutolinkMarkers = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
 const looseAutolinks: MarkdownExtension = {
     name: 'loose-autolinks',
-    transformInline: looseAutolinkNodes,
+    inlineParser: { markers: looseAutolinkMarkers, parse: parseLooseAutolink },
 };
 
 const alertIconPaths = {
