@@ -73,6 +73,6 @@ it('matches the markdown visual reference', async () => {
     expect(body).not.toBeNull();
     await expect.element(body).toMatchScreenshot('markdown-visual', {
         comparatorName: 'pixelmatch',
-        comparatorOptions: { allowedMismatchedPixelRatio: 0.01 },
+        comparatorOptions: { allowedMismatchedPixelRatio: 0.001 },
     });
 });
