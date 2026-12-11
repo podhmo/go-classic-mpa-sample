@@ -579,6 +579,6 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
 
 - [x] **Inertia list SSE updated announcement parity**: issue listとworkspace indexではSSE partial reload自体は動くが、classic fragment clientの `Updated.` announcementがない。filter外イベントや無変化resyncで過剰announceしないよう、reload前後の該当props snapshotが変わった時だけpolite live regionへ通知し、実ブラウザで外部変更/無変化/フィルタ外を確認する。
 
-- [ ] **Markdown paragraph-interrupting HTML block parity**: goldmarkは段落直下の空行なしtype-6 HTML block開始で段落を中断し、空行までをraw HTML blockとしてomitするが、client rendererはinline HTMLとしてtagだけ落とし本文を残す。代表の `<div>`/block tagについてgoldmark側のDOM semanticsへ寄せ、component testでinline `<span>` との境界を固定する。parserが行頭indentを落とす限界はdocsへ記録する。
+- [x] **Markdown paragraph-interrupting HTML block parity**: goldmarkは段落直下の空行なしtype-6 HTML block開始で段落を中断し、空行までをraw HTML blockとしてomitするが、client rendererはinline HTMLとしてtagだけ落とし本文を残す。代表の `<div>`/block tagについてgoldmark側のDOM semanticsへ寄せ、component testでinline `<span>` との境界を固定する。parserが行頭indentを落とす限界はdocsへ記録する。
 
 Guides referenced below are in the `modern-web-guidance` catalog (`.agents/skills/modern-web-guidance/`): run `npx -y modern-web-guidance@latest retrieve "<id>"` before implementing. Prefer declarative HTML/CSS; JavaScript is allowed only when its behavior can be verified via the storybook (`docs/ja/decisions.md` "JavaScript 方針") — entries marked **JS** need a `/static/` external file (CSP `script-src 'self'`; inline `<script>` stays blocked). When the first JS file lands, update the "No JavaScript." claim in `layout.html`'s footer.

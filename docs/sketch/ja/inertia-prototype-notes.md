@@ -123,8 +123,10 @@ Inertiaの `resetOnSuccess` はDOM fieldを個別に戻すため、成功後のr
 corpus比較は代表的なcaseをgoldmark出力とReact `renderToStaticMarkup`出力で比較した。semantic parityが取れているもの: hard wrap（issue ref直後の改行を含む）、`#N` linkification（code span/blockと既存link内はlink化しない）、`https://` autolink、`www.`/email autolink、table/task list/strikethrough、fenced code escaping、raw HTML omission、alert SVG icon/body structure、dangerous schemeのneutralize。残る差分:
 
 - dangerous linkはlinkについてgoldmarkと同じ空`href`へ揃えた。`@tanstack/markdown`はsanitize後の空URLを持つlink nodeをdropするため、安全なfragment sentinelでnodeを残し、custom component側で空`href`へ戻す。imageだけはReactが空`src` attributeを意図的に設定しないため`src`なしimgのまま残る。いずれもunsafe schemeは出ない。
-- 段落直下に空行なしで書かれた `<div>` は、client rendererではinline HTMLとしてtagだけ除去され本文textが残る。goldmarkではHTML block開始とみなされ、空行までの内容ごとomitされる。空行区切りのHTML blockは両者とも内容ごとomitされる。
+- 段落直下に空行なしで書かれたtype-6 HTML block tag（`<div>`/`table`など）は、custom transformでgoldmarkと同じく段落を中断し、空行までの内容ごとomitする。`<span>` のようなinline tagは従来どおりtagだけ除去して本文textを残す。空行区切りのHTML blockは両者とも内容ごとomitされる。
 - autolinkは代表的な `www.`/emailをcoverするが、full GFM autolink conformanceではない。
+
+paragraph-interrupting HTML blockはAST transformで判定する。`inlineHtml` nodeが段落先頭またはhard break直後にあり、tag名がCommonMark type-6 block tagなら、そのnode以降を同じparagraphの終わりまで落とし、直前のseparator breakも取り除く。`@tanstack/markdown` がparagraph lineをtrimするため、4 spaces indent付きHTMLとtype-6 block開始を厳密には区別できない。comment/script/pre/style/textarea系はblock終端规则がtype-6と違うため、この近似の対象外で残差分になる。
 
 dangerous schemeについて、parserはsanitize後に空URLになった非空linkをnodeごと落とす。そのため `urlTransform` では安全なfragment sentinelを返してlink nodeを残し、custom `a`/`img` componentでsentinelだけ空URLへ戻す。画像はReactが空`src` attribute自体を警告付きで落とすため、goldmarkの`src=""`ではなくsrcなしimgを意図的な差として残す。空`src`はbrowserにcurrent page再fetchを起こしうるので、無理にrefでattributeを再設定してまで真似しない。
 
