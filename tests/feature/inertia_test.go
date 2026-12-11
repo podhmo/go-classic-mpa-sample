@@ -174,13 +174,13 @@ func TestInertiaWorkspaceValidationAndLastDeleteUseSharedErrors(t *testing.T) {
 
 	inertiaClient.WithoutRedirects().Post("/workspaces", url.Values{
 		"slug": {"default"},
-		"name": {"Duplicate"},
 	}).AssertStatus(http.StatusFound)
 	client.Get("/workspaces/new").AssertOK().
 		AssertInertia("Workspaces/Create").
 		AssertProp("errors.slug", uimessages.MessageText("en", "ErrSlugTaken")).
 		AssertProp("input.slug", "default").
-		AssertProp("input.name", "Duplicate")
+		AssertProp("input.name", "").
+		AssertProp("input.description", "")
 
 	inertiaClient.WithoutRedirects().Post("/w/default/delete", url.Values{}).
 		AssertStatus(http.StatusSeeOther).

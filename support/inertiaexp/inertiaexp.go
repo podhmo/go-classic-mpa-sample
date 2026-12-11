@@ -43,7 +43,7 @@ func Workspace(r *lweb.Request, ws *models.Workspace) WorkspaceProps {
 
 func OldInputString(r *lweb.Request, key string) string {
 	value, ok := r.Session().OldInput(key)
-	if !ok {
+	if !ok || value == nil {
 		return ""
 	}
 	return fmt.Sprint(value)
