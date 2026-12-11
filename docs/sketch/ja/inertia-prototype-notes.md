@@ -63,6 +63,14 @@ classic templateにはbrowser validation前のpending error placeholderがある
 
 匿名userをtyped nil mapに入れると `{}` としてserializeされ、React側でtruthyに見えることがあった。`auth.user` はnil interfaceとして返し、clientでは `null` として扱う。
 
+### shared propsとpage propsのkey衝突
+
+Inertiaではpage自身のpropが同じ名前のshared propを置き換える。初版はshared layout URLを `urls`、page resource URLも `urls` としていたため、issue pageでは `shared.urls.login` が失われ、navigationが `undefined?next=...` になった。layout共通URLは `appUrls`、page resource URLは `urls` へ分ける。新しいshared propを足す時は、各page propsとのkey衝突を確認する。
+
+### formごとのerror bag
+
+同じpageに複数formがある時は、POST bodyのhidden `_form` とReact `<Form errorBag>` を同じ名前に揃える。例: comment createは `comment-create`、inline editは `comment-edit-{id}`。serverは `_form` からbagを選び、Reactは `errors[errorBag]` を読む。揃えないと、あるformのvalidation errorが別formへ見える。
+
 ### middleware scope
 
 現状のprototypeでは `inertia.Middleware` をissue routes全体にかけている。GET pageだけでなくmutation、fragment、SSE endpointも含む。mutationのvalidation/errorにもmiddlewareが必要だが、fragment/SSEまで同じerror semanticsにするべきかは未整理である。error handlingを本格化する時は、GET page/mutationとfragment/SSEのscopeを分けるかを再検討する。
@@ -71,19 +79,23 @@ classic templateにはbrowser validation前のpending error placeholderがある
 
 comment投稿後の `#comment-N` 付きredirectは、Inertia visit中に `409` + `X-Inertia-Location` へ変換される。network logで409が見えても、最終的に正しいfragmentへ着地していればprotocolどおりである。
 
+一方、validation errorやversion conflictをinline edit formへ返したい時はfragmentなしredirectを選ぶ。fragment付きredirectはfull reload相当になり、React local state上のopen formやerror bag表示を失いやすい。comment editのversion conflictはissue detailへfragmentなしでredirectし、flashed errorを `comment-edit-{id}` bagへ入れている。
+
+### optimistic concurrencyのversion pin
+
+SSE partial reloadは `preserveState` でtextarea draftを残すが、server props自体は更新される。hidden `<input name="version" value={comment.version}>` をlive propsへ直接結ぶと、他人の編集を検知したreload後にversionだけ新しくなり、未reviewのdraftがlatest versionを素通し上書きする。inline editではEditを開いた時点の `comment.version` をReact local stateへpinし、cancel/reopenで最新baselineへ戻す。これは2タブ実ブラウザで確認済みの重要な差分である。
+
 ### markdown renderer
 
 `@tanstack/markdown` + custom extensionで、hard wrap、`#N` linkification、URL autolink、calloutは確認済み。raw HTML、`www.`/email autolink、alert icon、既存goldmark rendererとの細かい差はcorpus test未実施である。preview/editorを作る時は表示本体と同じclient rendererを使う。
 
 ### SSE invalidation
 
-SSE eventは内容ではなくhintとして扱い、Inertia partial reloadでpropsを取り直す。初版は常時接続だったが、現在はhidden tabでcloseし、visible復帰時とreconnect時にinvalidateする。実際のhidden tabを使ったE2Eはまだ未確認。partial reload中のtextarea draftや `<details>` open stateの保持も未検証で、React reconciliationへの暗黙依存を前提にしない。
+SSE eventは内容ではなくhintとして扱い、Inertia partial reloadでpropsを取り直す。初版は常時接続だったが、現在はhidden tabでcloseし、visible復帰時とreconnect時にinvalidateする。inline edit textareaのdraft保持は2タブ検証で確認したが、実際のhidden tabを使ったE2Eと `<details>` open state保持はまだ未確認で、React reconciliationへの暗黙依存を前提にしない。
 
 ## 未検証・残件
 
-- comment edit/hide/delete
 - issue deleteの本格的なconfirm UI
-- version conflictのReact表示
 - Markdown editor/previewとdraft restore
 - markdown corpus parity
 - hidden tabそのもののE2E

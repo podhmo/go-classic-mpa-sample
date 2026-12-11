@@ -243,7 +243,7 @@ shared propsは少なくとも次を返す必要がある。
 - `auth.user`: `models.CurrentUser` の最小props
 - `locale`: `en` / `ja`
 - `status` / flash message
-- `urls`: logout、locale切替、workspaces rootなどlayout共通URL
+- `appUrls`: logout、locale切替、workspaces rootなどlayout共通URL。page resource URLは `urls` を使うことが多いため、shared側は衝突しない名前にする
 - `errors` はframeworkが追加するのでshareへ自前で入れない
 
 注意点はlocale。現在の `i18n.Localize` はroute middlewareで、`i18n.StateFrom(ctx)` をhandler/view向けに設定する。Inertia middlewareの `Share` はhandlerより前にpropsを組み立てるので、`StateFrom` に依存するとmiddleware順序の影響を受ける。`Share`では `uimessages.ResolveLocaleForRoute` を直接使うか、locale解決をInertia middlewareより前のweb middlewareへ移す。`?lang=` redirectとcookie設定の責務を二重化しないことが重要。
@@ -418,7 +418,7 @@ deploymentは大きな論点。framework docsではbuild手順が `npm run build
 
 運用・検証・実装上の罠は [inertia-prototype-notes.md](./inertia-prototype-notes.md) に分けて記録する。ここでは設計判断に効く結果だけを残す。
 
-`devin/inertia-csr-prototype` に最小vertical sliceを実装し、`ZATUDAN_FRONTEND=inertia`、`-seed`、production buildの組み合わせで実ブラウザ確認した。現時点の対象は issue list/detail/new/edit、status toggle、comment create、client-side markdown、SSE invalidation。comment edit/hide/delete、issue deleteの本格的なconfirm、Markdown editor/preview、auth/workspace pageは未移行である。
+`devin/inertia-csr-prototype` にvertical sliceを実装し、`ZATUDAN_FRONTEND=inertia`、`-seed`、production buildの組み合わせで実ブラウザ確認した。現時点の対象は issue list/detail/new/edit、status toggle、comment create/edit/hide/unhide/delete、comment deleteのnative dialog confirm、client-side markdown、SSE invalidation、comment editのversion conflict inline表示。issue deleteの本格的なconfirm、Markdown editor/preview、auth/workspace pageは未移行である。
 
 確認できたこと:
 
@@ -432,12 +432,16 @@ deploymentは大きな論点。framework docsではbuild手順が `npm run build
 - asset version mismatch時は `409` + `X-Inertia-Location` になりfull reloadへ戻る。これは期待どおりだが、buildとserver restartがずれるdeploy手順では一時的に見えやすい。
 - shared propsで匿名userをtyped nil mapに入れた初版は `{}` としてserializeされ、client側でtruthyに見えた。`nil interface` として返す必要がある。小さいが実際に踏んだGo/Inertia境界の罠である。
 - classic templateのpending validation messageをReact側へそのまま写すと、comment成功後のreset済みformまで「Body is required」が出ているように見えた。Reactではserver `errors`がある時だけerror textを出し、submit前のbrowser validationへFallback textを混ぜないほうがよい。
+- page propsとshared propsが同じkeyを持つとpage側がshared側を置き換える。初版は両方 `urls` で、layoutのlogin/register/localeリンクが `undefined?next=...` になった。layout共通URLは `appUrls` へ分けるのが正しい。
+- 同じpageに複数formがある場合、hidden `_form` と `<Form errorBag>` をformごとに揃えるとserver validationを局所表示できる。comment create (`comment-create`) とinline edit (`comment-edit-{id}`) で、編集エラーが作成formへ漏れないことを確認した。
+- comment editのversion conflictは、Inertia visitではraw 409 error pageではなく、fragmentなしredirect-back + custom bagのfield errorへ変換するほうがReact UXとして自然だった。classic/non-Inertia callerは従来どおり409を返す。fragmentなしを選ぶのは、fragment付きredirectがInertia protocol上full reload相当になり、open form stateを失うためである。
+- SSE partial reloadはtextarea draftを保持したままpropsを更新する。そのためhidden version inputをlive propsへ直接結ぶとversionだけ自己修復され、利用者が最新本文をreviewしないまま上書きできる。Edit開始時のversionをReact local stateへpinする必要がある。これはoptimistic concurrencyの意味を保つための重要なUI semanticsである。
 
 軌道修正:
 
 - Phase 1のauth/workspacesを先に完了しなくても、issues vertical sliceへ直接入れる。今回のprototypeではこの順序で問題なかった。auth/workspacesはprotocol検証用ではなく、移行coverageを広げる後続taskとして扱う。
 - asset配信は「skeletonでは動くはず」ではなく、zatudanではexplicit `/build` routeが必須。deployment設計でもこの前提を明示する。
-- SSE replacementはfragment fetchよりかなり薄く書ける。一方で、partial reload中のtextarea draftや `<details>` open stateの保持は未検証であり、React reconciliationに暗黙依存せず次の評価対象にする。
+- SSE replacementはfragment fetchよりかなり薄く書ける。inline edit textareaのdraft保持は確認したが、`<details>` open state保持とhidden tabそのもののE2Eは未検証であり、React reconciliationに暗黙依存せず次の評価対象にする。
 - 現行prototypeではmiddlewareをissue route全体にかけている。mutationのvalidation/errorにも必要だが、fragment/SSE endpointまで含む。今のところ成功経路では問題なかったものの、error response semanticsを本格化する時はGET page/mutationとfragment/SSEのscopeを再整理する。
 
 ## 段階計画
@@ -476,7 +480,7 @@ deploymentは大きな論点。framework docsではbuild手順が `npm run build
 - issue listのfilter/tab/paginationがURL共有可能
 - new/editのvalidation errorがfieldに出る
 - コメント投稿後に新commentへfocusまたはscrollし、announcerが読み上げる
-- version conflictが409として理解できる
+- version conflictが上書きを防ぎ、Inertia UIではinline errorとして理解できる。非Inertia callerでは従来どおり409を返す
 - SSE eventで他人のcommentがreloadされる
 - markdown previewとdraft restoreが壊れず、previewが表示本体と同じclient rendererを使う
 - JS無効環境はInertia modeの対象外であることが明示されている（CSR-only決定）
@@ -609,7 +613,7 @@ func IndexInertia(r *lweb.Request) *lweb.Response {
 </Form>
 ```
 
-`version` はoptimistic concurrency用。server側のsentinel errorや409 semanticsは既存POSTを再利用する限り変えない。draft keyは最初hidden inputで既存server cleanup cookieに合わせ、React側でlocalStorage cleanupを完結できるなら後でserver cookieを削除候補にする。
+`version` はoptimistic concurrency用。inline editではrender時点のlive propsではなく、Editを開いた時点のversionをReact local stateへpinする。SSE partial reloadでserver propsだけ更新されても、未review draftがlatest versionを素通し上書きしないようにするためである。server側のsentinel errorや409 semanticsは既存POSTを再利用する限り変えないが、Inertia visitではinline form errorへ変換するadapterを置ける。draft keyは最初hidden inputで既存server cleanup cookieに合わせ、React側でlocalStorage cleanupを完結できるなら後でserver cookieを削除候補にする。
 
 ## acceptance criteria
 
