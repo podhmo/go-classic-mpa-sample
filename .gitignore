@@ -55,3 +55,6 @@ go.work.sum
 cmd/storybook/storybook
 .demo-pr-repo/
 .visual-diff/
+
+# vitest browser visual-diff attachments
+.vitest/
