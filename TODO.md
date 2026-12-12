@@ -12,6 +12,8 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
 
 ## To Be Implemented
 
+- [x] **Inertia fixture index keyboard/grid evaluation**: fixture galleryのcomponent variant indexにはfilterとdeep linkがあるが、variants gridやarrow key/roving tabindex keyboard navigationがない残件を評価する。native anchor listで十分な操作 semanticsを持つか、grid/composite widget化がaccessibility上の利益を上回るかを判断し、実装しない場合はその根拠と残るvisual density差を [inertia-prototype-notes.md](docs/sketch/ja/inertia-prototype-notes.md) / [inertia-rewrite.md](docs/sketch/ja/inertia-rewrite.md) へ記録する。
+
 - [x] **Inertia fixture interrupted outcome evaluation**: fixture galleryのdocument-level action correlationはsuccess/errorをvisit idで追えるが、non-async visit interruptionやcancel/network error/http exceptionはno outcomeのまま残る。`inertia:finish` detailのcancelled/interrupted flagで確実に分かるkindだけ小さいinterrupted-sync fixtureとともに実装し、network error/http exceptionをexact相関できない境界を [inertia-prototype-notes.md](docs/sketch/ja/inertia-prototype-notes.md) / [inertia-rewrite.md](docs/sketch/ja/inertia-rewrite.md) へ記録する。
 
 - [x] **Inertia hidden resync change-kind inference evaluation**: detail pageのhidden foreground resyncはSSE event kindを失い、visible props snapshotの差分だけでは `Issue updated` のgeneric announcementへ落ちる残件を評価する。new commentなど安全に推定できるkindだけをbefore/after snapshot comparatorで復元できるなら小さい実装とし、comment edit/hideや混在変更を区別できない限界を [inertia-prototype-notes.md](docs/sketch/ja/inertia-prototype-notes.md) / [inertia-rewrite.md](docs/sketch/ja/inertia-rewrite.md) へ記録する。
