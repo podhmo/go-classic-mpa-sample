@@ -12,6 +12,8 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
 
 ## To Be Implemented
 
+- [ ] **Inertia fixture control reset/share serialization evaluation**: fixture galleryのscalar controlにresetとshareable URL serializationがない残件を評価する。hash deep link構造を壊さない小さい実装が可能なら実装し、object/array controlやbrowser history semanticsの限界を [inertia-prototype-notes.md](docs/sketch/ja/inertia-prototype-notes.md) / [inertia-rewrite.md](docs/sketch/ja/inertia-rewrite.md) へ記録する。
+
 - [x] **Inertia fixture typed props generation evaluation**: fixture galleryのprops controlがcomponent props型へ結び付かない残件を評価する。TypeScript type erasure/Vite dev pipeline/manual metadataのcost-benefitを確認し、小さく安全な生成が可能なら実装、不可なら必要なtooling boundaryを [inertia-prototype-notes.md](docs/sketch/ja/inertia-prototype-notes.md) / [inertia-rewrite.md](docs/sketch/ja/inertia-rewrite.md) へ記録する。
 
 - [x] **Inertia hidden tab resync announcement evaluation**: background tabのforeground resyncではissue detailが最新化してもannouncementが出ない差を評価する。visible props snapshotが変わった時だけ `Issue updated.` をannounceし、live status/comment eventのannouncementと重複しない小さい実装が可能なら実装して [inertia-prototype-notes.md](docs/sketch/ja/inertia-prototype-notes.md) / [inertia-rewrite.md](docs/sketch/ja/inertia-rewrite.md) へ記録する。
