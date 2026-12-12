@@ -494,7 +494,26 @@ function fixtureHash(
     return `#${fixtureID}/${variantID}${query ? `?${query}` : ''}`;
 }
 
+function indexFilterText(...parts: (string | undefined)[]) {
+    return parts.filter(Boolean).join(' ').toLowerCase();
+}
+
 function FixtureIndex({ hrefFor }: { hrefFor: (fixtureID: string, variantID?: string) => string }) {
+    const [query, setQuery] = useState('');
+    const normalizedQuery = query.trim().toLowerCase();
+    const filteredFixtures = fixtures
+        .map((fixture) => {
+            const fixtureMatches = indexFilterText(fixture.title, fixture.description).includes(normalizedQuery);
+            const variants = fixture.variants.filter(
+                (variant) =>
+                    !normalizedQuery ||
+                    fixtureMatches ||
+                    indexFilterText(variant.title, variant.description).includes(normalizedQuery),
+            );
+            return { fixture, fixtureMatches, variants };
+        })
+        .filter((entry) => !normalizedQuery || entry.fixtureMatches || entry.variants.length);
+    const variantCount = filteredFixtures.reduce((count, entry) => count + entry.variants.length, 0);
     return (
         <>
             <h1>Fixture index</h1>
@@ -502,29 +521,53 @@ function FixtureIndex({ hrefFor }: { hrefFor: (fixtureID: string, variantID?: st
                 Deep links to every component fixture variant. These are component-level fixtures, not full app page
                 fixtures.
             </p>
-            <div className="fixture-index">
-                {fixtures.map((fixture) => (
-                    <section className="fixture-index-group" key={fixture.id}>
-                        <h2>
-                            <a href={hrefFor(fixture.id)}>{fixture.title}</a>
-                        </h2>
-                        <p>{fixture.description}</p>
-                        <ul>
-                            {fixture.variants.map((variant) => (
-                                <li key={variant.id}>
-                                    <a
-                                        href={hrefFor(fixture.id, variant.id)}
-                                        aria-label={`${variant.title} in ${fixture.title}`}
-                                    >
-                                        {variant.title}
-                                    </a>
-                                    {variant.description && <span> — {variant.description}</span>}
-                                </li>
-                            ))}
-                        </ul>
-                    </section>
-                ))}
-            </div>
+            <search className="fixture-index-filter">
+                <label htmlFor="fixture-index-filter-input">Filter fixtures</label>
+                <input
+                    id="fixture-index-filter-input"
+                    name="filter"
+                    type="search"
+                    value={query}
+                    autoComplete="off"
+                    autoCorrect="off"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    aria-describedby="fixture-index-filter-count"
+                    onChange={(event) => setQuery(event.target.value)}
+                />
+                <p id="fixture-index-filter-count">
+                    {normalizedQuery
+                        ? `${variantCount} matching ${variantCount === 1 ? 'variant' : 'variants'}`
+                        : 'Showing all variants'}
+                </p>
+            </search>
+            {filteredFixtures.length ? (
+                <div className="fixture-index">
+                    {filteredFixtures.map(({ fixture, variants }) => (
+                        <section className="fixture-index-group" key={fixture.id}>
+                            <h2>
+                                <a href={hrefFor(fixture.id)}>{fixture.title}</a>
+                            </h2>
+                            <p>{fixture.description}</p>
+                            <ul>
+                                {variants.map((variant) => (
+                                    <li key={variant.id}>
+                                        <a
+                                            href={hrefFor(fixture.id, variant.id)}
+                                            aria-label={`${variant.title} in ${fixture.title}`}
+                                        >
+                                            {variant.title}
+                                        </a>
+                                        {variant.description && <span> — {variant.description}</span>}
+                                    </li>
+                                ))}
+                            </ul>
+                        </section>
+                    ))}
+                </div>
+            ) : (
+                <p className="fixture-description">No fixture variants match this filter.</p>
+            )}
         </>
     );
 }
