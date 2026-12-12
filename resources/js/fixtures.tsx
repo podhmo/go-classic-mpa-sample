@@ -186,6 +186,52 @@ function InertiaProcessingFixture({
     );
 }
 
+function InertiaCancellableFormFixture() {
+    const cancelToken = useRef<{ cancel: () => void } | null>(null);
+    return (
+        <Form
+            method="post"
+            action="/fixtures-inertia?outcome=success&delay=1500"
+            className="fixture-editor-form"
+            options={{ preserveUrl: true, async: true }}
+            resetOnSuccess
+            onCancelToken={(token) => {
+                cancelToken.current = token;
+            }}
+        >
+            {({ processing }) => (
+                <>
+                    <div className="field">
+                        <label htmlFor="fixture-processing-cancel-body">Body</label>
+                        <MarkdownEditor
+                            id="fixture-processing-cancel-body"
+                            rows={6}
+                            required
+                            defaultValue={
+                                'Cancellable form body\n\nSubmit this and cancel before the delayed response.'
+                            }
+                            draftKey="draft:fixture:processing:cancel-form"
+                            issueURLTemplate={issueURLTemplate}
+                            targetLabel="Body"
+                        />
+                        <p className="field-hint">
+                            The cancel button uses the cancel token exposed by this form submission.
+                        </p>
+                    </div>
+                    <div className="form-actions">
+                        <button type="button" className="btn" onClick={() => cancelToken.current?.cancel()}>
+                            Cancel form visit
+                        </button>
+                        <button type="submit" className="btn btn-primary" disabled={processing}>
+                            {processing ? 'Saving…' : 'Start slow save'}
+                        </button>
+                    </div>
+                </>
+            )}
+        </Form>
+    );
+}
+
 function InertiaProgrammaticVisitFixture() {
     const cancelToken = useRef<{ cancel: () => void } | null>(null);
     const submit = (outcome: 'success' | 'error' | 'network-error' | 'http-exception', delay: number) => {
@@ -426,6 +472,13 @@ const fixtures: Fixture[] = [
                         <InertiaProcessingFixture outcome="error" delay={300} />
                     </>
                 ),
+            },
+            {
+                id: 'cancel-form',
+                title: 'Cancelled form submit',
+                description:
+                    'Submit the slow form and cancel it before the delayed response: the outcome correlates to the real fixture form submit.',
+                render: () => <InertiaCancellableFormFixture />,
             },
             {
                 id: 'programmatic-overlap',
