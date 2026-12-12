@@ -12,6 +12,8 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
 
 ## To Be Implemented
 
+- [ ] **Inertia fixture delete endpoint evaluation**: ConfirmDialog fixtureの `/fixtures/delete` がdev-only endpointを持たず、実submitすると404 empty responseによるblankな全画面Inertia error overlayになる。fixture hashを失わない小さいsynthetic responseが可能なら実装し、server redirect/sessionを再現しない境界を [inertia-prototype-notes.md](docs/sketch/ja/inertia-prototype-notes.md) / [inertia-rewrite.md](docs/sketch/ja/inertia-rewrite.md) へ記録する。
+
 - [x] **Inertia fixture action result correlation evaluation**: fixture galleryのAction logがDOM submit開始だけを記録し、Inertia success/error callbackと結果を相関できない残件を評価する。processing fixtureへ明示callback instrumentationを付ける小さい実装が可能なら実装し、single active form前提やcomponent callback自動捕捉でない限界を [inertia-prototype-notes.md](docs/sketch/ja/inertia-prototype-notes.md) / [inertia-rewrite.md](docs/sketch/ja/inertia-rewrite.md) へ記録する。
 
 - [x] **Inertia fixture index filter URL persistence evaluation**: fixture galleryのindex filterがhashへ入らずbrowser back/shareで全件表示へ戻る残件を評価する。control hash serializationと衝突しない `#index?q=...` の小さい実装が可能なら実装し、filter stateのURL化による履歴 semanticsを [inertia-prototype-notes.md](docs/sketch/ja/inertia-prototype-notes.md) / [inertia-rewrite.md](docs/sketch/ja/inertia-rewrite.md) へ記録する。
