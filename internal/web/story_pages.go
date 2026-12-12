@@ -280,6 +280,24 @@ func renderCommentDelete(status int, data commentDeletePage) {
 	printRec(rec)
 }
 
+func renderAuthForm(status int, data authFormPage) {
+	rec := httptest.NewRecorder()
+	NewRenderer().renderAuthForm(rec, status, data, supportedLangs[0])
+	printRec(rec)
+}
+
+func renderWorkspaceList(status int, data workspaceListPage) {
+	rec := httptest.NewRecorder()
+	NewRenderer().renderWorkspaceList(rec, status, data, supportedLangs[0])
+	printRec(rec)
+}
+
+func renderWorkspaceForm(status int, data workspaceFormPage) {
+	rec := httptest.NewRecorder()
+	NewRenderer().renderWorkspaceForm(rec, status, data, supportedLangs[0])
+	printRec(rec)
+}
+
 // StoryIssueList renders the issue list with several issues.
 //
 //storybook:group renderIssueList
@@ -356,6 +374,58 @@ func StoryIssueListPaged() {
 		},
 		RangeStart:      41,
 		RangeEnd:        60,
+		HasActiveFilter: true,
+		Workspace:       storyWorkspace,
+		Section:         "issues",
+	})
+}
+
+// StoryIssueListPagedFirst renders the first page of a long filtered list:
+// Previous is the server-rendered disabled state while Next remains a link.
+//
+//storybook:group renderIssueList
+func StoryIssueListPagedFirst() {
+	renderIssueList(http.StatusOK, issueListPage{
+		Title:      "Issues",
+		Issues:     storyIssues,
+		Labels:     storyLabels,
+		Filter:     store.ListFilter{Status: "all", Sort: "oldest", LabelID: 1, Page: 1, PerPage: perPage},
+		Total:      95,
+		Page:       1,
+		TotalPages: 5,
+		Pager: pagerData{
+			Page:       1,
+			TotalPages: 5,
+			NextURL:    "/w/default/issues?label=1&page=2&sort=oldest&status=all",
+		},
+		RangeStart:      1,
+		RangeEnd:        20,
+		HasActiveFilter: true,
+		Workspace:       storyWorkspace,
+		Section:         "issues",
+	})
+}
+
+// StoryIssueListPagedLast renders the last page of a long filtered list:
+// Next is the server-rendered disabled state while Previous remains a link.
+//
+//storybook:group renderIssueList
+func StoryIssueListPagedLast() {
+	renderIssueList(http.StatusOK, issueListPage{
+		Title:      "Issues",
+		Issues:     storyIssues,
+		Labels:     storyLabels,
+		Filter:     store.ListFilter{Status: "all", Sort: "oldest", LabelID: 1, Page: 5, PerPage: perPage},
+		Total:      95,
+		Page:       5,
+		TotalPages: 5,
+		Pager: pagerData{
+			Page:       5,
+			TotalPages: 5,
+			PrevURL:    "/w/default/issues?label=1&page=4&sort=oldest&status=all",
+		},
+		RangeStart:      81,
+		RangeEnd:        95,
 		HasActiveFilter: true,
 		Workspace:       storyWorkspace,
 		Section:         "issues",
@@ -521,6 +591,27 @@ func StoryIssueFormNew() {
 		Labels:      storyLabels,
 		Workspace:   storyWorkspace,
 		Section:     "issues",
+	})
+}
+
+// StoryIssueFormMarkdownEditor renders a create form whose body has enough
+// markdown for the JS preview tab to render a non-empty preview. The static
+// story remains the Write state; visual-diff drives the Preview state.
+//
+//storybook:group renderIssueForm
+func StoryIssueFormMarkdownEditor() {
+	renderIssueForm(http.StatusOK, issueFormPage{
+		Title:       "New issue",
+		Heading:     "New issue",
+		Action:      "/issues",
+		SubmitLabel: "Create issue",
+		Input: store.IssueInput{
+			Title: "Markdown editor preview",
+			Body:  "A **bold** paragraph for the preview.\n\n- first item\n- second item\n\n> A quoted note.",
+		},
+		Labels:    storyLabels,
+		Workspace: storyWorkspace,
+		Section:   "issues",
 	})
 }
 
@@ -811,6 +902,70 @@ func StoryLabelFormEdit() {
 		Input:     store.LabelInput{Name: storyLabels[0].Name, Color: storyLabels[0].Color},
 		Workspace: storyWorkspace,
 		Section:   "labels",
+	})
+}
+
+// StoryWorkspaceList renders the workspace management index with both a
+// slug-only row and a row whose display name differs from the slug.
+//
+//storybook:group renderWorkspaceList
+func StoryWorkspaceList() {
+	renderWorkspaceList(http.StatusOK, workspaceListPage{
+		Title:      "Workspaces",
+		Workspaces: storyWorkspaceRows,
+		Workspace:  storyWorkspace,
+		Section:    "workspaces",
+	})
+}
+
+// StoryWorkspaceFormErrors re-renders the create form with a duplicate slug
+// draft and its field error.
+//
+//storybook:group renderWorkspaceForm
+func StoryWorkspaceFormErrors() {
+	renderWorkspaceForm(http.StatusUnprocessableEntity, workspaceFormPage{
+		Title:       "New workspace",
+		Heading:     "New workspace",
+		Action:      "/workspaces",
+		SubmitLabel: "Create workspace",
+		Input:       store.WorkspaceInput{Slug: "default", Name: "Default workspace", Description: "Duplicate slug draft."},
+		Errors:      workspaceFormErrors{Slug: "This slug is already taken."},
+		Section:     "workspaces",
+	})
+}
+
+// StoryAuthLogin renders the empty login form with a preserved next target.
+//
+//storybook:group renderAuthForm
+func StoryAuthLogin() {
+	renderAuthForm(http.StatusOK, authFormPage{
+		Title:       "Log in",
+		Heading:     "Log in",
+		Action:      "/login?next=%2Fw%2Fdefault%2Fissues",
+		SubmitLabel: "Log in",
+		Next:        "/w/default/issues",
+		OtherLabel:  "No account yet? Register",
+		OtherURL:    "/register?next=%2Fw%2Fdefault%2Fissues",
+	})
+}
+
+// StoryAuthRegisterErrors re-renders the register form with field-level
+// validation errors and the password guidance visible.
+//
+//storybook:group renderAuthForm
+func StoryAuthRegisterErrors() {
+	renderAuthForm(http.StatusUnprocessableEntity, authFormPage{
+		Title:         "Register",
+		Heading:       "Create an account",
+		Action:        "/register?next=%2Fw%2Fdefault%2Fissues",
+		SubmitLabel:   "Register",
+		Name:          "demo",
+		Next:          "/w/default/issues",
+		NewPassword:   true,
+		NameError:     "That name is already taken.",
+		PasswordError: "Password must be 8 characters or more.",
+		OtherLabel:    "Already have an account? Log in",
+		OtherURL:      "/login?next=%2Fw%2Fdefault%2Fissues",
 	})
 }
 
@@ -1366,13 +1521,20 @@ func StoryHttpApp(w http.ResponseWriter, r *http.Request) {
 	newStoryHandler().ServeHTTP(w, r)
 }
 
-// The storybook runs in the single "default" workspace; management
-// endpoints are read-only fixtures (create/delete panic like other
-// mutating methods do here).
-var storyWorkspace = &store.Workspace{ID: 1, Slug: "default", Name: "default", Description: "Storybook workspace."}
+// Scoped storybook pages run in the single "default" workspace. The
+// management index additionally uses storyWorkspaceRows; management mutations
+// stay unimplemented (create/delete panic like other mutating methods do here).
+var storyWorkspace = &store.Workspace{ID: 1, Slug: "default", Name: "default", Description: "Shared workspace for the storybook fixtures.", IssueCount: 3, DiscussionCount: 3}
+
+// Workspace management fixtures use counts and optional display fields that
+// the scoped story pages do not need elsewhere.
+var storyWorkspaceRows = []*store.Workspace{
+	storyWorkspace,
+	{ID: 2, Slug: "team-alpha", Name: "Team Alpha", Description: "A second row with a display name, description, and empty counters."},
+}
 
 func (storyStore) ListWorkspaces(ctx context.Context) ([]*store.Workspace, error) {
-	return []*store.Workspace{storyWorkspace}, nil
+	return storyWorkspaceRows, nil
 }
 func (storyStore) WorkspaceRefBySlug(ctx context.Context, slug string) (*store.Workspace, error) {
 	if slug == storyWorkspace.Slug {

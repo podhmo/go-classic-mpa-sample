@@ -8,6 +8,7 @@
 
 | # | 重要度 | 状態 | 概要 | 詳細 |
 |---|--------|------|------|------|
+| 44 | nit | 未修正 | auth form の password 入力だけ幅・枠線の共通スタイルが効かない | CSS audit fixture 追加時の storybook 確認で発見: `input[type="text"], input[type="search"], select, textarea` に共通スタイルがある一方 `input[type="password"]` が対象外なので、login/register で Name 欄は全幅・共通 border だが Password 欄だけブラウザ既定幅のまま。CSS 修正は fixture gap PR に混ぜない |
 | 25 | nit | 未修正 | 部分更新の append パスで "Last updated" メタ行が stale | PR #49 の Devin Review 指摘から発覚した同種問題: コメント/返信の部分投稿（`createComment`/`createDiscussionComment` の `X-Partial` 応答）は store の `updated_at` を進めるが、fragment は新 `<li>` のみを返すためヘッダの "Last updated" がリロードまで古いまま。answer swap 側は `discussion_meta` ノード同梱で解決済み（PR #49）。append モードは全ノードを挿入先へ追加する設計なので、自己ターゲットする swap ノードを混ぜるにはプロトコル拡張（例: `data-swap` 印付きノードは `replaceWith`）が要る → TODO.md にタスク記録済 |
 
 ## 修正済み
