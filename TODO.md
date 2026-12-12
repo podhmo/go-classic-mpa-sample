@@ -12,7 +12,7 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
 
 ## To Be Implemented
 
-- [ ] **Inertia full HTML5 named entity evaluation**: markdown rendererのentity parserがamp/lt/gt/quot/apos中心の小さいnamed setだけをdecodeし、goldmarkのfull HTML5 named entity coverageと差がある残件を評価する。battle-testedなentity table dependencyでbundle/test costが小さいなら実装し、残るattribute/parser-order差と採用判断を [inertia-prototype-notes.md](docs/sketch/ja/inertia-prototype-notes.md) / [inertia-rewrite.md](docs/sketch/ja/inertia-rewrite.md) へ記録する。
+- [x] **Inertia full HTML5 named entity evaluation**: markdown rendererのentity parserがamp/lt/gt/quot/apos中心の小さいnamed setだけをdecodeし、goldmarkのfull HTML5 named entity coverageと差がある残件を評価する。battle-testedなentity table dependencyでbundle/test costが小さいなら実装し、残るattribute/parser-order差と採用判断を [inertia-prototype-notes.md](docs/sketch/ja/inertia-prototype-notes.md) / [inertia-rewrite.md](docs/sketch/ja/inertia-rewrite.md) へ記録する。
 
 - [x] **Inertia fixture delete endpoint evaluation**: ConfirmDialog fixtureの `/fixtures/delete` がdev-only endpointを持たず、実submitすると404 empty responseによるblankな全画面Inertia error overlayになる。fixture hashを失わない小さいsynthetic responseが可能なら実装し、server redirect/sessionを再現しない境界を [inertia-prototype-notes.md](docs/sketch/ja/inertia-prototype-notes.md) / [inertia-rewrite.md](docs/sketch/ja/inertia-rewrite.md) へ記録する。
 
