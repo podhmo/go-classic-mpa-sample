@@ -353,7 +353,7 @@ client-side rendererを正にすると、次が変わる。
 
 ## 7. live updateの置き換え
 
-SSE endpointと `liveupdates.Hub` はHTML fragmentに依存しない。event payloadは `{kind,target,parent,seq}` のhintなので、そのままInertia clientで使える。残すのはSSE、消すのはfragment GETとDOM差し替え。
+SSE endpointと `liveupdates.Hub` はHTML fragmentに依存しない。event payloadは `{kind,target,parent,seq}` のhintなので、そのままInertia clientで使える。issue statusではoptional `cause`を足し、browser mutationのecho correlationに使う。残すのはSSE、消すのはfragment GETとDOM差し替え。
 
 ```ts
 useLiveUpdates(eventsUrl, {
@@ -391,7 +391,7 @@ Inertia 3.11にはlive propsがあるが、framework docsどおりEcho/Reverbの
 | `enter-submit.js` | MarkdownEditor内のkey handler |
 | `comment-submit-disabled.js` | `<Form processing>` stateによるdisable |
 | `form-errors.js` | `<Form>` slotの `errors` / `aria-invalid` / `data-error` へ再実装 |
-| `toast.js` / `announcer.js` | singleton polite live region + shared flash `notice` / SSE decisionで再実装。comment投稿/status toggle/comment hide-unhideのnoticeは`popover="manual"` visual toast、named region、Close、focus restore、timed dismissalまで移植し、own status mutationのSSE echo announcementは短いclient-side windowで抑制 |
+| `toast.js` / `announcer.js` | singleton polite live region + shared flash `notice` / SSE decisionで再実装。comment投稿/status toggle/comment hide-unhideのnoticeは`popover="manual"` visual toast、named region、Close、focus restore、timed dismissalまで移植し、own status mutationのSSE echo announcementはserver持久化したcausation token一致で抑制 |
 | `copy-*.js` / `markdown-export.js` / `diff-collapse.js` 等 | 小さいReact component/hookへ移植。copy markdown/comment permalinkはClipboardItem/fallback付きhelperとvisible live statusで再実装 |
 | Invoker Commands `command`/`commandfor` によるconfirm dialog | Reactでは `<dialog>` stateかbutton eventで再実装。native属性利用はmodern-web-guidanceを再確認 |
 
@@ -450,7 +450,7 @@ embed化するなら次のいずれかが必要になる。
 - 既存POST/actionを変えずに、issue作成・編集・status toggle・comment投稿がInertia `<Form>` から動いた。`label_id[]` checkbox配列も既存binderへ届いた。
 - validation redirect-backは動いた。空白だけのtitleではserver-side localized errorがfieldへ表示された。一方、完全に空のrequired inputはbrowser-native validationがnetwork前に止める。server validationのtestではこの差を意識する必要がある。
 - fragment付きredirectはInertia visit中に `409` + `X-Inertia-Redirect` へ変換され、clientは最終的に `#comment-N` 付きURLへ着地した。network上で409が見えるのは異常ではなく、framework protocolどおりである。asset mismatchのfull reloadが使う `X-Inertia-Location` とはheaderが違う。
-- SSE invalidationは動いた。別processの `zatu issue create --db ...` で作ったissueも、browser側のlistがpartial reloadで更新された。初版hookは常時接続だったため、hidden tabではcloseし、visible復帰時とreconnect時にinvalidateする形へ修正した。実際にtabをhiddenへ切り替えるE2Eでも、詳細commentとlistの新issueが復帰時に手動reloadなしで出現し、server log上の `/events` 切断/再接続も確認できた。issue detailではSSE decisionをevent kindごとに分け、edit/status/new commentだけreload成功後にsingleton polite live regionへannounceする。ただし自分のstatus mutation直後の同target echoはannouncementだけ抑制し、reloadと外部mutationのannouncementは残す。comment edit/hide/removeはsilentである。issue list/workspace indexでも、reload前後のvisible props snapshotが変わった時だけ `Updated.` をannounceし、filter外やbody-only editの無変化reloadでは黙る。他人がissueを削除した場合はpartial reloadすると404 HTMLのInertia error modalになるため、clientはreloadせずSSEをcloseしてinline deleted noticeを出す。自分のcomment投稿はSSEに依存せず、Inertia redirectだけsession flash `notice`と一意な `notice_id` を乗せ、landing pageで一度だけ `Comment posted.` をannounceしvisual toastも出す。文字列が同じ連続投稿でも再表示できるよう、React側はnotice文字列ではなくIDで重複判定する。
+- SSE invalidationは動いた。別processの `zatu issue create --db ...` で作ったissueも、browser側のlistがpartial reloadで更新された。初版hookは常時接続だったため、hidden tabではcloseし、visible復帰時とreconnect時にinvalidateする形へ修正した。実際にtabをhiddenへ切り替えるE2Eでも、詳細commentとlistの新issueが復帰時に手動reloadなしで出現し、server log上の `/events` 切断/再接続も確認できた。issue detailではSSE decisionをevent kindごとに分け、edit/status/new commentだけreload成功後にsingleton polite live regionへannounceする。ただし自分のstatus mutationによる同target echoは、hidden form tokenを`changes.cause`へ永続化してSSE eventへ返し、exact一致する時だけannouncementを抑制する。reloadとcauseなしexternal mutationのannouncementは残し、2秒以内のexternal mutationも黙らない。comment edit/hide/removeはsilentである。issue list/workspace indexでも、reload前後のvisible props snapshotが変わった時だけ `Updated.` をannounceし、filter外やbody-only editの無変化reloadでは黙る。他人がissueを削除した場合はpartial reloadすると404 HTMLのInertia error modalになるため、clientはreloadせずSSEをcloseしてinline deleted noticeを出す。自分のcomment投稿はSSEに依存せず、Inertia redirectだけsession flash `notice`と一意な `notice_id` を乗せ、landing pageで一度だけ `Comment posted.` をannounceしvisual toastも出す。文字列が同じ連続投稿でも再表示できるよう、React側はnotice文字列ではなくIDで重複判定する。
 - `@tanstack/markdown` でhard wrap、`#N` linkification、table/task/strike、fenced code escaping、`https://`/`www.`/email autolink、callout、raw HTML omission、alert SVG icon/body structureが表示できた。代表corpusをgoldmarkと比較し、issue ref直後のhard wrapやcode/link内の`#N`除外もsemantic parityが取れている。autolink境界外の`&amp;`やnumeric referenceは小さいentity inline parserで揃えた。dangerous imageもReactのVDOM制約を避けて空`src` attributeを保持し、goldmarkのneutralized DOMへ揃えた。残る差はindent/parser unrecognized HTML block edge、full HTML5 named entity coverage、underscore emphasis parser-order差である。
 - production buildのsame-origin module assetは現行CSPで動いた。少なくともCSR production経路では、inline JSON `<script type="application/json">` と `/build/assets/*.js` がCSP問題を起こさなかった。Vite dev server/HMR経路も、`public/hot` 検出時だけnonceとlocalhost origin/websocketを許可する分離CSPで確認した。
 - zatudanでは `public/build` が自動では配信されない。classic fallbackが未知pathを握るため、`/build/{path...}` を明示routeとして登録する必要があった。これはframework skeletonそのままの前提と違う、hybrid app固有の配線である。

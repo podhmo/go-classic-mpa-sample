@@ -2239,3 +2239,8 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 
 - PR #171の `/build` handlerはdisk-backed assetをmemory cacheし、gzip body、identity/gzip別ETag、`Vary: Accept-Encoding`、`/build/assets/` のimmutable cacheを返す。entry JSのlocal測定はidentity 358,653 bytes、gzip 109,767 bytesで約69%減り、conditional GETの304とencoding跨ぎのfalse 304回避、hotなしproduction buildでの実ブラウザbootまで確認した。これはclassic `/static` と同じく小さいrepo-local最適化として許容する。
 - この改善はasset transfer差をほぼ解消するが、Inertia採否の結論を変えない。`public/build` のdisk artifact、manifest/tag/version resolution、deploy verification負荷は残り、single binary復帰は引き続きframework upstreamのFS-backed Vite buildを必要とする。repo独自manifest parserやruntime展開には広げない。
+
+## browser mutation echo correlationはchanges.causeへ置く（2026-12-12）
+
+- PR #171のissue status mutationでは、browser formが生成するopaque `cause` tokenをhidden inputで受け、production write transaction内のdetail/list change rowsへnullable `changes.cause`として保存する。cross-process watcherはrowを読んでSSE JSONへそのまま返すので、browserは自分のechoだけをexact token一致で識別でき、時間window heuristicを使わない。tokenはactor identityやauthenticationではなく、同一browser tab内のannouncement dedup専用のcorrelation metadataである。
+- classic comparison storeとzatu/API callerには`cause`を要求しない。causeなしeventはexternal mutationとして扱い、issue status以外のmutation typeへも今回は広げない。将来actor/session attributionが必要になった場合は、このnonce列を認証済みidentityや監査metadataへ流用せず、別のserver-side attribution modelとして設計する。
