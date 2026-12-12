@@ -143,7 +143,7 @@ storybook の全 story に加えて、少なくとも次の matrix を意識す�
 | markdown editor の preview runtime state（`.markdown-preview`、`.markdown-preview-empty`、`textarea[hidden]`、`aria-selected`） | 静的 fixture に偽造しない。preview 用の本文を持つ form story だけ置く | **正**。storybook の app mount が `POST /preview` を返せるので、tab click 後の State shot を撮る | preview fetch failure、CSP、実フォーム上の draft 連携など挙動の確認に使う |
 | toast / copy success / dialog open の見た目 | 静的 fixture にしない | **正**。既存の State shot で操作して撮る | 生成経路（partial POST、clipboard 権限）を確認するときだけ使う |
 | POST/SSE が付ける runtime state（`.comment-new`、submit progress、copy failure の `[data-failed]`） | 静的 fixture にしない | 見た目だけ必要なら DOM を直接操作した臨時 shot に留める | **正**。実 store、PRG、SSE、network failure を通して確認する |
-| pseudo-state・環境 matrix（hover/focus/user-invalid、dark/narrow/reduced motion/coarse pointer） | server-render できる open/invalid state だけ story にする | light/dark は全 story、必要な狭幅 shot は個別追加 | **正**。CDP rule usage を取るときに実際に hover/focus/入力/viewport/emulation を駆動する |
+| pseudo-state・環境 matrix（hover/focus/user-invalid、dark/narrow/reduced motion/coarse pointer） | server-render できる open/invalid state だけ story にする | light/dark は全 story、narrow/coarse pointer は代表 story と nav open/closed を touch 付き 360px viewport で撮る | **正**。CDP rule usage を取るときに実際に hover/focus/入力/viewport/emulation を駆動する |
 | dynamic class family・attribute state（`badge-file-*`、`diff-*`、`[hidden]` など） | 代表的な展開形を story に出す | story 撮影で意図しない欠損を見る | coverage の safelist 判定材料にする。dead code 判定はしない |
 
 この分担では、workspace/auth/pagination edge は storybook fixture の追加で埋める。markdown editor は「preview に必要な本文を持つ story」だけを fixture として足し、visible preview / empty preview は visual-diff の操作シナリオで観測する。`.comment-new` のような POST/SSE 生成 state は storybook fixture を増やす対象ではなく、実ブラウザ検証側の観測面として残す。
