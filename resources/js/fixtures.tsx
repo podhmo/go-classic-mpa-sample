@@ -86,32 +86,36 @@ function MarkdownEditorFixture({
     draftKey,
     invalid = false,
     pending = false,
+    rows = 7,
+    targetLabel = 'Body',
 }: {
     defaultValue: string;
     draftKey?: string;
     invalid?: boolean;
     pending?: boolean;
+    rows?: number;
+    targetLabel?: string;
 }) {
     const errorID = 'fixture-body-error';
     const hintID = 'fixture-body-hint';
     return (
         <form className="fixture-editor-form" onSubmit={(event) => event.preventDefault()}>
             <div className="field">
-                <label htmlFor="fixture-body">Body</label>
+                <label htmlFor="fixture-body">{targetLabel}</label>
                 <MarkdownEditor
                     id="fixture-body"
-                    rows={7}
+                    rows={rows}
                     required
                     defaultValue={defaultValue}
                     draftKey={draftKey}
                     issueURLTemplate={issueURLTemplate}
-                    targetLabel="Body"
+                    targetLabel={targetLabel}
                     ariaInvalid={invalid}
                     ariaDescribedby={invalid ? `${errorID} ${hintID}` : hintID}
                 />
                 {invalid && (
                     <p className="field-error" id={errorID}>
-                        Body is required.
+                        {targetLabel} is required.
                     </p>
                 )}
                 <p className="field-hint" id={hintID}>
@@ -174,17 +178,55 @@ function InertiaProcessingFixture({ outcome }: { outcome: 'success' | 'error' })
     );
 }
 
-type FixtureControlValues = Record<string, string>;
+type FixtureControlValue = boolean | number | string;
+type FixtureControlValues = Record<string, FixtureControlValue>;
 
-type FixtureTextControl = {
-    defaultValue: string;
+type FixtureControlBase = {
     id: string;
-    rows?: number;
     title: string;
 };
 
+type FixtureTextControl = FixtureControlBase & {
+    defaultValue: string;
+    rows?: number;
+    type?: 'text';
+};
+
+type FixtureBooleanControl = FixtureControlBase & {
+    defaultValue: boolean;
+    type: 'boolean';
+};
+
+type FixtureNumberControl = FixtureControlBase & {
+    defaultValue: number;
+    max?: number;
+    min?: number;
+    step?: number;
+    type: 'number';
+};
+
+type FixtureSelectControl = FixtureControlBase & {
+    defaultValue: string;
+    options: { label: string; value: string }[];
+    type: 'select';
+};
+
+type FixtureControl = FixtureTextControl | FixtureBooleanControl | FixtureNumberControl | FixtureSelectControl;
+
+function stringControlValue(value: FixtureControlValue | undefined, fallback = '') {
+    return typeof value === 'string' ? value : fallback;
+}
+
+function numberControlValue(value: FixtureControlValue | undefined, fallback: number) {
+    return typeof value === 'number' ? value : fallback;
+}
+
+function numberInputControlValue(value: FixtureControlValue | undefined, fallback: number) {
+    return typeof value === 'number' || typeof value === 'string' ? value : fallback;
+}
+
 type FixtureVariant = {
-    controls?: FixtureTextControl[];
+    controls?: FixtureControl[];
     description?: string;
     id: string;
     render: (values: FixtureControlValues) => ReactNode;
@@ -238,6 +280,52 @@ const fixtures: Fixture[] = [
                 description: 'Start empty, then open Preview manually to inspect the localized empty placeholder.',
                 render: () => <MarkdownEditorFixture defaultValue="" />,
             },
+            {
+                id: 'typed-props',
+                title: 'Typed props controls',
+                description: 'Boolean, select, and number controls update editor props without editing fixture source.',
+                controls: [
+                    {
+                        type: 'boolean',
+                        id: 'invalid',
+                        title: 'Show validation error',
+                        defaultValue: false,
+                    },
+                    {
+                        type: 'boolean',
+                        id: 'pending',
+                        title: 'Pending submit button',
+                        defaultValue: false,
+                    },
+                    {
+                        type: 'number',
+                        id: 'rows',
+                        title: 'Editor rows',
+                        defaultValue: 7,
+                        min: 3,
+                        max: 16,
+                    },
+                    {
+                        type: 'select',
+                        id: 'targetLabel',
+                        title: 'Editor target label',
+                        defaultValue: 'Body',
+                        options: [
+                            { value: 'Body', label: 'Body' },
+                            { value: 'Comment', label: 'Comment' },
+                        ],
+                    },
+                ],
+                render: (values) => (
+                    <MarkdownEditorFixture
+                        defaultValue={'**typed** controls\n\nToggle props below without editing fixture source.'}
+                        invalid={values.invalid === true}
+                        pending={values.pending === true}
+                        rows={numberControlValue(values.rows, 7)}
+                        targetLabel={values.targetLabel === 'Comment' ? 'Comment' : 'Body'}
+                    />
+                ),
+            },
         ],
     },
     {
@@ -285,7 +373,7 @@ const fixtures: Fixture[] = [
                         rows: 10,
                     },
                 ],
-                render: (values) => <MarkdownRendererFixture source={values.source ?? ''} />,
+                render: (values) => <MarkdownRendererFixture source={stringControlValue(values.source)} />,
             },
             {
                 id: 'alert-matrix',
@@ -352,7 +440,7 @@ export function FixtureGallery() {
         defaultControlValues[control.id] = control.defaultValue;
     }
     const values = { ...defaultControlValues, ...controlValues[variantKey] };
-    const setControlValue = (id: string, value: string) => {
+    const setControlValue = (id: string, value: FixtureControlValue) => {
         setControlValues((current) => ({
             ...current,
             [variantKey]: { ...current[variantKey], [id]: value },
@@ -421,6 +509,66 @@ export function FixtureGallery() {
                         <h3 id="fixture-controls-title">Props</h3>
                         {variant.controls.map((control) => {
                             const controlID = `fixture-control-${fixture.id}-${variant.id}-${control.id}`;
+                            if (control.type === 'boolean') {
+                                return (
+                                    <div className="fixture-control fixture-control-inline" key={control.id}>
+                                        <input
+                                            id={controlID}
+                                            name={control.id}
+                                            type="checkbox"
+                                            checked={values[control.id] === true}
+                                            onChange={(event) => setControlValue(control.id, event.target.checked)}
+                                        />
+                                        <label htmlFor={controlID}>{control.title}</label>
+                                    </div>
+                                );
+                            }
+                            if (control.type === 'number') {
+                                return (
+                                    <div className="fixture-control" key={control.id}>
+                                        <label htmlFor={controlID}>{control.title}</label>
+                                        <input
+                                            id={controlID}
+                                            name={control.id}
+                                            type="number"
+                                            min={control.min}
+                                            max={control.max}
+                                            step={control.step}
+                                            value={numberInputControlValue(values[control.id], control.defaultValue)}
+                                            onChange={(event) => {
+                                                if (event.target.value === '') {
+                                                    setControlValue(control.id, '');
+                                                    return;
+                                                }
+                                                const nextValue = event.target.valueAsNumber;
+                                                setControlValue(
+                                                    control.id,
+                                                    Number.isNaN(nextValue) ? control.defaultValue : nextValue,
+                                                );
+                                            }}
+                                        />
+                                    </div>
+                                );
+                            }
+                            if (control.type === 'select') {
+                                return (
+                                    <div className="fixture-control" key={control.id}>
+                                        <label htmlFor={controlID}>{control.title}</label>
+                                        <select
+                                            id={controlID}
+                                            name={control.id}
+                                            value={stringControlValue(values[control.id], control.defaultValue)}
+                                            onChange={(event) => setControlValue(control.id, event.target.value)}
+                                        >
+                                            {control.options.map((option) => (
+                                                <option value={option.value} key={option.value}>
+                                                    {option.label}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                );
+                            }
                             return (
                                 <div className="fixture-control" key={control.id}>
                                     <label htmlFor={controlID}>{control.title}</label>
@@ -428,7 +576,7 @@ export function FixtureGallery() {
                                         id={controlID}
                                         name={control.id}
                                         rows={control.rows ?? 5}
-                                        value={values[control.id] ?? ''}
+                                        value={stringControlValue(values[control.id])}
                                         onChange={(event) => setControlValue(control.id, event.target.value)}
                                     />
                                 </div>

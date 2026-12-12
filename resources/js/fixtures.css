@@ -146,6 +146,23 @@
     gap: 4px;
 }
 
+.fixture-control + .fixture-control {
+    margin-top: 10px;
+}
+
+.fixture-control-inline {
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+}
+
+.fixture-control input[type='number'],
+.fixture-control select {
+    max-width: 18rem;
+    font: inherit;
+    font-size: max(1rem, 1em);
+}
+
 .fixture-control textarea {
     max-height: 24rem;
     overflow: auto;
