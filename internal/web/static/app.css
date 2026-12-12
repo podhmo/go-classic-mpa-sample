@@ -842,10 +842,6 @@ input[type="checkbox"] {
   color: var(--danger);
 }
 
-fieldset.field:has(:is(:user-invalid, [aria-invalid="true"])) {
-  border-color: var(--danger);
-}
-
 /* min-inline-size: 0 overrides the fieldset default (min-content), which
    would let a long label name widen the page instead of truncating. */
 .label-picker {
