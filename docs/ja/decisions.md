@@ -939,3 +939,10 @@ go-spa-sample#23 で修正された SPA 側の comment mutation regression を M
 
 - **layer 順は `reset, base, layout, components, utilities, overrides` で固定する**: design token・element base は `base`、site chrome/container は `layout`、再利用 UI は `components`、例外的な page/context 調整と viewport/pointer による上書きは `overrides` に置く。`TestStaticCSS` が宣言順と unlayered style rule 残留を検査する。
 - **rule の分類は見た目を変えない cascade を優先する**: `.nav-menu-summary` は header layout の一部だが、同要素の `.btn` 由来 `display: inline-block` を広幅では打ち消す必要があるため nav menu 一式を `components` に置く。layer 名だけの抽象分類より、既存の勝敗関係を保つことを優先する。
+
+## 状態/fallback を native nesting へ寄せる（2026-12-13、css-improvement 対応）
+
+- **nesting は component 内の状態・fallback grouping に限定し、layer 間移動はしない**: `.label-badge` / `.category-badge` / `.toast` / `.copy-btn` / `.back-to-top` / `.nav-menu` / `.tabs` 系の hover/focus/reduced-motion/`@supports` を親 selector へ寄せる。narrow viewport / coarse pointer の上書きは従来どおり `overrides` layer に残し、その内部でだけ nesting する。
+- **selector の意味を保つことを nesting の深さより優先する**: `.copy-btn[data-copied] + .copy-tip` は `.copy-btn` 内へ入れると descendant 解釈を避けにくいため、`.copy-tip` 側で `.copy-btn[data-copied] + &` と書き、隣接 sibling の意味を保つ。同様に narrow nav の `.nav-menu-summary` は `.nav-menu` 内へ入れず、`.nav-menu .nav-menu-summary` への意味拡大を避ける。
+- **tab underline の `@supports` は active anchor と underline pseudo に分ける**: `.tab-active` 側と `.tabs::before` 側で同じ条件を繰り返すが、両方とも anchor positioning 非対応時は `.tab-active` の border fallback が残る既存意味を維持する。fallback 判定を共通化する新しい custom property や additional class は導入しない。
+- **nested `@starting-style` / `@container` は component rule の内側に置く**: toast entry/exit と back-to-top scroll-state query をそれぞれ `.toast` / `.back-to-top` に近づける。未対応 browser で必要な fallback コメントと `prefers-reduced-motion` の `no-preference` / `reduce` 区別は残し、統合しない。
