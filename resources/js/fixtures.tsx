@@ -187,8 +187,22 @@ function InertiaProcessingFixture({
 }
 
 function InertiaProgrammaticVisitFixture() {
+    const cancelToken = useRef<{ cancel: () => void } | null>(null);
     const submit = (outcome: 'success' | 'error' | 'network-error' | 'http-exception', delay: number) => {
         router.post(`/fixtures-inertia?outcome=${outcome}&delay=${delay}`, {}, { async: true, preserveUrl: true });
+    };
+    const startCancellableVisit = () => {
+        router.post(
+            '/fixtures-inertia?outcome=success&delay=1500',
+            {},
+            {
+                async: true,
+                preserveUrl: true,
+                onCancelToken: (token) => {
+                    cancelToken.current = token;
+                },
+            },
+        );
     };
     return (
         <>
@@ -196,7 +210,7 @@ function InertiaProgrammaticVisitFixture() {
                 These buttons call <code>router.post</code> directly, so no DOM submit capture records the initiating
                 component. The action log can only reconstruct an unattributed visit from the Inertia before event.
             </p>
-            <div className="form-actions">
+            <div className="form-actions fixture-programmatic-actions">
                 <button type="button" className="btn btn-primary" onClick={() => submit('success', 1200)}>
                     Slow success visit
                 </button>
@@ -208,6 +222,12 @@ function InertiaProgrammaticVisitFixture() {
                 </button>
                 <button type="button" className="btn" onClick={() => submit('http-exception', 100)}>
                     HTTP 500 visit
+                </button>
+                <button type="button" className="btn" onClick={startCancellableVisit}>
+                    Cancellable slow visit
+                </button>
+                <button type="button" className="btn" onClick={() => cancelToken.current?.cancel()}>
+                    Cancel active visit
                 </button>
             </div>
         </>
