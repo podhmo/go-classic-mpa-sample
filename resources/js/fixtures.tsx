@@ -19,7 +19,7 @@ function ConfirmDialogFixture({ warning = true }: { warning?: boolean }) {
                 Open delete dialog
             </button>
             <ConfirmDialog
-                action="/fixtures/delete"
+                action={`/fixtures.html?fixture-delete=1#confirm-dialog/${suffix}`}
                 cancelLabel="Cancel"
                 confirmLabel="Delete issue"
                 description="Delete issue 1?"
@@ -686,7 +686,7 @@ export function FixtureGallery() {
         const submitter = event.nativeEvent instanceof SubmitEvent ? event.nativeEvent.submitter : null;
         const submitLabel = submitter?.textContent?.trim().replace(/\s+/g, ' ');
         const label = [
-            `submit ${event.target.method.toUpperCase()} ${action.pathname}${action.search}`,
+            `submit ${event.target.method.toUpperCase()} ${action.pathname}${action.search}${action.hash}`,
             submitLabel ? `by ${submitLabel}` : undefined,
             `in ${fixture.title} / ${variant.title}`,
         ]
