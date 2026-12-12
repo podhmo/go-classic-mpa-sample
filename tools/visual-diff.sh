@@ -8,8 +8,8 @@
 #
 # The mode defaults to all (or the whitespace-separated MODES list), so
 # light and dark baselines are kept separately. Captures also include the
-# State* shots: dialog open, copy feedback, and a toast driven on the
-# storybook detail page.
+# State* shots: dialog open, copy feedback, toast, and markdown editor
+# preview states driven on storybook pages.
 #
 # Prereqs: `make storybook` serving on 127.0.0.1:6006 (override with
 # STORYBOOK_URL), playwright-cli on PATH (`pnpm dlx @playwright/cli`),
@@ -23,7 +23,7 @@ STORYBOOK_URL="${STORYBOOK_URL:-http://127.0.0.1:6006}"
 ROOT_DIR=.visual-diff
 PIXEL_THRESHOLD="${PIXEL_THRESHOLD:-100}"
 PW_SESSION="${PW_SESSION:-visual-diff}"
-STATE_SHOTS="StateDialogOpen StateCopyPermalink StateToast"
+STATE_SHOTS="StateDialogOpen StateCopyPermalink StateToast StateMarkdownPreview StateMarkdownPreviewEmpty"
 mkdir -p "$ROOT_DIR"
 ROOT_DIR=$(cd "$ROOT_DIR" && pwd)
 
@@ -127,6 +127,20 @@ async page => {
       });
       await page.waitForSelector('.toast:popover-open');
       await snap('StateToast', false);
+    }],
+    ['StateMarkdownPreview', async () => {
+      await prepare('StoryIssueFormMarkdownEditor');
+      await page.waitForSelector('.markdown-tab');
+      await page.click('.markdown-tab[aria-selected="false"]');
+      await page.waitForSelector('.markdown-preview:not([hidden]) strong');
+      await snap('StateMarkdownPreview', false);
+    }],
+    ['StateMarkdownPreviewEmpty', async () => {
+      await prepare('StoryIssueFormNew');
+      await page.waitForSelector('.markdown-tab');
+      await page.click('.markdown-tab[aria-selected="false"]');
+      await page.waitForSelector('.markdown-preview-empty:not([hidden])');
+      await snap('StateMarkdownPreviewEmpty', false);
     }],
   ];
   for (const [name, run] of scenarios) {

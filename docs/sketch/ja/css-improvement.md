@@ -65,6 +65,8 @@ storybook が返す rendered HTML 側で見ると、CSS 側に selector がな�
 
 **含意**: 今の CSS に大きな死骸があるというより、「fixture/state coverage が薄い場所」と「無スタイルの semantic class の扱い」が未定なことが主要課題。
 
+この調査に続く fixture gap 対応では、`StoryWorkspaceList` / `StoryWorkspaceFormErrors` / `StoryAuthLogin` / `StoryAuthRegisterErrors` / `StoryIssueListPagedFirst` / `StoryIssueListPagedLast` / `StoryIssueFormMarkdownEditor` を追加した。したがって inventory を再実行するときは、workspace/auth form と pagination 端ページの `btn-disabled` は static render 側で観測できる。markdown editor の visible/empty preview は静的 HTML を偽造せず、visual-diff の `StateMarkdownPreview` / `StateMarkdownPreviewEmpty` で観測する。
+
 ## dead code の認識方法
 
 ### 1. まず静的な在庫を取る（ただし raw template を信用しない）
@@ -121,6 +123,20 @@ storybook の全 story に加えて、少なくとも次の matrix を意識す�
 - copy success/failure、toast、dialog open
 - pagination の端ページ
 - markdown editor の JS 生成状態
+
+2026-12-12 に、この matrix の観測分担を次のように固定する。重要なのは、client runtime state を server-rendered fixture へ偽造しないことである。coverage は DOM state を「どこかで観測できたか」を追い、削除証明には使わない。
+
+| 観測面 | storybook fixture | visual-diff | 実ブラウザ検証（verify-ui / CDP audit） |
+|---|---|---|---|
+| server-rendered な画面と状態（workspace 管理、auth form、pagination 端ページなど） | **正**。story を足して rendered HTML inventory に出す | 全 story 撮影で見た目回帰を見る | route/store/status code が本質のときだけ補助的に使う |
+| markdown editor の初期状態（Write tab、preview は hidden） | markdown 本文を持つ form story を用意し、browser 上で JS が拡張した後に見る | 通常の story 撮影でカバー | 不要（見た目だけなら storybook で足りる） |
+| markdown editor の preview runtime state（`.markdown-preview`、`.markdown-preview-empty`、`textarea[hidden]`、`aria-selected`） | 静的 fixture に偽造しない。preview 用の本文を持つ form story だけ置く | **正**。storybook の app mount が `POST /preview` を返せるので、tab click 後の State shot を撮る | preview fetch failure、CSP、実フォーム上の draft 連携など挙動の確認に使う |
+| toast / copy success / dialog open の見た目 | 静的 fixture にしない | **正**。既存の State shot で操作して撮る | 生成経路（partial POST、clipboard 権限）を確認するときだけ使う |
+| POST/SSE が付ける runtime state（`.comment-new`、submit progress、copy failure の `[data-failed]`） | 静的 fixture にしない | 見た目だけ必要なら DOM を直接操作した臨時 shot に留める | **正**。実 store、PRG、SSE、network failure を通して確認する |
+| pseudo-state・環境 matrix（hover/focus/user-invalid、dark/narrow/reduced motion/coarse pointer） | server-render できる open/invalid state だけ story にする | light/dark は全 story、必要な狭幅 shot は個別追加 | **正**。CDP rule usage を取るときに実際に hover/focus/入力/viewport/emulation を駆動する |
+| dynamic class family・attribute state（`badge-file-*`、`diff-*`、`[hidden]` など） | 代表的な展開形を story に出す | story 撮影で意図しない欠損を見る | coverage の safelist 判定材料にする。dead code 判定はしない |
+
+この分担では、workspace/auth/pagination edge は storybook fixture の追加で埋める。markdown editor は「preview に必要な本文を持つ story」だけを fixture として足し、visible preview / empty preview は visual-diff の操作シナリオで観測する。`.comment-new` のような POST/SSE 生成 state は storybook fixture を増やす対象ではなく、実ブラウザ検証側の観測面として残す。
 
 今回の ad-hoc 実行（light desktop + 主要 interaction のみ）では、309 style rules のうち 61 rules が未到達だった。ただし内訳はほぼ次の説明可能な群で、dead code 候補にはならない。
 
