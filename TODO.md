@@ -12,6 +12,8 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
 
 ## To Be Implemented
 
+- [ ] **Inertia SSE causation metadata evaluation**: status mutation dedupの2秒window heuristicを、SSE change eventのactor/session/causation metadataで置き換えられるか評価する。server mutation・zatu CLI・複数tabの意味を壊さない小さい実装が可能なら実装し、無理なら必要なevent/model境界を [inertia-prototype-notes.md](docs/sketch/ja/inertia-prototype-notes.md) / [inertia-rewrite.md](docs/sketch/ja/inertia-rewrite.md) へ記録する。
+
 - [x] **Inertia HTML block indent parity evaluation**: markdown HTML block残件のうち、4 spaces indent付きHTML開始行についてgoldmarkのblock/code境界とReact rendererの差を評価する。小さく安全に直せる場合だけ代表caseを実装し、parser情報不足による限界を [inertia-prototype-notes.md](docs/sketch/ja/inertia-prototype-notes.md) / [inertia-rewrite.md](docs/sketch/ja/inertia-rewrite.md) へ記録する。
 
 - [x] **Inertia dangerous image DOM parity evaluation**: dangerous image URLがneutralizeされた時、goldmarkの `<img src="" ...>` とReactの `src`なしDOM差を評価する。安全かつ小さい場合だけparityへ寄せ、browser挙動と残る意図差を [inertia-prototype-notes.md](docs/sketch/ja/inertia-prototype-notes.md) / [inertia-rewrite.md](docs/sketch/ja/inertia-rewrite.md) へ記録する。
