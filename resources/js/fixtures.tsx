@@ -367,6 +367,18 @@ const fixtures: Fixture[] = [
                     </>
                 ),
             },
+            {
+                id: 'interrupted-sync',
+                title: 'Interrupted sync submit',
+                description:
+                    'Submit the slow success form and then the faster error form without async visits: the second visit interrupts the first.',
+                render: () => (
+                    <>
+                        <InertiaProcessingFixture outcome="success" delay={1200} />
+                        <InertiaProcessingFixture outcome="error" delay={300} />
+                    </>
+                ),
+            },
         ],
     },
     {
@@ -654,7 +666,7 @@ export function FixtureGallery() {
             (
                 event as CustomEvent<{
                     errors?: Record<string, string>;
-                    visit?: { id?: string };
+                    visit?: { cancelled?: boolean; id?: string; interrupted?: boolean };
                     visitId?: string;
                 }>
             ).detail;
@@ -691,8 +703,14 @@ export function FixtureGallery() {
             appendResult(`inertia error event${fields ? ` (${fields})` : ''}`, submit);
         };
         const onFinish = (event: Event) => {
-            const visitID = detailOf(event)?.visit?.id;
-            if (visitID) submitByVisitID.current.delete(visitID);
+            const visit = detailOf(event)?.visit;
+            const visitID = visit?.id;
+            const submit = visitID ? submitByVisitID.current.get(visitID) : undefined;
+            if (visitID && submit) {
+                if (visit?.interrupted) appendResult('inertia interrupted event', submit);
+                if (visit?.cancelled) appendResult('inertia cancelled event', submit);
+                submitByVisitID.current.delete(visitID);
+            }
         };
         document.addEventListener('inertia:before', onBefore);
         document.addEventListener('inertia:success', onSuccess);
