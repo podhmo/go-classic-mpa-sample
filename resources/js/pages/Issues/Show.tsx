@@ -239,31 +239,47 @@ export default function Show({ workspace, issue, comments, hideReasons, nouns, u
     const messages = mergedMessages(shared.messages, pageMessages);
     const [issueDeleted, setIssueDeleted] = useState(false);
     const commentDraftKey = markdownDraftKey(urls.comments, shared.auth.user?.id ?? null, 'comment-body');
-    useEventSourceInvalidation(urls.events, ['issue', 'comments'], (event) => {
-        const issueNoun = text(messages, 'JSNounIssue');
-        const change = changeData(event);
-        const target = change.target;
-        if (event.type === 'delete' && target === issue.id) {
-            setIssueDeleted(true);
-            return { reload: false, disconnect: true };
-        }
-        if (
-            event.type === 'status' &&
-            target === issue.id &&
-            change.cause !== undefined &&
-            change.cause === ownStatusMutationCauseRef.current
-        ) {
+    const issueEntity = text(messages, 'JSNounIssue');
+    const issueUpdatedMessage = text(
+        messages,
+        'JSEntityUpdated',
+        issueEntity.charAt(0).toUpperCase() + issueEntity.slice(1),
+    );
+    useEventSourceInvalidation(
+        urls.events,
+        ['issue', 'comments'],
+        (event) => {
+            const change = changeData(event);
+            const target = change.target;
+            if (event.type === 'delete' && target === issue.id) {
+                setIssueDeleted(true);
+                return { reload: false, disconnect: true };
+            }
+            if (
+                event.type === 'status' &&
+                target === issue.id &&
+                change.cause !== undefined &&
+                change.cause === ownStatusMutationCauseRef.current
+            ) {
+                return undefined;
+            }
+            if (event.type === 'edit' || event.type === 'status') {
+                return { announce: issueUpdatedMessage };
+            }
+            if (
+                event.type === 'comment' &&
+                target !== undefined &&
+                !comments.some((comment) => comment.id === target)
+            ) {
+                return { announce: text(messages, 'JSNewComment') };
+            }
             return undefined;
-        }
-        if (event.type === 'edit' || event.type === 'status') {
-            const entity = issueNoun.charAt(0).toUpperCase() + issueNoun.slice(1);
-            return { announce: text(messages, 'JSEntityUpdated', entity) };
-        }
-        if (event.type === 'comment' && target !== undefined && !comments.some((comment) => comment.id === target)) {
-            return { announce: text(messages, 'JSNewComment') };
-        }
-        return undefined;
-    });
+        },
+        {
+            message: issueUpdatedMessage,
+            snapshot: () => ({ issue, comments }),
+        },
+    );
 
     return (
         <AppLayout workspace={workspace}>

@@ -97,14 +97,17 @@ export function useEventSourceInvalidation(
                 router.reload({
                     only: onlyKey.split('\n'),
                     onSuccess: () => {
-                        if (pendingAnnouncement) announce(pendingAnnouncement);
-                        const currentChange = changeRef.current;
-                        if (
-                            currentChange &&
-                            pendingChangeSnapshot !== undefined &&
-                            stableSnapshot(currentChange.snapshot()) !== pendingChangeSnapshot
-                        ) {
-                            announce(pendingChangeMessage ?? currentChange.message);
+                        if (pendingAnnouncement) {
+                            announce(pendingAnnouncement);
+                        } else {
+                            const currentChange = changeRef.current;
+                            if (
+                                currentChange &&
+                                pendingChangeSnapshot !== undefined &&
+                                stableSnapshot(currentChange.snapshot()) !== pendingChangeSnapshot
+                            ) {
+                                announce(pendingChangeMessage ?? currentChange.message);
+                            }
                         }
                     },
                     onFinish: () => {
