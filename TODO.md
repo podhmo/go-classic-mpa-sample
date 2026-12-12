@@ -12,6 +12,8 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
 
 ## To Be Implemented
 
+- [x] **Inertia hidden resync change-kind inference evaluation**: detail pageのhidden foreground resyncはSSE event kindを失い、visible props snapshotの差分だけでは `Issue updated` のgeneric announcementへ落ちる残件を評価する。new commentなど安全に推定できるkindだけをbefore/after snapshot comparatorで復元できるなら小さい実装とし、comment edit/hideや混在変更を区別できない限界を [inertia-prototype-notes.md](docs/sketch/ja/inertia-prototype-notes.md) / [inertia-rewrite.md](docs/sketch/ja/inertia-rewrite.md) へ記録する。
+
 - [x] **Inertia fixture automatic action correlation evaluation**: fixture galleryのAction logがcomponent callbackの明示instrumentationへ依存し、overlap submitではsubmit IDを取り違える残件を評価する。document-level Inertia eventのvisit idでsubmit/resultを相関できるなら小さいoverlapping async fixtureとともに実装し、cancel/network errorやprogrammatic visitの境界を [inertia-prototype-notes.md](docs/sketch/ja/inertia-prototype-notes.md) / [inertia-rewrite.md](docs/sketch/ja/inertia-rewrite.md) へ記録する。
 
 - [x] **Inertia full HTML5 named entity evaluation**: markdown rendererのentity parserがamp/lt/gt/quot/apos中心の小さいnamed setだけをdecodeし、goldmarkのfull HTML5 named entity coverageと差がある残件を評価する。battle-testedなentity table dependencyでbundle/test costが小さいなら実装し、残るattribute/parser-order差と採用判断を [inertia-prototype-notes.md](docs/sketch/ja/inertia-prototype-notes.md) / [inertia-rewrite.md](docs/sketch/ja/inertia-rewrite.md) へ記録する。
