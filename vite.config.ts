@@ -56,10 +56,13 @@ function inertiaFixtureServer(): Plugin {
                     return;
                 }
                 const outcome = url.searchParams.get('outcome') ?? 'success';
+                const delayParam = url.searchParams.get('delay');
+                const parsedDelay = delayParam === null ? 900 : Number(delayParam);
+                const delay = Number.isFinite(parsedDelay) ? Math.min(Math.max(parsedDelay, 0), 5_000) : 900;
                 setTimeout(() => {
                     const errors: Record<string, string> = outcome === 'error' ? { body: 'Body is required.' } : {};
                     writeInertiaFixturePage(res, errors);
-                }, 900);
+                }, delay);
             });
         },
     };

@@ -133,25 +133,22 @@ function MarkdownEditorFixture({
 
 function InertiaProcessingFixture({
     outcome,
-    onResult,
+    asyncVisits = false,
+    delay,
 }: {
     outcome: 'success' | 'error';
-    onResult?: (result: string) => void;
+    asyncVisits?: boolean;
+    delay?: number;
 }) {
     const errorID = `fixture-processing-${outcome}-error`;
     const hintID = `fixture-processing-${outcome}-hint`;
     return (
         <Form
             method="post"
-            action={`/fixtures-inertia?outcome=${outcome}`}
+            action={`/fixtures-inertia?outcome=${outcome}${delay ? `&delay=${delay}` : ''}`}
             className="fixture-editor-form"
-            options={{ preserveUrl: true }}
+            options={{ preserveUrl: true, async: asyncVisits }}
             resetOnSuccess
-            onSuccess={() => onResult?.('component success callback')}
-            onError={(errors) => {
-                const fields = Object.keys(errors).join(', ');
-                onResult?.(`component error callback${fields ? ` (${fields})` : ''}`);
-            }}
         >
             {({ errors, processing, recentlySuccessful }) => (
                 <>
@@ -236,15 +233,11 @@ function numberInputControlValue(value: FixtureControlValue | undefined, fallbac
     return typeof value === 'number' || typeof value === 'string' ? value : fallback;
 }
 
-type FixtureRenderHelpers = {
-    logResult: (result: string) => void;
-};
-
 type FixtureVariant = {
     controls?: FixtureControl[];
     description?: string;
     id: string;
-    render: (values: FixtureControlValues, helpers: FixtureRenderHelpers) => ReactNode;
+    render: (values: FixtureControlValues) => ReactNode;
     title: string;
 };
 
@@ -353,14 +346,26 @@ const fixtures: Fixture[] = [
                 title: 'Delayed success',
                 description:
                     'Submit once: processing disables the button, success resets the editor, and Saved appears.',
-                render: (_values, { logResult }) => <InertiaProcessingFixture outcome="success" onResult={logResult} />,
+                render: () => <InertiaProcessingFixture outcome="success" />,
             },
             {
                 id: 'validation-error',
                 title: 'Delayed validation error',
                 description:
                     'Submit once: processing is visible, then the response preserves input and shows a field error.',
-                render: (_values, { logResult }) => <InertiaProcessingFixture outcome="error" onResult={logResult} />,
+                render: () => <InertiaProcessingFixture outcome="error" />,
+            },
+            {
+                id: 'overlapping-async',
+                title: 'Overlapping async results',
+                description:
+                    'Submit the slow success form and then the faster error form: document-level Inertia events keep each result attached to its own submit.',
+                render: () => (
+                    <>
+                        <InertiaProcessingFixture outcome="success" asyncVisits delay={1200} />
+                        <InertiaProcessingFixture outcome="error" asyncVisits delay={300} />
+                    </>
+                ),
             },
         ],
     },
@@ -612,6 +617,12 @@ type FixtureAction = {
     submitID?: number;
 };
 
+type PendingFixtureSubmit = {
+    fixtureTitle: string;
+    id: number;
+    variantTitle: string;
+};
+
 // Keep this entry export-shaped so Vite can self-accept HMR updates in place.
 export function FixtureGallery() {
     const [location, setLocation] = useState(fixtureLocationFromHash);
@@ -622,7 +633,8 @@ export function FixtureGallery() {
         return shared ? { [shared.key]: shared.values } : {};
     });
     const nextActionID = useRef(1);
-    const lastSubmitID = useRef<number | null>(null);
+    const pendingSubmit = useRef<PendingFixtureSubmit | null>(null);
+    const submitByVisitID = useRef(new Map<string, PendingFixtureSubmit>());
     useEffect(() => {
         const onHashChange = () => {
             const nextLocation = fixtureLocationFromHash();
@@ -635,6 +647,63 @@ export function FixtureGallery() {
         };
         window.addEventListener('hashchange', onHashChange);
         return () => window.removeEventListener('hashchange', onHashChange);
+    }, []);
+
+    useEffect(() => {
+        const detailOf = (event: Event) =>
+            (
+                event as CustomEvent<{
+                    errors?: Record<string, string>;
+                    visit?: { id?: string };
+                    visitId?: string;
+                }>
+            ).detail;
+        const appendResult = (result: string, submit: PendingFixtureSubmit) => {
+            const id = nextActionID.current++;
+            setActions((current) =>
+                [
+                    { id, label: `${result} in ${submit.fixtureTitle} / ${submit.variantTitle}`, submitID: submit.id },
+                    ...current,
+                ].slice(0, 8),
+            );
+        };
+        const onBefore = (event: Event) => {
+            const visitID = detailOf(event)?.visit?.id;
+            const submit = pendingSubmit.current;
+            if (!visitID || !submit) return;
+            pendingSubmit.current = null;
+            submitByVisitID.current.set(visitID, submit);
+        };
+        const onSuccess = (event: Event) => {
+            const visitID = detailOf(event)?.visitId;
+            const submit = visitID ? submitByVisitID.current.get(visitID) : undefined;
+            if (!visitID || !submit) return;
+            submitByVisitID.current.delete(visitID);
+            appendResult('inertia success event', submit);
+        };
+        const onError = (event: Event) => {
+            const detail = detailOf(event);
+            const visitID = detail?.visitId;
+            const submit = visitID ? submitByVisitID.current.get(visitID) : undefined;
+            if (!visitID || !submit) return;
+            submitByVisitID.current.delete(visitID);
+            const fields = Object.keys(detail?.errors ?? {}).join(', ');
+            appendResult(`inertia error event${fields ? ` (${fields})` : ''}`, submit);
+        };
+        const onFinish = (event: Event) => {
+            const visitID = detailOf(event)?.visit?.id;
+            if (visitID) submitByVisitID.current.delete(visitID);
+        };
+        document.addEventListener('inertia:before', onBefore);
+        document.addEventListener('inertia:success', onSuccess);
+        document.addEventListener('inertia:error', onError);
+        document.addEventListener('inertia:finish', onFinish);
+        return () => {
+            document.removeEventListener('inertia:before', onBefore);
+            document.removeEventListener('inertia:success', onSuccess);
+            document.removeEventListener('inertia:error', onError);
+            document.removeEventListener('inertia:finish', onFinish);
+        };
     }, []);
 
     const matchedFixture = fixtures.find((item) => item.id === location.fixtureID);
@@ -693,14 +762,15 @@ export function FixtureGallery() {
             .filter(Boolean)
             .join(' ');
         const id = nextActionID.current++;
-        lastSubmitID.current = id;
+        const submit = { fixtureTitle: fixture.title, id, variantTitle: variant.title };
+        pendingSubmit.current = submit;
+        // Inertia fires `before` from the target submit handler. A microtask
+        // can already run between capture and bubble listeners, so clear a
+        // non-Inertia submit only after the whole event dispatch task.
+        window.setTimeout(() => {
+            if (pendingSubmit.current?.id === id) pendingSubmit.current = null;
+        }, 0);
         setActions((current) => [{ id, label }, ...current].slice(0, 8));
-    };
-
-    const logResult = (result: string) => {
-        const id = nextActionID.current++;
-        const label = `${result} in ${fixture.title} / ${variant.title}`;
-        setActions((current) => [{ id, label, submitID: lastSubmitID.current ?? undefined }, ...current].slice(0, 8));
     };
 
     return (
@@ -750,7 +820,7 @@ export function FixtureGallery() {
                             key={variantKey}
                             onSubmitCapture={logSubmit}
                         >
-                            {variant.render(values, { logResult })}
+                            {variant.render(values)}
                         </section>
                         {variant.controls && (
                             <form
