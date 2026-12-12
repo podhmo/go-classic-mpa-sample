@@ -63,17 +63,13 @@ const issueReferences = (issueURLTemplate: string): MarkdownExtension => ({
     },
 });
 
-const namedEntityCharacters = new Map([
-    ['amp', '&'],
-    ['AMP', '&'],
-    ['lt', '<'],
-    ['LT', '<'],
-    ['gt', '>'],
-    ['GT', '>'],
-    ['quot', '"'],
-    ['QUOT', '"'],
-    ['apos', "'"],
-]);
+let namedEntityDecoder: HTMLTextAreaElement | undefined;
+
+function decodeNamedEntityReference(reference: string) {
+    namedEntityDecoder ??= document.createElement('textarea');
+    namedEntityDecoder.innerHTML = reference;
+    return namedEntityDecoder.value;
+}
 
 function parseEntityReference({ source, index }: InlineParseContext): InlineParseResult | undefined {
     if (source[index] !== '&') return undefined;
@@ -89,13 +85,21 @@ function parseEntityReference({ source, index }: InlineParseContext): InlinePars
         };
     }
     const named = /^&([A-Za-z0-9]+);/.exec(rest);
-    const value = named ? namedEntityCharacters.get(named[1]) : undefined;
-    if (!named || value === undefined) return undefined;
+    if (!named) return undefined;
+    const value = decodeNamedEntityReference(named[0]);
+    if (value === named[0]) return undefined;
+    // Legacy HTML entities such as `&not` let the browser consume only a
+    // prefix of unknown input like `&notit;`. A strict entity never leaves an
+    // unconsumed suffix, so the only valid decoded semicolon is `&semi;`.
+    if (named[0] !== '&semi;' && value.includes(';')) return undefined;
     return { length: named[0].length, node: { type: 'text', value } };
 }
 
-// This intentionally covers the small escaping-oriented named set plus numeric
-// references, not the full HTML5 entity table.
+// Numeric references keep CommonMark/goldmark code point semantics rather than
+// the HTML spec's C1 control remapping. Named references use the browser's
+// HTML5 table. The candidate regexp only accepts a semicolon-terminated
+// alphanumeric reference, so the textarea never parses markup; partial legacy
+// prefix decoding is rejected above.
 const entityReferences: MarkdownExtension = {
     name: 'entity-references',
     inlineParser: { markers: '&', parse: parseEntityReference },

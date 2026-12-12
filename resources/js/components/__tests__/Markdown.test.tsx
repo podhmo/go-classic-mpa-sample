@@ -59,6 +59,29 @@ it('decodes core entity references without reprocessing escaped ampersands', asy
     expect(paragraphs[2].textContent).toBe('&amp; \\&');
 });
 
+it('decodes strict HTML5 named entities without legacy semicolonless decoding', async () => {
+    await renderMarkdown('&copy; &nbsp; &NotEqualTilde; &notin; &semi; &notit; &copyx; &copy &amp');
+
+    expect(document.querySelector('.markdown-body p')?.textContent).toBe(
+        `© ${String.fromCharCode(0xa0)} ≂̸ ∉ ; &notit; &copyx; &copy &amp`,
+    );
+});
+
+it('decodes long and multi-codepoint HTML5 named entities', async () => {
+    await renderMarkdown('&CounterClockwiseContourIntegral; &DiacriticalDoubleAcute; &NegativeVeryThinSpace;');
+
+    expect(document.querySelector('.markdown-body p')?.textContent).toBe('∳ ˝ ​');
+});
+
+it('keeps goldmark numeric reference semantics for C1 controls', async () => {
+    await renderMarkdown('&#x80; &#0; &#xD800; &#x1F600;');
+
+    const text = document.querySelector('.markdown-body p')?.textContent ?? '';
+    expect(Array.from(text, (character) => character.codePointAt(0))).toEqual([
+        0x80, 0x20, 0xfffd, 0x20, 0xfffd, 0x20, 0x1f600,
+    ]);
+});
+
 it('decodes entity text exposed after autolink trimming', async () => {
     await renderMarkdown('(https://example.com/a&amp;)');
 
