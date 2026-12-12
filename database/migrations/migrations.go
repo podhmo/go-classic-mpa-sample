@@ -29,6 +29,7 @@ var All = []db.Migration{
 	// remains creatable through store.Open/FromDB for the classic comparison
 	// corpus, but production drops it after the compatibility baseline.
 	{Name: "2026_12_09_000100_drop_legacy_sessions_table", Run: dropLegacySessionsTable},
+	{Name: "2026_12_12_000000_add_cause_to_changes_table", Run: addCauseToChangesTable},
 }
 
 func applyLegacySchemaBaseline(ctx context.Context) error {

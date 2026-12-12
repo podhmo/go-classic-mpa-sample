@@ -28,9 +28,11 @@ func Store(r *lweb.Request) *lweb.Response {
 	}
 	var form struct {
 		Status string `json:"status"`
+		Cause  string `json:"cause"`
 	}
 	if err := r.ValidateInto(&form,
 		rule.Field(&form.Status, rule.Required, rule.In(models.IssueStatusOpen, models.IssueStatusClosed)),
+		rule.Field(&form.Cause, rule.Max(128)),
 	); err != nil {
 		var inputErr *lweb.InputError
 		if errors.As(err, &inputErr) {
@@ -38,7 +40,7 @@ func Store(r *lweb.Request) *lweb.Response {
 		}
 		return lweb.Fail(err)
 	}
-	if err := actions.SetIssueStatus(r, page.Issue.ID, form.Status); err != nil {
+	if err := actions.SetIssueStatusWithCause(r, page.Issue.ID, form.Status, form.Cause); err != nil {
 		return workspace.Error(err)
 	}
 	detailURL, err := routepath.Path(r, "issues.show", "workspace", page.Workspace, "id", page.Issue.ID)

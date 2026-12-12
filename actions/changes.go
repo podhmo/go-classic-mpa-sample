@@ -15,11 +15,16 @@ import (
 // transaction as the mutation it describes; watchers poll the changes table
 // after commit.
 func RecordChange(ctx context.Context, change liveupdates.Change) error {
+	var cause *string
+	if change.Cause != "" {
+		cause = &change.Cause
+	}
 	stored := models.Change{
 		Topic:  change.Topic,
 		Kind:   change.Kind,
 		Target: change.Target,
 		Parent: change.Parent,
+		Cause:  cause,
 	}
 	return model.Create(ctx, &stored)
 }
@@ -54,6 +59,9 @@ func ListChanges(ctx context.Context, after int64) ([]liveupdates.Change, error)
 	changes := make([]liveupdates.Change, len(rows))
 	for i, row := range rows {
 		changes[i] = liveupdates.Change{Seq: row.ID, Topic: row.Topic, Kind: row.Kind, Target: row.Target, Parent: row.Parent}
+		if row.Cause != nil {
+			changes[i].Cause = *row.Cause
+		}
 	}
 	return changes, nil
 }

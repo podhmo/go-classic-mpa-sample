@@ -633,9 +633,25 @@ func TestIssueStatusUsesLaravelRouteWithCSRFAndPartialArticle(t *testing.T) {
 		AssertStatus(http.StatusForbidden).
 		AssertHeader("X-CSRF-Error", "token-mismatch")
 
-	client.WithoutRedirects().Post(statusURL, url.Values{"status": {"closed"}}).
+	beforeStatusChanges, err := actions.LatestChangeSeq(client.Context())
+	if err != nil {
+		t.Fatalf("LatestChangeSeq before status: %v", err)
+	}
+	client.WithoutRedirects().Post(statusURL, url.Values{"status": {"closed"}, "cause": {"browser-mutation-1"}}).
 		AssertStatus(http.StatusSeeOther).
 		AssertRedirect(detailURL)
+	statusChanges, err := actions.ListChanges(client.Context(), beforeStatusChanges)
+	if err != nil {
+		t.Fatalf("ListChanges after status: %v", err)
+	}
+	if len(statusChanges) != 2 {
+		t.Fatalf("len(statusChanges) = %d, want detail/list pair", len(statusChanges))
+	}
+	for _, change := range statusChanges {
+		if change.Cause != "browser-mutation-1" {
+			t.Fatalf("status change cause = %q, want browser-mutation-1: %+v", change.Cause, change)
+		}
+	}
 	current, err := model.Find[models.Issue](client.Context(), issue.ID)
 	if err != nil {
 		t.Fatal(err)
@@ -675,6 +691,7 @@ func TestIssueStatusUsesLaravelRouteWithCSRFAndPartialArticle(t *testing.T) {
 	}
 
 	client.Post(statusURL, url.Values{"status": {"bogus"}}).AssertStatus(http.StatusBadRequest)
+	client.Post(statusURL, url.Values{"status": {"open"}, "cause": {strings.Repeat("x", 129)}}).AssertStatus(http.StatusBadRequest)
 }
 
 func TestIssueCommentCreateUsesLaravelRouteAndAuthenticatedAuthor(t *testing.T) {

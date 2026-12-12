@@ -19,9 +19,9 @@ func openChangesTestDatabase(t *testing.T) (*db.DB, context.Context) {
 	if err != nil {
 		t.Fatalf("db.Open: %v", err)
 	}
-	if _, err := (db.Migrator{DB: database, Migrations: migrations.SchemaBaseline}).Migrate(context.Background()); err != nil {
+	if _, err := (db.Migrator{DB: database, Migrations: migrations.All}).Migrate(context.Background()); err != nil {
 		database.Close()
-		t.Fatalf("migrate schema baseline: %v", err)
+		t.Fatalf("migrate schema: %v", err)
 	}
 	t.Cleanup(func() {
 		if err := database.Close(); err != nil {
@@ -45,7 +45,7 @@ func TestChangeActionsListLatestAndPurge(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LatestChangeSeq first: %v", err)
 	}
-	if err := RecordChange(ctx, liveupdates.Change{Topic: liveupdates.IssueTopic(1), Kind: liveupdates.KindComment, Target: 2, Parent: 3}); err != nil {
+	if err := RecordChange(ctx, liveupdates.Change{Topic: liveupdates.IssueTopic(1), Kind: liveupdates.KindComment, Target: 2, Parent: 3, Cause: "test-cause"}); err != nil {
 		t.Fatalf("RecordChange second: %v", err)
 	}
 
@@ -56,7 +56,7 @@ func TestChangeActionsListLatestAndPurge(t *testing.T) {
 	if len(changes) != 1 {
 		t.Fatalf("len(changes) = %d, want 1: %+v", len(changes), changes)
 	}
-	if got := changes[0]; got.Topic != liveupdates.IssueTopic(1) || got.Kind != liveupdates.KindComment || got.Target != 2 || got.Parent != 3 || got.Seq <= first {
+	if got := changes[0]; got.Topic != liveupdates.IssueTopic(1) || got.Kind != liveupdates.KindComment || got.Target != 2 || got.Parent != 3 || got.Cause != "test-cause" || got.Seq <= first {
 		t.Fatalf("change = %+v, first seq %d", got, first)
 	}
 

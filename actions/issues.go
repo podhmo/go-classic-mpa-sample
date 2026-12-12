@@ -180,6 +180,13 @@ func DeleteIssue(ctx context.Context, id int64) error {
 // SetIssueStatus opens or closes an issue. updated_at only changes when the
 // status really changes, matching the legacy no-op-post contract.
 func SetIssueStatus(ctx context.Context, id int64, status string) error {
+	return SetIssueStatusWithCause(ctx, id, status, "")
+}
+
+// SetIssueStatusWithCause is SetIssueStatus with an opaque client mutation
+// token copied into the resulting change hints. The token is correlation
+// metadata, not authentication.
+func SetIssueStatusWithCause(ctx context.Context, id int64, status string, cause string) error {
 	return db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
 		affected, err := model.Query[models.Issue]().WhereEq("id", id).Update(ctx, db.Values{
 			"status":     status,
@@ -191,9 +198,9 @@ func SetIssueStatus(ctx context.Context, id int64, status string) error {
 		if affected == 0 {
 			return sql.ErrNoRows
 		}
-		if err := RecordChange(ctx, liveupdates.Change{Topic: liveupdates.IssueTopic(id), Kind: liveupdates.KindStatus, Target: id}); err != nil {
+		if err := RecordChange(ctx, liveupdates.Change{Topic: liveupdates.IssueTopic(id), Kind: liveupdates.KindStatus, Target: id, Cause: cause}); err != nil {
 			return err
 		}
-		return RecordChange(ctx, liveupdates.Change{Topic: liveupdates.IssuesTopic, Kind: liveupdates.KindStatus, Target: id})
+		return RecordChange(ctx, liveupdates.Change{Topic: liveupdates.IssuesTopic, Kind: liveupdates.KindStatus, Target: id, Cause: cause})
 	})
 }

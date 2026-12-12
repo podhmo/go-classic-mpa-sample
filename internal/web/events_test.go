@@ -61,7 +61,7 @@ func TestIssueEventsStreamsPublishedChanges(t *testing.T) {
 	}
 	nextLine(t, lines, errs) // blank line ends the frame
 
-	hub.Publish(liveupdates.Change{Topic: liveupdates.IssueTopic(issue.ID), Kind: liveupdates.KindComment, Target: 42})
+	hub.Publish(liveupdates.Change{Topic: liveupdates.IssueTopic(issue.ID), Kind: liveupdates.KindComment, Target: 42, Cause: "browser-mutation-1"})
 	if got := nextLine(t, lines, errs); got != "id: 1" {
 		t.Fatalf("id line = %q", got)
 	}
@@ -69,7 +69,7 @@ func TestIssueEventsStreamsPublishedChanges(t *testing.T) {
 		t.Fatalf("event line = %q", got)
 	}
 	data := nextLine(t, lines, errs)
-	if !strings.HasPrefix(data, "data: ") || !strings.Contains(data, `"target":42`) {
+	if !strings.HasPrefix(data, "data: ") || !strings.Contains(data, `"target":42`) || !strings.Contains(data, `"cause":"browser-mutation-1"`) {
 		t.Fatalf("data line = %q", data)
 	}
 }

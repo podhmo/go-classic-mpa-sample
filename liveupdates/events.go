@@ -57,6 +57,7 @@ type Change struct {
 	Kind   string `json:"kind"`
 	Target int64  `json:"target"`
 	Parent int64  `json:"parent,omitempty"`
+	Cause  string `json:"cause,omitempty"`
 }
 
 // subBuffer caps a subscriber's backlog before the hub collapses it to a

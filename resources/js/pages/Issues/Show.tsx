@@ -1,6 +1,6 @@
 import { Form, Link } from '@inertiajs/react';
 import type React from 'react';
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { CopyButton } from '../../components/CopyButton';
@@ -33,13 +33,21 @@ type Props = {
     pageMessages: Messages;
 };
 
-function changeTarget(event: MessageEvent): number | undefined {
+function changeData(event: MessageEvent): { target?: number; cause?: string } {
     try {
-        const data = JSON.parse(event.data) as { target?: unknown };
-        return typeof data.target === 'number' ? data.target : undefined;
+        const data = JSON.parse(event.data) as { target?: unknown; cause?: unknown };
+        return {
+            target: typeof data.target === 'number' ? data.target : undefined,
+            cause: typeof data.cause === 'string' ? data.cause : undefined,
+        };
     } catch {
-        return undefined;
+        return {};
     }
+}
+
+function newMutationCause(): string {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+    return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 }
 
 type CommentItemProps = {
@@ -223,18 +231,18 @@ function CommentItem({ comment, hideReasons, issueURLTemplate, issueID, locale, 
     );
 }
 
-const ownStatusEchoWindowMs = 2000;
-
 export default function Show({ workspace, issue, comments, hideReasons, nouns, urls, pageMessages }: Props) {
     const shared = useSharedProps();
     const deleteIssueDialogRef = useRef<HTMLDialogElement>(null);
-    const ownStatusMutationAtRef = useRef(0);
+    const statusMutationCause = useMemo(newMutationCause, [issue.id, issue.status]);
+    const ownStatusMutationCauseRef = useRef('');
     const messages = mergedMessages(shared.messages, pageMessages);
     const [issueDeleted, setIssueDeleted] = useState(false);
     const commentDraftKey = markdownDraftKey(urls.comments, shared.auth.user?.id ?? null, 'comment-body');
     useEventSourceInvalidation(urls.events, ['issue', 'comments'], (event) => {
         const issueNoun = text(messages, 'JSNounIssue');
-        const target = changeTarget(event);
+        const change = changeData(event);
+        const target = change.target;
         if (event.type === 'delete' && target === issue.id) {
             setIssueDeleted(true);
             return { reload: false, disconnect: true };
@@ -242,7 +250,8 @@ export default function Show({ workspace, issue, comments, hideReasons, nouns, u
         if (
             event.type === 'status' &&
             target === issue.id &&
-            Date.now() - ownStatusMutationAtRef.current < ownStatusEchoWindowMs
+            change.cause !== undefined &&
+            change.cause === ownStatusMutationCauseRef.current
         ) {
             return undefined;
         }
@@ -322,10 +331,11 @@ export default function Show({ workspace, issue, comments, hideReasons, nouns, u
                         action={urls.status}
                         className="inline-form"
                         onStart={() => {
-                            ownStatusMutationAtRef.current = Date.now();
+                            ownStatusMutationCauseRef.current = statusMutationCause;
                         }}
                     >
                         <input type="hidden" name="status" value={issue.status === 'open' ? 'closed' : 'open'} />
+                        <input type="hidden" name="cause" value={statusMutationCause} />
                         <button type="submit" className="btn">
                             {text(messages, issue.status === 'open' ? 'IssueClose' : 'IssueReopen')}
                         </button>

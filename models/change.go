@@ -11,6 +11,7 @@ type Change struct {
 	Kind      string    `json:"kind"`
 	Target    int64     `json:"target"`
 	Parent    int64     `json:"parent"`
+	Cause     *string   `json:"cause"`
 	CreatedAt time.Time `json:"created_at"`
 }
 
