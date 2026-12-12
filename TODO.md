@@ -12,7 +12,7 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
 
 ## To Be Implemented
 
-- [ ] **Inertia status notification deduplication evaluation**: issue close/reopenで自分のmutationによるvisual toastとSSE partial reloadのnon-visual announcementが近接する粗さを評価する。小さく安全な場合だけ自分のstatus mutation echoを抑制し、外部更新のannouncementを殺しすぎない限界を [inertia-prototype-notes.md](docs/sketch/ja/inertia-prototype-notes.md) / [inertia-rewrite.md](docs/sketch/ja/inertia-rewrite.md) へ記録する。
+- [x] **Inertia status notification deduplication evaluation**: issue close/reopenで自分のmutationによるvisual toastとSSE partial reloadのnon-visual announcementが近接する粗さを評価する。小さく安全な場合だけ自分のstatus mutation echoを抑制し、外部更新のannouncementを殺しすぎない限界を [inertia-prototype-notes.md](docs/sketch/ja/inertia-prototype-notes.md) / [inertia-rewrite.md](docs/sketch/ja/inertia-rewrite.md) へ記録する。
 
 - [x] **Inertia fixture page index evaluation**: fixture galleryに残るpage fixture indexの意味をhomemade storybookのpage/variant indexと比較して整理し、実page fixture化と低成本なindex改善のcost/benefitを評価する。小さく有益な範囲だけ実装し、残る限界を [inertia-prototype-notes.md](docs/sketch/ja/inertia-prototype-notes.md) / [inertia-rewrite.md](docs/sketch/ja/inertia-rewrite.md) へ記録する。
 
