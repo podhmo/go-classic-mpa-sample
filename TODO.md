@@ -12,7 +12,7 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
 
 ## To Be Implemented
 
-- [ ] **Inertia autolink residual parity evaluation**: goldmark inventoryで残るentity decodingとunderscore emphasis内emailのparser-order差について、targeted corpusで実害と修正costを評価する。小さく安全に埋められる差分だけcomponent testとcustom parserへ反映し、残す判断を [inertia-prototype-notes.md](docs/sketch/ja/inertia-prototype-notes.md) / [inertia-rewrite.md](docs/sketch/ja/inertia-rewrite.md) へ記録する。
+- [x] **Inertia autolink residual parity evaluation**: goldmark inventoryで残るentity decodingとunderscore emphasis内emailのparser-order差について、targeted corpusで実害と修正costを評価する。小さく安全に埋められる差分だけcomponent testとcustom parserへ反映し、残す判断を [inertia-prototype-notes.md](docs/sketch/ja/inertia-prototype-notes.md) / [inertia-rewrite.md](docs/sketch/ja/inertia-rewrite.md) へ記録する。
 
 - [x] **Inertia fixture gallery free-form control evaluation**: markdown renderer fixtureへ汎用text control mechanismとfree-form source variantを追加し、Storybook props controlsの最小代替として役立つか評価する。boolean/select/reset/share serializationやcomponent props型連携がない限界を `docs/sketch/ja/inertia-prototype-notes.md` / `docs/sketch/ja/inertia-rewrite.md` へ記録する。
 
