@@ -1,4 +1,4 @@
-import { App as InertiaApp, Form } from '@inertiajs/react';
+import { App as InertiaApp, Form, router } from '@inertiajs/react';
 import { createRoot } from 'react-dom/client';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 
@@ -183,6 +183,28 @@ function InertiaProcessingFixture({
                 </>
             )}
         </Form>
+    );
+}
+
+function InertiaProgrammaticVisitFixture() {
+    const submit = (outcome: 'success' | 'error', delay: number) => {
+        router.post(`/fixtures-inertia?outcome=${outcome}&delay=${delay}`, {}, { async: true, preserveUrl: true });
+    };
+    return (
+        <>
+            <p className="fixture-description">
+                These buttons call <code>router.post</code> directly, so no DOM submit capture records the initiating
+                component. The action log can only reconstruct an unattributed visit from the Inertia before event.
+            </p>
+            <div className="form-actions">
+                <button type="button" className="btn btn-primary" onClick={() => submit('success', 1200)}>
+                    Slow success visit
+                </button>
+                <button type="button" className="btn" onClick={() => submit('error', 300)}>
+                    Fast error visit
+                </button>
+            </div>
+        </>
     );
 }
 
@@ -378,6 +400,13 @@ const fixtures: Fixture[] = [
                         <InertiaProcessingFixture outcome="error" delay={300} />
                     </>
                 ),
+            },
+            {
+                id: 'programmatic-overlap',
+                title: 'Programmatic overlapping visits',
+                description:
+                    'Call slow success and fast error router.post visits directly: results correlate by visit id, but the initiating button remains unattributed.',
+                render: () => <InertiaProgrammaticVisitFixture />,
             },
         ],
     },
@@ -666,7 +695,7 @@ export function FixtureGallery() {
             (
                 event as CustomEvent<{
                     errors?: Record<string, string>;
-                    visit?: { cancelled?: boolean; id?: string; interrupted?: boolean };
+                    visit?: { cancelled?: boolean; id?: string; interrupted?: boolean; method?: string; url?: URL };
                     visitId?: string;
                 }>
             ).detail;
@@ -680,10 +709,27 @@ export function FixtureGallery() {
             );
         };
         const onBefore = (event: Event) => {
-            const visitID = detailOf(event)?.visit?.id;
-            const submit = pendingSubmit.current;
-            if (!visitID || !submit) return;
-            pendingSubmit.current = null;
+            const visit = detailOf(event)?.visit;
+            const visitID = visit?.id;
+            if (!visitID) return;
+            let submit = pendingSubmit.current;
+            if (submit) {
+                pendingSubmit.current = null;
+            } else {
+                const id = nextActionID.current++;
+                const method = (visit.method ?? 'get').toUpperCase();
+                const url = visit.url ? `${visit.url.pathname}${visit.url.search}${visit.url.hash}` : '';
+                submit = { fixtureTitle: 'Programmatic visit', id, variantTitle: 'unattributed callback' };
+                setActions((current) =>
+                    [
+                        {
+                            id,
+                            label: `programmatic ${method} ${url} in Programmatic visit / unattributed callback`,
+                        },
+                        ...current,
+                    ].slice(0, 8),
+                );
+            }
             submitByVisitID.current.set(visitID, submit);
         };
         const onSuccess = (event: Event) => {
