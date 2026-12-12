@@ -12,7 +12,7 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
 
 ## To Be Implemented
 
-- [ ] **Inertia fixture page index evaluation**: fixture galleryに残るpage fixture indexの意味をhomemade storybookのpage/variant indexと比較して整理し、実page fixture化と低成本なindex改善のcost/benefitを評価する。小さく有益な範囲だけ実装し、残る限界を [inertia-prototype-notes.md](docs/sketch/ja/inertia-prototype-notes.md) / [inertia-rewrite.md](docs/sketch/ja/inertia-rewrite.md) へ記録する。
+- [x] **Inertia fixture page index evaluation**: fixture galleryに残るpage fixture indexの意味をhomemade storybookのpage/variant indexと比較して整理し、実page fixture化と低成本なindex改善のcost/benefitを評価する。小さく有益な範囲だけ実装し、残る限界を [inertia-prototype-notes.md](docs/sketch/ja/inertia-prototype-notes.md) / [inertia-rewrite.md](docs/sketch/ja/inertia-rewrite.md) へ記録する。
 
 - [x] **Inertia fixture typed props control evaluation**: dev-only fixture galleryのfree-form text controlをboolean/select/numberなどのtyped controlへ広げられるか評価する。Storybook props controlsの最小代替として実害がある小さい範囲だけ実装し、型連携やshare serializationがない限界を [inertia-prototype-notes.md](docs/sketch/ja/inertia-prototype-notes.md) / [inertia-rewrite.md](docs/sketch/ja/inertia-rewrite.md) へ記録する。
 
