@@ -187,7 +187,7 @@ function InertiaProcessingFixture({
 }
 
 function InertiaProgrammaticVisitFixture() {
-    const submit = (outcome: 'success' | 'error', delay: number) => {
+    const submit = (outcome: 'success' | 'error' | 'network-error' | 'http-exception', delay: number) => {
         router.post(`/fixtures-inertia?outcome=${outcome}&delay=${delay}`, {}, { async: true, preserveUrl: true });
     };
     return (
@@ -202,6 +202,12 @@ function InertiaProgrammaticVisitFixture() {
                 </button>
                 <button type="button" className="btn" onClick={() => submit('error', 300)}>
                     Fast error visit
+                </button>
+                <button type="button" className="btn" onClick={() => submit('network-error', 250)}>
+                    Network failure visit
+                </button>
+                <button type="button" className="btn" onClick={() => submit('http-exception', 100)}>
+                    HTTP 500 visit
                 </button>
             </div>
         </>
@@ -405,7 +411,7 @@ const fixtures: Fixture[] = [
                 id: 'programmatic-overlap',
                 title: 'Programmatic overlapping visits',
                 description:
-                    'Call slow success and fast error router.post visits directly: results correlate by visit id, but the initiating button remains unattributed.',
+                    'Call success, validation-error, network-failure, and HTTP-500 router.post visits directly: results correlate by visit id or current-core event ordering, but the initiating button remains unattributed.',
                 render: () => <InertiaProgrammaticVisitFixture />,
             },
         ],
@@ -675,6 +681,7 @@ export function FixtureGallery() {
     });
     const nextActionID = useRef(1);
     const pendingSubmit = useRef<PendingFixtureSubmit | null>(null);
+    const pendingFailureKinds = useRef<string[]>([]);
     const submitByVisitID = useRef(new Map<string, PendingFixtureSubmit>());
     useEffect(() => {
         const onHashChange = () => {
@@ -748,11 +755,21 @@ export function FixtureGallery() {
             const fields = Object.keys(detail?.errors ?? {}).join(', ');
             appendResult(`inertia error event${fields ? ` (${fields})` : ''}`, submit);
         };
+        const onNetworkError = (event: Event) => {
+            event.preventDefault();
+            pendingFailureKinds.current.push('networkError');
+        };
+        const onHttpException = (event: Event) => {
+            event.preventDefault();
+            pendingFailureKinds.current.push('httpException');
+        };
         const onFinish = (event: Event) => {
             const visit = detailOf(event)?.visit;
             const visitID = visit?.id;
+            const failureKind = pendingFailureKinds.current.shift();
             const submit = visitID ? submitByVisitID.current.get(visitID) : undefined;
             if (visitID && submit) {
+                if (failureKind) appendResult(`inertia ${failureKind} event`, submit);
                 if (visit?.interrupted) appendResult('inertia interrupted event', submit);
                 if (visit?.cancelled) appendResult('inertia cancelled event', submit);
                 submitByVisitID.current.delete(visitID);
@@ -761,11 +778,15 @@ export function FixtureGallery() {
         document.addEventListener('inertia:before', onBefore);
         document.addEventListener('inertia:success', onSuccess);
         document.addEventListener('inertia:error', onError);
+        document.addEventListener('inertia:networkError', onNetworkError);
+        document.addEventListener('inertia:httpException', onHttpException);
         document.addEventListener('inertia:finish', onFinish);
         return () => {
             document.removeEventListener('inertia:before', onBefore);
             document.removeEventListener('inertia:success', onSuccess);
             document.removeEventListener('inertia:error', onError);
+            document.removeEventListener('inertia:networkError', onNetworkError);
+            document.removeEventListener('inertia:httpException', onHttpException);
             document.removeEventListener('inertia:finish', onFinish);
         };
     }, []);

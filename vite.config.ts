@@ -101,6 +101,16 @@ function inertiaFixtureServer(): Plugin {
                 const parsedDelay = delayParam === null ? 900 : Number(delayParam);
                 const delay = Number.isFinite(parsedDelay) ? Math.min(Math.max(parsedDelay, 0), 5_000) : 900;
                 setTimeout(() => {
+                    if (outcome === 'network-error') {
+                        req.socket.destroy();
+                        return;
+                    }
+                    if (outcome === 'http-exception') {
+                        res.statusCode = 500;
+                        res.setHeader('content-type', 'text/plain');
+                        res.end('fixture failure');
+                        return;
+                    }
                     const errors: Record<string, string> = outcome === 'error' ? { body: 'Body is required.' } : {};
                     const id = rememberInertiaFixtureResult(errors);
                     res.statusCode = 303;
