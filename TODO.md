@@ -12,6 +12,8 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
 
 ## To Be Implemented
 
+- [ ] **Inertia SSE causation multi-tab evaluation**: status mutation causation tokenがbrowser tab localなecho correlationとして意図どおりか評価する。mutationしたtabだけannouncementを抑制し、同じissueを開いた別tabではexternal updateとしてannounce/reloadされることをproduction実ブラウザで確認し、複数tab semanticsを [inertia-prototype-notes.md](docs/sketch/ja/inertia-prototype-notes.md) / [inertia-rewrite.md](docs/sketch/ja/inertia-rewrite.md) へ記録する。
+
 - [x] **Inertia HTML block unrecognized construct evaluation**: markdown HTML block残件のうち、unterminated comment/script/processing instruction/declaration/CDATAなどparserがnode化しないconstructについてgoldmarkとReact rendererの差をtargeted corpusで評価する。parser情報がある小さいcaseだけ実装し、限界を [inertia-prototype-notes.md](docs/sketch/ja/inertia-prototype-notes.md) / [inertia-rewrite.md](docs/sketch/ja/inertia-rewrite.md) へ記録する。
 
 - [x] **Inertia entity attribute decoding evaluation**: autolink/entity残差分のうち、link destinationとimage alt text内のentity referenceがgoldmarkとReact rendererでどう違うかをtargeted corpusで評価する。小さく安全に埋められる場合だけ代表caseを実装し、parser情報やsanitizer境界による残件を [inertia-prototype-notes.md](docs/sketch/ja/inertia-prototype-notes.md) / [inertia-rewrite.md](docs/sketch/ja/inertia-rewrite.md) へ記録する。
