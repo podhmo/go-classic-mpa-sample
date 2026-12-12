@@ -171,7 +171,8 @@
     color: var(--text-muted);
 }
 
-.fixture-action-id {
+.fixture-action-id,
+.fixture-action-relation {
     color: var(--text-muted);
     font-variant-numeric: tabular-nums;
 }

@@ -131,7 +131,13 @@ function MarkdownEditorFixture({
     );
 }
 
-function InertiaProcessingFixture({ outcome }: { outcome: 'success' | 'error' }) {
+function InertiaProcessingFixture({
+    outcome,
+    onResult,
+}: {
+    outcome: 'success' | 'error';
+    onResult?: (result: string) => void;
+}) {
     const errorID = `fixture-processing-${outcome}-error`;
     const hintID = `fixture-processing-${outcome}-hint`;
     return (
@@ -141,6 +147,11 @@ function InertiaProcessingFixture({ outcome }: { outcome: 'success' | 'error' })
             className="fixture-editor-form"
             options={{ preserveUrl: true }}
             resetOnSuccess
+            onSuccess={() => onResult?.('component success callback')}
+            onError={(errors) => {
+                const fields = Object.keys(errors).join(', ');
+                onResult?.(`component error callback${fields ? ` (${fields})` : ''}`);
+            }}
         >
             {({ errors, processing, recentlySuccessful }) => (
                 <>
@@ -225,11 +236,15 @@ function numberInputControlValue(value: FixtureControlValue | undefined, fallbac
     return typeof value === 'number' || typeof value === 'string' ? value : fallback;
 }
 
+type FixtureRenderHelpers = {
+    logResult: (result: string) => void;
+};
+
 type FixtureVariant = {
     controls?: FixtureControl[];
     description?: string;
     id: string;
-    render: (values: FixtureControlValues) => ReactNode;
+    render: (values: FixtureControlValues, helpers: FixtureRenderHelpers) => ReactNode;
     title: string;
 };
 
@@ -338,14 +353,14 @@ const fixtures: Fixture[] = [
                 title: 'Delayed success',
                 description:
                     'Submit once: processing disables the button, success resets the editor, and Saved appears.',
-                render: () => <InertiaProcessingFixture outcome="success" />,
+                render: (_values, { logResult }) => <InertiaProcessingFixture outcome="success" onResult={logResult} />,
             },
             {
                 id: 'validation-error',
                 title: 'Delayed validation error',
                 description:
                     'Submit once: processing is visible, then the response preserves input and shows a field error.',
-                render: () => <InertiaProcessingFixture outcome="error" />,
+                render: (_values, { logResult }) => <InertiaProcessingFixture outcome="error" onResult={logResult} />,
             },
         ],
     },
@@ -594,6 +609,7 @@ function FixtureIndex({
 type FixtureAction = {
     id: number;
     label: string;
+    submitID?: number;
 };
 
 // Keep this entry export-shaped so Vite can self-accept HMR updates in place.
@@ -606,6 +622,7 @@ export function FixtureGallery() {
         return shared ? { [shared.key]: shared.values } : {};
     });
     const nextActionID = useRef(1);
+    const lastSubmitID = useRef<number | null>(null);
     useEffect(() => {
         const onHashChange = () => {
             const nextLocation = fixtureLocationFromHash();
@@ -676,7 +693,14 @@ export function FixtureGallery() {
             .filter(Boolean)
             .join(' ');
         const id = nextActionID.current++;
+        lastSubmitID.current = id;
         setActions((current) => [{ id, label }, ...current].slice(0, 8));
+    };
+
+    const logResult = (result: string) => {
+        const id = nextActionID.current++;
+        const label = `${result} in ${fixture.title} / ${variant.title}`;
+        setActions((current) => [{ id, label, submitID: lastSubmitID.current ?? undefined }, ...current].slice(0, 8));
     };
 
     return (
@@ -726,7 +750,7 @@ export function FixtureGallery() {
                             key={variantKey}
                             onSubmitCapture={logSubmit}
                         >
-                            {variant.render(values)}
+                            {variant.render(values, { logResult })}
                         </section>
                         {variant.controls && (
                             <form
@@ -846,6 +870,12 @@ export function FixtureGallery() {
                                     {actions.map((action) => (
                                         <li key={action.id}>
                                             <span className="fixture-action-id">#{action.id}</span> {action.label}
+                                            {action.submitID && (
+                                                <span className="fixture-action-relation">
+                                                    {' '}
+                                                    for submit #{action.submitID}
+                                                </span>
+                                            )}
                                         </li>
                                     ))}
                                 </ol>
