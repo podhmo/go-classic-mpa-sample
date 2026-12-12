@@ -12,6 +12,8 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
 
 ## To Be Implemented
 
+- [ ] **Inertia fixture action result correlation evaluation**: fixture galleryのAction logがDOM submit開始だけを記録し、Inertia success/error callbackと結果を相関できない残件を評価する。processing fixtureへ明示callback instrumentationを付ける小さい実装が可能なら実装し、single active form前提やcomponent callback自動捕捉でない限界を [inertia-prototype-notes.md](docs/sketch/ja/inertia-prototype-notes.md) / [inertia-rewrite.md](docs/sketch/ja/inertia-rewrite.md) へ記録する。
+
 - [x] **Inertia fixture index filter URL persistence evaluation**: fixture galleryのindex filterがhashへ入らずbrowser back/shareで全件表示へ戻る残件を評価する。control hash serializationと衝突しない `#index?q=...` の小さい実装が可能なら実装し、filter stateのURL化による履歴 semanticsを [inertia-prototype-notes.md](docs/sketch/ja/inertia-prototype-notes.md) / [inertia-rewrite.md](docs/sketch/ja/inertia-rewrite.md) へ記録する。
 
 - [x] **Inertia fixture index filter evaluation**: fixture galleryのcomponent variant indexにfilterがない残件を評価する。hash deep linkを壊さずfixture/variant title/descriptionを絞り込める小さい実装が可能なら実装し、variants grid/keyboard navigationなど残るindex差を [inertia-prototype-notes.md](docs/sketch/ja/inertia-prototype-notes.md) / [inertia-rewrite.md](docs/sketch/ja/inertia-rewrite.md) へ記録する。
