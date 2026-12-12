@@ -17,7 +17,7 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
 - [-] **CSS 構造改善ロードマップ**: `docs/sketch/ja/css-improvement.md` に沿って `internal/web/static/app.css` を段階的に整理する。各段階は `tools/visual-diff.sh update` で baseline を作り、変更後に `check` する小さな PR へ分ける。
   - [x] **CSS audit の fixture gap を埋める**: storybook に workspace/auth、pagination 端ページ、markdown editor runtime state などの観測面を足し、coverage が DOM state を見られるようにする。まず coverage matrix のどこを storybook・visual-diff・実ブラウザに分担するかを `css-improvement.md` に沿って固定する。
   - [x] **CSS dead code audit の第一回を実行する**: repo には audit tooling を常設せず、監査時の一時 script/`npx` で rendered HTML inventory、dynamic class family safelist、CDP rule usage、visual-diff を組み合わせる。確実な custom property/selector だけを小さく消し、fixture gap と fallback は削除しない。
-  - [ ] **`@layer` を導入する**: 全 rule を `reset` / `base` / `layout` / `components` / `utilities` / `overrides` に分ける。selector/declaration 変更は避け、unlayered 残留と layer 順を確認する。
+  - [x] **`@layer` を導入する**: 全 rule を `reset` / `base` / `layout` / `components` / `utilities` / `overrides` に分ける。selector/declaration 変更は避け、unlayered 残留と layer 順を確認する。
   - [ ] **状態/fallback を native nesting へ寄せる**: `.label-badge` `.toast` `.copy-btn` `.nav-menu` などで hover/focus/reduced-motion/`@supports` を component 近くに集約する。1〜2 段までに止め、見た目を変えない。
   - [ ] **logical properties と design token を整理する**: stylelint `property-layout-mappings` を参考に component 単位で inline/block direction へ直し、shadow/scrim/badge pill の重複を semantic token または共通部へ寄せる。viewport 固定配置と 1px clip は例外判断し、`prefers-color-scheme` fallback の削除可否もここで評価する。
   - [ ] **CSS invariant test を拡充する**: `TestStaticCSS` に custom property 未定義参照や dynamic class family safelist、layer order などの低コスト invariant を追加する。dead code 検出ではなく regression を防ぐ範囲に留める。

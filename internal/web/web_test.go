@@ -1243,6 +1243,76 @@ func TestUnknownPath404(t *testing.T) {
 	}
 }
 
+type cssTopLevelRule struct {
+	prelude string
+	block   bool
+}
+
+func scanCSSTopLevelRules(css string) []cssTopLevelRule {
+	var rules []cssTopLevelRule
+	var prelude strings.Builder
+	depth := 0
+	var quote byte
+	escaped := false
+	inComment := false
+	for i := 0; i < len(css); i++ {
+		c := css[i]
+		if inComment {
+			if c == '*' && i+1 < len(css) && css[i+1] == '/' {
+				inComment = false
+				i++
+			}
+			continue
+		}
+		if quote != 0 {
+			if escaped {
+				escaped = false
+			} else if c == '\\' {
+				escaped = true
+			} else if c == quote {
+				quote = 0
+			}
+			if depth == 0 {
+				prelude.WriteByte(c)
+			}
+			continue
+		}
+		if c == '/' && i+1 < len(css) && css[i+1] == '*' {
+			inComment = true
+			i++
+			continue
+		}
+		if c == '"' || c == '\'' {
+			quote = c
+			if depth == 0 {
+				prelude.WriteByte(c)
+			}
+			continue
+		}
+		if depth == 0 {
+			switch c {
+			case '{':
+				rules = append(rules, cssTopLevelRule{prelude: strings.TrimSpace(prelude.String()), block: true})
+				prelude.Reset()
+				depth = 1
+			case ';':
+				rules = append(rules, cssTopLevelRule{prelude: strings.TrimSpace(prelude.String())})
+				prelude.Reset()
+			default:
+				prelude.WriteByte(c)
+			}
+			continue
+		}
+		switch c {
+		case '{':
+			depth++
+		case '}':
+			depth--
+		}
+	}
+	return rules
+}
+
 func TestStaticCSS(t *testing.T) {
 	srv, _ := newTestServer(t)
 	resp, err := srv.Client().Get(srv.URL + "/static/app.css")
@@ -1257,6 +1327,31 @@ func TestStaticCSS(t *testing.T) {
 		t.Fatalf("Content-Type = %q, want text/css", ct)
 	}
 	body := getBody(t, resp)
+	rules := scanCSSTopLevelRules(body)
+	wantLayers := []string{"reset", "base", "layout", "components", "utilities", "overrides"}
+	if len(rules) < len(wantLayers)+1 || rules[0].block || rules[0].prelude != "@layer "+strings.Join(wantLayers, ", ") {
+		t.Fatalf("app.css layer declaration/top-level rules = %#v, want one @layer order statement followed only by layer blocks", rules)
+	}
+	seen := map[string]bool{}
+	lastIndex := -1
+	for i, rule := range rules[1:] {
+		name, isLayer := strings.CutPrefix(rule.prelude, "@layer ")
+		index := slices.Index(wantLayers, name)
+		if !rule.block || !isLayer || index < 0 {
+			t.Errorf("top-level rule %d = %#v, want a declared @layer block; unlayered style rules must not remain", i+1, rule)
+			continue
+		}
+		if index < lastIndex {
+			t.Errorf("top-level rule %d = %q, layer blocks must follow the declared layer order", i+1, rule.prelude)
+		}
+		lastIndex = index
+		seen[name] = true
+	}
+	for _, layer := range wantLayers {
+		if !seen[layer] {
+			t.Errorf("app.css has no @layer %s block", layer)
+		}
+	}
 	if !strings.Contains(body, "@view-transition") {
 		t.Error("app.css does not opt in to cross-document view transitions")
 	}

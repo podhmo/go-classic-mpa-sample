@@ -934,3 +934,8 @@ go-spa-sample#23 で修正された SPA 側の comment mutation regression を M
 - **狭幅検証は storybook の `?w=360` ではなく実 viewport を使う**: `?w=360` は preview frame の幅だけなので、`@media (max-width: 40em)`、`@media (pointer: coarse)`、`nav-menu.js` の実挙動を固定できない。visual-diff では代表 story を touch 付き mobile-like な 360x800 viewport で撮り直す。
 - **全 story を狭幅化しない**: 撮影時間と baseline noise を抑えるため、container query/filter のある issue list、detail actions/back-to-top、form control、diff overflow を代表する4 storyだけを対象にする。responsive nav は全 page 共通なので close/open の State shot だけ追加する。
 - **目的は cascade 構造変更の安全網**: `@layer` 移行では media query 内 rule の見かけ上の優先順位が変わりやすい。dead code audit のような ad-hoc coverage ではなく、継続的な見た目比較側で狭幅差分を拾う。
+
+## app.css を cascade layers へ分ける（2026-12-13、css-improvement `@layer` 対応）
+
+- **layer 順は `reset, base, layout, components, utilities, overrides` で固定する**: design token・element base は `base`、site chrome/container は `layout`、再利用 UI は `components`、例外的な page/context 調整と viewport/pointer による上書きは `overrides` に置く。`TestStaticCSS` が宣言順と unlayered style rule 残留を検査する。
+- **rule の分類は見た目を変えない cascade を優先する**: `.nav-menu-summary` は header layout の一部だが、同要素の `.btn` 由来 `display: inline-block` を広幅では打ち消す必要があるため nav menu 一式を `components` に置く。layer 名だけの抽象分類より、既存の勝敗関係を保つことを優先する。
