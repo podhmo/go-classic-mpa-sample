@@ -12,6 +12,8 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
 
 ## To Be Implemented
 
+- [x] **Inertia fixture network/HTTP failure correlation evaluation**: fixture action logは`inertia:networkError`/`inertia:httpException` detailにvisit idがないためfailure kindをexact相関しない残件がある。coreのevent→finish orderingを読み、document event順序によるcurrent-core限界つき相関が小さく実装できるか評価する。dev endpointへnetwork error/HTTP 500 kindを足し、programmatic overlapで成功・validation errorと混ぜた実ブラウザ確認ができたら実装し、cancelable event抑止・ordering依存・framework internal detail依存の境界を [inertia-prototype-notes.md](docs/sketch/ja/inertia-prototype-notes.md) / [inertia-rewrite.md](docs/sketch/ja/inertia-rewrite.md) へ記録する。
+
 - [x] **Inertia fixture programmatic visit correlation evaluation**: fixture galleryのautomatic action correlationはDOM submit captureを通るformだけを記録し、`router.post`などprogrammatic Inertia visitはvisit idを持っていてもsubmit entry自体が作られない残件を評価する。`inertia:before` detailのmethod/urlからunattributed submit entryを補う小さい実装が可能ならprogrammatic overlapping fixtureとともに実装し、initiating component/callbackを特定できない限界を [inertia-prototype-notes.md](docs/sketch/ja/inertia-prototype-notes.md) / [inertia-rewrite.md](docs/sketch/ja/inertia-rewrite.md) へ記録する。
 
 - [x] **Inertia fixture redirect protocol fidelity evaluation**: processing fixtureのdev endpointがPOSTに対して直接200 Inertia responseを返し、server validation logic/redirect/sessionをfixture外としている残件を評価する。dev-onlyなin-memory result token付き303 redirectへ変えても小さいなら実装し、real session/cookie/old inputまで再現しない境界を [inertia-prototype-notes.md](docs/sketch/ja/inertia-prototype-notes.md) / [inertia-rewrite.md](docs/sketch/ja/inertia-rewrite.md) へ記録する。
