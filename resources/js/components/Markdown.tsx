@@ -63,6 +63,44 @@ const issueReferences = (issueURLTemplate: string): MarkdownExtension => ({
     },
 });
 
+const namedEntityCharacters = new Map([
+    ['amp', '&'],
+    ['AMP', '&'],
+    ['lt', '<'],
+    ['LT', '<'],
+    ['gt', '>'],
+    ['GT', '>'],
+    ['quot', '"'],
+    ['QUOT', '"'],
+    ['apos', "'"],
+]);
+
+function parseEntityReference({ source, index }: InlineParseContext): InlineParseResult | undefined {
+    if (source[index] !== '&') return undefined;
+    const rest = source.slice(index, index + 34);
+    const numeric = /^&#([0-9]{1,7});/.exec(rest) ?? /^&#[xX]([0-9A-Fa-f]{1,6});/.exec(rest);
+    if (numeric) {
+        const radix = numeric[0][2].toLowerCase() === 'x' ? 16 : 10;
+        const codePoint = Number.parseInt(numeric[1], radix);
+        const valid = codePoint !== 0 && codePoint <= 0x10ffff && !(codePoint >= 0xd800 && codePoint <= 0xdfff);
+        return {
+            length: numeric[0].length,
+            node: { type: 'text', value: String.fromCodePoint(valid ? codePoint : 0xfffd) },
+        };
+    }
+    const named = /^&([A-Za-z0-9]+);/.exec(rest);
+    const value = named ? namedEntityCharacters.get(named[1]) : undefined;
+    if (!named || value === undefined) return undefined;
+    return { length: named[0].length, node: { type: 'text', value } };
+}
+
+// This intentionally covers the small escaping-oriented named set plus numeric
+// references, not the full HTML5 entity table.
+const entityReferences: MarkdownExtension = {
+    name: 'entity-references',
+    inlineParser: { markers: '&', parse: parseEntityReference },
+};
+
 const htmlBlockTags = new Set([
     'address',
     'article',
@@ -652,6 +690,7 @@ export function IssueMarkdown({ source, issueURLTemplate }: { source: string; is
             schemeAutolinks,
             issueReferences(issueURLTemplate),
             looseAutolinks,
+            entityReferences,
             omitRawHtml,
             hardwraps,
         ],

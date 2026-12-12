@@ -50,6 +50,23 @@ it('matches goldmark autolink trailing punctuation and entity rules', async () =
     expect(document.querySelector('.markdown-body')?.textContent).toContain('&hl;');
 });
 
+it('decodes core entity references without reprocessing escaped ampersands', async () => {
+    await renderMarkdown('&amp; &lt; &gt; &quot; &apos; &#38; &#x26;\n\n**bold &amp;**\n\n\\&amp; \\\\&amp;');
+
+    const paragraphs = [...document.querySelectorAll<HTMLParagraphElement>('.markdown-body p')];
+    expect(paragraphs[0].textContent).toBe('& < > " \' & &');
+    expect(paragraphs[1].querySelector('strong')?.textContent).toBe('bold &');
+    expect(paragraphs[2].textContent).toBe('&amp; \\&');
+});
+
+it('decodes entity text exposed after autolink trimming', async () => {
+    await renderMarkdown('(https://example.com/a&amp;)');
+
+    const link = document.querySelector<HTMLAnchorElement>('a');
+    expect(link?.textContent).toBe('https://example.com/a');
+    expect(document.querySelector('.markdown-body')?.textContent).toBe('(https://example.com/a&)');
+});
+
 it('matches goldmark scheme autolink edge cases', async () => {
     await renderMarkdown("__http://test.com/~__\n\nftp://foo.bar.baz.\n\nhttps://github.com/sunday's");
 
