@@ -36,17 +36,58 @@ function writeInertiaFixturePage(
     );
 }
 
+type InertiaFixtureResult = {
+    errors: Record<string, string>;
+};
+
+const inertiaFixtureResults = new Map<string, InertiaFixtureResult>();
+let nextInertiaFixtureResultID = 1;
+
+function rememberInertiaFixtureResult(errors: Record<string, string>) {
+    const id = String(nextInertiaFixtureResultID++);
+    inertiaFixtureResults.set(id, { errors });
+    if (inertiaFixtureResults.size > 32) {
+        const oldest = inertiaFixtureResults.keys().next();
+        if (!oldest.done) inertiaFixtureResults.delete(oldest.value);
+    }
+    return id;
+}
+
 function inertiaFixtureServer(): Plugin {
     return {
         name: 'inertia-fixture-server',
         apply: 'serve',
         configureServer(server) {
             server.middlewares.use((req, res, next) => {
-                if (!req.url || req.method !== 'POST') {
+                if (!req.url) {
                     next();
                     return;
                 }
                 const url = new URL(req.url, 'http://localhost');
+                if (
+                    req.method === 'GET' &&
+                    url.pathname === '/fixtures.html' &&
+                    url.searchParams.has('fixture-result')
+                ) {
+                    if (req.headers['x-inertia'] !== 'true') {
+                        next();
+                        return;
+                    }
+                    const id = url.searchParams.get('fixture-result') ?? '';
+                    const result = inertiaFixtureResults.get(id);
+                    if (!result) {
+                        res.statusCode = 404;
+                        res.end('fixture result expired');
+                        return;
+                    }
+                    inertiaFixtureResults.delete(id);
+                    writeInertiaFixturePage(res, result.errors);
+                    return;
+                }
+                if (req.method !== 'POST') {
+                    next();
+                    return;
+                }
                 if (url.pathname === '/fixtures.html' && url.searchParams.has('fixture-delete')) {
                     writeInertiaFixturePage(res, {}, { preserveFragment: true });
                     return;
@@ -61,7 +102,10 @@ function inertiaFixtureServer(): Plugin {
                 const delay = Number.isFinite(parsedDelay) ? Math.min(Math.max(parsedDelay, 0), 5_000) : 900;
                 setTimeout(() => {
                     const errors: Record<string, string> = outcome === 'error' ? { body: 'Body is required.' } : {};
-                    writeInertiaFixturePage(res, errors);
+                    const id = rememberInertiaFixtureResult(errors);
+                    res.statusCode = 303;
+                    res.setHeader('location', `/fixtures.html?fixture-result=${id}`);
+                    res.end();
                 }, delay);
             });
         },
