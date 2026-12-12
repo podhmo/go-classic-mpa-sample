@@ -12,6 +12,8 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
 
 ## To Be Implemented
 
+- [ ] **Inertia HTML block unrecognized construct evaluation**: markdown HTML block残件のうち、unterminated comment/script/processing instruction/declaration/CDATAなどparserがnode化しないconstructについてgoldmarkとReact rendererの差をtargeted corpusで評価する。parser情報がある小さいcaseだけ実装し、限界を [inertia-prototype-notes.md](docs/sketch/ja/inertia-prototype-notes.md) / [inertia-rewrite.md](docs/sketch/ja/inertia-rewrite.md) へ記録する。
+
 - [x] **Inertia entity attribute decoding evaluation**: autolink/entity残差分のうち、link destinationとimage alt text内のentity referenceがgoldmarkとReact rendererでどう違うかをtargeted corpusで評価する。小さく安全に埋められる場合だけ代表caseを実装し、parser情報やsanitizer境界による残件を [inertia-prototype-notes.md](docs/sketch/ja/inertia-prototype-notes.md) / [inertia-rewrite.md](docs/sketch/ja/inertia-rewrite.md) へ記録する。
 
 - [x] **Inertia SSE causation metadata evaluation**: status mutation dedupの2秒window heuristicを、SSE change eventのactor/session/causation metadataで置き換えられるか評価する。server mutation・zatu CLI・複数tabの意味を壊さない小さい実装が可能なら実装し、無理なら必要なevent/model境界を [inertia-prototype-notes.md](docs/sketch/ja/inertia-prototype-notes.md) / [inertia-rewrite.md](docs/sketch/ja/inertia-rewrite.md) へ記録する。
