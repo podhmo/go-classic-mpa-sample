@@ -12,6 +12,8 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
 
 ## To Be Implemented
 
+- [ ] **Inertia dangerous image DOM parity evaluation**: dangerous image URLがneutralizeされた時、goldmarkの `<img src="" ...>` とReactの `src`なしDOM差を評価する。安全かつ小さい場合だけparityへ寄せ、browser挙動と残る意図差を [inertia-prototype-notes.md](docs/sketch/ja/inertia-prototype-notes.md) / [inertia-rewrite.md](docs/sketch/ja/inertia-rewrite.md) へ記録する。
+
 - [x] **Inertia FS-backed Vite deployment evaluation**: single binary復帰に必要なframework upstreamのFS-backed Vite manifest/tag/version resolutionを、go.laravel.com v0.3.0の `vite` / `routing.Assets` / static serving実装から評価する。repo-local adapterを作らずにupstreamへ返すべき設計境界と未解決点を [inertia-prototype-notes.md](docs/sketch/ja/inertia-prototype-notes.md) / [inertia-rewrite.md](docs/sketch/ja/inertia-rewrite.md) へ記録する。
 
 - [x] **Inertia status notification deduplication evaluation**: issue close/reopenで自分のmutationによるvisual toastとSSE partial reloadのnon-visual announcementが近接する粗さを評価する。小さく安全な場合だけ自分のstatus mutation echoを抑制し、外部更新のannouncementを殺しすぎない限界を [inertia-prototype-notes.md](docs/sketch/ja/inertia-prototype-notes.md) / [inertia-rewrite.md](docs/sketch/ja/inertia-rewrite.md) へ記録する。
