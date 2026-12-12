@@ -43,9 +43,10 @@ export type InvalidationDecision = {
     disconnect?: boolean;
 };
 
-export type InvalidationChange = {
+export type InvalidationChange<T> = {
     message: string;
-    snapshot: () => unknown;
+    snapshot: () => T;
+    messageForChange?: (before: T, after: T) => string | undefined;
 };
 
 function stableSnapshot(value: unknown): string {
@@ -61,11 +62,11 @@ function stableSnapshot(value: unknown): string {
     });
 }
 
-export function useEventSourceInvalidation(
+export function useEventSourceInvalidation<T>(
     eventsUrl: string,
     only: string[],
     decide?: (event: MessageEvent) => InvalidationDecision | undefined,
-    change?: InvalidationChange,
+    change?: InvalidationChange<T>,
 ) {
     const onlyKey = only.join('\n');
     const decideRef = useRef(decide);
@@ -84,6 +85,7 @@ export function useEventSourceInvalidation(
         let queued: ReturnType<typeof setTimeout> | undefined;
         let pendingAnnouncement: string | undefined;
         let pendingChangeMessage: string | undefined;
+        let pendingChangeValue: T | undefined;
         let pendingChangeSnapshot: string | undefined;
         let lost = false;
         const invalidate = () => {
@@ -92,7 +94,8 @@ export function useEventSourceInvalidation(
                 const changeConfig = changeRef.current;
                 if (changeConfig) {
                     pendingChangeMessage = changeConfig.message;
-                    pendingChangeSnapshot = stableSnapshot(changeConfig.snapshot());
+                    pendingChangeValue = changeConfig.snapshot();
+                    pendingChangeSnapshot = stableSnapshot(pendingChangeValue);
                 }
                 router.reload({
                     only: onlyKey.split('\n'),
@@ -101,18 +104,23 @@ export function useEventSourceInvalidation(
                             announce(pendingAnnouncement);
                         } else {
                             const currentChange = changeRef.current;
-                            if (
-                                currentChange &&
-                                pendingChangeSnapshot !== undefined &&
-                                stableSnapshot(currentChange.snapshot()) !== pendingChangeSnapshot
-                            ) {
-                                announce(pendingChangeMessage ?? currentChange.message);
+                            if (currentChange && pendingChangeSnapshot !== undefined) {
+                                const afterValue = currentChange.snapshot();
+                                if (stableSnapshot(afterValue) !== pendingChangeSnapshot) {
+                                    announce(
+                                        (pendingChangeValue !== undefined &&
+                                            currentChange.messageForChange?.(pendingChangeValue, afterValue)) ||
+                                            pendingChangeMessage ||
+                                            currentChange.message,
+                                    );
+                                }
                             }
                         }
                     },
                     onFinish: () => {
                         pendingAnnouncement = undefined;
                         pendingChangeMessage = undefined;
+                        pendingChangeValue = undefined;
                         pendingChangeSnapshot = undefined;
                     },
                 });

@@ -278,6 +278,13 @@ export default function Show({ workspace, issue, comments, hideReasons, nouns, u
         {
             message: issueUpdatedMessage,
             snapshot: () => ({ issue, comments }),
+            messageForChange: (before, after) => {
+                const beforeCommentIDs = new Set(before.comments.map((comment) => comment.id));
+                if (after.comments.some((comment) => !beforeCommentIDs.has(comment.id))) {
+                    return text(messages, 'JSNewComment');
+                }
+                return undefined;
+            },
         },
     );
 
