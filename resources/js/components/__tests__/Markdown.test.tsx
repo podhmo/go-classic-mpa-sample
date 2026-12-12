@@ -204,7 +204,8 @@ it('neutralizes dangerous link schemes with goldmark-like empty link nodes', asy
         ['y', ''],
     ]);
     const image = document.querySelector<HTMLImageElement>('img');
-    expect(image?.getAttribute('src')).toBeNull();
+    expect(image?.hasAttribute('src')).toBe(true);
+    expect(image?.getAttribute('src')).toBe('');
     expect(image?.getAttribute('alt')).toBe('alt');
     expect(document.documentElement.innerHTML).not.toContain('javascript:alert');
     expect(document.documentElement.innerHTML).not.toContain('zatudan-neutralized-dangerous-url');

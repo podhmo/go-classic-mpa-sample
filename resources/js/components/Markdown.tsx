@@ -679,7 +679,20 @@ const components = {
         return <a {...props} href={href} />;
     },
     img(props) {
-        return <img {...props} src={neutralizedURL(props.src)} />;
+        const src = neutralizedURL(props.src);
+        if (src !== '') return <img {...props} src={src} />;
+        // React deliberately drops an empty img src prop. Goldmark keeps the
+        // empty attribute for a neutralized dangerous URL, so restore it
+        // outside the VDOM in this CSR-only renderer.
+        return (
+            <img
+                {...props}
+                src={undefined}
+                ref={(element) => {
+                    element?.setAttribute('src', '');
+                }}
+            />
+        );
     },
 } satisfies MarkdownComponents;
 
