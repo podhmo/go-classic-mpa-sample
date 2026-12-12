@@ -4,7 +4,7 @@
 
 ## 結論を先に
 
-1. **現時点で「明らかに dead」と断定できる class selector は見つからなかった**。前回 `--danger-hover` 系は除去済みで、custom property 側にも未参照の定義は見えない。静的 render に出ない 9 class も、JS state・pagination edge・operation 後の状態として説明できる。
+1. 調査時点では「明らかに dead」と断定できる class selector は見つからなかった。fixture gap を埋めた後の第一回 audit では、現行 markup/JS では発生し得ない `fieldset.field:has(:is(:user-invalid, [aria-invalid="true"]))` だけを削除した。custom property 側に未参照の定義はない。
 2. ただし CSS は **約 55KB / 2,342 行 / 309 style rules / 349 selectors / 1,046 declarations** に育っている。`@layer` がなく、component・状態・media query・fallback がファイル末尾に追記型で混ざり始めている。削除より先に、**cascade layers + native nesting による局所化**を入れる価値が高い。
 3. dead code 判定は coverage 単体でやらない。**「rendered HTML の静的在庫」「動的 class family の safelist」「CDP rule usage の union」「visual-diff」**の 4 点セットにする。coverage は削除の証明ではなく、fixture gap と検証盲点を見つける装置。
 4. `@scope` は donut scope / scope proximity に魅力があるが、Baseline 2026 newly available で、2026-12 時点ではまだ widely available ではない。2026-12-12 の support policy では **Baseline newly available の機能は採用しない**ことになった。まず `@layer`（2022 以降 widely available）と CSS nesting（2023-12 cross-browser、2026 時点で widely available）を使い、`@scope` は他の CSS 改善完了後に再調査する。
@@ -61,11 +61,21 @@ storybook が返す rendered HTML 側で見ると、CSS 側に selector がな�
 - `markdown-preview*`, `markdown-tab*` は markdown editor JS が生成する。
 - `toast*` は toast.js が生成する。visual-diff は `toast()` を直接起動してこの穴を埋めている。
 
-なお現状の storybook には workspace 管理画面と auth form の story がない。raw template 上の `workspace-*`, `auth-form`, `auth-switch` はこの棚卸しではカバーできていない。これは dead code ではなく fixture gap である。
+なお調査時点の storybook には workspace 管理画面と auth form の story がなかった。raw template 上の `workspace-*`, `auth-form`, `auth-switch` はこの棚卸しではカバーできていなかった。これは dead code ではなく fixture gap だった。
 
 **含意**: 今の CSS に大きな死骸があるというより、「fixture/state coverage が薄い場所」と「無スタイルの semantic class の扱い」が未定なことが主要課題。
 
 この調査に続く fixture gap 対応では、`StoryWorkspaceList` / `StoryWorkspaceFormErrors` / `StoryAuthLogin` / `StoryAuthRegisterErrors` / `StoryIssueListPagedFirst` / `StoryIssueListPagedLast` / `StoryIssueFormMarkdownEditor` を追加した。したがって inventory を再実行するときは、workspace/auth form と pagination 端ページの `btn-disabled` は static render 側で観測できる。markdown editor の visible/empty preview は静的 HTML を偽造せず、visual-diff の `StateMarkdownPreview` / `StateMarkdownPreviewEmpty` で観測する。
+
+## 第一回 audit 実行結果（2026-12-12）
+
+fixture gap 対応後の 65 story を対象に、監査時だけの一時 script で rendered HTML inventory、custom property graph、CDP `CSS.startRuleUsageTracking` を実行し、変更前後で `tools/visual-diff.sh update all` / `check all` を走らせた。raw JSON・ screenshot・一時 script は repo に残さない。
+
+- **rendered HTML inventory**: CSS 側 138 class のうち static render に出ないのは `comment-new`, `markdown-preview`, `markdown-preview-empty`, `markdown-tab`, `markdown-tabs`, `toast`, `toast-close`, `toast-message` の 8 個だけだった。全部 JS runtime state family なので safelist 扱いで削除しない。pagination 端ページの `btn-disabled`、workspace/auth form は fixture gap 解消済みで観測できた。
+- **custom property**: 定義 74 個はすべて通常 property から直接または transitive に参照されていた。CSS 内未定義の `--label-color` / `--toast-lift` は template/JS からの外部入力なので dead ではない。削除対象なし。
+- **CDP rule usage**: 削除前の 309 style rules のうち 273 rules を、desktop light pass、narrow+dark+reduced-motion+no-hover+coarse-pointer pass、主要 interaction（dialog/copy/toast/markdown preview/details/focus/scroll）で観測した。残りは今回削除した fieldset ruleを除き、pseudo-state、SSE/POST runtime state、`@supports not` fallback、view-transition pseudo、environment media、browser coverage が弱い pseudo-element に分類できる。coverage 未到達だけを理由には削除しない。
+- **削除**: `fieldset.field:has(:is(:user-invalid, [aria-invalid="true"]))`。現行の `<fieldset>` は issue/discussion の optional label checkbox と pull merge method radio だけで、server-rendered `aria-invalid="true"` はなく、constraint validation が発生する `required` / `pattern` なども持たない。merge method radio は最初から1つ checked なので、form-errors.js 経由の client-side `aria-invalid="true"` も発生しない。
+- **判断保留**: CSS を持たない semantic/structure class（`diff-ctx`, `reply-collapsed`, form/label/workspace 系）の扱いは dead code ではなく別タスクの分類対象。grouped selector の片側だけの生死や `.nav-menu .site-nav .inline-form` のような重複 override は rule coverage では証明できないので、今回は残し、layer 化後の重複統合で扱う。
 
 ## dead code の認識方法
 
