@@ -946,3 +946,9 @@ go-spa-sample#23 で修正された SPA 側の comment mutation regression を M
 - **selector の意味を保つことを nesting の深さより優先する**: `.copy-btn[data-copied] + .copy-tip` は `.copy-btn` 内へ入れると descendant 解釈を避けにくいため、`.copy-tip` 側で `.copy-btn[data-copied] + &` と書き、隣接 sibling の意味を保つ。同様に narrow nav の `.nav-menu-summary` は `.nav-menu` 内へ入れず、`.nav-menu .nav-menu-summary` への意味拡大を避ける。
 - **tab underline の `@supports` は active anchor と underline pseudo に分ける**: `.tab-active` 側と `.tabs::before` 側で同じ条件を繰り返すが、両方とも anchor positioning 非対応時は `.tab-active` の border fallback が残る既存意味を維持する。fallback 判定を共通化する新しい custom property や additional class は導入しない。
 - **nested `@starting-style` / `@container` は component rule の内側に置く**: toast entry/exit と back-to-top scroll-state query をそれぞれ `.toast` / `.back-to-top` に近づける。未対応 browser で必要な fallback コメントと `prefers-reduced-motion` の `no-preference` / `reduce` 区別は残し、統合しない。
+
+## 残りの状態 rule を native nesting へ寄せる（2026-12-13、css-improvement 対応）
+
+- **対象は限定リストの hover/focus/details state に絞る**: `.site-title` `.site-nav` `.issue-row` `.issue-title` `.comment-action` `.comment-hidden-body` `.reply-details` `.diff .line-no` を component の近くへ寄せる。base link、`.btn` 全般、`.comment-permalink`、form error、`.markdown-tabs` は既存 TODO の別 scope のまま残す。
+- **modifier は親 class へ無理に畳み込まない**: `.comment-action-danger:hover` を `.comment-action` 内へ入れると selector の意味か specificity が変わるため、modifier 側の小さな rule として hover だけ nesting する。結合子をまたぐ selector では、native nesting 展開時に現れる単一引数 `:is()` は元 selector と同じ対象・specificity を持つ表現として扱い、意味変更とみなさない。
+- **layout responsive rule は既存 layer に残す**: narrow viewport の `.nav-menu .site-nav` override は今回の hover/focus 集約対象ではないため `overrides` layer に残し、layer 間移動はしない。
