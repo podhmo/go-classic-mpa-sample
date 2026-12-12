@@ -2243,4 +2243,4 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 ## browser mutation echo correlationはchanges.causeへ置く（2026-12-12）
 
 - PR #171のissue status mutationでは、browser formが生成するopaque `cause` tokenをhidden inputで受け、production write transaction内のdetail/list change rowsへnullable `changes.cause`として保存する。cross-process watcherはrowを読んでSSE JSONへそのまま返すので、browserは自分のechoだけをexact token一致で識別でき、時間window heuristicを使わない。tokenはactor identityやauthenticationではなく、同一browser tab内のannouncement dedup専用のcorrelation metadataである。
-- classic comparison storeとzatu/API callerには`cause`を要求しない。causeなしeventはexternal mutationとして扱い、issue status以外のmutation typeへも今回は広げない。将来actor/session attributionが必要になった場合は、このnonce列を認証済みidentityや監査metadataへ流用せず、別のserver-side attribution modelとして設計する。
+- classic comparison storeとzatu/API callerには`cause`を要求しない。causeなしeventはexternal mutationとして扱い、issue status以外のmutation typeへも今回は広げない。同時可視な別windowはtokenを持たないexternal viewとしてannounceし、hidden tabはSSE切断後のforeground resyncでsilentに最新化する。将来actor/session attributionが必要になった場合は、このnonce列を認証済みidentityや監査metadataへ流用せず、別のserver-side attribution modelとして設計する。
