@@ -12,7 +12,7 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
 
 ## To Be Implemented
 
-- [ ] **Inertia fixture typed props control evaluation**: dev-only fixture galleryのfree-form text controlをboolean/select/numberなどのtyped controlへ広げられるか評価する。Storybook props controlsの最小代替として実害がある小さい範囲だけ実装し、型連携やshare serializationがない限界を [inertia-prototype-notes.md](docs/sketch/ja/inertia-prototype-notes.md) / [inertia-rewrite.md](docs/sketch/ja/inertia-rewrite.md) へ記録する。
+- [x] **Inertia fixture typed props control evaluation**: dev-only fixture galleryのfree-form text controlをboolean/select/numberなどのtyped controlへ広げられるか評価する。Storybook props controlsの最小代替として実害がある小さい範囲だけ実装し、型連携やshare serializationがない限界を [inertia-prototype-notes.md](docs/sketch/ja/inertia-prototype-notes.md) / [inertia-rewrite.md](docs/sketch/ja/inertia-rewrite.md) へ記録する。
 
 - [x] **Inertia autolink residual parity evaluation**: goldmark inventoryで残るentity decodingとunderscore emphasis内emailのparser-order差について、targeted corpusで実害と修正costを評価する。小さく安全に埋められる差分だけcomponent testとcustom parserへ反映し、残す判断を [inertia-prototype-notes.md](docs/sketch/ja/inertia-prototype-notes.md) / [inertia-rewrite.md](docs/sketch/ja/inertia-rewrite.md) へ記録する。
 
