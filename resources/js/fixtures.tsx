@@ -410,12 +410,91 @@ const fixtures: Fixture[] = [
     },
 ];
 
-function fixtureLocationFromHash() {
-    const [fixtureID, variantID] = window.location.hash.replace(/^#/, '').split('/');
-    return { fixtureID: fixtureID || 'index', variantID: variantID || '' };
+type FixtureLocation = {
+    controlQuery: string;
+    fixtureID: string;
+    variantID: string;
+};
+
+function fixtureLocationFromHash(): FixtureLocation {
+    const [path = '', controlQuery = ''] = window.location.hash.replace(/^#/, '').split('?');
+    const [fixtureID, variantID] = path.split('/');
+    return { controlQuery, fixtureID: fixtureID || 'index', variantID: variantID || '' };
 }
 
-function FixtureIndex() {
+function parseControlValues(query: string, controls: FixtureControl[] | undefined): FixtureControlValues {
+    const values: FixtureControlValues = {};
+    if (!controls) return values;
+    const params = new URLSearchParams(query);
+    for (const control of controls) {
+        const raw = params.get(control.id);
+        if (raw === null) continue;
+        if (control.type === 'boolean') {
+            if (raw === 'true' || raw === 'false') values[control.id] = raw === 'true';
+            continue;
+        }
+        if (control.type === 'number') {
+            if (raw === '') {
+                values[control.id] = '';
+                continue;
+            }
+            const value = Number(raw);
+            if (Number.isFinite(value)) values[control.id] = value;
+            continue;
+        }
+        if (control.type === 'select' && !control.options.some((option) => option.value === raw)) continue;
+        values[control.id] = raw;
+    }
+    return values;
+}
+
+function controlValuesFromLocation(location: FixtureLocation) {
+    const fixture = fixtures.find((item) => item.id === location.fixtureID);
+    if (!fixture) return null;
+    const variant = fixture.variants.find((item) => item.id === location.variantID) ?? fixture.variants[0];
+    return {
+        key: `${fixture.id}:${variant.id}`,
+        values: parseControlValues(location.controlQuery, variant.controls),
+    };
+}
+
+function controlValuesWithDefaults(
+    controls: FixtureControl[] | undefined,
+    storedValues: FixtureControlValues | undefined,
+) {
+    const values: FixtureControlValues = {};
+    for (const control of controls ?? []) {
+        values[control.id] = control.defaultValue;
+    }
+    return { ...values, ...storedValues };
+}
+
+function controlValueIsDefault(control: FixtureControl, value: FixtureControlValue | undefined) {
+    return (value ?? control.defaultValue) === control.defaultValue;
+}
+
+function hasControlOverrides(values: FixtureControlValues, controls: FixtureControl[] | undefined) {
+    return Boolean(controls?.some((control) => !controlValueIsDefault(control, values[control.id])));
+}
+
+function fixtureHash(
+    fixtureID: string,
+    variantID: string,
+    controls: FixtureControl[] | undefined,
+    values: FixtureControlValues,
+) {
+    const params = new URLSearchParams();
+    for (const control of controls ?? []) {
+        const value = values[control.id] ?? control.defaultValue;
+        if (controlValueIsDefault(control, value)) continue;
+        if (control.type === 'select' && !control.options.some((option) => option.value === value)) continue;
+        params.set(control.id, String(value));
+    }
+    const query = params.toString();
+    return `#${fixtureID}/${variantID}${query ? `?${query}` : ''}`;
+}
+
+function FixtureIndex({ hrefFor }: { hrefFor: (fixtureID: string, variantID?: string) => string }) {
     return (
         <>
             <h1>Fixture index</h1>
@@ -427,14 +506,14 @@ function FixtureIndex() {
                 {fixtures.map((fixture) => (
                     <section className="fixture-index-group" key={fixture.id}>
                         <h2>
-                            <a href={`#${fixture.id}`}>{fixture.title}</a>
+                            <a href={hrefFor(fixture.id)}>{fixture.title}</a>
                         </h2>
                         <p>{fixture.description}</p>
                         <ul>
                             {fixture.variants.map((variant) => (
                                 <li key={variant.id}>
                                     <a
-                                        href={`#${fixture.id}/${variant.id}`}
+                                        href={hrefFor(fixture.id, variant.id)}
                                         aria-label={`${variant.title} in ${fixture.title}`}
                                     >
                                         {variant.title}
@@ -459,10 +538,20 @@ type FixtureAction = {
 export function FixtureGallery() {
     const [location, setLocation] = useState(fixtureLocationFromHash);
     const [actions, setActions] = useState<FixtureAction[]>([]);
-    const [controlValues, setControlValues] = useState<Record<string, FixtureControlValues>>({});
+    const [controlValues, setControlValues] = useState<Record<string, FixtureControlValues>>(() => {
+        const shared = controlValuesFromLocation(fixtureLocationFromHash());
+        return shared ? { [shared.key]: shared.values } : {};
+    });
     const nextActionID = useRef(1);
     useEffect(() => {
-        const onHashChange = () => setLocation(fixtureLocationFromHash());
+        const onHashChange = () => {
+            const nextLocation = fixtureLocationFromHash();
+            setLocation(nextLocation);
+            const shared = controlValuesFromLocation(nextLocation);
+            if (shared) {
+                setControlValues((current) => ({ ...current, [shared.key]: shared.values }));
+            }
+        };
         window.addEventListener('hashchange', onHashChange);
         return () => window.removeEventListener('hashchange', onHashChange);
     }, []);
@@ -472,17 +561,34 @@ export function FixtureGallery() {
     const fixture = matchedFixture ?? fixtures[0];
     const variant = fixture.variants.find((item) => item.id === location.variantID) ?? fixture.variants[0];
     const variantKey = `${fixture.id}:${variant.id}`;
-    const defaultControlValues: FixtureControlValues = {};
-    for (const control of variant.controls ?? []) {
-        defaultControlValues[control.id] = control.defaultValue;
-    }
-    const values = { ...defaultControlValues, ...controlValues[variantKey] };
+    const values = controlValuesWithDefaults(variant.controls, controlValues[variantKey]);
     const setControlValue = (id: string, value: FixtureControlValue) => {
         setControlValues((current) => ({
             ...current,
             [variantKey]: { ...current[variantKey], [id]: value },
         }));
     };
+    const controlsHaveOverrides = hasControlOverrides(values, variant.controls);
+    const resetControls = () => {
+        setControlValues((current) => ({ ...current, [variantKey]: {} }));
+    };
+    const shareHash = fixtureHash(fixture.id, variant.id, variant.controls, values);
+    const fixtureHref = (fixtureID: string, variantID = '') => {
+        const targetFixture = fixtures.find((item) => item.id === fixtureID);
+        if (!targetFixture) return '#index';
+        const targetVariant = targetFixture.variants.find((item) => item.id === variantID) ?? targetFixture.variants[0];
+        const targetKey = `${targetFixture.id}:${targetVariant.id}`;
+        return fixtureHash(
+            targetFixture.id,
+            targetVariant.id,
+            targetVariant.controls,
+            controlValuesWithDefaults(targetVariant.controls, controlValues[targetKey]),
+        );
+    };
+    useEffect(() => {
+        if (showingIndex || window.location.hash === shareHash) return;
+        window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}${shareHash}`);
+    }, [shareHash, showingIndex]);
 
     const logSubmit = (event: FormEvent<HTMLElement>) => {
         if (!(event.target instanceof HTMLFormElement)) return;
@@ -513,7 +619,7 @@ export function FixtureGallery() {
                     {fixtures.map((item) => (
                         <li key={item.id}>
                             <a
-                                href={`#${item.id}`}
+                                href={fixtureHref(item.id)}
                                 aria-current={!showingIndex && item.id === fixture.id ? 'page' : undefined}
                             >
                                 {item.title}
@@ -524,7 +630,7 @@ export function FixtureGallery() {
             </nav>
             <main className="fixture-main">
                 {showingIndex ? (
-                    <FixtureIndex />
+                    <FixtureIndex hrefFor={fixtureHref} />
                 ) : (
                     <>
                         <h1>{fixture.title}</h1>
@@ -532,7 +638,7 @@ export function FixtureGallery() {
                         <nav className="fixture-variant-nav" aria-label={`${fixture.title} variants`}>
                             {fixture.variants.map((item) => (
                                 <a
-                                    href={`#${fixture.id}/${item.id}`}
+                                    href={fixtureHref(fixture.id, item.id)}
                                     aria-current={item.id === variant.id ? 'page' : undefined}
                                     key={item.id}
                                 >
@@ -555,7 +661,17 @@ export function FixtureGallery() {
                                 aria-labelledby="fixture-controls-title"
                                 onSubmit={(event) => event.preventDefault()}
                             >
-                                <h3 id="fixture-controls-title">Props</h3>
+                                <div className="fixture-controls-header">
+                                    <h3 id="fixture-controls-title">Props</h3>
+                                    <button
+                                        type="button"
+                                        className="btn"
+                                        onClick={resetControls}
+                                        disabled={!controlsHaveOverrides}
+                                    >
+                                        Reset
+                                    </button>
+                                </div>
                                 {variant.controls.map((control) => {
                                     const controlID = `fixture-control-${fixture.id}-${variant.id}-${control.id}`;
                                     if (control.type === 'boolean') {

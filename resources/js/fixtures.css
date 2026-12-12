@@ -166,8 +166,16 @@
     border-radius: var(--radius-lg);
 }
 
+.fixture-controls-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 8px;
+}
+
 .fixture-controls h3 {
-    margin: 0 0 8px;
+    margin: 0;
     font-size: 0.95rem;
 }
 
