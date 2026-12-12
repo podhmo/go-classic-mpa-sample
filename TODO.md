@@ -12,6 +12,8 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
 
 ## To Be Implemented
 
+- [x] **Inertia fixture form-initiated cancel evaluation**: explicit cancelはprogrammatic `router.post`で検証したが、form起因のnatural cancel fixtureはまだない。`<Form>`の`onCancelToken`を使い、DOM submit captureを通るslow success formとtype=buttonのcancel controlを追加して、cancelled outcomeが実fixture/variant attribution付きで記録され、success/networkError duplicateがないことを実ブラウザで確認する。`<Form>`側にcancel APIがあるか、ref imperative handleが必要かも併せて記録する。
+
 - [x] **Inertia fixture cancelled outcome evaluation**: fixture action logは`inertia:finish` detailの`cancelled` flagを読む実装があるが、naturalなcancelled visitを発生させるfixtureがなく未検証である。`onCancelToken`でcancel tokenを保持するprogrammatic slow visitとexplicit Cancel buttonを追加し、abort由来のnetworkError eventとfinish orderingが重複/欠落なく記録されるかを実ブラウザで評価する。実装できたらcancel semanticsとfailure-kind queueの限界を [inertia-prototype-notes.md](docs/sketch/ja/inertia-prototype-notes.md) / [inertia-rewrite.md](docs/sketch/ja/inertia-rewrite.md) へ記録する。
 
 - [x] **Inertia fixture network/HTTP failure correlation evaluation**: fixture action logは`inertia:networkError`/`inertia:httpException` detailにvisit idがないためfailure kindをexact相関しない残件がある。coreのevent→finish orderingを読み、document event順序によるcurrent-core限界つき相関が小さく実装できるか評価する。dev endpointへnetwork error/HTTP 500 kindを足し、programmatic overlapで成功・validation errorと混ぜた実ブラウザ確認ができたら実装し、cancelable event抑止・ordering依存・framework internal detail依存の境界を [inertia-prototype-notes.md](docs/sketch/ja/inertia-prototype-notes.md) / [inertia-rewrite.md](docs/sketch/ja/inertia-rewrite.md) へ記録する。
