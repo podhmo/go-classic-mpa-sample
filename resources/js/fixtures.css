@@ -12,9 +12,10 @@
     background: var(--surface);
 }
 
-.fixture-nav h1 {
+.fixture-brand {
     margin: 0 0 16px;
     font-size: 1.1rem;
+    font-weight: 600;
 }
 
 .fixture-nav ul {
@@ -45,8 +46,38 @@
     padding: 24px;
 }
 
-.fixture-main > h2 {
+.fixture-main > h1 {
     margin: 0 0 8px;
+}
+
+.fixture-index {
+    display: grid;
+    gap: 12px;
+}
+
+.fixture-index-group {
+    padding: 14px 16px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+}
+
+.fixture-index-group h2 {
+    margin: 0 0 4px;
+    font-size: 1rem;
+}
+
+.fixture-index-group p {
+    margin: 0 0 8px;
+    color: var(--text-muted);
+}
+
+.fixture-index-group ul {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding-left: 1.25rem;
+    margin: 0;
 }
 
 .fixture-description {

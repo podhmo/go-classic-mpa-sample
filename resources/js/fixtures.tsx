@@ -412,7 +412,42 @@ const fixtures: Fixture[] = [
 
 function fixtureLocationFromHash() {
     const [fixtureID, variantID] = window.location.hash.replace(/^#/, '').split('/');
-    return { fixtureID: fixtureID || fixtures[0].id, variantID: variantID || '' };
+    return { fixtureID: fixtureID || 'index', variantID: variantID || '' };
+}
+
+function FixtureIndex() {
+    return (
+        <>
+            <h1>Fixture index</h1>
+            <p className="fixture-description">
+                Deep links to every component fixture variant. These are component-level fixtures, not full app page
+                fixtures.
+            </p>
+            <div className="fixture-index">
+                {fixtures.map((fixture) => (
+                    <section className="fixture-index-group" key={fixture.id}>
+                        <h2>
+                            <a href={`#${fixture.id}`}>{fixture.title}</a>
+                        </h2>
+                        <p>{fixture.description}</p>
+                        <ul>
+                            {fixture.variants.map((variant) => (
+                                <li key={variant.id}>
+                                    <a
+                                        href={`#${fixture.id}/${variant.id}`}
+                                        aria-label={`${variant.title} in ${fixture.title}`}
+                                    >
+                                        {variant.title}
+                                    </a>
+                                    {variant.description && <span> — {variant.description}</span>}
+                                </li>
+                            ))}
+                        </ul>
+                    </section>
+                ))}
+            </div>
+        </>
+    );
 }
 
 type FixtureAction = {
@@ -432,7 +467,9 @@ export function FixtureGallery() {
         return () => window.removeEventListener('hashchange', onHashChange);
     }, []);
 
-    const fixture = fixtures.find((item) => item.id === location.fixtureID) ?? fixtures[0];
+    const matchedFixture = fixtures.find((item) => item.id === location.fixtureID);
+    const showingIndex = location.fixtureID === 'index' || !matchedFixture;
+    const fixture = matchedFixture ?? fixtures[0];
     const variant = fixture.variants.find((item) => item.id === location.variantID) ?? fixture.variants[0];
     const variantKey = `${fixture.id}:${variant.id}`;
     const defaultControlValues: FixtureControlValues = {};
@@ -466,11 +503,19 @@ export function FixtureGallery() {
     return (
         <div className="fixture-shell">
             <nav className="fixture-nav" aria-label="Fixture navigation">
-                <h1>Inertia fixtures</h1>
+                <p className="fixture-brand">Inertia fixtures</p>
                 <ul>
+                    <li>
+                        <a href="#index" aria-current={showingIndex ? 'page' : undefined}>
+                            Fixture index
+                        </a>
+                    </li>
                     {fixtures.map((item) => (
                         <li key={item.id}>
-                            <a href={`#${item.id}`} aria-current={item.id === fixture.id ? 'page' : undefined}>
+                            <a
+                                href={`#${item.id}`}
+                                aria-current={!showingIndex && item.id === fixture.id ? 'page' : undefined}
+                            >
                                 {item.title}
                             </a>
                         </li>
@@ -478,131 +523,149 @@ export function FixtureGallery() {
                 </ul>
             </nav>
             <main className="fixture-main">
-                <h2>{fixture.title}</h2>
-                <p className="fixture-description">{fixture.description}</p>
-                <nav className="fixture-variant-nav" aria-label={`${fixture.title} variants`}>
-                    {fixture.variants.map((item) => (
-                        <a
-                            href={`#${fixture.id}/${item.id}`}
-                            aria-current={item.id === variant.id ? 'page' : undefined}
-                            key={item.id}
-                        >
-                            {item.title}
-                        </a>
-                    ))}
-                </nav>
-                {variant.description && <p className="fixture-description">{variant.description}</p>}
-                <section
-                    className="fixture-stage"
-                    aria-label={`${fixture.title}: ${variant.title} fixture`}
-                    key={variantKey}
-                    onSubmitCapture={logSubmit}
-                >
-                    {variant.render(values)}
-                </section>
-                {variant.controls && (
-                    <form
-                        className="fixture-controls"
-                        aria-labelledby="fixture-controls-title"
-                        onSubmit={(event) => event.preventDefault()}
-                    >
-                        <h3 id="fixture-controls-title">Props</h3>
-                        {variant.controls.map((control) => {
-                            const controlID = `fixture-control-${fixture.id}-${variant.id}-${control.id}`;
-                            if (control.type === 'boolean') {
-                                return (
-                                    <div className="fixture-control fixture-control-inline" key={control.id}>
-                                        <input
-                                            id={controlID}
-                                            name={control.id}
-                                            type="checkbox"
-                                            checked={values[control.id] === true}
-                                            onChange={(event) => setControlValue(control.id, event.target.checked)}
-                                        />
-                                        <label htmlFor={controlID}>{control.title}</label>
-                                    </div>
-                                );
-                            }
-                            if (control.type === 'number') {
-                                return (
-                                    <div className="fixture-control" key={control.id}>
-                                        <label htmlFor={controlID}>{control.title}</label>
-                                        <input
-                                            id={controlID}
-                                            name={control.id}
-                                            type="number"
-                                            min={control.min}
-                                            max={control.max}
-                                            step={control.step}
-                                            value={numberInputControlValue(values[control.id], control.defaultValue)}
-                                            onChange={(event) => {
-                                                if (event.target.value === '') {
-                                                    setControlValue(control.id, '');
-                                                    return;
-                                                }
-                                                const nextValue = event.target.valueAsNumber;
-                                                setControlValue(
-                                                    control.id,
-                                                    Number.isNaN(nextValue) ? control.defaultValue : nextValue,
-                                                );
-                                            }}
-                                        />
-                                    </div>
-                                );
-                            }
-                            if (control.type === 'select') {
-                                return (
-                                    <div className="fixture-control" key={control.id}>
-                                        <label htmlFor={controlID}>{control.title}</label>
-                                        <select
-                                            id={controlID}
-                                            name={control.id}
-                                            value={stringControlValue(values[control.id], control.defaultValue)}
-                                            onChange={(event) => setControlValue(control.id, event.target.value)}
-                                        >
-                                            {control.options.map((option) => (
-                                                <option value={option.value} key={option.value}>
-                                                    {option.label}
-                                                </option>
-                                            ))}
-                                        </select>
-                                    </div>
-                                );
-                            }
-                            return (
-                                <div className="fixture-control" key={control.id}>
-                                    <label htmlFor={controlID}>{control.title}</label>
-                                    <textarea
-                                        id={controlID}
-                                        name={control.id}
-                                        rows={control.rows ?? 5}
-                                        value={stringControlValue(values[control.id])}
-                                        onChange={(event) => setControlValue(control.id, event.target.value)}
-                                    />
-                                </div>
-                            );
-                        })}
-                    </form>
-                )}
-                <section className="fixture-actions" aria-labelledby="fixture-actions-title">
-                    <div className="fixture-actions-header">
-                        <h3 id="fixture-actions-title">Action log</h3>
-                        <button type="button" className="btn" onClick={() => setActions([])} disabled={!actions.length}>
-                            Clear
-                        </button>
-                    </div>
-                    {actions.length ? (
-                        <ol>
-                            {actions.map((action) => (
-                                <li key={action.id}>
-                                    <span className="fixture-action-id">#{action.id}</span> {action.label}
-                                </li>
+                {showingIndex ? (
+                    <FixtureIndex />
+                ) : (
+                    <>
+                        <h1>{fixture.title}</h1>
+                        <p className="fixture-description">{fixture.description}</p>
+                        <nav className="fixture-variant-nav" aria-label={`${fixture.title} variants`}>
+                            {fixture.variants.map((item) => (
+                                <a
+                                    href={`#${fixture.id}/${item.id}`}
+                                    aria-current={item.id === variant.id ? 'page' : undefined}
+                                    key={item.id}
+                                >
+                                    {item.title}
+                                </a>
                             ))}
-                        </ol>
-                    ) : (
-                        <p>Submit a form in the current fixture to record an action.</p>
-                    )}
-                </section>
+                        </nav>
+                        {variant.description && <p className="fixture-description">{variant.description}</p>}
+                        <section
+                            className="fixture-stage"
+                            aria-label={`${fixture.title}: ${variant.title} fixture`}
+                            key={variantKey}
+                            onSubmitCapture={logSubmit}
+                        >
+                            {variant.render(values)}
+                        </section>
+                        {variant.controls && (
+                            <form
+                                className="fixture-controls"
+                                aria-labelledby="fixture-controls-title"
+                                onSubmit={(event) => event.preventDefault()}
+                            >
+                                <h3 id="fixture-controls-title">Props</h3>
+                                {variant.controls.map((control) => {
+                                    const controlID = `fixture-control-${fixture.id}-${variant.id}-${control.id}`;
+                                    if (control.type === 'boolean') {
+                                        return (
+                                            <div className="fixture-control fixture-control-inline" key={control.id}>
+                                                <input
+                                                    id={controlID}
+                                                    name={control.id}
+                                                    type="checkbox"
+                                                    checked={values[control.id] === true}
+                                                    onChange={(event) =>
+                                                        setControlValue(control.id, event.target.checked)
+                                                    }
+                                                />
+                                                <label htmlFor={controlID}>{control.title}</label>
+                                            </div>
+                                        );
+                                    }
+                                    if (control.type === 'number') {
+                                        return (
+                                            <div className="fixture-control" key={control.id}>
+                                                <label htmlFor={controlID}>{control.title}</label>
+                                                <input
+                                                    id={controlID}
+                                                    name={control.id}
+                                                    type="number"
+                                                    min={control.min}
+                                                    max={control.max}
+                                                    step={control.step}
+                                                    value={numberInputControlValue(
+                                                        values[control.id],
+                                                        control.defaultValue,
+                                                    )}
+                                                    onChange={(event) => {
+                                                        if (event.target.value === '') {
+                                                            setControlValue(control.id, '');
+                                                            return;
+                                                        }
+                                                        const nextValue = event.target.valueAsNumber;
+                                                        setControlValue(
+                                                            control.id,
+                                                            Number.isNaN(nextValue) ? control.defaultValue : nextValue,
+                                                        );
+                                                    }}
+                                                />
+                                            </div>
+                                        );
+                                    }
+                                    if (control.type === 'select') {
+                                        return (
+                                            <div className="fixture-control" key={control.id}>
+                                                <label htmlFor={controlID}>{control.title}</label>
+                                                <select
+                                                    id={controlID}
+                                                    name={control.id}
+                                                    value={stringControlValue(values[control.id], control.defaultValue)}
+                                                    onChange={(event) =>
+                                                        setControlValue(control.id, event.target.value)
+                                                    }
+                                                >
+                                                    {control.options.map((option) => (
+                                                        <option value={option.value} key={option.value}>
+                                                            {option.label}
+                                                        </option>
+                                                    ))}
+                                                </select>
+                                            </div>
+                                        );
+                                    }
+                                    return (
+                                        <div className="fixture-control" key={control.id}>
+                                            <label htmlFor={controlID}>{control.title}</label>
+                                            <textarea
+                                                id={controlID}
+                                                name={control.id}
+                                                rows={control.rows ?? 5}
+                                                value={stringControlValue(values[control.id])}
+                                                onChange={(event) => setControlValue(control.id, event.target.value)}
+                                            />
+                                        </div>
+                                    );
+                                })}
+                            </form>
+                        )}
+                        <section className="fixture-actions" aria-labelledby="fixture-actions-title">
+                            <div className="fixture-actions-header">
+                                <h3 id="fixture-actions-title">Action log</h3>
+                                <button
+                                    type="button"
+                                    className="btn"
+                                    onClick={() => setActions([])}
+                                    disabled={!actions.length}
+                                >
+                                    Clear
+                                </button>
+                            </div>
+                            {actions.length ? (
+                                <ol>
+                                    {actions.map((action) => (
+                                        <li key={action.id}>
+                                            <span className="fixture-action-id">#{action.id}</span> {action.label}
+                                        </li>
+                                    ))}
+                                </ol>
+                            ) : (
+                                <p>Submit a form in the current fixture to record an action.</p>
+                            )}
+                        </section>
+                    </>
+                )}
             </main>
         </div>
     );
