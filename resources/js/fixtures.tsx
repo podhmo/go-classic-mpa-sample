@@ -494,12 +494,31 @@ function fixtureHash(
     return `#${fixtureID}/${variantID}${query ? `?${query}` : ''}`;
 }
 
+function indexQueryFromLocation(location: FixtureLocation) {
+    if (location.fixtureID !== 'index') return '';
+    return new URLSearchParams(location.controlQuery).get('q') ?? '';
+}
+
+function indexHash(query: string) {
+    const params = new URLSearchParams();
+    if (query) params.set('q', query);
+    const queryString = params.toString();
+    return `#index${queryString ? `?${queryString}` : ''}`;
+}
+
 function indexFilterText(...parts: (string | undefined)[]) {
     return parts.filter(Boolean).join(' ').toLowerCase();
 }
 
-function FixtureIndex({ hrefFor }: { hrefFor: (fixtureID: string, variantID?: string) => string }) {
-    const [query, setQuery] = useState('');
+function FixtureIndex({
+    hrefFor,
+    query,
+    onQueryChange,
+}: {
+    hrefFor: (fixtureID: string, variantID?: string) => string;
+    query: string;
+    onQueryChange: (query: string) => void;
+}) {
     const normalizedQuery = query.trim().toLowerCase();
     const filteredFixtures = fixtures
         .map((fixture) => {
@@ -533,7 +552,7 @@ function FixtureIndex({ hrefFor }: { hrefFor: (fixtureID: string, variantID?: st
                     autoCapitalize="none"
                     spellCheck={false}
                     aria-describedby="fixture-index-filter-count"
-                    onChange={(event) => setQuery(event.target.value)}
+                    onChange={(event) => onQueryChange(event.target.value)}
                 />
                 <p id="fixture-index-filter-count">
                     {normalizedQuery
@@ -581,6 +600,7 @@ type FixtureAction = {
 export function FixtureGallery() {
     const [location, setLocation] = useState(fixtureLocationFromHash);
     const [actions, setActions] = useState<FixtureAction[]>([]);
+    const [indexQuery, setIndexQuery] = useState(() => indexQueryFromLocation(fixtureLocationFromHash()));
     const [controlValues, setControlValues] = useState<Record<string, FixtureControlValues>>(() => {
         const shared = controlValuesFromLocation(fixtureLocationFromHash());
         return shared ? { [shared.key]: shared.values } : {};
@@ -590,6 +610,7 @@ export function FixtureGallery() {
         const onHashChange = () => {
             const nextLocation = fixtureLocationFromHash();
             setLocation(nextLocation);
+            setIndexQuery(indexQueryFromLocation(nextLocation));
             const shared = controlValuesFromLocation(nextLocation);
             if (shared) {
                 setControlValues((current) => ({ ...current, [shared.key]: shared.values }));
@@ -633,6 +654,15 @@ export function FixtureGallery() {
         window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}${shareHash}`);
     }, [shareHash, showingIndex]);
 
+    const updateIndexQuery = (query: string) => {
+        setIndexQuery(query);
+        const hash = indexHash(query);
+        if (window.location.hash !== hash) {
+            window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}${hash}`);
+            setLocation(fixtureLocationFromHash());
+        }
+    };
+
     const logSubmit = (event: FormEvent<HTMLElement>) => {
         if (!(event.target instanceof HTMLFormElement)) return;
         const action = new URL(event.target.action, window.location.href);
@@ -673,7 +703,7 @@ export function FixtureGallery() {
             </nav>
             <main className="fixture-main">
                 {showingIndex ? (
-                    <FixtureIndex hrefFor={fixtureHref} />
+                    <FixtureIndex hrefFor={fixtureHref} query={indexQuery} onQueryChange={updateIndexQuery} />
                 ) : (
                     <>
                         <h1>{fixture.title}</h1>
