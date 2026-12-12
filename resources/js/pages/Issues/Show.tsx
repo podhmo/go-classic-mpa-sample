@@ -223,9 +223,12 @@ function CommentItem({ comment, hideReasons, issueURLTemplate, issueID, locale, 
     );
 }
 
+const ownStatusEchoWindowMs = 2000;
+
 export default function Show({ workspace, issue, comments, hideReasons, nouns, urls, pageMessages }: Props) {
     const shared = useSharedProps();
     const deleteIssueDialogRef = useRef<HTMLDialogElement>(null);
+    const ownStatusMutationAtRef = useRef(0);
     const messages = mergedMessages(shared.messages, pageMessages);
     const [issueDeleted, setIssueDeleted] = useState(false);
     const commentDraftKey = markdownDraftKey(urls.comments, shared.auth.user?.id ?? null, 'comment-body');
@@ -235,6 +238,13 @@ export default function Show({ workspace, issue, comments, hideReasons, nouns, u
         if (event.type === 'delete' && target === issue.id) {
             setIssueDeleted(true);
             return { reload: false, disconnect: true };
+        }
+        if (
+            event.type === 'status' &&
+            target === issue.id &&
+            Date.now() - ownStatusMutationAtRef.current < ownStatusEchoWindowMs
+        ) {
+            return undefined;
         }
         if (event.type === 'edit' || event.type === 'status') {
             const entity = issueNoun.charAt(0).toUpperCase() + issueNoun.slice(1);
@@ -307,7 +317,14 @@ export default function Show({ workspace, issue, comments, hideReasons, nouns, u
                     <Link className="btn" href={urls.edit}>
                         {text(messages, 'BtnEdit')}
                     </Link>
-                    <Form method="post" action={urls.status} className="inline-form">
+                    <Form
+                        method="post"
+                        action={urls.status}
+                        className="inline-form"
+                        onStart={() => {
+                            ownStatusMutationAtRef.current = Date.now();
+                        }}
+                    >
                         <input type="hidden" name="status" value={issue.status === 'open' ? 'closed' : 'open'} />
                         <button type="submit" className="btn">
                             {text(messages, issue.status === 'open' ? 'IssueClose' : 'IssueReopen')}
