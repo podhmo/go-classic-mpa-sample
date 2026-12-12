@@ -8,8 +8,10 @@
 #
 # The mode defaults to all (or the whitespace-separated MODES list), so
 # light and dark baselines are kept separately. Captures also include the
-# State* shots: dialog open, copy feedback, toast, and markdown editor
-# preview states driven on storybook pages.
+# State* shots: dialog open, copy feedback, toast, markdown editor
+# preview states, and narrow-nav states driven on storybook pages. A few
+# representative stories are also recaptured in a touch-enabled 360px
+# mobile-like viewport.
 #
 # Prereqs: `make storybook` serving on 127.0.0.1:6006 (override with
 # STORYBOOK_URL), playwright-cli on PATH (`pnpm dlx @playwright/cli`),
@@ -23,7 +25,8 @@ STORYBOOK_URL="${STORYBOOK_URL:-http://127.0.0.1:6006}"
 ROOT_DIR=.visual-diff
 PIXEL_THRESHOLD="${PIXEL_THRESHOLD:-100}"
 PW_SESSION="${PW_SESSION:-visual-diff}"
-STATE_SHOTS="StateDialogOpen StateCopyPermalink StateToast StateMarkdownPreview StateMarkdownPreviewEmpty"
+STATE_SHOTS="StateDialogOpen StateCopyPermalink StateToast StateMarkdownPreview StateMarkdownPreviewEmpty StateNarrowNavClosed StateNarrowNavOpen"
+NARROW_STORIES="StoryIssueListPaged StoryIssueDetailLong StoryIssueFormMarkdownEditor StoryPullFiles"
 mkdir -p "$ROOT_DIR"
 ROOT_DIR=$(cd "$ROOT_DIR" && pwd)
 
@@ -53,6 +56,9 @@ curl -sf "$STORYBOOK_URL/" -o /tmp/visual-diff-index.html || { echo "storybook n
 
 STORIES=$(grep -oE '/story/[A-Za-z0-9_-]+' /tmp/visual-diff-index.html | sed 's|^/story/||' | sort -u)
 [ -n "$STORIES" ] || { echo "no /story/ links found on $STORYBOOK_URL/" >&2; exit 1; }
+for story in $NARROW_STORIES; do
+	printf '%s\n' "$STORIES" | grep -qx "$story" || { echo "narrow visual-diff story missing: $story" >&2; exit 1; }
+done
 
 pwcli() {
 	playwright-cli -s="$PW_SESSION" "$@"
@@ -77,23 +83,24 @@ async page => {
   const base = %BASE%;
   const outDir = %OUTDIR%;
   const colorScheme = %SCHEME%;
+  const narrowStories = %NARROWSTORIES%;
   await page.setViewportSize({width: 1280, height: 800});
   await page.emulateMedia({colorScheme});
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => {});
   const failed = [];
 
-  async function settle() {
-    await page.evaluate(() => document.fonts && document.fonts.ready);
+  async function settle(target = page) {
+    await target.evaluate(() => document.fonts && document.fonts.ready);
   }
-  async function prepare(story) {
-    await page.goto(base + '/story/' + story, {waitUntil: 'load'});
-    await settle();
-    await page.evaluate(() => scrollTo(0, 0));
+  async function prepare(story, target = page) {
+    await target.goto(base + '/story/' + story, {waitUntil: 'load'});
+    await settle(target);
+    await target.evaluate(() => scrollTo(0, 0));
   }
-  async function snap(name, fullPage) {
+  async function snap(name, fullPage, target = page) {
     // animations:'disabled' — otherwise live fades (e.g. the
     // .back-to-top scroll-state button) can land mid-flight and flake.
-    await page.screenshot({path: outDir + '/' + name + '.png', fullPage, animations: 'disabled'});
+    await target.screenshot({path: outDir + '/' + name + '.png', fullPage, animations: 'disabled'});
   }
 
   for (const s of stories) {
@@ -148,11 +155,50 @@ async page => {
       await run();
     } catch (e) { failed.push(name + ': ' + e); }
   }
+
+  // Responsive layouts depend on the real viewport, not the storybook's
+  // ?w=360 preview frame. Keep this small set representative rather than
+  // doubling the whole corpus: list/container queries, detail actions and
+  // back-to-top, form controls, and diff overflow. A mobile-like touch
+  // context also covers the coarse-pointer media query.
+  try {
+    const narrowPage = await page.context().browser().newPage({
+      viewport: {width: 360, height: 800},
+      hasTouch: true,
+      isMobile: true,
+      colorScheme,
+    });
+    try {
+      for (const s of narrowStories) {
+        try {
+          await prepare(s, narrowPage);
+          await snap('Narrow' + s, true, narrowPage);
+        } catch (e) { failed.push('Narrow' + s + ': ' + e); }
+      }
+      await prepare('StoryIssueDetailLong', narrowPage);
+      // isMobile uses the desktop fallback width on about:blank, so assert
+      // media emulation only after loading a page with the app's viewport meta.
+      const media = await narrowPage.evaluate(() => ({
+        narrow: matchMedia('(max-width: 40em)').matches,
+        coarse: matchMedia('(pointer: coarse)').matches,
+      }));
+      if (!media.narrow || !media.coarse) {
+        throw new Error('mobile viewport emulation did not enable narrow/coarse-pointer media');
+      }
+      await narrowPage.waitForSelector('.nav-menu:not([open])', {timeout: 2000});
+      await snap('StateNarrowNavClosed', false, narrowPage);
+      await narrowPage.click('.nav-menu-summary');
+      await narrowPage.waitForSelector('.nav-menu[open]', {timeout: 2000});
+      await snap('StateNarrowNavOpen', false, narrowPage);
+    } finally {
+      await narrowPage.close().catch(() => {});
+    }
+  } catch (e) { failed.push('narrow viewport: ' + e); }
   return JSON.stringify(failed);
 }
 EOF
 	python_failed=0
-	STORIES_DATA=$STORIES python3 - "$tmp_js" "$STORYBOOK_URL" "$stage_dir" "$color_scheme" <<'PY' || python_failed=1
+	STORIES_DATA=$STORIES NARROW_STORIES_DATA=$NARROW_STORIES python3 - "$tmp_js" "$STORYBOOK_URL" "$stage_dir" "$color_scheme" <<'PY' || python_failed=1
 import json
 import os
 import sys
@@ -165,6 +211,7 @@ replacements = {
     "%BASE%": json.dumps(base),
     "%OUTDIR%": json.dumps(outdir),
     "%SCHEME%": json.dumps(scheme),
+    "%NARROWSTORIES%": json.dumps(os.environ["NARROW_STORIES_DATA"].split()),
 }
 for placeholder, value in replacements.items():
     source = source.replace(placeholder, value)
@@ -196,7 +243,11 @@ PY
 	close_browser
 	rm -f "$tmp_js"
 	missing=""
-	for story in $STORIES $STATE_SHOTS; do
+	narrow_names=""
+	for story in $NARROW_STORIES; do
+		narrow_names="$narrow_names Narrow$story"
+	done
+	for story in $STORIES $STATE_SHOTS $narrow_names; do
 		[ -f "$stage_dir/$story.png" ] || missing="$missing $story"
 	done
 	if [ -n "$missing" ]; then
