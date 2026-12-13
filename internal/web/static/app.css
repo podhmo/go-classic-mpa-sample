@@ -1664,15 +1664,16 @@
      Block-level elements need explicit spacing now that output is HTML,
      not plaintext with pre-wrap. */
   .markdown-body > :first-child {
-    margin-top: 0;
+    margin-block-start: 0;
   }
 
   .markdown-body > :last-child {
-    margin-bottom: 0;
+    margin-block-end: 0;
   }
 
   .markdown-body p {
-    margin: 0 0 12px;
+    margin-block: 0 12px;
+    margin-inline: 0;
   }
 
   /* Readable line length and fewer orphans in running text. */
@@ -1687,15 +1688,16 @@
   .markdown-body h4,
   .markdown-body h5,
   .markdown-body h6 {
-    margin: 20px 0 10px;
+    margin-block: 20px 10px;
+    margin-inline: 0;
     font-weight: 600;
     line-height: 1.3;
   }
 
   .markdown-body h1,
   .markdown-body h2 {
-    padding-bottom: 4px;
-    border-bottom: 1px solid var(--border-muted);
+    padding-block-end: 4px;
+    border-block-end: 1px solid var(--border-muted);
   }
 
   .markdown-body h1 {
@@ -1718,12 +1720,13 @@
 
   .markdown-body ul,
   .markdown-body ol {
-    margin: 0 0 12px;
-    padding-left: 26px;
+    margin-block: 0 12px;
+    margin-inline: 0;
+    padding-inline-start: 26px;
   }
 
   .markdown-body li + li {
-    margin-top: 4px;
+    margin-block-start: 4px;
   }
 
   .markdown-body code {
@@ -1733,16 +1736,19 @@
     background: var(--bg);
     border: 1px solid var(--border-muted);
     border-radius: var(--radius);
-    padding: 1px 5px;
+    padding-block: 1px;
+    padding-inline: 5px;
   }
 
   .markdown-body pre {
     background: var(--bg);
     border: 1px solid var(--border-muted);
     border-radius: var(--radius);
-    padding: 12px 14px;
+    padding-block: 12px;
+    padding-inline: 14px;
     overflow-x: auto;
-    margin: 0 0 12px;
+    margin-block: 0 12px;
+    margin-inline: 0;
   }
 
   .markdown-body pre code {
@@ -1754,22 +1760,26 @@
   }
 
   .markdown-body blockquote {
-    margin: 0 0 12px;
-    padding: 2px 14px;
-    border-left: 3px solid var(--border);
+    margin-block: 0 12px;
+    margin-inline: 0;
+    padding-block: 2px;
+    padding-inline: 14px;
+    border-inline-start: 3px solid var(--border);
     color: var(--text-muted);
   }
 
   /* GitHub-style alerts (> [!NOTE] etc., goldmark-alert extension).
      The icon SVGs inherit the title color via fill: currentColor. */
   .markdown-alert {
-    border-left: 3px solid var(--border);
-    padding: 2px 14px;
-    margin: 0 0 12px;
+    border-inline-start: 3px solid var(--border);
+    padding-block: 2px;
+    padding-inline: 14px;
+    margin-block: 0 12px;
+    margin-inline: 0;
   }
 
   .markdown-alert > :last-child {
-    margin-bottom: 0;
+    margin-block-end: 0;
   }
 
   .markdown-alert-title {
@@ -1777,7 +1787,8 @@
     align-items: center;
     gap: 8px;
     font-weight: 600;
-    margin: 0 0 4px;
+    margin-block: 0 4px;
+    margin-inline: 0;
   }
 
   .markdown-alert-title svg {
@@ -1786,7 +1797,7 @@
   }
 
   .markdown-alert-note {
-    border-left-color: var(--accent);
+    border-inline-start-color: var(--accent);
   }
 
   .markdown-alert-note > .markdown-alert-title {
@@ -1794,7 +1805,7 @@
   }
 
   .markdown-alert-tip {
-    border-left-color: var(--open);
+    border-inline-start-color: var(--open);
   }
 
   .markdown-alert-tip > .markdown-alert-title {
@@ -1802,7 +1813,7 @@
   }
 
   .markdown-alert-important {
-    border-left-color: var(--closed);
+    border-inline-start-color: var(--closed);
   }
 
   .markdown-alert-important > .markdown-alert-title {
@@ -1810,7 +1821,7 @@
   }
 
   .markdown-alert-warning {
-    border-left-color: var(--warn);
+    border-inline-start-color: var(--warn);
   }
 
   .markdown-alert-warning > .markdown-alert-title {
@@ -1818,7 +1829,7 @@
   }
 
   .markdown-alert-caution {
-    border-left-color: var(--danger);
+    border-inline-start-color: var(--danger);
   }
 
   .markdown-alert-caution > .markdown-alert-title {
@@ -1827,7 +1838,8 @@
 
   .markdown-body table {
     border-collapse: collapse;
-    margin: 0 0 12px;
+    margin-block: 0 12px;
+    margin-inline: 0;
     display: block;
     overflow-x: auto;
   }
@@ -1835,7 +1847,8 @@
   .markdown-body th,
   .markdown-body td {
     border: 1px solid var(--border);
-    padding: 6px 12px;
+    padding-block: 6px;
+    padding-inline: 12px;
   }
 
   .markdown-body th {
@@ -1844,18 +1857,20 @@
   }
 
   .markdown-body img {
-    max-width: 100%;
+    max-inline-size: 100%;
   }
 
   .markdown-body hr {
     border: 0;
-    border-top: 1px solid var(--border);
-    margin: 20px 0;
+    border-block-start: 1px solid var(--border);
+    margin-block: 20px;
+    margin-inline: 0;
   }
 
   .error-page {
-    max-width: 30rem;
-    margin: 48px auto;
+    max-inline-size: 30rem;
+    margin-block: 48px;
+    margin-inline: auto;
     text-align: center;
   }
 
@@ -1867,7 +1882,8 @@
   }
 
   .error-page h1 {
-    margin: 4px 0 12px;
+    margin-block: 4px 12px;
+    margin-inline: 0;
   }
 
   /* ── Pull requests ─────────────────────────────────────────────────── */
@@ -1886,15 +1902,18 @@
 
   /* base ← head ref display, monospace and compact. */
   .pr-refs {
-    margin: 0.25rem 0;
+    margin-block: 0.25rem;
+    margin-inline: 0;
     font-size: 0.85rem;
     color: var(--text-muted);
   }
 
   /* Mergeability line on the detail/merge pages. */
   .merge-state {
-    margin: 0.5rem 0 0;
-    padding: 0.5rem 0.75rem;
+    margin-block: 0.5rem 0;
+    margin-inline: 0;
+    padding-block: 0.5rem;
+    padding-inline: 0.75rem;
     border-radius: 6px;
     font-size: 0.85rem;
   }
@@ -1918,7 +1937,8 @@
 
   .commits h3 {
     font-size: 0.95rem;
-    margin: 0 0 0.4rem;
+    margin-block: 0 0.4rem;
+    margin-inline: 0;
   }
 
   .commit-list {
@@ -1930,7 +1950,8 @@
   }
 
   .commit-list li {
-    padding: 0.2rem 0;
+    padding-block: 0.2rem;
+    padding-inline: 0;
   }
 
   .commit-list code {
@@ -1948,7 +1969,8 @@
     display: flex;
     align-items: center;
     gap: 0.6rem;
-    padding: 0.5rem 0.75rem;
+    padding-block: 0.5rem;
+    padding-inline: 0.75rem;
     border-block-end: 1px solid var(--border-muted);
   }
 
@@ -1997,7 +2019,8 @@
   }
 
   .diff td {
-    padding: 0.05rem 0.5rem;
+    padding-block: 0.05rem;
+    padding-inline: 0.5rem;
     vertical-align: top;
   }
 
@@ -2069,14 +2092,15 @@
   }
 
   .line-comment-form textarea {
-    width: 100%;
+    inline-size: 100%;
     margin-block-end: 0.4rem;
     font: inherit;
   }
 
   /* Anchored review comments under a file card. */
   .review-comments {
-    padding: 0.5rem 0.75rem;
+    padding-block: 0.5rem;
+    padding-inline: 0.75rem;
     border-block-start: 1px solid var(--border-muted);
   }
 
@@ -2087,8 +2111,10 @@
 
   pre.diff-snippet {
     font-size: 0.8rem;
-    padding: 0.5rem 0.75rem;
-    margin: 0 0 0.5rem;
+    padding-block: 0.5rem;
+    padding-inline: 0.75rem;
+    margin-block: 0 0.5rem;
+    margin-inline: 0;
     background: color-mix(in srgb, var(--text) 4%, transparent);
     border-radius: 6px;
     overflow-x: auto;
@@ -2099,32 +2125,33 @@
   .field > .field-label {
     display: block;
     font-weight: 600;
-    margin-bottom: 6px;
+    margin-block-end: 6px;
   }
 
   .markdown-tabs {
     display: flex;
     gap: 0.25rem;
-    margin-bottom: 0.375rem;
-    border-bottom: 1px solid var(--border);
+    margin-block-end: 0.375rem;
+    border-block-end: 1px solid var(--border);
   }
 
   .markdown-tab {
     border: 0;
-    border-bottom: 2px solid transparent;
+    border-block-end: 2px solid transparent;
     background: transparent;
     color: var(--text-muted);
-    padding: 0.375rem 0.625rem;
+    padding-block: 0.375rem;
+    padding-inline: 0.625rem;
     cursor: pointer;
   }
 
   .markdown-tab[aria-selected="true"] {
     color: var(--text);
-    border-bottom-color: var(--accent);
+    border-block-end-color: var(--accent);
   }
 
   .markdown-preview {
-    min-height: 8rem;
+    min-block-size: 8rem;
     padding: 0.625rem;
     border: 1px solid var(--border);
     border-radius: 6px;
