@@ -970,3 +970,16 @@ go-spa-sample#23 で修正された SPA 側の comment mutation regression を M
 - **label/category badge は共通部だけを selector list へ寄せる**: 長文省略、pill shape、padding、font-size/weight/line-height は同じなので共有する。色の決まり方（label は DB color、category は fixed accent）と expand/filter behavior は違うため、色や interaction までは統合しない。
 - **semantic duplicate は統合しない**: dialog/toast/nav/header/back-to-top の shadow は elevation family として近いが size/alpha が違い、merge conflict banner と file deletion badge の danger-soft も用途と背景の決まり方が違う。これらを1 token にすると意味より値へ寄せることになるため現状維持とする。
 - **単独値は token にしない**: dialog scrim、header stuck shadow、dialog shadow、back-to-top shadow は現状1箇所または値が違う。scrim は今後同じ値の利用者が出てから `--scrim` 系 token を検討する。
+
+## `prefers-color-scheme` fallback は削除する（2026-12-13、css-improvement 対応）
+
+- **support floor**: `light-dark()` は Baseline widely available（low 2024-05-13 / high 2026-11-13、Chrome/Edge 123・Firefox 120・Safari 17.5）。native nesting のうちこの stylesheet が使う selector nesting は Chrome/Edge 120・Firefox 117・Safari 17.2 なので nesting 側が `light-dark()` より高い floor を要求するわけではないが、両者とも repo の「Baseline newly available は採用しない」制約には触れない。`light-dark()` 未対応かつ nesting 対応の古い browser は Baseline widely available を前提にする support policy の対象外とみなす。
+- **fallback は `@media (prefers-color-scheme: dark)` だけを削除し、`@supports` と light token 初期値は残す**: 未対応 browser で `light-dark()` を無条件に書くと custom property 経由の色が invalid at computed-value time になり得るため、対応 browser だけ `light-dark()` へ差し替える構造は残す。未対応 browser の degraded mode は dark theme ではなく常時 light theme。
+- **unsupported simulation**: Playwright route で `light-dark(` を未知関数 `unsupported-light-dark(` へ書き換えた dark emulation では、削除前は `body` background が `rgb(13, 17, 23)` / text が `rgb(240, 246, 252)`、削除後は `rgb(246, 248, 250)` / `rgb(31, 35, 40)` になった。失う影響は「未対応 browser で dark が light へ落ちる」だけであり、supported browser の light/dark visual-diff が変わらないことを確認して削除する。
+
+## logical properties / design token の再監査（2026-12-13、css-improvement 対応）
+
+- **physical property 候補は 168 → 29 件**: 残りは viewport 固定配置（site header、toast、skip link）、toast の viewport 幅制約、1px clip とその解除、checkbox・badge dot・field error icon の正方形 sizing、diff table の固定幅・行番号幅・行内 click target、`overflow-x` の例外である。`overflow-inline` / `overflow-block` は Baseline newly available 相当なので採用しない。
+- **token の scoped exact duplicate は整理済み**: toast/nav overlay shadow、comment accent ring、pill radius、hardcoded `--radius` 相当値、label/category badge pill 共通部を残していない。dialog scrim と alpha の違う shadow、danger-soft の組は引き続き単独または semantic duplicate であり、token 化しない。
+- **`badge-answered` / `badge-answer` は統合しない**: 見た目は同じだが、discussion 全体が answered である表示と、どの comment が answer かの表示で役割が違う。class 名は semantic state として残し、token 整理の対象外とする。
+- **追加 TODO は不要**: logical properties・token・theme fallback の残件は、例外として残した physical/layout-axis 依存と semantic duplicate の説明に集約できる。新たに conversion PR を切るほどの未分類候補は残っていない。

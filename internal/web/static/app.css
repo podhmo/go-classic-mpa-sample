@@ -2,7 +2,7 @@
    Neutral palette with a single blue accent. No JavaScript, no icon fonts.
    The page follows the OS color scheme: raw per-scheme values live in
    --*-light / --*-dark, and the tokens below pick one of them — via
-   light-dark() where supported, else via prefers-color-scheme. */
+   light-dark() where supported; browsers without it keep the light tokens. */
 
 @layer reset, base, layout, components, utilities, overrides;
 
@@ -100,36 +100,8 @@
     --font-mono: ui-monospace, monospace;
   }
 
-  /* Fallback for browsers without light-dark(). */
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --bg: var(--bg-dark);
-      --surface: var(--surface-dark);
-      --surface-hover: var(--surface-hover-dark);
-      --border: var(--border-dark);
-      --border-muted: var(--border-muted-dark);
-      --text: var(--text-dark);
-      --text-muted: var(--text-muted-dark);
-      --accent: var(--accent-dark);
-      --accent-emphasis: var(--accent-emphasis-dark);
-      --accent-hover: var(--accent-hover-dark);
-      --accent-soft: var(--accent-soft-dark);
-      --on-emphasis: var(--on-emphasis-dark);
-      --open: var(--open-dark);
-      --open-bg: var(--open-bg-dark);
-      --open-border: var(--open-border-dark);
-      --closed: var(--closed-dark);
-      --closed-bg: var(--closed-bg-dark);
-      --closed-border: var(--closed-border-dark);
-      --danger: var(--danger-dark);
-      --danger-emphasis: var(--danger-emphasis-dark);
-      --danger-bg: var(--danger-bg-dark);
-      --warn: var(--warn-dark);
-      --label-border: var(--label-border-dark);
-    }
-  }
-
-  /* light-dark() also follows color-scheme set on a subtree. */
+  /* light-dark() also follows color-scheme set on a subtree. Browsers
+     without light-dark() keep the light token values above. */
   @supports (color: light-dark(#000, #fff)) {
     :root {
       --bg: light-dark(var(--bg-light), var(--bg-dark));
