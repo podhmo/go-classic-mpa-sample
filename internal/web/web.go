@@ -14,7 +14,6 @@ import (
 	"mime"
 	"net/http"
 	"path"
-	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -84,7 +83,7 @@ func loadStaticManifest() {
 	imports := make(map[string][]string, len(jsNames))
 	for _, name := range jsNames {
 		seen := map[string]bool{}
-		for _, line := range slices.Collect(bytes.SplitSeq(bodies[name], []byte("\n"))) {
+		for line := range bytes.SplitSeq(bodies[name], []byte("\n")) {
 			line = bytes.TrimSpace(line)
 			if !bytes.HasPrefix(line, []byte("import ")) && !bytes.HasPrefix(line, []byte("export ")) {
 				continue

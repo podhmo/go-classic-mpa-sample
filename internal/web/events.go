@@ -13,7 +13,6 @@ import (
 	"fmt"
 	"log"
 	"net/http"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -116,7 +115,7 @@ func parseIDSet(r *http.Request) (map[int64]bool, error) {
 		return nil, nil
 	}
 	set := map[int64]bool{}
-	for _, v := range slices.Collect(strings.SplitSeq(strings.Join(raw, ","), ",")) {
+	for v := range strings.SplitSeq(strings.Join(raw, ","), ",") {
 		if v == "" {
 			continue
 		}
