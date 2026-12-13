@@ -40,6 +40,8 @@ typical flow:
 `
 
 // discussionCmd dispatches `zatu discussion <action>`.
+//
+//declscope:shared
 func discussionCmd(ctx context.Context, o Options, args []string) error {
 	if len(args) == 0 {
 		return usageError{msg: "usage: zatu discussion list|view|create|edit|delete|comment|answer|categories"}

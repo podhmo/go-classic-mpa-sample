@@ -1,3 +1,5 @@
+//declscope:shared
+
 // Output helpers: --json field selection, views shared by commands, and
 // the -w/--web browser opener.
 package cli
@@ -93,6 +95,7 @@ func moderationMarks(m store.Moderation) string {
 	return s
 }
 
+//declscope:private
 func labelView(l store.Label) api.Label {
 	out := api.Label{ID: l.ID, Version: l.Version, Name: l.Name, Color: l.Color, Kind: l.Kind, Archived: l.Archived}
 	if l.WorkspaceID != 0 {
@@ -110,6 +113,7 @@ func labelViews(labels []*store.Label) []api.Label {
 	return out
 }
 
+//declscope:private
 func categoryView(c store.DiscussionCategory) api.DiscussionCategory {
 	return api.DiscussionCategory{
 		ID: c.ID, Name: c.Name, Slug: c.Slug,
@@ -156,6 +160,7 @@ func discussionThreadViews(ts []*store.DiscussionThread) []api.DiscussionThread 
 	return out
 }
 
+//declscope:private
 func discussionThreadView(t *store.DiscussionThread) api.DiscussionThread {
 	out := api.DiscussionThread{
 		ID: t.ID, Version: t.Version, IsAnswer: t.IsAnswer, Body: t.Body,
@@ -169,6 +174,7 @@ func discussionThreadView(t *store.DiscussionThread) api.DiscussionThread {
 	return out
 }
 
+//declscope:private
 func discussionCommentView(c *store.DiscussionComment) api.DiscussionComment {
 	return api.DiscussionComment{
 		ID: c.ID, Version: c.Version, Body: c.Body,
@@ -255,6 +261,8 @@ func writeJSONFields(w io.Writer, v any, fields string) error {
 
 // decodeJSON re-marshals v through JSON so --template sees the same key
 // names as --json output (api DTO field names, snake_case).
+//
+//declscope:private
 func decodeJSON(v any) (any, error) {
 	raw, err := json.Marshal(v)
 	if err != nil {
@@ -286,6 +294,8 @@ func writeTemplate(w io.Writer, v any, tmpl string) error {
 // character device (terminal) and NO_COLOR must be unset
 // (https://no-color.org). Non-TTY consumers (pipes, files, tests) always
 // get plain output.
+//
+//declscope:private
 func (o Options) colorEnabled() bool {
 	if o.Getenv("NO_COLOR") != "" {
 		return false
@@ -349,4 +359,26 @@ func openBrowser(url string) error {
 		return fmt.Errorf("open browser (%s): %w", name, err)
 	}
 	return nil
+}
+
+// jsonObject re-marshals a DTO into a map so extra keys (like comments)
+// can be spliced in before field selection.
+func jsonObject(v any) (map[string]any, error) {
+	raw, err := json.Marshal(v)
+	if err != nil {
+		return nil, err
+	}
+	var m map[string]any
+	if err := json.Unmarshal(raw, &m); err != nil {
+		return nil, err
+	}
+	return m, nil
+}
+
+func labelNames(labels []store.Label) string {
+	names := make([]string, 0, len(labels))
+	for _, l := range labels {
+		names = append(names, l.Name)
+	}
+	return strings.Join(names, ", ")
 }

@@ -35,6 +35,8 @@ These commands write the local database directly and reject --server.
 `
 
 // zatu auth token --user NAME | token list [--user NAME] | token revoke (ID|--token T)
+//
+//declscope:shared
 func authCmd(ctx context.Context, o Options, args []string) error {
 	if len(args) > 0 && isHelpArg(args[0]) {
 		fmt.Fprint(o.Stdout, authUsage)

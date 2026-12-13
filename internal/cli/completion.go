@@ -11,6 +11,8 @@ import (
 
 // zatu completion bash|zsh|fish — print the completion script for the
 // shell; the user pipes it to their shell config.
+//
+//declscope:shared
 func completionCmd(ctx context.Context, o Options, args []string) error {
 	_ = ctx // completions are static; nothing to fetch
 	fs := flag.NewFlagSet("completion", flag.ContinueOnError)

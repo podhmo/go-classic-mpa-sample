@@ -28,6 +28,7 @@ itself is the object being managed.
 "zatu workspace <action> --help" shows an action's flags.
 `
 
+//declscope:shared
 func workspaceCmd(ctx context.Context, o Options, args []string) error {
 	if len(args) == 0 {
 		return usageError{msg: "workspace requires a verb: list|create|delete"}

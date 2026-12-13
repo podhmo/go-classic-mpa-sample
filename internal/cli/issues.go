@@ -2,7 +2,6 @@ package cli
 
 import (
 	"context"
-	"encoding/json"
 	"flag"
 	"fmt"
 	"sort"
@@ -39,6 +38,8 @@ Read before writing: "view --comments" shows prior progress and handoffs.
 `
 
 // issueCmd dispatches `zatu issue <action>`.
+//
+//declscope:shared
 func issueCmd(ctx context.Context, o Options, args []string) error {
 	if len(args) == 0 {
 		return usageError{msg: "usage: zatu issue list|view|create|edit|close|reopen|delete"}
@@ -398,6 +399,8 @@ N is the issue number and C is the comment id shown by "zatu issue view N --comm
 `
 
 // zatu comment create|edit|delete|hide|unhide
+//
+//declscope:shared
 func commentCmd(ctx context.Context, o Options, args []string) error {
 	if len(args) > 0 && isHelpArg(args[0]) {
 		fmt.Fprint(o.Stdout, commentUsage)
@@ -438,21 +441,6 @@ func commentTarget(rest []string) (issueID, commentID int64, err error) {
 
 // readCommentBody resolves --body/--body-file and applies the shared
 // body validation (empty maps to the usage error, the rest to exit 1).
-func (o Options) readCommentBody(body, bodyFile string) (string, error) {
-	bodyText, err := o.readBody(body, bodyFile)
-	if err != nil {
-		return "", err
-	}
-	bodyText = strings.TrimSpace(bodyText)
-	if fe := store.ValidateCommentBody(bodyText); fe.Code != "" {
-		if bodyText == "" {
-			return "", usageError{msg: "--body is required (or --body-file)"}
-		}
-		return "", fmt.Errorf("invalid comment: %s", fe.Message)
-	}
-	return bodyText, nil
-}
-
 // zatu comment create N --body B | --body-file -
 func commentCreate(ctx context.Context, o Options, args []string) error {
 	fs := flag.NewFlagSet("comment create", flag.ContinueOnError)
@@ -597,6 +585,8 @@ actions:
 `
 
 // zatu label list|create|delete
+//
+//declscope:shared
 func labelCmd(ctx context.Context, o Options, args []string) error {
 	if len(args) == 0 {
 		return usageError{msg: "usage: zatu label list|create|delete"}
@@ -774,13 +764,6 @@ func labelDelete(ctx context.Context, o Options, args []string) error {
 
 // openPage builds the web page URL for a resource and opens it in the
 // browser. It needs the server base URL, so remote mode is required.
-func (o Options) openPage(bf *backendFlags, prefix string, id int64) error {
-	if bf.server == "" {
-		return usageError{msg: "-w/--web requires --server (or ZATUDAN_SERVER)"}
-	}
-	return o.OpenBrowser(strings.TrimSuffix(bf.server, "/") + prefix + fmt.Sprint(id))
-}
-
 // validateIssueInput applies the shared validation rules (the same
 // ValidateIssueInput the web/API handlers use) — the local store backend
 // does not validate on its own.
@@ -799,26 +782,4 @@ func validateIssueInput(in store.IssueInput) error {
 		parts = append(parts, k+": "+fe[k].Message)
 	}
 	return fmt.Errorf("invalid input: %s", strings.Join(parts, "; "))
-}
-
-// jsonObject re-marshals a DTO into a map so extra keys (like comments)
-// can be spliced in before field selection.
-func jsonObject(v any) (map[string]any, error) {
-	raw, err := json.Marshal(v)
-	if err != nil {
-		return nil, err
-	}
-	var m map[string]any
-	if err := json.Unmarshal(raw, &m); err != nil {
-		return nil, err
-	}
-	return m, nil
-}
-
-func labelNames(labels []store.Label) string {
-	names := make([]string, 0, len(labels))
-	for _, l := range labels {
-		names = append(names, l.Name)
-	}
-	return strings.Join(names, ", ")
 }

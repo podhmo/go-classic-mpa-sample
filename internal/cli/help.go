@@ -1,5 +1,12 @@
 package cli
 
+import (
+	"flag"
+	"fmt"
+	"io"
+	"strings"
+)
+
 // leafHelpExtra is the prose that cannot be derived from flag definitions:
 // when to use a command, a small realistic invocation, and coordination
 // notes for agents sharing one tracker database.
@@ -120,4 +127,47 @@ var leafHelpExtras = map[string]leafHelpExtra{
 		summary:  "Print the static shell completion script for bash, zsh or fish.",
 		examples: `  zatu completion zsh > ~/.zsh/completions/_zatu`,
 	},
+}
+
+// printLeafUsage writes one leaf command's usage line plus its flag set
+// (the flag definitions are the source of truth — no duplicated flag
+// lists in help strings). The flag package's own "Usage of ..." header
+// stays on io.Discard; this replaces it.
+//
+//declscope:shared
+func (o Options) printLeafUsage(fs *flag.FlagSet, argHint string) {
+	renderLeafUsage(o.Stdout, fs, argHint)
+}
+
+//declscope:shared
+func leafUsageError(fs *flag.FlagSet, argHint, msg string) error {
+	var b strings.Builder
+	renderLeafUsage(&b, fs, argHint)
+	return usageError{msg: msg, usage: b.String()}
+}
+
+func renderLeafUsage(w io.Writer, fs *flag.FlagSet, argHint string) {
+	fmt.Fprintf(w, "usage: zatu %s", fs.Name())
+	if argHint != "" {
+		fmt.Fprintf(w, " %s", argHint)
+	}
+	fmt.Fprint(w, " [flags]\n")
+	extra := leafHelpExtras[fs.Name()]
+	if extra.summary != "" {
+		fmt.Fprintf(w, "\n%s\n", extra.summary)
+	}
+	hasFlags := false
+	fs.VisitAll(func(*flag.Flag) { hasFlags = true })
+	if hasFlags {
+		fmt.Fprint(w, "\noptions:\n")
+		fs.SetOutput(w)
+		fs.PrintDefaults()
+		fs.SetOutput(io.Discard)
+	}
+	if extra.examples != "" {
+		fmt.Fprintf(w, "\nexamples:\n%s\n", extra.examples)
+	}
+	if extra.notes != "" {
+		fmt.Fprintf(w, "\nnotes:\n  %s\n", extra.notes)
+	}
 }

@@ -50,6 +50,7 @@ upward from --db. With the shared default DB this usually means passing
 "zatu pr <action> --help" shows one action's flags.
 `
 
+//declscope:shared
 func prCmd(ctx context.Context, o Options, args []string) error {
 	if len(args) == 0 {
 		return usageError{msg: "usage: zatu pr list|view|diff|create|edit|close|reopen|merge|repair-pin|delete|comment"}

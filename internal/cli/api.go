@@ -24,6 +24,8 @@ import (
 // given). -f/-F fields become query parameters on GET and a JSON request
 // body on other methods. Non-2xx responses print the body to stderr and
 // exit 1.
+//
+//declscope:shared
 func apiCmd(ctx context.Context, o Options, args []string) error {
 	fs := flag.NewFlagSet("api", flag.ContinueOnError)
 	bf := o.addBackendFlags(fs)
