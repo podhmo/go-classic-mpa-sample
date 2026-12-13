@@ -1,4 +1,4 @@
-.PHONY: test test-storybook todo-gc ensure-minigo setup-minigo storybook storybook-watch
+.PHONY: test test-storybook todo-gc ensure-minigo setup-minigo storybook storybook-watch check-declscope
 
 ## test: run all tests
 test:
@@ -7,6 +7,13 @@ test:
 ## test-storybook: run storybook tests without Go's test cache (stories are interpreted at runtime)
 test-storybook: setup-minigo
 	cd cmd/storybook && go test -count=1 ./...
+
+## check-declscope: run pinned declscope exportedness and ownership checks
+check-declscope:
+	go run github.com/mpyw/declscope/cmd/declscope@v0.26.0 shrink ./...
+	GOFLAGS=-tags=story go run github.com/mpyw/declscope/cmd/declscope@v0.26.0 shrink ./...
+	go run github.com/mpyw/declscope/cmd/declscope@v0.26.0 ./...
+	GOFLAGS=-tags=story go run github.com/mpyw/declscope/cmd/declscope@v0.26.0 ./...
 
 # CLI の E2E: init → register → auth token → serve → zatu/リモート動作確認
 test-e2e:
