@@ -91,16 +91,56 @@ async page => {
 
   async function settle(target = page) {
     await target.evaluate(() => document.fonts && document.fonts.ready);
+    await target.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   }
   async function prepare(story, target = page) {
     await target.goto(base + '/story/' + story, {waitUntil: 'load'});
     await settle(target);
     await target.evaluate(() => scrollTo(0, 0));
   }
+  async function contentHeight(target) {
+    return target.evaluate(() => Math.ceil(Math.max(
+      document.body ? document.body.getBoundingClientRect().bottom + scrollY : 0,
+      document.documentElement.getBoundingClientRect().bottom + scrollY,
+    )));
+  }
+  async function expandViewportForFullPage(target) {
+    // captureBeyondViewport races with content-visibility:auto: whether an
+    // off-screen comment body has been revealed can change while Chromium
+    // assembles a full-page shot. Render the whole document in one tall
+    // viewport instead. scrollHeight cannot drive the shrink-back loop once
+    // the viewport is tall (it never goes below innerHeight), so measure the
+    // document element's layout box instead.
+    const original = target.viewportSize();
+    let height = original.height;
+    let stable = false;
+    for (let i = 0; i < 6; i++) {
+      const next = Math.max(original.height, await contentHeight(target));
+      if (Math.abs(next - height) <= 1) {
+        stable = true;
+        break;
+      }
+      height = next;
+      await target.setViewportSize({width: original.width, height});
+      await settle(target);
+    }
+    if (!stable) throw new Error('document height did not stabilize for full-page capture');
+    await target.evaluate(() => scrollTo(0, 0));
+    return original;
+  }
   async function snap(name, fullPage, target = page) {
     // animations:'disabled' — otherwise live fades (e.g. the
     // .back-to-top scroll-state button) can land mid-flight and flake.
-    await target.screenshot({path: outDir + '/' + name + '.png', fullPage, animations: 'disabled'});
+    if (!fullPage) {
+      await target.screenshot({path: outDir + '/' + name + '.png', fullPage, animations: 'disabled'});
+      return;
+    }
+    const original = await expandViewportForFullPage(target);
+    try {
+      await target.screenshot({path: outDir + '/' + name + '.png', fullPage: false, animations: 'disabled'});
+    } finally {
+      await target.setViewportSize(original).catch(() => {});
+    }
   }
 
   for (const s of stories) {

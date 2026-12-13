@@ -34,7 +34,7 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
   - [x] **状態/fallback を native nesting へ寄せる**: `.label-badge` `.toast` `.copy-btn` `.nav-menu` などで hover/focus/reduced-motion/`@supports` を component 近くに集約する。1〜2 段までに止め、見た目を変えない。
   - [x] **残りの状態 rule を native nesting へ寄せる**: 今回の限定対象外に `.site-title` `.site-nav` `.issue-row` `.issue-title` `.comment-action` `.comment-hidden-body` `.reply-details` `.diff .line-no` の hover/focus rule が残っている。`.btn` 全般、`.comment-permalink`、form error、`.markdown-tabs` は別途 scope を決めてから扱う。
   - [x] **logical properties と design token を整理する**: stylelint `property-layout-mappings` を参考に component 単位で inline/block direction へ直し、shadow/scrim/badge pill の重複を semantic token または共通部へ寄せる。viewport 固定配置と 1px clip は例外判断し、`prefers-color-scheme` fallback の削除可否もここで評価する。
-  - [ ] **visual-diff の長文 story raster noise を減らす**: `StoryDiscussionDetailLong` では同一 CSS の self-check でも timestamp 付近の text raster が 208px 差になることがある。anti-alias tolerance、story 分割、capture 方法のどれで安定化するかを検討し、CSS 差分と noise を機械的に区別できるようにする（落とし穴: `docs/ja/pitfalls.md`）。
+  - [x] **visual-diff の長文 story raster noise を減らす**: `StoryDiscussionDetailLong` では同一 CSS の self-check でも timestamp 付近の text raster が 208px 差になることがある。anti-alias tolerance、story 分割、capture 方法のどれで安定化するかを検討し、CSS 差分と noise を機械的に区別できるようにする（落とし穴: `docs/ja/pitfalls.md`）。
   - [x] **CSS invariant test を拡充する**: `TestStaticCSS` に custom property 未定義参照や dynamic class family safelist、layer order などの低コスト invariant を追加する。dead code 検出ではなく regression を防ぐ範囲に留める。
   - [x] **`@scope` の採用可否を再調査する**: 他の CSS 構造改善がすべて完了した後に着手する。Baseline status と browser support policy を確認し、policy を満たす場合だけ spike の要否を判断する。現時点では実装しない。
 
