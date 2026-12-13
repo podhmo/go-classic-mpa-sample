@@ -161,6 +161,58 @@ go run github.com/mpyw/declscope/cmd/declscope@v0.26.0 \
   ./internal/api ./internal/cli ./internal/web
 ```
 
+## 第三回の実施記録: lint 導入と exportedness 整理
+
+第二回終了時点で boundary は 0 件だったが、issue #183 の「lint として使う」観点では regression 防止と `shrink` の triage が残っていた。第三回ではその2つと、story tag 付き file の扱いを実施した。boundary そのものの残件があったわけではない。
+
+### `shrink` / overexported の triage
+
+`declscope shrink ./...` の結果を機械的には直さず、実際の利用形態で分けた。nested module (`example.com/test`) の build list が読めず automatic fix は最初から保留されたため、最終的な rename は手動で行った。
+
+実際に unexport したもの:
+
+- `internal/cli` の `Backend` / `TokenStore` を `backend` / `tokenStore` にした。`cmd/zatu` は `cli.Run` と `Options.Args` だけを使い、interface 自体を外から名指ししていなかった
+- `Options` の stdout/stderr/stdin/env/browser/store factory seam と exit code を unexport した。外部から必要な起動入力は `Args` だけで、残りは package 内 test の injection seam だった
+- `internal/web` の `Renderer` / `NewRenderer` / `NewRendererWithPulls` / `WithClock` を unexport した。利用側は同じ package の handler/test/story だけだった
+- `internal/gitrepo` の `ErrBadPath` / `ErrNotMergeable` / `ErrUnsupported` / `ErrUnrelated` を unexport し、sentinel error を `errors.go` に集めた。`ErrBadRef` / `ErrConcurrentUpdate` は api/web が `errors.Is` で使うので exported のまま残った
+- `internal/store` の body/label length limit を unexport した。外部は validation error の `Limit` を見ればよく、constant 自体を参照していなかった
+
+残したもの:
+
+- `prViewBundle` の exported field は `encoding/json` と `text/template` が reflection で読む。そのため unexport せず、type に理由つきの `//declscope:ignore overexported` を付けた
+- `storetest.IssueFixture.FiltersIgnored` は story tag 付きの web contract test が宣言する fake capability なので、field に理由つきの ignore を付けた
+- `Story*` 関数は `cmd/storybook` が minigo interpreter 経由で動的発掘する。`shrink` では static use が見えず story build では大量に報告されるため、`story_pages.go` だけ file-level の `//declscope:ignore overexported` にした
+
+`shrink` は一回で終わらなかった。最初は `Options` の field や `Renderer` などが見え、それらを unexport すると次に `Backend` / `TokenStore` が報告された。exported surface を狭めると、その背後にいた exported type が初めて見える。このため shrink の triage は fix 済みかではなく、出力が 0 になるまで数回確認する必要がある。
+
+### story tag file の扱い
+
+v0.26.0 の `-tags` は deprecated で no effect だが、`GOFLAGS=-tags=story` を使えば story build configuration を解析できることが分かった。これを採用した。最初の story build では 15 件の boundary があり、通常 build で 0 件でも story tag 側の ownership は未検証だったことが確認できた。
+
+主な対応は次のとおり。
+
+- form error type と pull diff view の nested type を、page model の一部として shared にした
+- `annotateDiffLines` は story が production と同じ presentation rule で fixture を作るため shared seam にした
+- `markdown_linkify_story.go` の no-op implementation にも、通常 implementation と同じ shared を付けた
+- `renderError` は story が直接 error page を render するため private override を外した
+- `withClock` は storybook app mount から使う shared option にした
+- `contract_story_test.go` を `story_pages_test.go` に rename した。`storyNow` / `newStoryStore` / `storyStore` field に shared を付けるのではなく、story fixture を test する file をその namespace へ置く方が正しかった
+
+最後の rename は declscope らしい結果だった。test helper を shared に広げる前に、file 名と対象の関係を直すと注釈なしで境界が解消した。
+
+### lint 実行の導入
+
+`make check-declscope` を追加し、v0.26.0 pin のまま次の4本を実行するようにした。
+
+```sh
+go run github.com/mpyw/declscope/cmd/declscope@v0.26.0 shrink ./...
+GOFLAGS=-tags=story go run github.com/mpyw/declscope/cmd/declscope@v0.26.0 shrink ./...
+go run github.com/mpyw/declscope/cmd/declscope@v0.26.0 ./...
+GOFLAGS=-tags=story go run github.com/mpyw/declscope/cmd/declscope@v0.26.0 ./...
+```
+
+これらは通常/story の両 configuration で shrink/boundary とも 0 件になった。`go test ./...`、`go vet ./...`、`go vet -tags story ./...`、gofmt、`make test-storybook` も通した。baseline は導入していない。
+
 ## 実施後に計画へフィードバックできたこと
 
 ### 計画どおりだったもの
@@ -182,25 +234,24 @@ go run github.com/mpyw/declscope/cmd/declscope@v0.26.0 \
 - すべての registration が feature に移ったわけではない。API subtree mount、static asset serving、catch-all 404、security middleware は feature ではなく composition root の責務として `web.go` に残った。feature registration に移すのは resource の所有権がある route だけだった
 - test fixture は「小さい helper を寄せる」だけではなかった。Web の `fakeStore` は Store contract の大きな in-memory implementation だったが、複数 feature test が直接状態を seed/inspect するため `fixture_test.go` へ移す方が所有者として正しかった。file size は fixture 集約を避ける理由にならなかった
 - 実施コストで区切った第一回/第二回の境界は技術的な境界ではなかった。実際には同じ ownership rule の適用だったため、implementation PR を分けずに api/cli/web まで続けてもレビュー単位として破綻しなかった
+- type に明示した `shared` は field に届くが、exported type というだけでは unexported field の跨 namespace use を shared 扱いしなかった。`Options` の injection field を unexport したとき、exported type のままでも boundary が出て、type に `//declscope:shared` を書いて初めて invocation environment 全体の shared 意図になった
+- `shrink` は surface を一段狭めると次の exported type が見える iterative な lint だった。最初の出力だけ直して終わりにすると、`Backend` / `TokenStore` のような背後の contract を見落とす
+- reflection と dynamic loading は exportedness の判断を静的外表だけでは決められない。`prViewBundle` は encoding/json と template、storybook の `Story*` は interpreter discovery が理由で exported を残し、理由つき ignore の方が unexport より正しかった
+- file rename は test seam を増やす代替として強力だった。`contract_story_test.go` の helper access に shared を足すより、`story_pages_test.go` へ移す方が所有権を自然にした
 
-### 実施後に残った限定条件
+### 第三回後も残る限定条件
 
-- `declscope ./...` では通常 build/test file の boundary は 0 件だが、`//go:build story` の file は対象外だった。v0.26.0 の `-tags` は deprecated で no effect なので、`story_pages.go`・`markdown_linkify_story.go`・`contract_story_test.go` はこの検証だけでは ownership を確認できていない。storybook の回帰 test と `go vet -tags story` は通しているが、declscope の boundary catalog とは別物である
-- `declscope shrink` は boundary とは別の exportedness 整理として有効そうだが、現状は nested module (`example.com/test`) の build list が読めず、fix を安全判断できない。また `NewRenderer` や `WithClock` は storybook interpreter から使われるため、単純な unexport は story tag 込みの利用形態を確認してからでないと危険だと分かった
+- `declscope shrink` の automatic fix は nested module (`example.com/test`) の build list が読めないため最後まで使えなかった。report と 0 件確認はできたが、同様の環境では fix を当てにせず人手で rename し、test と boundary で収束を確認する必要がある
+- reflection / interpreter / build tag の組み合わせでは、lint が「使われていない」と言うものが実際には実行経路を持つ。今回は理由を書いた `overexported` ignore で明示したが、これは lint が弱いのではなく動的経路を静的解析へ教える cost として残る
+- story build は `-tags` flag ではなく `GOFLAGS=-tags=story` で解析できた。両 configuration を見ると診断が変わるため、build tag を増やしたときは target へ追加する必要がある
 
 ## 今後の方向
 
-boundary 整理自体は完了した。`declscope ./...` は test 込みで 0 件なので、同じ種類の第三回 cleanup は不要である。一方、issue #183 の「lint として使えるようにする」という観点では、次の3点が残っている。
-
-1. **boundary regression の検証導入**: v0.26.0 を pin した実行を Makefile または CI 相当の場所へ入れ、新規 crossing を早期に見る。baseline は残件ゼロなので導入しない
-2. **`shrink` / overexported の triage**: 本当に unexport できるもの、encoding/json や template の reflection で exported が必要なもの、storybook interpreter が使うものを分ける。nested module の build list problem もここで扱う
-3. **story tag file の扱い**: storybook script は通常 build では declscope の対象外なので、対象に含める意味があるか、含めるならどう検証するかを決める
-
-したがって TODO の parent は boundary cleanup としては完了だが、issue #183 全体を追うなら「第三回: lint 導入と exportedness 整理」を別項目として追跡するのが正確である。
+第一回から第三回までで、boundary cleanup、exportedness 整理、story tag configuration、lint 実行導入は完了した。TODO の parent は第三回を含めて完了である。今後は新規 crossing や不用意な export を `make check-declscope` で検出する運用になる。baseline は残件ゼロなので導入しない。
 
 ## 検証方法
 
-第一回の実施後は次を確認する。
+実施後は次を確認する。`make check-declscope` は shrink/boundary を通常/story の両 configuration で実行する。
 
 ```sh
 go test ./...
