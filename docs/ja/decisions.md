@@ -963,3 +963,10 @@ go-spa-sample#23 で修正された SPA 側の comment mutation regression を M
 - **token の exact duplicate**: toast と narrow nav menu の `0 8px 24px rgb(0 0 0 / 0.18)`、comment target/new の `0 0 0 1px var(--accent)`、既存 `--radius` と同じ hardcoded `6px`、label/category badge pill の共通部は統合候補。
 - **token の semantic duplicate**: dialog/toast/nav/header/back-to-top の shadow は同じ elevation family だが size/alpha が違う。merge conflict banner と file deletion badge の danger-soft 色も意味は近いが用途が違う。無理に1 token へ寄せず、exact duplicate だけを先に整理する。
 - **token の単独 candidate**: dialog scrim の `rgb(0 0 0 / 0.45)`、header stuck shadow、dialog shadow、back-to-top shadow は現状1箇所または alpha が違うため統合しない。scrim 専用 token は重複が出てから検討する。
+
+## design token の exact duplicate だけを整理する（2026-12-13、css-improvement 対応）
+
+- **exact duplicate は semantic token または共通 rule に寄せる**: pill shape は `--radius-pill`、toast と narrow nav menu が共有する浮遊 overlay の影は `--shadow-overlay`、comment target/new が共有する accent highlight ring は `--ring-accent` にする。hardcoded `6px` radius は既存 `--radius` と同じなので token 参照へ置き換える。
+- **label/category badge は共通部だけを selector list へ寄せる**: 長文省略、pill shape、padding、font-size/weight/line-height は同じなので共有する。色の決まり方（label は DB color、category は fixed accent）と expand/filter behavior は違うため、色や interaction までは統合しない。
+- **semantic duplicate は統合しない**: dialog/toast/nav/header/back-to-top の shadow は elevation family として近いが size/alpha が違い、merge conflict banner と file deletion badge の danger-soft も用途と背景の決まり方が違う。これらを1 token にすると意味より値へ寄せることになるため現状維持とする。
+- **単独値は token にしない**: dialog scrim、header stuck shadow、dialog shadow、back-to-top shadow は現状1箇所または値が違う。scrim は今後同じ値の利用者が出てから `--scrim` 系 token を検討する。
