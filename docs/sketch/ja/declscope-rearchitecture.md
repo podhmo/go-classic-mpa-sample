@@ -114,15 +114,56 @@ go run github.com/mpyw/declscope/cmd/declscope@v0.26.0 \
   ./internal/export ./internal/store ./internal/gitrepo ./internal/client
 ```
 
-## 第二回以降の方向
+## 第二回の実施記録
 
-`internal/api`・`internal/web`・`internal/cli` は、単に helper を shared にするだけでは構造が改善しない。中心にあるのは composition root が feature handler 群を直接知っていることなので、次の方向で別 PR に分ける。
+`internal/api`・`internal/cli`・`internal/web` の production boundary は 0 件になり、test 込みでも 0 件になった。第二回でも baseline は導入していない。残件を説明不能な例外として封印するのではなく、production 側の所有権と test fixture の置き場所を整理できたためである。
 
-1. route/command registration を feature file 側へ移し、feature の公開入口だけを shared にする
-2. `api.go` / `web.go` / `cli.go` は transport・rendering・output の共通基盤として core/shared を明示する
-3. template/render/output helper の所有権を整理し、cross-feature helper は utility file へ移す
-4. test fixture helper を `fixture_test.go` などへ集めるか、shared であることを明示する
-5. 必要になった段階で `.declscope.yaml` と baseline を導入し、新規 crossing だけを CI/検証コマンドで止める
+実施の中心は route/command registration の移動だった。composition root が個々の handler method を列挙する限り、feature file の private implementation が composition root から見える構造になり、所有権を個別注釈で誤魔化すことになる。そこで各 feature file が `registerXxxRoutes` または command entrypoint を持ち、`New` / `Run` はその入口だけを組み立てる形に変えた。
+
+### `internal/api`
+
+- `api.go` は `Store` contract と `New` の composition root に絞った
+- `transport.go` に bearer auth、actor、method dispatch、JSON/error response、form/path/query helper を集め、file-level shared の transport 基盤とした
+- `dto.go` に cross-resource の wire DTO 変換、`moderation.go` に moderation の wire shape と hide input を集めた
+- issue/comment/discussion/pull/workspace/label の各 file が `routeTable` を返し、`api.go` は table を assemble するだけにした
+- `resolveLabelIDs` は issue/discussion 双方から使う label 解決なので `labels.go` 側の shared seam とした
+- `findDiscussionThread` / `findDiscussionComment` は comment moderation が必要とする discussion lookup なので、discussion 側の shared seam とした
+- test の server/client helper は `fixture_test.go` に集めた
+
+### `internal/cli`
+
+- `cli.go` は `Backend` contract、process options、`Run` の dispatch/error mapping に絞った
+- `runtime.go` に backend flags、local/remote backend selection、leaf parsing、positional ID/body input、label resolution、browser-open helper を集めた。ここは invocation runtime の共有基盤なので file-level shared とし、内部だけの `backendFlags.ws` は private で明示した
+- leaf help の prose catalogと usage rendering を `help.go` に揃え、`parseLeaf` から使う2関数だけを shared にした
+- `output.go` は JSON field selection、template rendering、wire view conversion、terminal color、browser openerを集める output 基盤として file-level shared にし、wrapper の内部実装だけ private override にした
+- `issueCmd` / `discussionCmd` / `prCmd` などの command entrypoint だけを feature file の shared surface とした
+- test の `run` / `localOptions` / `itoa` は `fixture_test.go` に集めた
+
+### `internal/web`
+
+- `web.go` は `Store` contract、server options、API/static/catch-all を含む composition root に絞った
+- feature ごとの `registerXxxRoutes` を auth/preview/workspace/issue/comment/label/discussion/events/pulls の各 file に移した。root `/` と legacy redirect は workspace ownership なので `registerWorkspaceRoutes` に入れた
+- `transport.go` に request path propagation、security headers、form parsing、error page、PRG redirect、markdown response、ID parsing を集めた
+- `render.go` に embedded templates、template func map、typed renderer methods、fragment renderer、view formatting helper を集めた
+- workspace scoping middleware を `scope.go` に分け、`scoped` / `scopedWithCounts` / `requireScope` / `workspaceError` を shared seam とした
+- pagination modelと `parsePageQuery` を `pager.go` に集めた
+- `parseSubID` は generic path input なので transport、`excerpt` / `isChecked` は view helper なので render、`navWorkspace` は workspace lookup なので workspaces へ移した
+- page model は feature file に残し、renderer が受け取る型として shared を明示した。全 model を central file に寄せると feature の画面構造とデータ生成が離れすぎるため、この形を選んだ
+- locale/message/markdown/pager はすでに shared infrastructure file だったため、cross-feature で使うものだけ shared を明示した
+- `fakeStore` と HTTP test helpers を `fixture_test.go` に集めた。fakeStore は大きいが、test 全般が共有する in-memory `Store` implementation なので個々の feature test に置かない
+
+確認したコマンドは第一回と同じ `go test ./...`、`go vet ./...`、`go vet -tags story ./...`、gofmt 差分なしに加えて、UI 構造を移したため `make test-storybook` も通した。declscope は production/test 込みの両方で 0 件だった。
+
+```sh
+go run github.com/mpyw/declscope/cmd/declscope@v0.26.0 -test=false \
+  ./internal/api ./internal/cli ./internal/web
+go run github.com/mpyw/declscope/cmd/declscope@v0.26.0 \
+  ./internal/api ./internal/cli ./internal/web
+```
+
+## 今後の方向
+
+production/test 込みで主要内部 package の boundary は 0 件になった。今後は新規 crossing の検出を CI または定期検証に組み込むかどうかを検討する。baseline は残件ゼロのため導入しない。
 
 ## 検証方法
 
