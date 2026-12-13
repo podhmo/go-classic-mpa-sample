@@ -15,8 +15,8 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
 - [-] **declscope による Go 構造整理**: `docs/sketch/ja/declscope-rearchitecture.md` に沿って flat package の所有権境界を整理する。対象は [issue #183](https://github.com/podhmo/go-classic-mpa-sample/issues/183)。全件 `-fix` や機械的な prefix rename はせず、小さな package から file 位置・symbol 名・shared 注釈を調整する。
   - [x] **declscope 第一回: export/store/gitrepo/client**: markdown format helper、SQL/transaction 基盤、git 実行/validation/cache、DTO 変換 helper の所有権を整理し、対象 package の production boundary を 0 にする。
   - [-] **declscope 第二回: api/web/cli**: route/command registration を feature file 側へ寄せ、transport/render/output の共有基盤と feature handler の境界を整理する。実施コストではなく所有権の正しさで scope を決め、対象 package の production boundary を 0 にする。
-    - [ ] **api の route registration を feature file へ移す**: `api.go` が全 handler method を直接参照する構成をやめ、各 resource file が自分の route registration entrypoint を持つようにする。
-    - [ ] **api の共通 transport/DTO helper を整理する**: pagination、actor、error/write helper、共有 DTO 変換の所有者を `api.go` または専用 file に固定し、feature helper の混在を解消する。
+    - [x] **api の route registration を feature file へ移す**: `api.go` が全 handler method を直接参照する構成をやめ、各 resource file が自分の route registration entrypoint を持つようにする。
+    - [x] **api の共通 transport/DTO helper を整理する**: pagination、actor、error/write helper、共有 DTO 変換の所有者を `api.go` または専用 file に固定し、feature helper の混在を解消する。
     - [ ] **cli の command entrypoint と output 基盤を整理する**: root command から使う feature command entrypoint は明示的に shared にし、issue/discussion/auth/pulls 間で使う output/input helper の所有者を整理する。
     - [ ] **web の route registration を feature file へ移す**: `web.go` が全 handler method を直接参照する構成をやめ、workspace/auth/issues/discussions/pulls などの feature file が route registration entrypoint を持つようにする。
     - [ ] **web の render/template/fragment 基盤を整理する**: `render.go`・template func・partial/form/error helper の所有者を固定し、page model と renderer method の namespace 違反を解消する。

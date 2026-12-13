@@ -19,6 +19,25 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 )
 
+// pullRoutes owns the repository-backed pull request registration.
+//
+//declscope:shared
+func (h *handler) pullRoutes() routeTable {
+	return routeTable{
+		"/api/v1/pulls":                            {"GET": h.listPulls, "POST": h.createPull},
+		"/api/v1/pulls/{id}":                       {"GET": h.getPull, "PATCH": h.updatePull, "DELETE": h.deletePull},
+		"/api/v1/pulls/{id}/comments":              {"GET": h.listPRComments, "POST": h.createPRComment},
+		"/api/v1/pulls/{id}/comments/{cid}":        {"PATCH": h.updatePRComment, "DELETE": h.deletePRComment},
+		"/api/v1/pulls/{id}/comments/{cid}/hide":   {"POST": h.hidePRComment},
+		"/api/v1/pulls/{id}/comments/{cid}/unhide": {"POST": h.unhidePRComment},
+		"/api/v1/pulls/{id}/status":                {"POST": h.setPullStatus},
+		"/api/v1/pulls/{id}/repair-pin":            {"POST": h.repairPullPin},
+		"/api/v1/pulls/{id}/merge":                 {"POST": h.mergePull},
+		"/api/v1/pulls/{id}/diff":                  {"GET": h.pullDiff},
+		"/api/v1/pulls/{id}/markdown":              {"GET": h.pullMarkdown},
+	}
+}
+
 // PullRequest is the wire shape of a store.PullRequest.
 type PullRequest struct {
 	ID          int64   `json:"id"`

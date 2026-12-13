@@ -6,11 +6,22 @@ package api
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 )
+
+// labelRoutes owns the workspace-scoped label registration.
+//
+//declscope:shared
+func (h *handler) labelRoutes() routeTable {
+	return routeTable{
+		"/api/v1/w/{ws}/labels":      {"GET": h.scoped(h.listLabels), "POST": h.scoped(h.createLabel)},
+		"/api/v1/w/{ws}/labels/{id}": {"PATCH": h.scoped(h.updateLabel), "DELETE": h.scoped(h.deleteLabel)},
+	}
+}
 
 // GET /api/v1/w/{ws}/labels?kind=issue|discussion → {"labels": [...]}
 // kind filters; absent returns both kinds.
@@ -164,4 +175,56 @@ func (h *handler) labelStoreError(w http.ResponseWriter, err error) {
 		return
 	}
 	h.storeError(w, err)
+}
+
+// resolveLabelIDs resolves label names ("labels") into ids, merged with
+// explicit "label_ids". Unknown names are a 422 field error; a store
+// failure is an error — silently dropping names would lose labels the
+// client asked for.
+//
+//declscope:shared
+func (h *handler) resolveLabelIDs(r *http.Request, ws *store.Workspace, kind string, ids []int64, names []string) ([]int64, map[string]string, error) {
+	if len(names) == 0 {
+		return ids, nil, nil
+	}
+	unique := make([]string, 0, len(names))
+	seen := map[string]bool{}
+	for _, n := range names {
+		if !seen[n] {
+			seen[n] = true
+			unique = append(unique, n)
+		}
+	}
+	if len(unique) == 1 {
+		label, err := h.store.LabelByName(r.Context(), ws.ID, kind, unique[0])
+		if err == store.ErrNotFound {
+			return nil, map[string]string{"labels": fmt.Sprintf("Unknown label: %s", unique[0])}, nil
+		}
+		if err != nil {
+			return nil, nil, err
+		}
+		for range names {
+			ids = append(ids, label.ID)
+		}
+		return ids, nil, nil
+	}
+
+	all, err := h.store.ListLabels(r.Context(), ws.ID, kind)
+	if err != nil {
+		return nil, nil, err
+	}
+	byName := map[string]*store.Label{}
+	for _, l := range all {
+		if old := byName[l.Name]; old == nil || (old.WorkspaceID == 0 && l.WorkspaceID == ws.ID) {
+			byName[l.Name] = l
+		}
+	}
+	for _, n := range names {
+		label := byName[n]
+		if label == nil {
+			return nil, map[string]string{"labels": fmt.Sprintf("Unknown label: %s", n)}, nil
+		}
+		ids = append(ids, label.ID)
+	}
+	return ids, nil, nil
 }

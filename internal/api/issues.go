@@ -9,6 +9,20 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 )
 
+// issueRoutes owns the issue resource registration. Comment mutation
+// routes live with the moderation implementation in comments.go.
+//
+//declscope:shared
+func (h *handler) issueRoutes() routeTable {
+	return routeTable{
+		"/api/v1/w/{ws}/issues":               {"GET": h.scoped(h.listIssues), "POST": h.scoped(h.createIssue)},
+		"/api/v1/w/{ws}/issues/{id}":          {"GET": h.scoped(h.getIssue), "PATCH": h.scoped(h.updateIssue), "DELETE": h.scoped(h.deleteIssue)},
+		"/api/v1/w/{ws}/issues/{id}/status":   {"POST": h.scoped(h.setIssueStatus)},
+		"/api/v1/w/{ws}/issues/{id}/comments": {"POST": h.scoped(h.createComment)},
+		"/api/v1/w/{ws}/issues/{id}/markdown": {"GET": h.scoped(h.issueMarkdown)},
+	}
+}
+
 // GET /api/v1/issues?status=&q=&label=&label_id=&sort=&page=&per_page=
 // Response: {"issues": [...], "total": N, "page": P, "per_page": PP}
 // label_id filters by exact label id (preferred); label filters by name
@@ -302,13 +316,6 @@ func (h *handler) createComment(w http.ResponseWriter, r *http.Request, ws *stor
 	writeJSON(w, http.StatusCreated, map[string]any{"comment": commentDTO(c)})
 }
 
-func deref(s *string) string {
-	if s == nil {
-		return ""
-	}
-	return *s
-}
-
 type Label struct {
 	ID          int64  `json:"id"`
 	Version     int64  `json:"version"`
@@ -340,15 +347,6 @@ type Comment struct {
 	Moderation
 }
 
-func labelDTO(l store.Label) Label {
-	out := Label{ID: l.ID, Version: l.Version, Name: l.Name, Color: l.Color, Kind: l.Kind, Archived: l.Archived}
-	if l.WorkspaceID != 0 {
-		id := l.WorkspaceID
-		out.WorkspaceID = &id
-	}
-	return out
-}
-
 func issueDTO(i *store.Issue) Issue {
 	out := Issue{
 		ID: i.ID, Version: i.Version, Title: i.Title, Body: i.Body, Status: i.Status,
@@ -359,61 +357,4 @@ func issueDTO(i *store.Issue) Issue {
 		out.Labels = append(out.Labels, labelDTO(l))
 	}
 	return out
-}
-
-func commentDTO(c *store.Comment) Comment {
-	return Comment{
-		ID: c.ID, Version: c.Version, Body: c.Body, Author: userDTO(c.Author), CreatedAt: fmtTime(c.CreatedAt),
-		Moderation: moderationDTO(c.Moderation),
-	}
-}
-
-// resolveLabelIDs resolves label names ("labels") into ids, merged with
-// explicit "label_ids". Unknown names are a 422 field error; a store
-// failure is an error — silently dropping names would lose labels the
-// client asked for.
-func (h *handler) resolveLabelIDs(r *http.Request, ws *store.Workspace, kind string, ids []int64, names []string) ([]int64, map[string]string, error) {
-	if len(names) == 0 {
-		return ids, nil, nil
-	}
-	unique := make([]string, 0, len(names))
-	seen := map[string]bool{}
-	for _, n := range names {
-		if !seen[n] {
-			seen[n] = true
-			unique = append(unique, n)
-		}
-	}
-	if len(unique) == 1 {
-		label, err := h.store.LabelByName(r.Context(), ws.ID, kind, unique[0])
-		if err == store.ErrNotFound {
-			return nil, map[string]string{"labels": fmt.Sprintf("Unknown label: %s", unique[0])}, nil
-		}
-		if err != nil {
-			return nil, nil, err
-		}
-		for range names {
-			ids = append(ids, label.ID)
-		}
-		return ids, nil, nil
-	}
-
-	all, err := h.store.ListLabels(r.Context(), ws.ID, kind)
-	if err != nil {
-		return nil, nil, err
-	}
-	byName := map[string]*store.Label{}
-	for _, l := range all {
-		if old := byName[l.Name]; old == nil || (old.WorkspaceID == 0 && l.WorkspaceID == ws.ID) {
-			byName[l.Name] = l
-		}
-	}
-	for _, n := range names {
-		label := byName[n]
-		if label == nil {
-			return nil, map[string]string{"labels": fmt.Sprintf("Unknown label: %s", n)}, nil
-		}
-		ids = append(ids, label.ID)
-	}
-	return ids, nil, nil
 }

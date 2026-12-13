@@ -2,46 +2,12 @@ package api
 
 import (
 	"fmt"
-	"io"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 )
-
-// doText sends an authorized request and returns status + response
-// headers + raw body — the non-JSON counterpart of do() for the markdown
-// endpoints.
-func doText(t *testing.T, srv *httptest.Server, method, path, body string) (int, http.Header, string) {
-	t.Helper()
-	req, err := http.NewRequest(method, srv.URL+path, strings.NewReader(body))
-	if err != nil {
-		t.Fatal(err)
-	}
-	req.Header.Set("Authorization", "Bearer "+testToken)
-	resp, err := srv.Client().Do(req)
-	if err != nil {
-		t.Fatalf("%s %s: %v", method, path, err)
-	}
-	defer resp.Body.Close()
-	raw, err := io.ReadAll(resp.Body)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return resp.StatusCode, resp.Header, string(raw)
-}
-
-// createIssue POSTs an issue and returns its id.
-func createIssue(t *testing.T, srv *httptest.Server, body string) int64 {
-	t.Helper()
-	code, out := do(t, srv, "POST", "/api/v1/w/default/issues", body)
-	if code != http.StatusCreated {
-		t.Fatalf("POST /api/v1/issues status = %d, want 201 (body %v)", code, out)
-	}
-	return int64(out["issue"].(map[string]any)["id"].(float64))
-}
 
 func TestIssueLifecycle(t *testing.T) {
 	srv, _ := newServer(t)

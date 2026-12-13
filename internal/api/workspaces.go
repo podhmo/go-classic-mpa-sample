@@ -9,6 +9,16 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 )
 
+// workspaceRoutes owns the workspace resource registration.
+//
+//declscope:shared
+func (h *handler) workspaceRoutes() routeTable {
+	return routeTable{
+		"/api/v1/workspaces":        {"GET": h.listWorkspaces, "POST": h.createWorkspace},
+		"/api/v1/workspaces/{slug}": {"GET": h.getWorkspace, "DELETE": h.deleteWorkspace},
+	}
+}
+
 type Workspace struct {
 	ID              int64  `json:"id"`
 	Slug            string `json:"slug"`

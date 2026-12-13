@@ -12,31 +12,23 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 )
 
-// hideReasonField is the shared 422 field map for an out-of-set reason
-// — the allowed values ride along so CLI/API callers can self-correct.
-func hideReasonField() map[string]string {
-	return map[string]string{"reason": "Unknown hide reason. Valid values: " + strings.Join(store.HideReasons, ", ")}
-}
+// commentRoutes owns the moderation routes for all three comment-like
+// resources: issue comments, discussion threads, and discussion replies.
+//
+//declscope:shared
+func (h *handler) commentRoutes() routeTable {
+	return routeTable{
+		"/api/v1/w/{ws}/issues/{id}/comments/{cid}":        {"PATCH": h.scoped(h.updateComment), "DELETE": h.scoped(h.deleteComment)},
+		"/api/v1/w/{ws}/issues/{id}/comments/{cid}/hide":   {"POST": h.scoped(h.hideComment)},
+		"/api/v1/w/{ws}/issues/{id}/comments/{cid}/unhide": {"POST": h.scoped(h.unhideComment)},
 
-// Moderation is the moderation triple embedded inline in the three
-// post DTOs: edited_at appears once the body changed, hidden +
-// hidden_reason describe the minimized state. Exported so the CLI's
-// --json views can build the same wire shape from store rows.
-type Moderation struct {
-	EditedAt     *string `json:"edited_at,omitempty"`
-	Hidden       bool    `json:"hidden"`
-	HiddenReason string  `json:"hidden_reason,omitempty"`
-}
-
-func moderationDTO(m store.Moderation) Moderation {
-	var out Moderation
-	if m.Edited() {
-		s := fmtTime(m.EditedAt)
-		out.EditedAt = &s
+		"/api/v1/w/{ws}/discussions/{id}/threads/{tid}":                       {"PATCH": h.scoped(h.updateThread), "DELETE": h.scoped(h.deleteThread)},
+		"/api/v1/w/{ws}/discussions/{id}/threads/{tid}/hide":                  {"POST": h.scoped(h.hideThread)},
+		"/api/v1/w/{ws}/discussions/{id}/threads/{tid}/unhide":                {"POST": h.scoped(h.unhideThread)},
+		"/api/v1/w/{ws}/discussions/{id}/threads/{tid}/comments/{cid}":        {"PATCH": h.scoped(h.updateReply), "DELETE": h.scoped(h.deleteReply)},
+		"/api/v1/w/{ws}/discussions/{id}/threads/{tid}/comments/{cid}/hide":   {"POST": h.scoped(h.hideReply)},
+		"/api/v1/w/{ws}/discussions/{id}/threads/{tid}/comments/{cid}/unhide": {"POST": h.scoped(h.unhideReply)},
 	}
-	out.Hidden = m.Hidden
-	out.HiddenReason = m.HiddenReason
-	return out
 }
 
 // findIssueComment re-reads one comment after a mutation (the DTO the
@@ -120,23 +112,6 @@ func (h *handler) requireReply(w http.ResponseWriter, r *http.Request, ws *store
 		return 0, nil, false
 	}
 	return id, c, true
-}
-
-// decodeHideBody reads {"reason": "..."} for a hide POST; an invalid
-// reason is a 422 — the store would also reject it, but the wire error
-// names the field.
-func decodeHideBody(w http.ResponseWriter, r *http.Request) (string, bool) {
-	var in struct {
-		Reason string `json:"reason"`
-	}
-	if !decodeBody(w, r, &in) {
-		return "", false
-	}
-	if !store.ValidHideReason(in.Reason) {
-		writeError(w, http.StatusUnprocessableEntity, "Validation failed.", hideReasonField())
-		return "", false
-	}
-	return in.Reason, true
 }
 
 // decodeEditBody reads {"body": "..."} for a moderation PATCH.

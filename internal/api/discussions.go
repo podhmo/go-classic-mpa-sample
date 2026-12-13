@@ -11,6 +11,23 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 )
 
+// discussionRoutes owns discussion and category registration. Thread and
+// reply mutation routes live with the moderation implementation in comments.go.
+//
+//declscope:shared
+func (h *handler) discussionRoutes() routeTable {
+	return routeTable{
+		"/api/v1/discussion-categories": {"GET": h.listDiscussionCategories},
+
+		"/api/v1/w/{ws}/discussions":                             {"GET": h.scoped(h.listDiscussions), "POST": h.scoped(h.createDiscussion)},
+		"/api/v1/w/{ws}/discussions/{id}":                        {"GET": h.scoped(h.getDiscussion), "PATCH": h.scoped(h.updateDiscussion), "DELETE": h.scoped(h.deleteDiscussion)},
+		"/api/v1/w/{ws}/discussions/{id}/markdown":               {"GET": h.scoped(h.discussionMarkdown)},
+		"/api/v1/w/{ws}/discussions/{id}/threads":                {"POST": h.scoped(h.createDiscussionThread)},
+		"/api/v1/w/{ws}/discussions/{id}/threads/{tid}/comments": {"POST": h.scoped(h.createDiscussionComment)},
+		"/api/v1/w/{ws}/discussions/{id}/threads/{tid}/answer":   {"POST": h.scoped(h.setThreadAnswer)},
+	}
+}
+
 // GET /api/v1/discussions?category=&answered=&q=&sort=&page=&per_page=
 // Response: {"discussions": [...], "total": N, "page": P, "per_page": PP}
 func (h *handler) listDiscussions(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
@@ -319,6 +336,7 @@ func (h *handler) createDiscussionComment(w http.ResponseWriter, r *http.Request
 	writeJSON(w, http.StatusCreated, map[string]any{"comment": map[string]any{"id": cid}})
 }
 
+//declscope:shared
 func findDiscussionThread(st Store, r *http.Request, discussionID, threadID int64) *store.DiscussionThread {
 	threads, err := st.ListDiscussionThreads(r.Context(), discussionID)
 	if err != nil {
@@ -332,6 +350,7 @@ func findDiscussionThread(st Store, r *http.Request, discussionID, threadID int6
 	return nil
 }
 
+//declscope:shared
 func findDiscussionComment(t *store.DiscussionThread, id int64) *store.DiscussionComment {
 	if t == nil {
 		return nil
@@ -458,26 +477,6 @@ func discussionDTO(d *store.Discussion) Discussion {
 		out.Labels = append(out.Labels, labelDTO(l))
 	}
 	return out
-}
-
-func discussionThreadDTO(t *store.DiscussionThread) DiscussionThread {
-	out := DiscussionThread{
-		ID: t.ID, Version: t.Version, IsAnswer: t.IsAnswer, Body: t.Body,
-		Author: userDTO(t.Author), CreatedAt: fmtTime(t.CreatedAt),
-		Moderation: moderationDTO(t.Moderation),
-	}
-	for _, c := range t.Comments {
-		out.Comments = append(out.Comments, discussionCommentDTO(c))
-	}
-	return out
-}
-
-func discussionCommentDTO(c *store.DiscussionComment) DiscussionComment {
-	return DiscussionComment{
-		ID: c.ID, Version: c.Version, Body: c.Body,
-		Author: userDTO(c.Author), CreatedAt: fmtTime(c.CreatedAt),
-		Moderation: moderationDTO(c.Moderation),
-	}
 }
 
 // resolveCategoryID accepts either category_id or a category slug and
