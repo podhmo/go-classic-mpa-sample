@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -88,9 +89,9 @@ func loggedGitCommands(t *testing.T, logPath string) [][]string {
 		t.Fatal(err)
 	}
 	var commands [][]string
-	for _, block := range strings.Split(strings.TrimSuffix(string(raw), "\n"), "\n\n") {
+	for block := range strings.SplitSeq(strings.TrimSuffix(string(raw), "\n"), "\n\n") {
 		var args []string
-		for _, arg := range strings.Split(block, "\n") {
+		for arg := range strings.SplitSeq(block, "\n") {
 			if arg != "" {
 				args = append(args, arg)
 			}
@@ -105,11 +106,8 @@ func loggedGitCommands(t *testing.T, logPath string) [][]string {
 func countLoggedGitCommand(commands [][]string, name string) int {
 	n := 0
 	for _, args := range commands {
-		for _, arg := range args {
-			if arg == name {
-				n++
-				break
-			}
+		if slices.Contains(args, name) {
+			n++
 		}
 	}
 	return n
@@ -275,13 +273,7 @@ func TestCheckMergePassesResolvedSHAs(t *testing.T) {
 	assertCommandUsesSHAs := func(command string) {
 		t.Helper()
 		for _, args := range commands {
-			found := false
-			for _, arg := range args {
-				if arg == command {
-					found = true
-					break
-				}
-			}
+			found := slices.Contains(args, command)
 			if !found {
 				continue
 			}
@@ -505,8 +497,7 @@ func TestMergeInWorktree(t *testing.T) {
 	if _, err := r.Merge(ctx, "main", "feat", MethodMerge, ""); err == nil {
 		t.Fatal("dirty worktree merge should fail")
 	} else {
-		var de *DirtyWorktreeError
-		if !errors.As(err, &de) {
+		if _, ok := errors.AsType[*DirtyWorktreeError](err); !ok {
 			t.Fatalf("err = %v, want DirtyWorktreeError", err)
 		}
 	}

@@ -174,9 +174,7 @@ func TestConcurrentWritersDoNotBusy(t *testing.T) {
 	errs := make(chan error, workers*writesPerWorker)
 	var wg sync.WaitGroup
 	for i := range workers {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			<-start
 			s := stores[i%len(stores)]
 			for range writesPerWorker {
@@ -185,7 +183,7 @@ func TestConcurrentWritersDoNotBusy(t *testing.T) {
 				}, 0)
 				errs <- err
 			}
-		}()
+		})
 	}
 	close(start)
 	wg.Wait()

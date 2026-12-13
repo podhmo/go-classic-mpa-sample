@@ -20,6 +20,7 @@ import (
 	"net/url"
 	"path"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -309,12 +310,7 @@ func setLocale(w http.ResponseWriter, r *http.Request) {
 }
 
 func validLang(lang string) bool {
-	for _, l := range supportedLangs {
-		if l == lang {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(supportedLangs, lang)
 }
 
 // wantsJapanese reports whether Accept-Language prefers Japanese over

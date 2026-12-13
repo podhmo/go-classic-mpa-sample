@@ -84,10 +84,8 @@ func writeReviewComment(b *strings.Builder, c *store.PRComment) {
 		c.Path, c.Line, c.Side, author(c.Author), rfc3339(c.CreatedAt), moderationSuffix(c.Moderation))
 	if c.DiffSnippet != "" {
 		lines := strings.Split(strings.TrimSuffix(c.DiffSnippet, "\n"), "\n")
-		start := c.Line - 2 // the capture context, clamped at the blob's top
-		if start < 1 {
-			start = 1
-		}
+		// the capture context, clamped at the blob's top
+		start := max(c.Line-2, 1)
 		fmt.Fprintf(b, "\n`%s` L%d-L%d:\n\n", c.Path, start, start+len(lines)-1)
 		fmt.Fprintf(b, "```%s\n%s\n```\n", fenceLang(c.Path), strings.Join(lines, "\n"))
 	}

@@ -214,7 +214,6 @@ func (c *Client) ListDiscussionCategories(ctx context.Context) ([]*store.Discuss
 	}
 	out := make([]*store.DiscussionCategory, 0, len(res.Categories))
 	for _, c := range res.Categories {
-		c := c
 		out = append(out, &store.DiscussionCategory{
 			ID: c.ID, Name: c.Name, Slug: c.Slug,
 			Description: c.Description, Format: c.Format,

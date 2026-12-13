@@ -247,7 +247,7 @@ func TestClientUpdateClearsLabels(t *testing.T) {
 // PerPage above the API cap must still honor Page semantics.
 func TestClientPaginationAboveCap(t *testing.T) {
 	c, st := newFixture(t, "env-tok")
-	for i := 0; i < 250; i++ {
+	for range 250 {
 		if _, err := st.CreateIssue(context.Background(), 1,
 			store.IssueInput{Title: "bulk"}, 0); err != nil {
 			t.Fatal(err)

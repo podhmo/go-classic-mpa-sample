@@ -402,7 +402,7 @@ func TestAuthTokenListRevoke(t *testing.T) {
 	o := localOptions(t, db)
 
 	var tokens []string
-	for i := 0; i < 2; i++ {
+	for i := range 2 {
 		code, out, _ := run(t, o, "auth", "token", "--user", "dave")
 		if code != ExitOK {
 			t.Fatalf("auth token #%d: exit %d", i, code)

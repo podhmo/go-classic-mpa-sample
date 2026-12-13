@@ -167,8 +167,7 @@ func TestWatchChangesAcrossStores(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "zatudan.db")
 	server := mustOpen(t, path)
 	cli := mustOpen(t, path)
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := t.Context()
 
 	after, err := server.LatestChangeSeq(ctx)
 	if err != nil {
@@ -205,8 +204,7 @@ func TestWatchChangesAcrossStores(t *testing.T) {
 // mark — backlog is skipped, not replayed.
 func TestWatchChangesSkipsBacklog(t *testing.T) {
 	s := newTestStore(t)
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := t.Context()
 
 	if _, err := s.CreateIssue(ctx, 1, IssueInput{Title: "old"}, 0); err != nil {
 		t.Fatal(err)

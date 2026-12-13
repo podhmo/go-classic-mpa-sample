@@ -112,9 +112,9 @@ func (v Version) String() string {
 // platform suffixes ("git version 2.39.3 (Apple Git-145)").
 func parseVersion(s string) Version {
 	var v Version
-	f := strings.Fields(s)
+	f := strings.FieldsSeq(s)
 	// "git version X.Y.Z ..." — find the first token that starts with a digit.
-	for _, tok := range f {
+	for tok := range f {
 		if tok == "" || tok[0] < '0' || tok[0] > '9' {
 			continue
 		}

@@ -180,8 +180,7 @@ func Run(ctx context.Context, o Options) int {
 	if errors.Is(err, errHelp) {
 		return ExitOK
 	}
-	var ue usageError
-	if errors.As(err, &ue) {
+	if ue, ok := errors.AsType[usageError](err); ok {
 		fmt.Fprintf(o.Stderr, "Error: %v\n\n", ue.msg)
 		if ue.usage != "" {
 			fmt.Fprint(o.Stderr, ue.usage)

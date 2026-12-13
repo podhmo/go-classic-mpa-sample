@@ -213,7 +213,7 @@ func writeJSONFields(w io.Writer, v any, fields string) error {
 		return err
 	}
 	want := map[string]bool{}
-	for _, f := range strings.Split(fields, ",") {
+	for f := range strings.SplitSeq(fields, ",") {
 		f = strings.TrimSpace(f)
 		if f != "" {
 			want[f] = true

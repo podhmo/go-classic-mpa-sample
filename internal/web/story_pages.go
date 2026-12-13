@@ -152,28 +152,28 @@ var (
 	// for the default detail stories.
 	storyCommentsModerated = []*store.Comment{
 		{ID: 1, IssueID: 2, Body: "Reproduced on Firefox at 360px.", CreatedAt: storyTime,
-			Moderation: store.Moderation{EditedAt: storyTime2}},
+			EditedAt: storyTime2},
 		{ID: 2, IssueID: 2, Body: "The select keeps its intrinsic width; see `min-width` on `.filter-field`.", CreatedAt: storyTime2},
 		{ID: 3, IssueID: 2, Body: "BUY MY COINS NOW!!!", CreatedAt: storyTime3,
-			Moderation: store.Moderation{Hidden: true, HiddenReason: store.HideReasonSpam}},
+			Hidden: true, HiddenReason: store.HideReasonSpam},
 	}
 
 	storyDThreadsModerated = []*store.DiscussionThread{
 		{
 			ID: 1, DiscussionID: 2, Body: "Look at `label_color` in the seed data.", CreatedAt: storyTime,
-			IsAnswer:   true,
-			Moderation: store.Moderation{EditedAt: storyTime2},
+			IsAnswer: true,
+			EditedAt: storyTime2,
 			Comments: []*store.DiscussionComment{
 				{ID: 3, ThreadID: 1, Body: "That was it — thank you!", CreatedAt: storyTime2},
 			},
 		},
 		{
 			ID: 2, DiscussionID: 2, Body: "Same question on Firefox.", CreatedAt: storyTime2,
-			Moderation: store.Moderation{Hidden: true, HiddenReason: store.HideReasonDuplicate},
+			Hidden: true, HiddenReason: store.HideReasonDuplicate,
 			Comments: []*store.DiscussionComment{
 				{ID: 4, ThreadID: 2, Body: "On Firefox the dialog never opens.", CreatedAt: storyTime2},
 				{ID: 5, ThreadID: 2, Body: "That's a known `showModal()` quirk — see #12.", CreatedAt: storyTime3,
-					Moderation: store.Moderation{Hidden: true, HiddenReason: store.HideReasonOffTopic}},
+					Hidden: true, HiddenReason: store.HideReasonOffTopic},
 			},
 		},
 	}
