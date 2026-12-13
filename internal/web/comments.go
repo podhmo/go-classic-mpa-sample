@@ -10,7 +10,6 @@ package web
 import (
 	"fmt"
 	"net/http"
-	"strconv"
 	"strings"
 
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
@@ -19,6 +18,8 @@ import (
 // commentEditPage is the shared view model of the comment edit page —
 // one textarea, one submit; only the post URL differs between issue
 // comments, threads and replies.
+//
+//declscope:shared
 type commentEditPage struct {
 	Title     string
 	Heading   string
@@ -35,6 +36,8 @@ type commentEditPage struct {
 // commentDeletePage is the shared view model of the delete confirmation
 // page. Noun names the post ("comment", "thread", "reply"); Replies
 // counts the replies a deleted thread takes with it (0 otherwise).
+//
+//declscope:shared
 type commentDeletePage struct {
 	Title     string
 	Heading   string
@@ -48,16 +51,7 @@ type commentDeletePage struct {
 	User      *store.User
 }
 
-// parseSubID extracts a secondary id path value ({cid}, {tid}); like
-// parseID, malformed values report false for a 404.
-func parseSubID(r *http.Request, name string) (int64, bool) {
-	v, err := strconv.ParseInt(r.PathValue(name), 10, 64)
-	if err != nil || v < 1 {
-		return 0, false
-	}
-	return v, true
-}
-
+//declscope:shared
 func findComment(comments []*store.Comment, id int64) *store.Comment {
 	for _, c := range comments {
 		if c.ID == id {
@@ -67,6 +61,7 @@ func findComment(comments []*store.Comment, id int64) *store.Comment {
 	return nil
 }
 
+//declscope:shared
 func findThread(threads []*store.DiscussionThread, id int64) *store.DiscussionThread {
 	for _, t := range threads {
 		if t.ID == id {
@@ -76,6 +71,7 @@ func findThread(threads []*store.DiscussionThread, id int64) *store.DiscussionTh
 	return nil
 }
 
+//declscope:shared
 func findReply(t *store.DiscussionThread, id int64) *store.DiscussionComment {
 	for _, c := range t.Comments {
 		if c.ID == id {
@@ -164,18 +160,6 @@ func (h *handler) requireReply(w http.ResponseWriter, r *http.Request, ws *store
 		return nil, nil, nil, false
 	}
 	return discussion, t, c, true
-}
-
-// excerpt bounds the delete-confirm preview to one short line — the
-// body itself stays in the store, the page only needs enough of it to
-// recognize the post.
-func excerpt(s string) string {
-	const max = 160
-	r := []rune(strings.Join(strings.Fields(s), " "))
-	if len(r) <= max {
-		return string(r)
-	}
-	return string(r[:max]) + "…"
 }
 
 // editCommentForm renders the comment's edit page.
@@ -604,4 +588,35 @@ func (h *handler) setReplyHidden(w http.ResponseWriter, r *http.Request, ws *sto
 		return
 	}
 	redirectSeeOther(w, r, fmt.Sprintf("%s#comment-%d", discussionURL(ws, discussion.ID), c.ID))
+}
+
+// registerCommentRoutes owns this feature's route registration. New assembles feature
+// registration entrypoints without knowing each handler method.
+//
+//declscope:shared
+func (h *handler) registerCommentRoutes(mux *http.ServeMux) {
+	// Comment moderation (internal/web/comments.go): edit via a dedicated
+	// page, delete via a GET confirmation page, hide/unhide as in-place
+	// POSTs — the same shapes the issue resource itself uses.
+	mux.HandleFunc("GET /w/{ws}/issues/{id}/comments/{cid}/edit", h.scoped(h.editCommentForm))
+	mux.HandleFunc("POST /w/{ws}/issues/{id}/comments/{cid}/edit", h.scoped(h.updateComment))
+	mux.HandleFunc("GET /w/{ws}/issues/{id}/comments/{cid}/delete", h.scoped(h.confirmDeleteComment))
+	mux.HandleFunc("POST /w/{ws}/issues/{id}/comments/{cid}/delete", h.scoped(h.deleteComment))
+	mux.HandleFunc("POST /w/{ws}/issues/{id}/comments/{cid}/hide", h.scoped(h.hideComment))
+	mux.HandleFunc("POST /w/{ws}/issues/{id}/comments/{cid}/unhide", h.scoped(h.unhideComment))
+	// Thread and reply moderation — the same edit/delete/hide shapes as
+	// issue comments (internal/web/comments.go). Threads own the
+	// threads/{tid} tree; replies live one level under it.
+	mux.HandleFunc("GET /w/{ws}/discussions/{id}/threads/{tid}/edit", h.scoped(h.editThreadForm))
+	mux.HandleFunc("POST /w/{ws}/discussions/{id}/threads/{tid}/edit", h.scoped(h.updateThread))
+	mux.HandleFunc("GET /w/{ws}/discussions/{id}/threads/{tid}/delete", h.scoped(h.confirmDeleteThread))
+	mux.HandleFunc("POST /w/{ws}/discussions/{id}/threads/{tid}/delete", h.scoped(h.deleteThread))
+	mux.HandleFunc("POST /w/{ws}/discussions/{id}/threads/{tid}/hide", h.scoped(h.hideThread))
+	mux.HandleFunc("POST /w/{ws}/discussions/{id}/threads/{tid}/unhide", h.scoped(h.unhideThread))
+	mux.HandleFunc("GET /w/{ws}/discussions/{id}/threads/{tid}/comments/{cid}/edit", h.scoped(h.editReplyForm))
+	mux.HandleFunc("POST /w/{ws}/discussions/{id}/threads/{tid}/comments/{cid}/edit", h.scoped(h.updateReply))
+	mux.HandleFunc("GET /w/{ws}/discussions/{id}/threads/{tid}/comments/{cid}/delete", h.scoped(h.confirmDeleteReply))
+	mux.HandleFunc("POST /w/{ws}/discussions/{id}/threads/{tid}/comments/{cid}/delete", h.scoped(h.deleteReply))
+	mux.HandleFunc("POST /w/{ws}/discussions/{id}/threads/{tid}/comments/{cid}/hide", h.scoped(h.hideReply))
+	mux.HandleFunc("POST /w/{ws}/discussions/{id}/threads/{tid}/comments/{cid}/unhide", h.scoped(h.unhideReply))
 }

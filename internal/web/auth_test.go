@@ -95,34 +95,6 @@ func TestStaticAssetsSkipSessionLookup(t *testing.T) {
 }
 
 // sessionCookie extracts the session cookie set by register/login, or fails.
-func sessionCookie(t *testing.T, resp *http.Response) *http.Cookie {
-	t.Helper()
-	for _, c := range resp.Cookies() {
-		if c.Name == sessionCookieName {
-			return c
-		}
-	}
-	t.Fatalf("no %q cookie in response", sessionCookieName)
-	return nil
-}
-
-// getWithCookie issues a GET carrying the given cookie.
-func getWithCookie(t *testing.T, srv *httptest.Server, path string, c *http.Cookie) (int, string) {
-	t.Helper()
-	req, err := http.NewRequest(http.MethodGet, srv.URL+path, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if c != nil {
-		req.AddCookie(c)
-	}
-	resp, err := srv.Client().Do(req)
-	if err != nil {
-		t.Fatalf("GET %s: %v", path, err)
-	}
-	return resp.StatusCode, getBody(t, resp)
-}
-
 func TestAuthLinksReturnToCurrentPathAndQuery(t *testing.T) {
 	srv, f := newTestServer(t)
 	f.addUser(t, "alice", "password123")

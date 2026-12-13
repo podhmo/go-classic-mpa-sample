@@ -16,6 +16,8 @@ import (
 
 // labelsPage is the view model for GET /w/{ws}/labels. Input and Errors
 // carry a failed create submission back into the form.
+//
+//declscope:shared
 type labelsPage struct {
 	Title            string
 	IssueLabels      []*store.Label
@@ -32,6 +34,8 @@ type labelsPage struct {
 
 // labelFormPage is the view model for the label edit form. Kind and scope
 // are immutable — the label carries them for display only.
+//
+//declscope:shared
 type labelFormPage struct {
 	Title     string
 	Heading   string
@@ -271,4 +275,19 @@ func (h *handler) archiveLabel(w http.ResponseWriter, r *http.Request, ws *store
 		return
 	}
 	http.Redirect(w, r, "/w/"+ws.Slug+"/labels", http.StatusSeeOther)
+}
+
+// registerLabelRoutes owns this feature's route registration. New assembles feature
+// registration entrypoints without knowing each handler method.
+//
+//declscope:shared
+func (h *handler) registerLabelRoutes(mux *http.ServeMux) {
+	// Label management (docs/ja/decisions.md — labels are DB-managed, not
+	// constants): /w/{ws}/labels administers both the workspace's own
+	// labels and the shared master labels.
+	mux.HandleFunc("GET /w/{ws}/labels", h.scoped(h.listLabels))
+	mux.HandleFunc("POST /w/{ws}/labels", h.scoped(h.createLabel))
+	mux.HandleFunc("GET /w/{ws}/labels/{id}/edit", h.scoped(h.editLabel))
+	mux.HandleFunc("POST /w/{ws}/labels/{id}/edit", h.scoped(h.updateLabel))
+	mux.HandleFunc("POST /w/{ws}/labels/{id}/archive", h.scoped(h.archiveLabel))
 }

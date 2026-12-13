@@ -18,6 +18,8 @@ import (
 )
 
 // discussionListPage is the view model for GET /discussions.
+//
+//declscope:shared
 type discussionListPage struct {
 	Title           string
 	Discussions     []*store.Discussion
@@ -39,6 +41,8 @@ type discussionListPage struct {
 // CommentDraft/CommentError carry a failed thread-post submission back
 // into the form; ThreadDraftID does the same for a failed reply so that
 // thread's reply form keeps the draft and the error.
+//
+//declscope:shared
 type discussionDetailPage struct {
 	Title         string
 	Discussion    *store.Discussion
@@ -53,6 +57,8 @@ type discussionDetailPage struct {
 
 // discussionFormPage is the view model for both the new-discussion and
 // edit-discussion forms.
+//
+//declscope:shared
 type discussionFormPage struct {
 	Title       string
 	Heading     string
@@ -95,6 +101,8 @@ func newDiscussionFormPage(r *http.Request, ws *store.Workspace, title, action, 
 }
 
 // discussionDeletePage is the view model for the delete confirmation page.
+//
+//declscope:shared
 type discussionDeletePage struct {
 	Title      string
 	Discussion *store.Discussion
@@ -210,6 +218,8 @@ func (h *handler) createDiscussion(w http.ResponseWriter, r *http.Request, ws *s
 
 // requireDiscussion resolves /discussions/{id} inside ws; any failure
 // already wrote a response.
+//
+//declscope:shared
 func (h *handler) requireDiscussion(w http.ResponseWriter, r *http.Request, ws *store.Workspace) (*store.Discussion, bool) {
 	id, ok := parseID(r)
 	if !ok {
@@ -615,6 +625,8 @@ func (h *handler) renderAnswerSwap(w http.ResponseWriter, r *http.Request, ws *s
 
 // discussionError maps store.ErrNotFound to a 404 page and delegates
 // everything else to the generic 500 handler.
+//
+//declscope:shared
 func (h *handler) discussionError(w http.ResponseWriter, r *http.Request, err error) {
 	if errors.Is(err, store.ErrNotFound) {
 		h.notFound(w, r)
@@ -641,6 +653,7 @@ func (h *handler) renderDiscussionFormError(w http.ResponseWriter, r *http.Reque
 
 }
 
+//declscope:shared
 func discussionURL(ws *store.Workspace, id int64) string {
 	return fmt.Sprintf("/w/%s/discussions/%d", ws.Slug, id)
 }
@@ -724,7 +737,27 @@ func discussionsURL(ws *store.Workspace, f store.DiscussionListFilter) string {
 }
 
 // dListURL keeps the filter but moves to another page.
+//
+//declscope:shared
 func dListURL(ws *store.Workspace, f store.DiscussionListFilter, page int) string {
 	f.Page = page
 	return discussionsURL(ws, f)
+}
+
+// registerDiscussionRoutes owns this feature's route registration. New assembles feature
+// registration entrypoints without knowing each handler method.
+//
+//declscope:shared
+func (h *handler) registerDiscussionRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /w/{ws}/discussions", h.scoped(h.listDiscussions))
+	mux.HandleFunc("GET /w/{ws}/discussions/new", h.scoped(h.newDiscussion))
+	mux.HandleFunc("POST /w/{ws}/discussions", h.scoped(h.createDiscussion))
+	mux.HandleFunc("GET /w/{ws}/discussions/{id}", h.scoped(h.showDiscussion))
+	mux.HandleFunc("GET /w/{ws}/discussions/{id}/markdown", h.scoped(h.discussionMarkdown))
+	mux.HandleFunc("GET /w/{ws}/discussions/{id}/edit", h.scoped(h.editDiscussion))
+	mux.HandleFunc("POST /w/{ws}/discussions/{id}/edit", h.scoped(h.updateDiscussion))
+	mux.HandleFunc("GET /w/{ws}/discussions/{id}/delete", h.scoped(h.confirmDeleteDiscussion))
+	mux.HandleFunc("POST /w/{ws}/discussions/{id}/delete", h.scoped(h.deleteDiscussion))
+	mux.HandleFunc("POST /w/{ws}/discussions/{id}/comments", h.scoped(h.createDiscussionComment))
+	mux.HandleFunc("POST /w/{ws}/discussions/{id}/comments/{cid}/answer", h.scoped(h.setCommentAnswer))
 }

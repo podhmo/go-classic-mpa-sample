@@ -22,3 +22,12 @@ func (h *handler) markdownPreview(w http.ResponseWriter, r *http.Request, ws *st
 func (h *handler) scopedMarkdownPreview(w http.ResponseWriter, r *http.Request) {
 	h.markdownPreview(w, r, h.navWorkspace(r))
 }
+
+// registerPreviewRoutes owns this feature's route registration. New assembles feature
+// registration entrypoints without knowing each handler method.
+//
+//declscope:shared
+func (h *handler) registerPreviewRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("POST /preview", h.scopedMarkdownPreview)
+	mux.HandleFunc("POST /w/{ws}/preview", h.scoped(h.markdownPreview))
+}

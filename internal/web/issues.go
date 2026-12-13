@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -14,6 +13,8 @@ import (
 )
 
 // issueListPage is the view model for GET /issues.
+//
+//declscope:shared
 type issueListPage struct {
 	Title           string
 	Issues          []*store.Issue
@@ -35,6 +36,8 @@ type issueListPage struct {
 // issueDetailPage is the view model for GET /issues/{id}. CommentDraft and
 // CommentError are only populated when re-rendering after a failed comment
 // submission.
+//
+//declscope:shared
 type issueDetailPage struct {
 	Title        string
 	Issue        *store.Issue
@@ -48,6 +51,8 @@ type issueDetailPage struct {
 
 // issueFormPage is the view model for both the new-issue and edit-issue
 // forms.
+//
+//declscope:shared
 type issueFormPage struct {
 	Title       string
 	Heading     string
@@ -86,6 +91,8 @@ func newIssueFormPage(r *http.Request, ws *store.Workspace, title, action, submi
 }
 
 // issueDeletePage is the view model for the delete confirmation page.
+//
+//declscope:shared
 type issueDeletePage struct {
 	Title     string
 	Issue     *store.Issue
@@ -194,6 +201,8 @@ func (h *handler) createIssue(w http.ResponseWriter, r *http.Request, ws *store.
 
 // requireIssue resolves /issues/{id} inside ws; any failure already wrote
 // a response.
+//
+//declscope:shared
 func (h *handler) requireIssue(w http.ResponseWriter, r *http.Request, ws *store.Workspace) (*store.Issue, bool) {
 	id, ok := parseID(r)
 	if !ok {
@@ -472,6 +481,8 @@ func (h *handler) createComment(w http.ResponseWriter, r *http.Request, ws *stor
 
 // issueError maps store.ErrNotFound to a 404 page and delegates everything
 // else to the generic 500 handler.
+//
+//declscope:shared
 func (h *handler) issueError(w http.ResponseWriter, r *http.Request, err error) {
 	if errors.Is(err, store.ErrNotFound) {
 		h.notFound(w, r)
@@ -484,6 +495,7 @@ func (h *handler) issueError(w http.ResponseWriter, r *http.Request, err error) 
 	h.internalError(w, r, err)
 }
 
+//declscope:shared
 func issueURL(ws *store.Workspace, id int64) string {
 	return fmt.Sprintf("/w/%s/issues/%d", ws.Slug, id)
 }
@@ -505,11 +517,6 @@ func validateIssueInput(r *http.Request) (store.IssueInput, issueFormErrors) {
 	fe := store.ValidateIssueInput(in)
 	lang := localeFromContext(r.Context())
 	return in, issueFormErrors{Title: fieldErrText(lang, "title", fe["title"]), Body: fieldErrText(lang, "body", fe["body"])}
-}
-
-// isChecked reports whether id is among the selected label IDs.
-func isChecked(id int64, ids []int64) bool {
-	return slices.Contains(ids, id)
 }
 
 // issuesURL builds the workspace's issue-list URLs carrying the current
@@ -546,12 +553,16 @@ func issuesURLWithStatus(ws *store.Workspace, f store.ListFilter, explicitOpen b
 }
 
 // listURL keeps the filter but moves to another page.
+//
+//declscope:shared
 func listURL(ws *store.Workspace, f store.ListFilter, page int) string {
 	f.Page = page
 	return issuesURL(ws, f)
 }
 
 // statusURL keeps the filter but switches the status tab and resets paging.
+//
+//declscope:shared
 func statusURL(ws *store.Workspace, f store.ListFilter, status string) string {
 	f.Status = status
 	f.Page = 1
@@ -559,19 +570,12 @@ func statusURL(ws *store.Workspace, f store.ListFilter, status string) string {
 }
 
 // labelURL keeps the filter but selects a label and resets paging.
+//
+//declscope:shared
 func labelURL(ws *store.Workspace, f store.ListFilter, labelID int64) string {
 	f.LabelID = labelID
 	f.Page = 1
 	return issuesURL(ws, f)
-}
-
-// parsePageQuery reads a positive page number. Absurd values fall back to
-// page 1 so later (page-1)*perPage arithmetic cannot overflow.
-func parsePageQuery(raw string) int {
-	if n, err := strconv.Atoi(raw); err == nil && n > 0 && n <= store.MaxListPage {
-		return n
-	}
-	return 1
 }
 
 func qHasStatus(r *http.Request) bool {
@@ -608,4 +612,22 @@ func parseListFilter(r *http.Request) store.ListFilter {
 		}
 	}
 	return f
+}
+
+// registerIssueRoutes owns this feature's route registration. New assembles feature
+// registration entrypoints without knowing each handler method.
+//
+//declscope:shared
+func (h *handler) registerIssueRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /w/{ws}/issues", h.scoped(h.listIssues))
+	mux.HandleFunc("GET /w/{ws}/issues/new", h.scoped(h.newIssue))
+	mux.HandleFunc("POST /w/{ws}/issues", h.scoped(h.createIssue))
+	mux.HandleFunc("GET /w/{ws}/issues/{id}", h.scoped(h.showIssue))
+	mux.HandleFunc("GET /w/{ws}/issues/{id}/markdown", h.scoped(h.issueMarkdown))
+	mux.HandleFunc("GET /w/{ws}/issues/{id}/edit", h.scoped(h.editIssue))
+	mux.HandleFunc("POST /w/{ws}/issues/{id}/edit", h.scoped(h.updateIssue))
+	mux.HandleFunc("POST /w/{ws}/issues/{id}/status", h.scoped(h.setStatus))
+	mux.HandleFunc("GET /w/{ws}/issues/{id}/delete", h.scoped(h.confirmDelete))
+	mux.HandleFunc("POST /w/{ws}/issues/{id}/delete", h.scoped(h.deleteIssue))
+	mux.HandleFunc("POST /w/{ws}/issues/{id}/comments", h.scoped(h.createComment))
 }

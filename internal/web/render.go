@@ -1,15 +1,45 @@
+//declscope:shared
+
 package web
 
 import (
 	"bytes"
+	"embed"
 	"fmt"
 	"html/template"
 	"log"
 	"maps"
 	"net/http"
+	"net/url"
+	"slices"
+	"strings"
 
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 )
+
+//go:embed templates/*.html
+var templateFS embed.FS
+
+var funcMap = template.FuncMap{
+	"fmtTime":        fmtTime,
+	"markdown":       renderMarkdown,
+	"markdownWS":     renderMarkdownForWorkspace,
+	"staticURL":      staticURL,
+	"modulePreloads": modulePreloads,
+	"add":            func(a, b int) int { return a + b },
+	"sub":            func(a, b int) int { return a - b },
+	"isChecked":      isChecked,
+	"authorName":     authorName,
+	"listURL":        listURL,
+	"dListURL":       dListURL,
+	"statusURL":      statusURL,
+	"labelURL":       labelURL,
+	"maxTitleLen":    func() int { return store.MaxTitleRunes },
+	"hideReasons":    func() []string { return store.HideReasons },
+	"dict":           dict,
+	"shortRef":       shortRef,
+	"urlquery":       url.QueryEscape,
+}
 
 // Renderer renders each page template through the shared layout. Handlers call
 // the typed renderXxx methods so page templates and their view models stay in
@@ -44,6 +74,8 @@ func NewRendererWithPulls(pullsOn bool) *Renderer {
 // "content" block. ParseFS works the same when this package is interpreted
 // (e.g. by minigo for the storybook preview): the bound template's ParseFS
 // proxies a script-side embed.FS through fs.FS.
+//
+//declscope:private
 func parsePages(lang string, pullsOn bool) map[string]*template.Template {
 	names := []string{"issues", "issue_detail", "issue_form", "issue_delete", "error", "auth_form",
 		"discussions", "discussion_detail", "discussion_form", "discussion_delete",
@@ -94,11 +126,14 @@ func parsePages(lang string, pullsOn bool) map[string]*template.Template {
 // layoutData separates layout-only request state from the page view model.
 // The content/head templates still receive Data unchanged, while the shared
 // layout can build auth links that return to the current path+query.
+//
+//declscope:private
 type layoutData struct {
 	Data        any
 	CurrentPath string
 }
 
+//declscope:private
 type renderPathProvider interface {
 	renderPath() string
 }
@@ -107,6 +142,8 @@ type renderPathProvider interface {
 // Unknown locales fall back to the default set so a half-localized page stays
 // renderable. The body is rendered into a buffer first so template failures
 // cannot produce a half-written response.
+//
+//declscope:private
 func (r *Renderer) executeLang(w http.ResponseWriter, page, lang string, status int, data any) {
 	currentPath := "/issues"
 	if provider, ok := w.(renderPathProvider); ok {
@@ -255,6 +292,7 @@ func (r *Renderer) renderPullMerge(w http.ResponseWriter, status int, data pullM
 	r.executeLang(w, "pull_merge", lang, status, data)
 }
 
+//declscope:private
 type errorPageData struct {
 	Title     string
 	Code      int
@@ -268,6 +306,8 @@ type errorPageData struct {
 // renderError renders the error page with an anonymous header; callers
 // holding the request should use renderErrorFor so a logged-in user keeps
 // their logged-in header on error pages too.
+//
+//declscope:private
 func (r *Renderer) renderError(w http.ResponseWriter, status int, heading, message string) {
 	r.renderErrorFor(w, status, heading, message, nil, supportedLangs[0])
 }
@@ -280,4 +320,21 @@ func (r *Renderer) renderErrorFor(w http.ResponseWriter, status int, heading, me
 		Message: message,
 		User:    user,
 	})
+}
+
+// excerpt bounds the delete-confirm preview to one short line — the
+// body itself stays in the store, the page only needs enough of it to
+// recognize the post.
+func excerpt(s string) string {
+	const max = 160
+	r := []rune(strings.Join(strings.Fields(s), " "))
+	if len(r) <= max {
+		return string(r)
+	}
+	return string(r[:max]) + "…"
+}
+
+// isChecked reports whether id is among the selected label IDs.
+func isChecked(id int64, ids []int64) bool {
+	return slices.Contains(ids, id)
 }

@@ -296,23 +296,6 @@ func newSeededServer(t *testing.T) (*httptest.Server, *store.Store) {
 // postFormWithHeaders is postForm plus explicit request headers — needed to
 // drive the CrossOriginProtection middleware (Sec-Fetch-Site, Origin),
 // which client.PostForm cannot set.
-func postFormWithHeaders(t *testing.T, rawurl string, form url.Values, headers map[string]string) *http.Response {
-	t.Helper()
-	req, err := http.NewRequest(http.MethodPost, rawurl, strings.NewReader(form.Encode()))
-	if err != nil {
-		t.Fatalf("POST %s: %v", rawurl, err)
-	}
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	for k, v := range headers {
-		req.Header.Set(k, v)
-	}
-	resp, err := noRedirectClient().Do(req)
-	if err != nil {
-		t.Fatalf("POST %s: %v", rawurl, err)
-	}
-	return resp
-}
-
 // TestE2EListInteractions drives every control on the issue list — status
 // tabs, keyword search, the label filter, sort order and pagination —
 // against the seeded database, asserting on the rendered rows.

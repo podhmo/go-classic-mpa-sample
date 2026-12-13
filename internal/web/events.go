@@ -48,6 +48,8 @@ func (h *handler) discussionEvents(w http.ResponseWriter, r *http.Request, ws *s
 // disconnects. main.go sets WriteTimeout: 15s for the whole server —
 // adequate for normal responses but fatal to a long-lived stream — so the
 // per-response write deadline is lifted here (a zero deadline means none).
+//
+//declscope:shared
 func (h *handler) streamEvents(w http.ResponseWriter, r *http.Request, topic string) {
 	hd := w.Header()
 	hd.Set("Content-Type", "text/event-stream")
@@ -106,6 +108,8 @@ func writeSSE(w http.ResponseWriter, c events.Change) (int, error) {
 
 // parseIDSet reads the ?ids=1,2,3 filter. An absent parameter returns nil
 // (the whole list — the resync path); an empty one filters to nothing.
+//
+//declscope:shared
 func parseIDSet(r *http.Request) (map[int64]bool, error) {
 	raw, present := r.URL.Query()["ids"]
 	if !present {
@@ -126,6 +130,8 @@ func parseIDSet(r *http.Request) (map[int64]bool, error) {
 }
 
 // filterByID applies a parseIDSet result in place. nil ids mean unfiltered.
+//
+//declscope:shared
 func filterByID[T any](items []T, ids map[int64]bool, id func(T) int64) []T {
 	if ids == nil {
 		return items
@@ -254,4 +260,20 @@ func (h *handler) discussionArticleFragment(w http.ResponseWriter, r *http.Reque
 		User:       userFromContext(r.Context()),
 	}, localeFromContext(r.Context()))
 
+}
+
+// registerEventRoutes owns this feature's route registration. New assembles feature
+// registration entrypoints without knowing each handler method.
+//
+//declscope:shared
+func (h *handler) registerEventRoutes(mux *http.ServeMux) {
+	// Live updates (docs/sketch/ja/live-updates.md): SSE change channels
+	// plus the fragment endpoints live-updates.js refetches after a hint.
+	mux.HandleFunc("GET /w/{ws}/issues/{id}/events", h.scoped(h.issueEvents))
+	mux.HandleFunc("GET /w/{ws}/issues/{id}/fragments/comments", h.scoped(h.issueCommentsFragment))
+	mux.HandleFunc("GET /w/{ws}/issues/{id}/fragments/article", h.scoped(h.issueArticleFragment))
+	mux.HandleFunc("GET /w/{ws}/discussions/{id}/events", h.scoped(h.discussionEvents))
+	mux.HandleFunc("GET /w/{ws}/discussions/{id}/fragments/threads", h.scoped(h.discussionThreadsFragment))
+	mux.HandleFunc("GET /w/{ws}/discussions/{id}/fragments/replies", h.scoped(h.discussionRepliesFragment))
+	mux.HandleFunc("GET /w/{ws}/discussions/{id}/fragments/article", h.scoped(h.discussionArticleFragment))
 }

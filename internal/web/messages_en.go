@@ -1,5 +1,6 @@
 package web
 
+//declscope:shared
 var messagesEN = messages{
 	AppName: "Issue Tracker",
 

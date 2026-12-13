@@ -11,14 +11,8 @@ import (
 	"crypto/sha256"
 	"embed"
 	"encoding/hex"
-	"errors"
-	"fmt"
-	"html/template"
-	"io"
-	"log"
 	"mime"
 	"net/http"
-	"net/url"
 	"path"
 	"slices"
 	"sort"
@@ -32,9 +26,6 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 )
-
-//go:embed templates/*.html
-var templateFS embed.FS
 
 //go:embed static
 var staticFS embed.FS
@@ -119,6 +110,8 @@ func loadStaticManifest() {
 // entry module in deterministic dependency-first order. The static directory
 // is flat, so matching embedded "./name.js" specifiers is enough for the
 // module graph this app serves.
+//
+//declscope:shared
 func modulePreloads(entry string) []string {
 	staticBuildVersion()
 	seen := map[string]bool{}
@@ -143,6 +136,7 @@ func staticBuildVersion() string {
 	return staticManifest.version
 }
 
+//declscope:shared
 func staticURL(name string) string {
 	return "/static/" + name + "?v=" + staticBuildVersion()
 }
@@ -319,12 +313,6 @@ type Store interface {
 	SetPRCommentHidden(ctx context.Context, prID, commentID int64, reason string) error
 }
 
-const (
-	// maxFormBytes caps POST request bodies (forms only send a few fields).
-	maxFormBytes = 1 << 20 // 1 MiB
-	perPage      = 20
-)
-
 // Option configures New.
 type Option func(*config)
 
@@ -381,54 +369,6 @@ func WithRepo(repo *gitrepo.Repo) Option {
 	return func(c *config) { c.repo = repo }
 }
 
-// shortRef renders a full ref name for display: refs/heads/main → main.
-func shortRef(ref string) string {
-	return strings.TrimPrefix(strings.TrimPrefix(ref, "refs/heads/"), "refs/")
-}
-
-// renderPathWriter carries the request path+query to the shared layout
-// without changing every typed render method. Unwrap keeps
-// http.ResponseController (used by SSE flush) working through the wrapper.
-type renderPathWriter struct {
-	http.ResponseWriter
-	req *http.Request
-}
-
-func (w renderPathWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
-
-// renderPath is lazy: computing it while dispatching would parse the POST
-// body before parseForm installs its size cap.
-func (w renderPathWriter) renderPath() string { return renderCurrentPath(w.req) }
-
-// renderCurrentPath avoids nesting one auth redirect inside another when
-// the header is rendered on the login/register page itself.
-func renderCurrentPath(r *http.Request) string {
-	if (r.URL.Path == "/login" || r.URL.Path == "/register") && r.URL.Query().Get("next") != "" {
-		return safeNext(r.URL.Query().Get("next"))
-	}
-	if r.Method == http.MethodPost {
-		// Never trigger parsing here: withUser hands handlers a shallow request
-		// copy, so this original request can still have an uncapped unread body.
-		// Auth forms put next in their action query; PostForm is only a no-read
-		// convenience when the handler already parsed the same request object.
-		if r.PostForm != nil {
-			if next := r.PostForm.Get("next"); next != "" {
-				return safeNext(next)
-			}
-		}
-		// Validation errors are rendered from POST-only mutation URLs. Use the
-		// submitting page as the return destination; without it there is no
-		// meaningful page to go back to.
-		if ref := r.Referer(); ref != "" {
-			if u, err := url.Parse(ref); err == nil && u.Host == r.Host && (u.Scheme == "http" || u.Scheme == "https") {
-				return safeNext(u.RequestURI())
-			}
-		}
-		return "/issues"
-	}
-	return r.URL.RequestURI()
-}
-
 // New returns the root http.Handler for the application.
 func New(st Store, opts ...Option) http.Handler {
 	var cfg config
@@ -444,121 +384,19 @@ func New(st Store, opts ...Option) http.Handler {
 	h := &handler{store: st, r: NewRendererWithPulls(cfg.repo != nil), hub: cfg.hub, repo: cfg.repo, clock: cfg.clock}
 
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /{$}", h.home)
-	mux.HandleFunc("GET /register", h.registerForm)
-	mux.HandleFunc("POST /register", h.register)
-	mux.HandleFunc("GET /login", h.loginForm)
-	mux.HandleFunc("POST /login", h.login)
-	mux.HandleFunc("POST /logout", h.logout)
-	mux.HandleFunc("POST /preview", h.scopedMarkdownPreview)
-	// Workspace management (docs/sketch/ja/workspaces.md).
-	mux.HandleFunc("GET /workspaces", h.listWorkspaces)
-	mux.HandleFunc("GET /workspaces/new", h.newWorkspace)
-	mux.HandleFunc("POST /workspaces", h.createWorkspace)
-	mux.HandleFunc("GET /w/{ws}/delete", h.scopedWithCounts(h.confirmDeleteWorkspace))
-	mux.HandleFunc("POST /w/{ws}/delete", h.scoped(h.deleteWorkspace))
+	h.registerAuthRoutes(mux)
+	h.registerPreviewRoutes(mux)
+	h.registerWorkspaceRoutes(mux)
+	h.registerIssueRoutes(mux)
+	h.registerCommentRoutes(mux)
+	h.registerLabelRoutes(mux)
+	h.registerDiscussionRoutes(mux)
+	h.registerEventRoutes(mux)
+	if h.repo != nil {
+		h.registerPullRoutes(mux)
+	}
 	// Canonical resource URLs live under /w/{slug}; the workspace-less
 	// /issues and /discussions paths stay as redirects at the bottom.
-	mux.HandleFunc("POST /w/{ws}/preview", h.scoped(h.markdownPreview))
-	mux.HandleFunc("GET /w/{ws}/issues", h.scoped(h.listIssues))
-	mux.HandleFunc("GET /w/{ws}/issues/new", h.scoped(h.newIssue))
-	mux.HandleFunc("POST /w/{ws}/issues", h.scoped(h.createIssue))
-	mux.HandleFunc("GET /w/{ws}/issues/{id}", h.scoped(h.showIssue))
-	mux.HandleFunc("GET /w/{ws}/issues/{id}/markdown", h.scoped(h.issueMarkdown))
-	mux.HandleFunc("GET /w/{ws}/issues/{id}/edit", h.scoped(h.editIssue))
-	mux.HandleFunc("POST /w/{ws}/issues/{id}/edit", h.scoped(h.updateIssue))
-	mux.HandleFunc("POST /w/{ws}/issues/{id}/status", h.scoped(h.setStatus))
-	mux.HandleFunc("GET /w/{ws}/issues/{id}/delete", h.scoped(h.confirmDelete))
-	mux.HandleFunc("POST /w/{ws}/issues/{id}/delete", h.scoped(h.deleteIssue))
-	mux.HandleFunc("POST /w/{ws}/issues/{id}/comments", h.scoped(h.createComment))
-	// Comment moderation (internal/web/comments.go): edit via a dedicated
-	// page, delete via a GET confirmation page, hide/unhide as in-place
-	// POSTs — the same shapes the issue resource itself uses.
-	mux.HandleFunc("GET /w/{ws}/issues/{id}/comments/{cid}/edit", h.scoped(h.editCommentForm))
-	mux.HandleFunc("POST /w/{ws}/issues/{id}/comments/{cid}/edit", h.scoped(h.updateComment))
-	mux.HandleFunc("GET /w/{ws}/issues/{id}/comments/{cid}/delete", h.scoped(h.confirmDeleteComment))
-	mux.HandleFunc("POST /w/{ws}/issues/{id}/comments/{cid}/delete", h.scoped(h.deleteComment))
-	mux.HandleFunc("POST /w/{ws}/issues/{id}/comments/{cid}/hide", h.scoped(h.hideComment))
-	mux.HandleFunc("POST /w/{ws}/issues/{id}/comments/{cid}/unhide", h.scoped(h.unhideComment))
-	// Label management (docs/ja/decisions.md — labels are DB-managed, not
-	// constants): /w/{ws}/labels administers both the workspace's own
-	// labels and the shared master labels.
-	mux.HandleFunc("GET /w/{ws}/labels", h.scoped(h.listLabels))
-	mux.HandleFunc("POST /w/{ws}/labels", h.scoped(h.createLabel))
-	mux.HandleFunc("GET /w/{ws}/labels/{id}/edit", h.scoped(h.editLabel))
-	mux.HandleFunc("POST /w/{ws}/labels/{id}/edit", h.scoped(h.updateLabel))
-	mux.HandleFunc("POST /w/{ws}/labels/{id}/archive", h.scoped(h.archiveLabel))
-	mux.HandleFunc("GET /w/{ws}/discussions", h.scoped(h.listDiscussions))
-	mux.HandleFunc("GET /w/{ws}/discussions/new", h.scoped(h.newDiscussion))
-	mux.HandleFunc("POST /w/{ws}/discussions", h.scoped(h.createDiscussion))
-	mux.HandleFunc("GET /w/{ws}/discussions/{id}", h.scoped(h.showDiscussion))
-	mux.HandleFunc("GET /w/{ws}/discussions/{id}/markdown", h.scoped(h.discussionMarkdown))
-	mux.HandleFunc("GET /w/{ws}/discussions/{id}/edit", h.scoped(h.editDiscussion))
-	mux.HandleFunc("POST /w/{ws}/discussions/{id}/edit", h.scoped(h.updateDiscussion))
-	mux.HandleFunc("GET /w/{ws}/discussions/{id}/delete", h.scoped(h.confirmDeleteDiscussion))
-	mux.HandleFunc("POST /w/{ws}/discussions/{id}/delete", h.scoped(h.deleteDiscussion))
-	mux.HandleFunc("POST /w/{ws}/discussions/{id}/comments", h.scoped(h.createDiscussionComment))
-	mux.HandleFunc("POST /w/{ws}/discussions/{id}/comments/{cid}/answer", h.scoped(h.setCommentAnswer))
-	// Thread and reply moderation — the same edit/delete/hide shapes as
-	// issue comments (internal/web/comments.go). Threads own the
-	// threads/{tid} tree; replies live one level under it.
-	mux.HandleFunc("GET /w/{ws}/discussions/{id}/threads/{tid}/edit", h.scoped(h.editThreadForm))
-	mux.HandleFunc("POST /w/{ws}/discussions/{id}/threads/{tid}/edit", h.scoped(h.updateThread))
-	mux.HandleFunc("GET /w/{ws}/discussions/{id}/threads/{tid}/delete", h.scoped(h.confirmDeleteThread))
-	mux.HandleFunc("POST /w/{ws}/discussions/{id}/threads/{tid}/delete", h.scoped(h.deleteThread))
-	mux.HandleFunc("POST /w/{ws}/discussions/{id}/threads/{tid}/hide", h.scoped(h.hideThread))
-	mux.HandleFunc("POST /w/{ws}/discussions/{id}/threads/{tid}/unhide", h.scoped(h.unhideThread))
-	mux.HandleFunc("GET /w/{ws}/discussions/{id}/threads/{tid}/comments/{cid}/edit", h.scoped(h.editReplyForm))
-	mux.HandleFunc("POST /w/{ws}/discussions/{id}/threads/{tid}/comments/{cid}/edit", h.scoped(h.updateReply))
-	mux.HandleFunc("GET /w/{ws}/discussions/{id}/threads/{tid}/comments/{cid}/delete", h.scoped(h.confirmDeleteReply))
-	mux.HandleFunc("POST /w/{ws}/discussions/{id}/threads/{tid}/comments/{cid}/delete", h.scoped(h.deleteReply))
-	mux.HandleFunc("POST /w/{ws}/discussions/{id}/threads/{tid}/comments/{cid}/hide", h.scoped(h.hideReply))
-	mux.HandleFunc("POST /w/{ws}/discussions/{id}/threads/{tid}/comments/{cid}/unhide", h.scoped(h.unhideReply))
-	// Live updates (docs/sketch/ja/live-updates.md): SSE change channels
-	// plus the fragment endpoints live-updates.js refetches after a hint.
-	mux.HandleFunc("GET /w/{ws}/issues/{id}/events", h.scoped(h.issueEvents))
-	mux.HandleFunc("GET /w/{ws}/issues/{id}/fragments/comments", h.scoped(h.issueCommentsFragment))
-	mux.HandleFunc("GET /w/{ws}/issues/{id}/fragments/article", h.scoped(h.issueArticleFragment))
-	mux.HandleFunc("GET /w/{ws}/discussions/{id}/events", h.scoped(h.discussionEvents))
-	mux.HandleFunc("GET /w/{ws}/discussions/{id}/fragments/threads", h.scoped(h.discussionThreadsFragment))
-	mux.HandleFunc("GET /w/{ws}/discussions/{id}/fragments/replies", h.scoped(h.discussionRepliesFragment))
-	mux.HandleFunc("GET /w/{ws}/discussions/{id}/fragments/article", h.scoped(h.discussionArticleFragment))
-	// Legacy workspace-less URLs redirect into a workspace: collections
-	// land in the default workspace, {id} paths in the resource's real
-	// one (GET/HEAD → 302, other methods → 307 keeps method and body). They must be
-	// method-scoped like the 404 catch-alls below: a method-less
-	// "/issues/{rest...}" would conflict with "GET /" (more general path,
-	// fewer methods). GET covers HEAD; other verbs get the mux's 405.
-	for _, m := range []string{"GET", "POST", "PUT", "PATCH", "DELETE"} {
-		mux.HandleFunc(m+" /issues", h.legacyCollection("issues"))
-		mux.HandleFunc(m+" /issues/{rest...}", h.legacySub("issues"))
-		mux.HandleFunc(m+" /discussions", h.legacyCollection("discussions"))
-		mux.HandleFunc(m+" /discussions/{rest...}", h.legacySub("discussions"))
-	}
-	if h.repo != nil {
-		// Pull requests — workspace-independent, mounted only with a repo.
-		mux.HandleFunc("GET /pulls", h.listPulls)
-		mux.HandleFunc("GET /pulls/new", h.newPullForm)
-		mux.HandleFunc("POST /pulls", h.createPull)
-		mux.HandleFunc("GET /pulls/{id}", h.pullDetail)
-		mux.HandleFunc("GET /pulls/{id}/edit", h.editPullForm)
-		mux.HandleFunc("POST /pulls/{id}/edit", h.updatePull)
-		mux.HandleFunc("GET /pulls/{id}/files", h.pullFiles)
-		mux.HandleFunc("POST /pulls/{id}/comments", h.createPRComment)
-		mux.HandleFunc("GET /pulls/{id}/comments/{cid}/edit", h.editPRCommentForm)
-		mux.HandleFunc("POST /pulls/{id}/comments/{cid}/edit", h.updatePRComment)
-		mux.HandleFunc("GET /pulls/{id}/comments/{cid}/delete", h.confirmDeletePRComment)
-		mux.HandleFunc("POST /pulls/{id}/comments/{cid}/delete", h.deletePRComment)
-		mux.HandleFunc("POST /pulls/{id}/comments/{cid}/hide", h.hidePRComment)
-		mux.HandleFunc("POST /pulls/{id}/comments/{cid}/unhide", h.unhidePRComment)
-		mux.HandleFunc("POST /pulls/{id}/status", h.updatePullStatus)
-		mux.HandleFunc("POST /pulls/{id}/repair-pin", h.repairPullPin)
-		mux.HandleFunc("GET /pulls/{id}/merge", h.mergePullForm)
-		mux.HandleFunc("POST /pulls/{id}/merge", h.mergePull)
-		mux.HandleFunc("GET /pulls/{id}/events", h.pullEvents)
-		mux.HandleFunc("GET /pulls/{id}/fragments/comments", h.pullCommentsFragment)
-		mux.HandleFunc("GET /pulls/{id}/fragments/article", h.pullArticleFragment)
-	}
 	if cfg.apiEnabled {
 		// Method-scoped subtree patterns: a method-less "/api/v1/" would
 		// conflict with the catch-all "GET /" (more general path, fewer
@@ -706,251 +544,3 @@ func New(st Store, opts ...Option) http.Handler {
 	})
 	return securityHeaders(withLocale(http.NewCrossOriginProtection().Handler(root)))
 }
-
-// contentSecurityPolicy is the enforced CSP for every response. The app
-// serves every byte itself — one stylesheet plus a data: favicon — so the
-// policy can be near-default-deny. script-src is 'self' rather than 'none':
-// JavaScript is allowed once its behavior is verifiable via the storybook
-// (see docs/ja/decisions.md), but only from same-origin files under
-// /static/ — inline <script> stays blocked.
-//
-// The one deliberate hole is style-src-attr 'unsafe-inline': label badges
-// carry their DB-driven color in a style="--label-color: ..." attribute, and
-// CSP offers no nonce/hash mechanism for style attribute values. The hole is
-// narrow — <style> elements stay blocked under style-src 'self', and CSS
-// url() loads can't exfiltrate because img-src allows no remote origin.
-// Browsers too old for style-src-attr fall back to style-src for the
-// attribute and simply render badges in the muted fallback color instead of
-// breaking layout.
-//
-// prefetch-src is deliberately absent: Chromium does not implement that
-// draft directive (it logs "Unrecognized Content-Security-Policy
-// directive"), and same-origin document prefetches triggered by the
-// Speculation-Rules header are not blocked by default-src 'none' —
-// verified in real Chromium on the issue list.
-//
-// img-src is 'self' data: on purpose: goldmark renders user-posted
-// ![i](https://...) as <img>, and remote images in user content are a
-// tracking-pixel channel. data: is needed only for our own favicon.
-//
-// Deliberately absent: require-trusted-types-for (the app has no DOM
-// script sinks to guard), upgrade-insecure-requests (the app is served over
-// plain HTTP and the directive would rewrite every URL to https), report-to
-// (no reporting endpoint exists), and HSTS (ignored over HTTP; this is a
-// localhost app with no TLS).
-//
-// connect-src 'self' covers the fetch() calls partial-submit.js makes for
-// comment posting; without it the request is blocked before reaching the
-// network (fetch obeys connect-src, not script-src).
-const contentSecurityPolicy = "default-src 'none'; " +
-	"script-src 'self'; " +
-	"connect-src 'self'; " +
-	"style-src 'self'; " +
-	// style-src-elem 'unsafe-inline' allows inline <style> elements: layout.html
-	// carries the @view-transition navigation:auto opt-in there because Chrome
-	// may check the opt-in before the external stylesheet finishes loading,
-	// and Chrome also materializes a transition's capture styles as <style>
-	// at runtime. Attribute styles stay governed by style-src-attr below.
-	"style-src-elem 'self' 'unsafe-inline'; " +
-	"style-src-attr 'unsafe-inline'; " +
-	"img-src 'self' data:; " +
-	"object-src 'none'; " +
-	"base-uri 'none'; " +
-	"form-action 'self'; " +
-	"frame-ancestors 'none'"
-
-// permissionsPolicy denies powerful features the app never uses; CSP has no
-// directive covering them.
-const permissionsPolicy = "accelerometer=(), camera=(), geolocation=(), " +
-	"gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()"
-
-// securityHeaders adds defense-in-depth response headers. Vary mirrors the
-// request headers CrossOriginProtection inspects so shared caches cannot
-// serve a response keyed on another request's fetch metadata.
-func securityHeaders(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		h := w.Header()
-		h.Set("Content-Security-Policy", contentSecurityPolicy)
-		h.Set("X-Content-Type-Options", "nosniff")
-		h.Set("X-Frame-Options", "DENY")
-		h.Set("Referrer-Policy", "same-origin")
-		h.Set("Cross-Origin-Opener-Policy", "same-origin-allow-popups")
-		h.Set("Cross-Origin-Resource-Policy", "same-origin")
-		h.Set("Permissions-Policy", permissionsPolicy)
-		h.Add("Vary", "Sec-Fetch-Site")
-		h.Add("Vary", "Origin")
-		// First-visit locale resolution reads Accept-Language, so shared caches
-		// must not serve a ja-negotiated page to an en client (or vice versa).
-		h.Add("Vary", "Accept-Language")
-		next.ServeHTTP(w, r)
-	})
-}
-
-// handler bundles the dependencies shared by all route handlers.
-type handler struct {
-	store Store
-	r     *Renderer
-	hub   *events.Hub
-	repo  *gitrepo.Repo
-	clock func() time.Time
-}
-
-var funcMap = template.FuncMap{
-	"fmtTime":        fmtTime,
-	"markdown":       renderMarkdown,
-	"markdownWS":     renderMarkdownForWorkspace,
-	"staticURL":      staticURL,
-	"modulePreloads": modulePreloads,
-	"add":            func(a, b int) int { return a + b },
-	"sub":            func(a, b int) int { return a - b },
-	"isChecked":      isChecked,
-	"authorName":     authorName,
-	"listURL":        listURL,
-	"dListURL":       dListURL,
-	"statusURL":      statusURL,
-	"labelURL":       labelURL,
-	"maxTitleLen":    func() int { return store.MaxTitleRunes },
-	"hideReasons":    func() []string { return store.HideReasons },
-	"dict":           dict,
-	"shortRef":       shortRef,
-	"urlquery":       url.QueryEscape,
-}
-
-// dict builds a map from alternating key/value pairs so templates can pass
-// several values into one {{template}} call (the detail pages use it to
-// hand page-level state into fragment defines).
-func dict(pairs ...any) map[string]any {
-	m := make(map[string]any, len(pairs)/2)
-	for i := 0; i+1 < len(pairs); i += 2 {
-		key, _ := pairs[i].(string)
-		m[key] = pairs[i+1]
-	}
-	return m
-}
-
-// wantsPartial reports whether the client asked for an HTML fragment
-// response: partial-submit.js sets X-Partial on its fetch. Everything else
-// gets the classic full-page PRG behavior.
-func wantsPartial(r *http.Request) bool {
-	return r.Header.Get("X-Partial") == "1"
-}
-
-// fmtTime renders a timestamp in a compact human-readable form.
-func fmtTime(t time.Time) string {
-	if t.IsZero() {
-		return ""
-	}
-	return t.Local().Format("Jan 2, 2006 15:04")
-}
-
-// authorName renders a post's author; a nil author is an anonymous post.
-func authorName(u *store.User) string {
-	if u == nil {
-		return "anonymous"
-	}
-	return u.Name
-}
-
-// renderError renders the styled error page carrying the request's user so
-// the header keeps the logged-in state.
-func (h *handler) renderError(w http.ResponseWriter, r *http.Request, status int, heading, message string) {
-	h.r.renderErrorFor(w, status, heading, message, userFromContext(r.Context()), localeFromContext(r.Context()))
-}
-
-// notFound serves the styled 404 page. It is registered as a route handler for
-// the catch-all patterns, so it keeps the http.HandlerFunc signature; the
-// request itself is only used to resolve the current user.
-func (h *handler) notFound(w http.ResponseWriter, r *http.Request) {
-	msg := msgFor(r)
-	h.renderError(w, r, http.StatusNotFound, msg.ErrNotFoundH, msg.ErrNotFoundM)
-}
-
-// internalError logs the underlying error but renders a generic page so no
-// internals leak to the client.
-func (h *handler) internalError(w http.ResponseWriter, r *http.Request, err error) {
-	log.Printf("web: %s %s: %v", r.Method, r.URL.Path, err)
-	msg := msgFor(r)
-	h.renderError(w, r, http.StatusInternalServerError, msg.ErrInternalH, msg.ErrInternalM)
-}
-
-// formVersion reads the hidden optimistic-concurrency token. Empty means
-// an unconditional update, matching the API's absent If-Match; malformed
-// values are treated as absent because they can only come from a crafted
-// form post, while normal browsers submit the server-rendered value.
-func formVersion(r *http.Request) int64 {
-	v, _ := strconv.ParseInt(r.PostFormValue("version"), 10, 64)
-	if v < 1 {
-		return 0
-	}
-	return v
-}
-
-func (h *handler) versionConflict(w http.ResponseWriter, r *http.Request) {
-	msg := msgFor(r)
-	h.renderError(w, r, http.StatusConflict, msg.ErrVersionConflictH, msg.ErrVersionConflictM)
-}
-
-// parseForm installs a body size cap and parses the submitted form. On
-// failure it writes the error response itself and reports false.
-func (h *handler) parseForm(w http.ResponseWriter, r *http.Request) bool {
-	r.Body = http.MaxBytesReader(w, r.Body, maxFormBytes)
-	// ParseForm marks r.Form parsed without reading a multipart body, so a
-	// later PostFormValue would never trigger ParseMultipartForm and every
-	// field would read "". Dispatch on the media type instead.
-	mediaType, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
-	var err error
-	if mediaType == "multipart/form-data" {
-		err = r.ParseMultipartForm(maxFormBytes)
-	} else {
-		err = r.ParseForm()
-	}
-	if err != nil {
-		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
-			msg := msgFor(r)
-			h.renderError(w, r, http.StatusRequestEntityTooLarge, msg.ErrFormTooLargeH, msg.ErrFormTooLargeM)
-			return false
-		}
-		h.renderError(w, r, http.StatusBadRequest, msgFor(r).ErrBadRequestH, msgFor(r).ErrFormReadM)
-		return false
-	}
-	return true
-}
-
-// redirectSeeOther completes a successful classic form POST. When the form
-// carried the client-generated draft key, echo it in a short-lived cookie so
-// markdown-editor.js can delete exactly that local draft after the PRG
-// redirect; validation failures render in place and therefore never set it.
-func redirectSeeOther(w http.ResponseWriter, r *http.Request, target string) {
-	if key := r.PostFormValue("draft_key"); key != "" {
-		http.SetCookie(w, &http.Cookie{
-			Name:     "zatudan_draft_posted",
-			Value:    url.QueryEscape(key),
-			Path:     "/",
-			MaxAge:   30,
-			SameSite: http.SameSiteLaxMode,
-		})
-	}
-	http.Redirect(w, r, target, http.StatusSeeOther)
-}
-
-// writeMarkdown serves an exported markdown document. The copy-as-markdown
-// button fetches these endpoints, so Content-Disposition stays inline — the
-// body is clipboard input, not a download.
-func writeMarkdown(w http.ResponseWriter, filename, doc string) {
-	w.Header().Set("Content-Type", "text/markdown; charset=utf-8")
-	w.Header().Set("Content-Disposition", fmt.Sprintf("inline; filename=%q", filename))
-	io.WriteString(w, doc)
-}
-
-// parseID extracts the {id} path value. Non-numeric or non-positive IDs are
-// reported as "not found" by the caller.
-func parseID(r *http.Request) (int64, bool) {
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil || id < 1 {
-		return 0, false
-	}
-	return id, true
-}
-
-// home redirects the bare root to the default workspace's issue list.
-// Defined in workspaces.go with the other workspace helpers.

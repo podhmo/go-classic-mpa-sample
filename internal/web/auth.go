@@ -32,6 +32,8 @@ const (
 )
 
 // authFormPage is the shared view model for the register and login forms.
+//
+//declscope:shared
 type authFormPage struct {
 	Title         string
 	Heading       string
@@ -63,6 +65,8 @@ func authURL(path, next string) string {
 // safeNext limits the post-login redirect to same-site paths; anything
 // else falls back to /issues. Backslashes are rejected because browsers
 // normalize "/\host" to "//host", which again resolves off-site.
+//
+//declscope:shared
 func safeNext(raw string) string {
 	if raw != "" && strings.HasPrefix(raw, "/") && !strings.HasPrefix(raw, "//") && !strings.ContainsRune(raw, '\\') {
 		return raw
@@ -267,6 +271,8 @@ func (h *handler) logout(w http.ResponseWriter, r *http.Request) {
 }
 
 // sessionCookieName is the cookie carrying the opaque session token.
+//
+//declscope:shared
 const sessionCookieName = "session"
 
 // sessionTTL is the server-side session lifetime. The cookie itself is a
@@ -282,6 +288,8 @@ type userContextKey struct{}
 
 // userFromContext returns the logged-in user resolved by withUser, or nil
 // for an anonymous request.
+//
+//declscope:shared
 func userFromContext(ctx context.Context) *store.User {
 	u, _ := ctx.Value(userContextKey{}).(*store.User)
 	return u
@@ -289,6 +297,8 @@ func userFromContext(ctx context.Context) *store.User {
 
 // authorIDFromContext maps the logged-in user to the author_id recorded on
 // new posts; 0 means anonymous.
+//
+//declscope:shared
 func authorIDFromContext(ctx context.Context) int64 {
 	if u := userFromContext(ctx); u != nil {
 		return u.ID
@@ -303,6 +313,8 @@ func authorIDFromContext(ctx context.Context) int64 {
 // other reason (e.g. a transient DB error) is a 500 instead: proceeding
 // anonymously there would silently record an authored post with no
 // author.
+//
+//declscope:shared
 func withUser(h *handler, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if c, err := r.Cookie(sessionCookieName); err == nil {
@@ -320,4 +332,16 @@ func withUser(h *handler, next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// registerAuthRoutes owns this feature's route registration. New assembles feature
+// registration entrypoints without knowing each handler method.
+//
+//declscope:shared
+func (h *handler) registerAuthRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /register", h.registerForm)
+	mux.HandleFunc("POST /register", h.register)
+	mux.HandleFunc("GET /login", h.loginForm)
+	mux.HandleFunc("POST /login", h.login)
+	mux.HandleFunc("POST /logout", h.logout)
 }

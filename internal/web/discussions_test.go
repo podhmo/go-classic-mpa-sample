@@ -3,15 +3,12 @@ package web
 import (
 	"net/http"
 	"net/url"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 )
-
-func itoa(id int64) string { return strconv.FormatInt(id, 10) }
 
 func seedDiscussions(t *testing.T, f *fakeStore) {
 	t.Helper()

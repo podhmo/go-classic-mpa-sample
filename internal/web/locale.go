@@ -32,11 +32,16 @@ import (
 // supportedLangs lists every locale with a messages value below. The first
 // entry is the fallback: what unrecognized requests get, and what
 // executeLang falls back to.
+//
+//declscope:shared
 var supportedLangs = []string{"en", "ja"}
 
 // langCookieName persists the explicit choice made via ?lang=<code>.
+//
+//declscope:shared
 const langCookieName = "lang"
 
+//declscope:shared
 func messagesFor(lang string) *messages {
 	switch lang {
 	case "ja":
@@ -52,6 +57,8 @@ func messagesFor(lang string) *messages {
 // applied when the template passes them, so literal text needs no escaping.
 // Fields ending in HTML return template.HTML with every arg escaped — the
 // message itself is trusted markup, user data is not.
+//
+//declscope:shared
 func messageFuncs(funcs template.FuncMap, lang string) {
 	v := reflect.ValueOf(*messagesFor(lang))
 	fallback := reflect.ValueOf(messagesEN)
@@ -233,6 +240,8 @@ type localeContextKey struct{}
 // localeFromContext reports the locale withLocale stored on the request.
 // Requests that never passed the middleware (tests, fragments rendered
 // without it) default to the first supported language.
+//
+//declscope:shared
 func localeFromContext(ctx context.Context) string {
 	if lang, ok := ctx.Value(localeContextKey{}).(string); ok {
 		return lang
@@ -242,6 +251,8 @@ func localeFromContext(ctx context.Context) string {
 
 // msgFor returns the catalog for the request's locale, for handler-side
 // strings (page titles, headings) passed to templates via the view model.
+//
+//declscope:shared
 func msgFor(r *http.Request) *messages {
 	return messagesFor(localeFromContext(r.Context()))
 }
@@ -250,6 +261,8 @@ func msgFor(r *http.Request) *messages {
 // ?lang=<code> persists to a cookie and redirects to the same URL without
 // the parameter (303, so every method ends on a clean GET); otherwise the
 // cookie wins, then Accept-Language, then the default locale.
+//
+//declscope:shared
 func withLocale(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if q := r.URL.Query().Get("lang"); validLang(q) && r.URL.Path != "/locale" {
@@ -294,6 +307,8 @@ func setLangCookie(w http.ResponseWriter, lang string) {
 // redirects back to the Referer so filters like ?q= survive the switch.
 // The Referer is sanitized to a same-origin absolute path — anything else
 // falls back to the root.
+//
+//declscope:shared
 func setLocale(w http.ResponseWriter, r *http.Request) {
 	lang := r.URL.Query().Get("lang")
 	if !validLang(lang) {
@@ -316,6 +331,8 @@ func validLang(lang string) bool {
 // wantsJapanese reports whether Accept-Language prefers Japanese over
 // English. It is deliberately limited to the two supported locales; a real
 // multi-locale deployment should use golang.org/x/text/language.
+//
+//declscope:shared
 func wantsJapanese(header string) bool {
 	type preference struct {
 		q     float64
@@ -380,6 +397,8 @@ func parseAcceptLanguagePart(part string) (string, float64, bool) {
 // fieldErrText renders a store validation failure for the page's locale.
 // A zero FieldError yields "". Unknown codes fall back to the store's
 // English message (the JSON API keeps using it directly).
+//
+//declscope:shared
 func fieldErrText(lang, field string, fe store.FieldError) string {
 	if fe.Code == "" {
 		return ""
@@ -469,6 +488,8 @@ var jsDictCache sync.Map
 // <html data-i18n> attribute carries; /static/i18n.js parses it. The
 // catalogs are immutable, so the JSON form is shared per locale instead of
 // being marshaled for every render or Renderer construction.
+//
+//declscope:shared
 func jsDictFor(lang string) template.HTMLAttr {
 	if cached, ok := jsDictCache.Load(lang); ok {
 		return cached.(template.HTMLAttr)

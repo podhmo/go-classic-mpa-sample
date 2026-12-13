@@ -14,75 +14,6 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 )
 
-// scoped resolves the {ws} path segment into its workspace and calls fn.
-// An unknown slug is a plain 404 — the segment is part of the canonical
-// address, not a redirect hint.
-func (h *handler) scoped(fn func(http.ResponseWriter, *http.Request, *store.Workspace)) http.HandlerFunc {
-	return h.scopedWorkspace(fn, false)
-}
-
-// scopedWithCounts is for workspace-management screens that render the
-// number of contents being deleted. Ordinary scoped routes use the count-free
-// lookup because they never display those totals.
-func (h *handler) scopedWithCounts(fn func(http.ResponseWriter, *http.Request, *store.Workspace)) http.HandlerFunc {
-	return h.scopedWorkspace(fn, true)
-}
-
-func (h *handler) scopedWorkspace(fn func(http.ResponseWriter, *http.Request, *store.Workspace), withCounts bool) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		var ws *store.Workspace
-		var err error
-		if withCounts {
-			ws, err = h.store.WorkspaceBySlug(r.Context(), r.PathValue("ws"))
-		} else {
-			ws, err = h.store.WorkspaceRefBySlug(r.Context(), r.PathValue("ws"))
-		}
-		if err != nil {
-			h.workspaceError(w, r, err)
-			return
-		}
-		fn(w, r, ws)
-	}
-}
-
-// requireScope checks that a fetched resource belongs to the request's
-// workspace. On a mismatch GET/HEAD redirect (302) to the same path under
-// the resource's real workspace — the canonical URL rule of
-// docs/sketch/ja/workspaces.md — while non-GET methods get a 404: a POST
-// silently replayed in another workspace could mutate the wrong place.
-func (h *handler) requireScope(w http.ResponseWriter, r *http.Request, ws *store.Workspace, realWSID int64) bool {
-	if realWSID == ws.ID {
-		return true
-	}
-	if r.Method != http.MethodGet && r.Method != http.MethodHead {
-		h.notFound(w, r)
-		return false
-	}
-	real, err := h.store.WorkspaceByID(r.Context(), realWSID)
-	if err != nil {
-		h.internalError(w, r, err)
-		return false
-	}
-	http.Redirect(w, r, rebasePath(r, "/w/"+real.Slug), http.StatusFound)
-	return false
-}
-
-// rebasePath returns the request path with its /w/{old}/ prefix replaced,
-// preserving the query string.
-func rebasePath(r *http.Request, prefix string) string {
-	// PathValue("ws") is the segment as routed; the raw path may escape
-	// differently, so rebuild from segments rather than string surgery.
-	parts := strings.SplitN(strings.TrimPrefix(r.URL.Path, "/"), "/", 3)
-	target := prefix
-	if len(parts) > 2 {
-		target += "/" + parts[2]
-	}
-	if r.URL.RawQuery != "" {
-		target += "?" + r.URL.RawQuery
-	}
-	return target
-}
-
 // home redirects the bare root to the default workspace's issue list —
 // or, when 'default' was deleted, the first workspace's; an entirely
 // workspace-less tracker goes to the management page instead.
@@ -117,6 +48,19 @@ func (h *handler) defaultWorkspace(r *http.Request) (*store.Workspace, error) {
 		return nil, nil
 	}
 	return list[0], nil
+}
+
+// navWorkspace returns the default workspace for nav links only — pulls
+// pages are workspace-independent but the header's Issues/Discussions
+// links still need a slug to point at.
+//
+//declscope:shared
+func (h *handler) navWorkspace(r *http.Request) *store.Workspace {
+	wss, err := h.store.ListWorkspaces(r.Context())
+	if err != nil || len(wss) == 0 {
+		return nil
+	}
+	return wss[0]
 }
 
 // legacyCollection redirects /issues and /discussions (the workspace-less
@@ -205,18 +149,11 @@ func (h *handler) legacyRedirect(w http.ResponseWriter, r *http.Request, target 
 	http.Redirect(w, r, target, code)
 }
 
-// workspaceError maps store.ErrNotFound to the 404 page.
-func (h *handler) workspaceError(w http.ResponseWriter, r *http.Request, err error) {
-	if errors.Is(err, store.ErrNotFound) {
-		h.notFound(w, r)
-		return
-	}
-	h.internalError(w, r, err)
-}
-
 // ---- management pages ----
 
 // workspaceListPage is the view model for GET /workspaces.
+//
+//declscope:shared
 type workspaceListPage struct {
 	Title      string
 	Workspaces []*store.Workspace
@@ -226,6 +163,8 @@ type workspaceListPage struct {
 }
 
 // workspaceFormPage is the view model for the new-workspace form.
+//
+//declscope:shared
 type workspaceFormPage struct {
 	Title       string
 	Heading     string
@@ -250,6 +189,8 @@ func (e workspaceFormErrors) any() bool {
 }
 
 // workspaceDeletePage is the view model for the delete confirmation page.
+//
+//declscope:shared
 type workspaceDeletePage struct {
 	Title     string
 	Workspace *store.Workspace
@@ -373,4 +314,30 @@ func validateWorkspaceInput(r *http.Request) (store.WorkspaceInput, workspaceFor
 	fe := store.ValidateWorkspaceInput(in)
 	lang := localeFromContext(r.Context())
 	return in, workspaceFormErrors{Slug: fieldErrText(lang, "slug", fe["slug"]), Name: fieldErrText(lang, "name", fe["name"]), Description: fieldErrText(lang, "description", fe["description"])}
+}
+
+// registerWorkspaceRoutes owns this feature's route registration. New assembles feature
+// registration entrypoints without knowing each handler method.
+//
+//declscope:shared
+func (h *handler) registerWorkspaceRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /{$}", h.home)
+	// Workspace management (docs/sketch/ja/workspaces.md).
+	mux.HandleFunc("GET /workspaces", h.listWorkspaces)
+	mux.HandleFunc("GET /workspaces/new", h.newWorkspace)
+	mux.HandleFunc("POST /workspaces", h.createWorkspace)
+	mux.HandleFunc("GET /w/{ws}/delete", h.scopedWithCounts(h.confirmDeleteWorkspace))
+	mux.HandleFunc("POST /w/{ws}/delete", h.scoped(h.deleteWorkspace))
+	// Legacy workspace-less URLs redirect into a workspace: collections
+	// land in the default workspace, {id} paths in the resource's real
+	// one (GET/HEAD → 302, other methods → 307 keeps method and body). They must be
+	// method-scoped like the 404 catch-alls below: a method-less
+	// "/issues/{rest...}" would conflict with "GET /" (more general path,
+	// fewer methods). GET covers HEAD; other verbs get the mux's 405.
+	for _, m := range []string{"GET", "POST", "PUT", "PATCH", "DELETE"} {
+		mux.HandleFunc(m+" /issues", h.legacyCollection("issues"))
+		mux.HandleFunc(m+" /issues/{rest...}", h.legacySub("issues"))
+		mux.HandleFunc(m+" /discussions", h.legacyCollection("discussions"))
+		mux.HandleFunc(m+" /discussions/{rest...}", h.legacySub("discussions"))
+	}
 }

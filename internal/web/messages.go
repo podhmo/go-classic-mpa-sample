@@ -1,5 +1,6 @@
 package web
 
+//declscope:shared
 type messages struct {
 	AppName string
 
