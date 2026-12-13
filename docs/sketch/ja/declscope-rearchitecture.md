@@ -61,11 +61,13 @@ declscope は exported/unexported の下に、package 内の file/namespace scop
 
 実施内容:
 
-- SQL 共通 helper を `sql.go` に集める。`scanner` は `rowScanner`、`nullID` は `nullAuthorID` に改名し、意味を所有者から読めるようにする
+- SQL 共通 helper を `sql.go` に集める。`scanner` は `rowScanner`、`nullID` は `nullZeroID` に改名し、意味を所有者から読めるようにする。zero ID は `author_id` だけでなく `workspace_id` にも使うので、実装では author 名に寄せない
+- nullable author columns の変換は `scanUser` ではなく `scanAuthor` とし、anonymous post に対応する意味を名前に出す
 - `commitTx` を change notification の watcher から切り離し、transaction 基盤として `tx.go` へ移す
 - `isUniqueViolation` を label 固有 helper から SQL 基盤へ移す
 - `Store.db` は単一 `Store` 型に対する feature method 群の共通基盤なので、package 内 shared と明示する
 - `scanModeration` / `setHidden` / `normalizePage` は file 名と意味が合っているため移動せず、cross-feature で使う意図だけ shared と明示する
+- `newTestStore` や fixture 投入 helper は `fixture_test.go` に集め、test 専用の共有基盤として明示する
 
 ### `internal/gitrepo`: 実行・validation・merge-tree parsing・cache を分ける
 
@@ -77,7 +79,7 @@ declscope は exported/unexported の下に、package 内の file/namespace scop
 - ref/path/SHA validation を `validate.go` へ集め、`checkRevArg` は `validateRevArg`、`isHex` は `isHexObjectID` に改名する
 - `parseVersion` は repository resolution だけが使うので `resolve.go` へ移し、`parseGitVersion` に改名する。対応する test も `resolve_test.go` 側へ寄せる
 - `parseMergeTreeNames` は merge-tree output の parser として独立させ、merge / merge check の双方から使う shared helper にする
-- pull pair cache は read-only git query の implementation なので、cache file と ops file を明示的な namespace として束ねる。`Repo` が cache 型を保持する部分だけ shared と明示する
+- pull pair cache は `cache.go` に閉じた implementation とし、key constructor と cache access method だけを shared にする。`Repo` が cache 型を保持する部分は shared、cache の mutex/list fields は private と明示する。当初は cache file と ops file を `//declscope:namespace` で束ねる案もあったが、実装時には cache の内部表現を隠す方を選んだ
 
 ### `internal/client`: wire DTO 変換を feature file から出す
 
@@ -87,7 +89,30 @@ declscope は exported/unexported の下に、package 内の file/namespace scop
 
 - DTO 変換 helper を `dto.go` に集める
 - `parseTime` は `parseAPITime` に改名し、wire format の時刻であることを名前に出す
-- `Client` の HTTP 基盤 (`do`、`wsPath`、`requestOptions` など) は feature method 群の共通基盤なので、package 内 shared と明示する
+- `Client` の HTTP 基盤 (`do`、`wsPath`、versioned request helper など) は feature method 群の共通基盤なので、package 内 shared と明示する
+- plain text endpoint helper (`getText` / `getTextWithHeaders`) は pull 固有ではない transport なので `pulls.go` から `client.go` へ移す
+- `requestOptions` は feature file から直接組み立てず、`doVersionedUnscopedEndpoint` など意味のある transport helper 越しに使う。option 型自体は `client.go` private に保つ
+
+## 第一回の実施記録
+
+実施後の production boundary は、対象4 package で 0 件になった。test 込みでも同じ4 packageでは 0 件である。一方 `internal/...` 全体では 335 件残り、内訳は `internal/api` 84・`internal/web` 195・`internal/cli` 56 で、当初の予定どおり第二回対象に集中している。調査時の 385 件から減った 50 件は、export 5・store 11・gitrepo 18・client 16 と一致する。
+
+実装で計画から調整した点:
+
+- `nullAuthorID` はやめ、`nullZeroID` にした。helper が author ID 以外の zero-as-NULL にも使われるため
+- pull pair cache は cache/ops を同じ namespace に束ねる代わりに、cache の内部表現を `cache.go` へ閉じ込めた。shared は constructor/accessor と `Repo` の cache field に限定する
+- `requestOptions` は shared にせず、unscoped/versioned endpoint helper を増やして feature file からの直接利用をなくした
+- test 側は fixture helper を `fixture_test.go` へ集めた。`gitrepo` では version parser test を `resolve_test.go` へ移し、test helper は private `open` ではなく public `Resolve` 経由にした
+- 例外的な `//declscope:ignore boundary` は `createPinThenCAS` 1か所だけ。これは concurrent pin update の race seam を white-box test から直接呼ぶためで、production 側の共有化ではなく test seam であることをコメントに残した
+
+確認したコマンドは `go test ./...`、`go vet ./...`、`go vet -tags story ./...`、gofmt 差分なし、および次の production/test 込み declscope である。
+
+```sh
+go run github.com/mpyw/declscope/cmd/declscope@v0.26.0 -test=false \
+  ./internal/export ./internal/store ./internal/gitrepo ./internal/client
+go run github.com/mpyw/declscope/cmd/declscope@v0.26.0 \
+  ./internal/export ./internal/store ./internal/gitrepo ./internal/client
+```
 
 ## 第二回以降の方向
 
