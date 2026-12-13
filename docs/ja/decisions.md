@@ -990,3 +990,10 @@ go-spa-sample#23 で修正された SPA 側の comment mutation regression を M
 - **token の scoped exact duplicate は整理済み**: toast/nav overlay shadow、comment accent ring、pill radius、hardcoded `--radius` 相当値、label/category badge pill 共通部を残していない。dialog scrim と alpha の違う shadow、danger-soft の組は引き続き単独または semantic duplicate であり、token 化しない。
 - **`badge-answered` / `badge-answer` は統合しない**: 見た目は同じだが、discussion 全体が answered である表示と、どの comment が answer かの表示で役割が違う。class 名は semantic state として残し、token 整理の対象外とする。
 - **追加 TODO は不要**: logical properties・token・theme fallback の残件は、例外として残した physical/layout-axis 依存と semantic duplicate の説明に集約できる。新たに conversion PR を切るほどの未分類候補は残っていない。
+
+## `TestStaticCSS` の invariant 拡充（2026-12-13、css-improvement 対応）
+
+- **追加した invariant**: layer 宣言順に加えて各 layer block が 1 回だけであること、custom property の参照先が定義済みであること、dynamic class family が明示 safelist に収まることを検査する。custom property の例外は template が inline style で注入する `--label-color` と `toast.js` が注入する `--toast-lift` の 2 個だけで、用途を個別に書く。
+- **dynamic class family は dead code 判定に使わない**: safelist は `badge-open/closed/merged`、`badge-file-M/A/D/R`、`diff-meta/hunk/ctx/add/del` の既知 family だけを明示する。template の class attribute に新しい動的 family が増えたら test を更新する。視覚ルールを持つ expansion だけ selector 存在を確認し、semantic marker の `diff-ctx` は CSS がなくてもよい。
+- **抽出前に CSS comment を取り除く**: custom property や selector を調べる対象は静的な CSS text だけに限定し、comment 内の例示を実装と誤認しない。従来の `@view-transition` invariant は comment 内文字列で pass していたため、実際の inline opt-in がある `layout.html` を検査する形へ修正した。
+- **却下した候補**: rendered HTML と CSS selector を突き合わせる網羅的 dead class 検出、未参照 custom property 定義の CI 化、stylelint 相当の specificity/property 監査、`transition` と `prefers-reduced-motion` の blanket 対応付けは採用しない。fixture gap・semantic class・intentional fallback・opacity のみの transition があり、静的テキストだけでは誤検知が多いか CSS parser なしでは脆いため。
