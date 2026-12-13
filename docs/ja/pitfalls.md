@@ -83,3 +83,5 @@
 - **storybook 長時間稼働後の renderer crash は先に空きメモリを疑う**: `cmd/storybook` は visual-diff を繰り返すと RSS の high-water が大きくなり、32GB VM で available memory がほぼ無くなって Playwright 側 page crash に見えることがある。browser 自体を疑う前に storybook を再起動してメモリを戻す。
 - **POSIX sh の function 内変数は既定で global**: 呼び出し側と同じ `fail` のような名前を使うと、function が呼び出し側の集計値を上書きする。`local` は POSIX ではないので、集計用と function 内用で名前を分ける。
 - **`||` や `if` 経由で呼んだ function 内では `set -e` が効かない**: 失敗集計のために `compare_mode || failed=1` とすると、その内部の `false` 相当のコマンドでも shell が止まらず後続へ進む。expected failure は戻り値ではなく変数へ記録し、function は通常コマンドとして呼ぶ。
+- **visual-diff baseline 撮影中に CSS を編集しない**: `make storybook-watch` は source を request ごとに読み直すため、capture が残っている間に編集すると baseline の後半だけ新しい CSS で撮れる。`tools/visual-diff.sh update` が両 mode 完了するまで編集せず、混入した場合は変更 patch を保存して parent 側へ戻し、baseline を撮り直してから patch を再適用する。
+- **visual-diff の長文 story は同一 CSS でも threshold を超えることがある**: `StoryDiscussionDetailLong` では timestamp 付近の text raster だけが安定せず、同一 commit の storybook 同士でも `compare -metric AE` が 208px になることがある。大きな diff でも layout 差と限らないので、該当 story だけ同一 CSS self-check か DOM geometry を確認してから CSS 差分のせいにする。
