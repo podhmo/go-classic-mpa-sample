@@ -1313,6 +1313,52 @@ func scanCSSTopLevelRules(css string) []cssTopLevelRule {
 	return rules
 }
 
+func stripCSSComments(css string) string {
+	var out strings.Builder
+	out.Grow(len(css))
+	var quote byte
+	escaped := false
+	for i := 0; i < len(css); i++ {
+		c := css[i]
+		if quote != 0 {
+			out.WriteByte(c)
+			if escaped {
+				escaped = false
+			} else if c == '\\' {
+				escaped = true
+			} else if c == quote {
+				quote = 0
+			}
+			continue
+		}
+		if c == '"' || c == '\'' {
+			quote = c
+			out.WriteByte(c)
+			continue
+		}
+		if c == '/' && i+1 < len(css) && css[i+1] == '*' {
+			i += 2
+			for ; i+1 < len(css); i++ {
+				if css[i] == '*' && css[i+1] == '/' {
+					i++
+					break
+				}
+			}
+			continue
+		}
+		out.WriteByte(c)
+	}
+	return out.String()
+}
+
+func cssClassSelectors(css string) map[string]bool {
+	classes := map[string]bool{}
+	for _, match := range regexp.MustCompile(`(?:^|[^A-Za-z0-9_-])\.(-?[A-Za-z_][A-Za-z0-9_-]*)`).FindAllStringSubmatch(css, -1) {
+		classes[match[1]] = true
+	}
+	return classes
+}
+
 func TestStaticCSS(t *testing.T) {
 	srv, _ := newTestServer(t)
 	resp, err := srv.Client().Get(srv.URL + "/static/app.css")
@@ -1327,57 +1373,187 @@ func TestStaticCSS(t *testing.T) {
 		t.Fatalf("Content-Type = %q, want text/css", ct)
 	}
 	body := getBody(t, resp)
-	rules := scanCSSTopLevelRules(body)
-	wantLayers := []string{"reset", "base", "layout", "components", "utilities", "overrides"}
-	if len(rules) < len(wantLayers)+1 || rules[0].block || rules[0].prelude != "@layer "+strings.Join(wantLayers, ", ") {
-		t.Fatalf("app.css layer declaration/top-level rules = %#v, want one @layer order statement followed only by layer blocks", rules)
-	}
-	seen := map[string]bool{}
-	lastIndex := -1
-	for i, rule := range rules[1:] {
-		name, isLayer := strings.CutPrefix(rule.prelude, "@layer ")
-		index := slices.Index(wantLayers, name)
-		if !rule.block || !isLayer || index < 0 {
-			t.Errorf("top-level rule %d = %#v, want a declared @layer block; unlayered style rules must not remain", i+1, rule)
-			continue
+	css := stripCSSComments(body)
+
+	t.Run("layer order and no unlayered rules", func(t *testing.T) {
+		rules := scanCSSTopLevelRules(css)
+		wantLayers := []string{"reset", "base", "layout", "components", "utilities", "overrides"}
+		if len(rules) < len(wantLayers)+1 || rules[0].block || rules[0].prelude != "@layer "+strings.Join(wantLayers, ", ") {
+			t.Fatalf("app.css must start with one @layer order statement followed only by layer blocks; got %#v", rules)
 		}
-		if index < lastIndex {
-			t.Errorf("top-level rule %d = %q, layer blocks must follow the declared layer order", i+1, rule.prelude)
+		counts := map[string]int{}
+		lastIndex := -1
+		for i, rule := range rules[1:] {
+			name, isLayer := strings.CutPrefix(rule.prelude, "@layer ")
+			index := slices.Index(wantLayers, name)
+			if !rule.block || !isLayer || index < 0 {
+				t.Errorf("top-level rule %d = %#v; move this style into one of the declared layers", i+1, rule)
+				continue
+			}
+			if index < lastIndex {
+				t.Errorf("@layer %s appears after a later layer; keep blocks in the declared order %s", name, strings.Join(wantLayers, ", "))
+			}
+			lastIndex = index
+			counts[name]++
 		}
-		lastIndex = index
-		seen[name] = true
-	}
-	for _, layer := range wantLayers {
-		if !seen[layer] {
-			t.Errorf("app.css has no @layer %s block", layer)
+		for _, layer := range wantLayers {
+			if counts[layer] != 1 {
+				t.Errorf("app.css has %d @layer %s blocks; keep exactly one block per layer", counts[layer], layer)
+			}
 		}
-	}
-	if !strings.Contains(body, "@view-transition") {
-		t.Error("app.css does not opt in to cross-document view transitions")
-	}
-	// Text must follow the browser/OS text size: no px font sizes, and no
-	// root font-size override that would defeat <meta name="text-scale">.
-	if m := regexp.MustCompile(`font-size:\s*[0-9.]+px`).FindString(body); m != "" {
-		t.Errorf("app.css uses a px font size: %q", m)
-	}
-	if regexp.MustCompile(`(?s)(?:^|[}\s])(?::root|html)\s*\{[^}]*font-size`).MatchString(body) {
-		t.Error("app.css overrides the root font size")
-	}
-	// content-visibility: auto without a placeholder size collapses skipped
-	// elements to 0px and makes the scrollbar jump.
-	for _, m := range regexp.MustCompile(`\{[^}]*content-visibility:\s*auto[^}]*\}`).FindAllString(body, -1) {
-		if !strings.Contains(m, "contain-intrinsic-") {
-			t.Errorf("content-visibility: auto without contain-intrinsic-size: %q", m)
+	})
+
+	t.Run("custom property references are defined", func(t *testing.T) {
+		defined := map[string]bool{}
+		for _, match := range regexp.MustCompile(`(--[A-Za-z0-9_-]+)\s*:`).FindAllStringSubmatch(css, -1) {
+			defined[match[1]] = true
 		}
-	}
-	// Skipped content leaves the accessibility tree, so the long-thread rule
-	// must skip only the comment body — the <li> and its permalink stay in
-	// the AX tree (bugs.md #23). Guard against the rule ever being moved
-	// back onto .comment itself.
-	cv := regexp.MustCompile(`([^{}]+)\{[^}]*content-visibility:\s*auto`).FindStringSubmatch(body)
-	if cv == nil || !strings.Contains(cv[1], ".comment-body") {
-		t.Errorf("content-visibility must target .comment-body, got selector %q", cv)
-	}
+		// These are input hooks whose values intentionally come from outside
+		// app.css. Keep exceptions individual: a missing token must be fixed in
+		// the stylesheet, not hidden by broad pattern-based filtering.
+		externalInputs := map[string]string{
+			"--label-color": "label templates inject the DB color in a style attribute",
+			"--toast-lift":  "toast.js injects the measured stack offset",
+		}
+		undefined := map[string]bool{}
+		for _, match := range regexp.MustCompile(`var\(\s*(--[A-Za-z0-9_-]+)`).FindAllStringSubmatch(css, -1) {
+			name := match[1]
+			if !defined[name] && externalInputs[name] == "" {
+				undefined[name] = true
+			}
+		}
+		if len(undefined) > 0 {
+			names := make([]string, 0, len(undefined))
+			for name := range undefined {
+				names = append(names, name)
+			}
+			sort.Strings(names)
+			t.Errorf("app.css references undefined custom properties %s; define each token or document one exact external input in TestStaticCSS", strings.Join(names, ", "))
+		}
+	})
+
+	t.Run("dynamic class family safelist", func(t *testing.T) {
+		families := []struct {
+			name       string
+			prefix     string
+			expansions []string
+			styled     []string
+		}{
+			{
+				name:       "issue/PR status badge",
+				prefix:     "badge",
+				expansions: []string{"badge-open", "badge-closed", "badge-merged"},
+				styled:     []string{"badge-open", "badge-closed", "badge-merged"},
+			},
+			{
+				name:       "file change status badge",
+				prefix:     "badge-file",
+				expansions: []string{"badge-file-M", "badge-file-A", "badge-file-D", "badge-file-R"},
+				styled:     []string{"badge-file-M", "badge-file-A", "badge-file-D", "badge-file-R"},
+			},
+			{
+				name:       "diff line kind",
+				prefix:     "diff",
+				expansions: []string{"diff-meta", "diff-hunk", "diff-ctx", "diff-add", "diff-del"},
+				// diff-ctx is a semantic row marker without its own visual rule.
+				// Do not treat that as dead CSS or missing CSS; only the styled
+				// rows need selectors here.
+				styled: []string{"diff-meta", "diff-hunk", "diff-add", "diff-del"},
+			},
+		}
+		familyByPrefix := map[string]int{}
+		for i, family := range families {
+			familyByPrefix[family.prefix] = i
+		}
+
+		entries, err := templateFS.ReadDir("templates")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var classAttrs strings.Builder
+		classAttr := regexp.MustCompile(`(?s)class\s*=\s*"([^"]*)"`)
+		for _, entry := range entries {
+			if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".html") {
+				continue
+			}
+			body, err := templateFS.ReadFile("templates/" + entry.Name())
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, match := range classAttr.FindAllStringSubmatch(string(body), -1) {
+				classAttrs.WriteString(match[1])
+				classAttrs.WriteByte('\n')
+			}
+		}
+
+		found := map[string]int{}
+		for _, match := range regexp.MustCompile(`\b([a-z][a-z0-9-]*)-\{\{`).FindAllStringSubmatch(classAttrs.String(), -1) {
+			prefix := match[1]
+			if _, ok := familyByPrefix[prefix]; !ok {
+				t.Errorf("templates generate dynamic class family %q outside the safelist; add exact known expansions here or render static class names instead", prefix)
+				continue
+			}
+			found[prefix]++
+		}
+
+		cssClasses := cssClassSelectors(css)
+		for _, family := range families {
+			if found[family.prefix] == 0 {
+				t.Errorf("no template still generates the %s family (%s-*); remove the safelist entry or restore the dynamic renderer", family.name, family.prefix)
+			}
+			expansions := map[string]bool{}
+			for _, class := range family.expansions {
+				expansions[class] = true
+			}
+			for _, class := range family.styled {
+				if !expansions[class] {
+					t.Errorf("%s styled class .%s is missing from the exact safelist expansions; keep the test data internally consistent", family.name, class)
+				}
+				if !cssClasses[class] {
+					t.Errorf("%s styled class .%s has no class selector in app.css; restore the rule or update this exact family after auditing the generated markup", family.name, class)
+				}
+			}
+		}
+	})
+
+	t.Run("cross-document view transition opt-in", func(t *testing.T) {
+		layout, err := templateFS.ReadFile("templates/layout.html")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !regexp.MustCompile(`@media\s*\(prefers-reduced-motion:\s*no-preference\)\s*\{\s*@view-transition\s*\{\s*navigation:\s*auto`).Match(layout) {
+			t.Error("layout.html lost the inline reduced-motion-gated @view-transition navigation opt-in required before app.css loads")
+		}
+	})
+
+	t.Run("text follows browser font size", func(t *testing.T) {
+		// Text must follow the browser/OS text size: no px font sizes, and no
+		// root font-size override that would defeat <meta name="text-scale">.
+		if m := regexp.MustCompile(`font-size:\s*[0-9.]+px`).FindString(css); m != "" {
+			t.Errorf("app.css uses a px font size: %q", m)
+		}
+		if regexp.MustCompile(`(?s)(?:^|[}\s])(?::root|html)\s*\{[^}]*font-size`).MatchString(css) {
+			t.Error("app.css overrides the root font size")
+		}
+	})
+
+	t.Run("content visibility keeps skipped comments addressable", func(t *testing.T) {
+		// content-visibility: auto without a placeholder size collapses skipped
+		// elements to 0px and makes the scrollbar jump.
+		for _, m := range regexp.MustCompile(`\{[^}]*content-visibility:\s*auto[^}]*\}`).FindAllString(css, -1) {
+			if !strings.Contains(m, "contain-intrinsic-") {
+				t.Errorf("content-visibility: auto without contain-intrinsic-size: %q", m)
+			}
+		}
+		// Skipped content leaves the accessibility tree, so the long-thread rule
+		// must skip only the comment body — the <li> and its permalink stay in
+		// the AX tree (bugs.md #23). Guard against the rule ever being moved
+		// back onto .comment itself.
+		cv := regexp.MustCompile(`([^{}]+)\{[^}]*content-visibility:\s*auto`).FindStringSubmatch(css)
+		if cv == nil || !strings.Contains(cv[1], ".comment-body") {
+			t.Errorf("content-visibility must target .comment-body, got selector %q", cv)
+		}
+	})
 }
 
 func TestStaticAssetsUseGzipAndETag(t *testing.T) {
