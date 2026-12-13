@@ -65,7 +65,7 @@ JS を配信しない）。エラーで 500 になったページも watch 中�
   （入力中ライブ反映、URL は `?q=`）。`/` でフォーカス、Esc でクリア、
   Enter で先頭候補を開く、↑↓ で候補を移動。
 - **print stories** — `story_pages.go` の story 群。各 story は偽データで
-  `<html>` を 1 ページ描く。doc comment の `//storybook:group renderXxx`
+  `<html>` を 1 ページ描く。doc comment の `//storybook:rendergroup renderXxx`
   marker でグループ化される。クリックすると右のプレビューに
   開く（`?s=`、ページリロードなし）。
 - **⊞ grid ピル** — グループ見出しの右にあるボタン。**同じページの
@@ -87,14 +87,14 @@ JS を配信しない）。エラーで 500 になったページも watch 中�
    と `⊞ grid`（`?g=`）で全データ状態をまとめて確認。
 3. 新しいデータ状態（空・エラー・ページング等）を足したい →
    `story_pages.go` に story を追加し、doc comment に
-   `//storybook:category <name>` と `//storybook:group renderXxx`
+   `//storybook:category <name>` と `//storybook:rendergroup renderXxx`
    を書くと index に即座に現れ、同じグループに並ぶ。代表状態なら
    `//storybook:gallery` も付ける。
 4. 新しいページ/ハンドラ → `renderXxx` helper と `StoryXxx` を追加。
    ルート自体（status・ヘッダ）が重要なら `StoryHttpXxx` も。
 5. 狭幅が気になる → ツールバーの幅切替で 360px にする（grid 内では各セルがその幅になる）。
 6. 回帰確認 → `make test-storybook` が全 story の描画と
-   `//storybook:group` 明示、tag 付き test（storyStore contract、
+   `//storybook:rendergroup` 明示、tag 付き test（storyStore contract、
    `x/testkit` 経由）、app mount の疎通を検査する（story は実行時に
    解釈されるので `-count=1` 固定）。
 

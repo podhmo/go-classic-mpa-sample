@@ -304,7 +304,7 @@ func renderWorkspaceForm(status int, data workspaceFormPage) {
 //
 //storybook:category issues
 //storybook:gallery
-//storybook:group renderIssueList
+//storybook:rendergroup renderIssueList
 func StoryIssueList() {
 	renderIssueList(http.StatusOK, issueListPage{
 		Title:      "Issues",
@@ -325,7 +325,7 @@ func StoryIssueList() {
 // the header switches from login/register links to the user handle and logout.
 //
 //storybook:category issues
-//storybook:group renderIssueList
+//storybook:rendergroup renderIssueList
 func StoryIssueListAuthenticated() {
 	renderIssueList(http.StatusOK, issueListPage{
 		Title:      "Issues",
@@ -346,7 +346,7 @@ func StoryIssueListAuthenticated() {
 // StoryIssueListEmpty renders the issue list with no results.
 //
 //storybook:category issues
-//storybook:group renderIssueList
+//storybook:rendergroup renderIssueList
 func StoryIssueListEmpty() {
 	renderIssueList(http.StatusOK, issueListPage{
 		Title:           "Issues",
@@ -363,7 +363,7 @@ func StoryIssueListEmpty() {
 // StoryIssueListPaged renders a middle page of a long filtered list.
 //
 //storybook:category issues
-//storybook:group renderIssueList
+//storybook:rendergroup renderIssueList
 func StoryIssueListPaged() {
 	renderIssueList(http.StatusOK, issueListPage{
 		Title:      "Issues",
@@ -391,7 +391,7 @@ func StoryIssueListPaged() {
 // Previous is the server-rendered disabled state while Next remains a link.
 //
 //storybook:category issues
-//storybook:group renderIssueList
+//storybook:rendergroup renderIssueList
 func StoryIssueListPagedFirst() {
 	renderIssueList(http.StatusOK, issueListPage{
 		Title:      "Issues",
@@ -418,7 +418,7 @@ func StoryIssueListPagedFirst() {
 // Next is the server-rendered disabled state while Previous remains a link.
 //
 //storybook:category issues
-//storybook:group renderIssueList
+//storybook:rendergroup renderIssueList
 func StoryIssueListPagedLast() {
 	renderIssueList(http.StatusOK, issueListPage{
 		Title:      "Issues",
@@ -445,7 +445,7 @@ func StoryIssueListPagedLast() {
 // issue titles — the search-highlight.js enhancement should mark them.
 //
 //storybook:category issues
-//storybook:group renderIssueList
+//storybook:rendergroup renderIssueList
 func StoryIssueListSearch() {
 	renderIssueList(http.StatusOK, issueListPage{
 		Title:           "Issues",
@@ -467,7 +467,7 @@ func StoryIssueListSearch() {
 //
 //storybook:category issues
 //storybook:gallery
-//storybook:group renderIssueDetail
+//storybook:rendergroup renderIssueDetail
 func StoryIssueDetail() {
 	renderIssueDetail(http.StatusOK, issueDetailPage{
 		Title:     "#2 Improve responsive layout",
@@ -481,7 +481,7 @@ func StoryIssueDetail() {
 // StoryIssueDetailNoBody renders an issue whose optional body was left empty.
 //
 //storybook:category issues
-//storybook:group renderIssueDetail
+//storybook:rendergroup renderIssueDetail
 func StoryIssueDetailNoBody() {
 	issue := *storyIssue
 	issue.Body = ""
@@ -498,7 +498,7 @@ func StoryIssueDetailNoBody() {
 // variants that the ordinary fixtures do not use.
 //
 //storybook:category issues
-//storybook:group renderIssueDetail
+//storybook:rendergroup renderIssueDetail
 func StoryIssueDetailMarkdownRich() {
 	issue := *storyIssue
 	issue.Body = `# Heading 1
@@ -546,7 +546,7 @@ func StoryIssueDetailMarkdownRich() {
 // so the back-to-top affordance can be exercised by scrolling.
 //
 //storybook:category issues
-//storybook:group renderIssueDetail
+//storybook:rendergroup renderIssueDetail
 func StoryIssueDetailLong() {
 	var comments []*store.Comment
 	for i := range 51 {
@@ -569,7 +569,7 @@ func StoryIssueDetailLong() {
 // comment submission.
 //
 //storybook:category issues
-//storybook:group renderIssueDetail
+//storybook:rendergroup renderIssueDetail
 func StoryIssueDetailCommentError() {
 	renderIssueDetail(http.StatusUnprocessableEntity, issueDetailPage{
 		Title:        "#2 Improve responsive layout",
@@ -586,7 +586,7 @@ func StoryIssueDetailCommentError() {
 // empty list state plus the bottom comment form's initial state.
 //
 //storybook:category issues
-//storybook:group renderIssueDetail
+//storybook:rendergroup renderIssueDetail
 func StoryIssueDetailEmpty() {
 	renderIssueDetail(http.StatusOK, issueDetailPage{
 		Title:     "#2 Improve responsive layout",
@@ -600,7 +600,7 @@ func StoryIssueDetailEmpty() {
 //
 //storybook:category issues
 //storybook:gallery
-//storybook:group renderIssueForm
+//storybook:rendergroup renderIssueForm
 func StoryIssueFormNew() {
 	renderIssueForm(http.StatusOK, issueFormPage{
 		Title:       "New issue",
@@ -618,7 +618,7 @@ func StoryIssueFormNew() {
 // story remains the Write state; visual-diff drives the Preview state.
 //
 //storybook:category issues
-//storybook:group renderIssueForm
+//storybook:rendergroup renderIssueForm
 func StoryIssueFormMarkdownEditor() {
 	renderIssueForm(http.StatusOK, issueFormPage{
 		Title:       "New issue",
@@ -638,7 +638,7 @@ func StoryIssueFormMarkdownEditor() {
 // StoryIssueFormErrors re-renders the create form with validation errors.
 //
 //storybook:category issues
-//storybook:group renderIssueForm
+//storybook:rendergroup renderIssueForm
 func StoryIssueFormErrors() {
 	renderIssueForm(http.StatusUnprocessableEntity, issueFormPage{
 		Title:       "New issue",
@@ -656,7 +656,7 @@ func StoryIssueFormErrors() {
 // StoryIssueFormEdit renders the populated edit form.
 //
 //storybook:category issues
-//storybook:group renderIssueForm
+//storybook:rendergroup renderIssueForm
 func StoryIssueFormEdit() {
 	renderIssueForm(http.StatusOK, issueFormPage{
 		Title:       "Edit issue #2",
@@ -673,7 +673,7 @@ func StoryIssueFormEdit() {
 // StoryIssueDelete renders the delete confirmation page.
 //
 //storybook:category issues
-//storybook:group renderIssueDelete
+//storybook:rendergroup renderIssueDelete
 func StoryIssueDelete() {
 	renderIssueDelete(http.StatusOK, issueDeletePage{
 		Title:     "Delete issue #2",
@@ -688,7 +688,7 @@ func StoryIssueDelete() {
 // the collapsed body, plus the Unhide row in place of the hide picker.
 //
 //storybook:category issues
-//storybook:group renderIssueDetail
+//storybook:rendergroup renderIssueDetail
 func StoryIssueDetailModerated() {
 	renderIssueDetail(http.StatusOK, issueDetailPage{
 		Title:     "#2 Improve responsive layout",
@@ -703,7 +703,7 @@ func StoryIssueDetailModerated() {
 // comment flavor — threads and replies use the same template).
 //
 //storybook:category shared
-//storybook:group renderCommentEdit
+//storybook:rendergroup renderCommentEdit
 func StoryCommentEdit() {
 	renderCommentEdit(http.StatusOK, commentEditPage{
 		Title:     "Edit comment #2",
@@ -720,7 +720,7 @@ func StoryCommentEdit() {
 // fixture so the "and its N replies" warning is exercised too.
 //
 //storybook:category shared
-//storybook:group renderCommentDelete
+//storybook:rendergroup renderCommentDelete
 func StoryCommentDelete() {
 	renderCommentDelete(http.StatusOK, commentDeletePage{
 		Title:     "Delete thread #2",
@@ -738,7 +738,7 @@ func StoryCommentDelete() {
 // StoryError404 renders the styled 404 page.
 //
 //storybook:category shared
-//storybook:group renderError
+//storybook:rendergroup renderError
 func StoryError404() {
 	renderError(http.StatusNotFound, "Not found",
 		"The page or issue you are looking for does not exist or may have been deleted.")
@@ -749,7 +749,7 @@ func StoryError404() {
 //
 //storybook:category discussions
 //storybook:gallery
-//storybook:group renderDiscussionList
+//storybook:rendergroup renderDiscussionList
 func StoryDiscussionList() {
 	renderDiscussionList(http.StatusOK, discussionListPage{
 		Title:       "Discussions",
@@ -770,7 +770,7 @@ func StoryDiscussionList() {
 // results.
 //
 //storybook:category discussions
-//storybook:group renderDiscussionList
+//storybook:rendergroup renderDiscussionList
 func StoryDiscussionListEmpty() {
 	renderDiscussionList(http.StatusOK, discussionListPage{
 		Title:           "Discussions",
@@ -788,7 +788,7 @@ func StoryDiscussionListEmpty() {
 //
 //storybook:category discussions
 //storybook:gallery
-//storybook:group renderDiscussionDetail
+//storybook:rendergroup renderDiscussionDetail
 func StoryDiscussionDetail() {
 	renderDiscussionDetail(http.StatusOK, discussionDetailPage{
 		Title:      "#2 How do custom labels get their color?",
@@ -805,7 +805,7 @@ func StoryDiscussionDetail() {
 // reply field error get their visual check.
 //
 //storybook:category discussions
-//storybook:group renderDiscussionDetail
+//storybook:rendergroup renderDiscussionDetail
 func StoryDiscussionDetailReplyOpen() {
 	renderDiscussionDetail(http.StatusUnprocessableEntity, discussionDetailPage{
 		Title:         "#2 How do custom labels get their color?",
@@ -824,7 +824,7 @@ func StoryDiscussionDetailReplyOpen() {
 // placement) can be exercised.
 //
 //storybook:category discussions
-//storybook:group renderDiscussionDetail
+//storybook:rendergroup renderDiscussionDetail
 func StoryDiscussionDetailLong() {
 	var threads []*store.DiscussionThread
 	for i := range 51 {
@@ -846,7 +846,7 @@ func StoryDiscussionDetailLong() {
 // StoryDiscussionFormNew renders the empty create form with categories.
 //
 //storybook:category discussions
-//storybook:group renderDiscussionForm
+//storybook:rendergroup renderDiscussionForm
 func StoryDiscussionFormNew() {
 	renderDiscussionForm(http.StatusOK, discussionFormPage{
 		Title:       "New discussion",
@@ -864,7 +864,7 @@ func StoryDiscussionFormNew() {
 // title and no category selected.
 //
 //storybook:category discussions
-//storybook:group renderDiscussionForm
+//storybook:rendergroup renderDiscussionForm
 func StoryDiscussionFormErrors() {
 	renderDiscussionForm(http.StatusUnprocessableEntity, discussionFormPage{
 		Title:       "New discussion",
@@ -883,7 +883,7 @@ func StoryDiscussionFormErrors() {
 // StoryDiscussionDelete renders the delete confirmation page.
 //
 //storybook:category discussions
-//storybook:group renderDiscussionDelete
+//storybook:rendergroup renderDiscussionDelete
 func StoryDiscussionDelete() {
 	renderDiscussionDelete(http.StatusOK, discussionDeletePage{
 		Title:      "Delete discussion #2",
@@ -898,7 +898,7 @@ func StoryDiscussionDelete() {
 //
 //storybook:category shared
 //storybook:gallery
-//storybook:group renderLabels
+//storybook:rendergroup renderLabels
 func StoryLabels() {
 	renderLabels(http.StatusOK, labelsPage{
 		Title:            "Labels",
@@ -914,7 +914,7 @@ func StoryLabels() {
 // create — the draft values stay in the form with the field errors.
 //
 //storybook:category shared
-//storybook:group renderLabels
+//storybook:rendergroup renderLabels
 func StoryLabelsCreateError() {
 	renderLabels(http.StatusUnprocessableEntity, labelsPage{
 		Title:            "Labels",
@@ -933,7 +933,7 @@ func StoryLabelsCreateError() {
 // StoryLabelFormEdit renders the label edit form.
 //
 //storybook:category shared
-//storybook:group renderLabelForm
+//storybook:rendergroup renderLabelForm
 func StoryLabelFormEdit() {
 	renderLabelForm(http.StatusOK, labelFormPage{
 		Title:     "Edit label bug",
@@ -951,7 +951,7 @@ func StoryLabelFormEdit() {
 //
 //storybook:category shared
 //storybook:gallery
-//storybook:group renderWorkspaceList
+//storybook:rendergroup renderWorkspaceList
 func StoryWorkspaceList() {
 	renderWorkspaceList(http.StatusOK, workspaceListPage{
 		Title:      "Workspaces",
@@ -965,7 +965,7 @@ func StoryWorkspaceList() {
 // draft and its field error.
 //
 //storybook:category shared
-//storybook:group renderWorkspaceForm
+//storybook:rendergroup renderWorkspaceForm
 func StoryWorkspaceFormErrors() {
 	renderWorkspaceForm(http.StatusUnprocessableEntity, workspaceFormPage{
 		Title:       "New workspace",
@@ -982,7 +982,7 @@ func StoryWorkspaceFormErrors() {
 //
 //storybook:category shared
 //storybook:gallery
-//storybook:group renderAuthForm
+//storybook:rendergroup renderAuthForm
 func StoryAuthLogin() {
 	renderAuthForm(http.StatusOK, authFormPage{
 		Title:       "Log in",
@@ -999,7 +999,7 @@ func StoryAuthLogin() {
 // validation errors and the password guidance visible.
 //
 //storybook:category shared
-//storybook:group renderAuthForm
+//storybook:rendergroup renderAuthForm
 func StoryAuthRegisterErrors() {
 	renderAuthForm(http.StatusUnprocessableEntity, authFormPage{
 		Title:         "Register",
@@ -1413,7 +1413,7 @@ func renderFragment(page, name string, status int, data any) {
 // POST returns for an issue — appended to .comment-list by the swap.
 //
 //storybook:category issues
-//storybook:group renderIssueDetail
+//storybook:rendergroup renderIssueDetail
 func StoryIssueCommentFragment() {
 	renderFragment("issue_detail", "issue_comment", http.StatusOK,
 		dict("C", storyComments[1], "Workspace", storyWorkspace))
@@ -1423,7 +1423,7 @@ func StoryIssueCommentFragment() {
 // hide POST swaps over the visible comment.
 //
 //storybook:category issues
-//storybook:group renderIssueDetail
+//storybook:rendergroup renderIssueDetail
 func StoryIssueCommentHiddenFragment() {
 	renderFragment("issue_detail", "issue_comment", http.StatusOK,
 		dict("C", storyCommentsModerated[2], "Workspace", storyWorkspace))
@@ -1434,7 +1434,7 @@ func StoryIssueCommentHiddenFragment() {
 // they are other posts).
 //
 //storybook:category discussions
-//storybook:group renderDiscussionDetail
+//storybook:rendergroup renderDiscussionDetail
 func StoryDiscussionDetailModerated() {
 	renderDiscussionDetail(http.StatusOK, discussionDetailPage{
 		Title:      "#2 How do custom labels get their color?",
@@ -1449,7 +1449,7 @@ func StoryDiscussionDetailModerated() {
 // response swaps back in place of the submitted one.
 //
 //storybook:category issues
-//storybook:group renderIssueDetail
+//storybook:rendergroup renderIssueDetail
 func StoryIssueCommentFormFragment() {
 	renderFragment("issue_detail", "issue_comment_form", http.StatusUnprocessableEntity, issueDetailPage{
 		Issue:        storyIssue,
@@ -1463,7 +1463,7 @@ func StoryIssueCommentFormFragment() {
 // <li> — collapsed reply form and qa answer button included.
 //
 //storybook:category discussions
-//storybook:group renderDiscussionDetail
+//storybook:rendergroup renderDiscussionDetail
 func StoryDiscussionCommentFragment() {
 	renderFragment("discussion_detail", "discussion_comment", http.StatusOK,
 		dict("Discussion", storyDiscussion, "C", storyDThreads[1], "Workspace", storyWorkspace))
@@ -1473,7 +1473,7 @@ func StoryDiscussionCommentFragment() {
 // parent's .comment-replies by a partial reply POST.
 //
 //storybook:category discussions
-//storybook:group renderDiscussionDetail
+//storybook:rendergroup renderDiscussionDetail
 func StoryDiscussionReplyFragment() {
 	renderFragment("discussion_detail", "discussion_reply", http.StatusOK,
 		dict("Discussion", storyDiscussion, "C", storyDThreads[0].Comments[0], "Workspace", storyWorkspace))
@@ -1754,7 +1754,7 @@ func renderPullMerge(status int, data pullMergePage) {
 //
 //storybook:category pull requests
 //storybook:gallery
-//storybook:group renderPullList
+//storybook:rendergroup renderPullList
 func StoryPullList() {
 	renderPullList(http.StatusOK, pullListPage{
 		Title: "Pull requests", Section: "pulls",
@@ -1770,7 +1770,7 @@ func StoryPullList() {
 //
 //storybook:category pull requests
 //storybook:gallery
-//storybook:group renderPullDetail
+//storybook:rendergroup renderPullDetail
 func StoryPullDetail() {
 	renderPullDetail(http.StatusOK, pullDetailPage{
 		Title: storyPulls[0].Title, Section: "pulls",
@@ -1788,7 +1788,7 @@ func StoryPullDetail() {
 // merge info, no live mergeability probe.
 //
 //storybook:category pull requests
-//storybook:group renderPullDetail
+//storybook:rendergroup renderPullDetail
 func StoryPullDetailMerged() {
 	renderPullDetail(http.StatusOK, pullDetailPage{
 		Title: storyPulls[1].Title, Section: "pulls",
@@ -1800,7 +1800,7 @@ func StoryPullDetailMerged() {
 // StoryPullNew renders the create form with base/head selects.
 //
 //storybook:category pull requests
-//storybook:group renderPullForm
+//storybook:rendergroup renderPullForm
 func StoryPullNew() {
 	renderPullForm(http.StatusOK, pullFormPage{
 		Title: "New pull request", Heading: "Open a pull request",
@@ -1817,7 +1817,7 @@ func StoryPullNew() {
 // StoryPullEdit renders the edit form: refs frozen as text, only title/body.
 //
 //storybook:category pull requests
-//storybook:group renderPullForm
+//storybook:rendergroup renderPullForm
 func StoryPullEdit() {
 	renderPullForm(http.StatusOK, pullFormPage{
 		Title: "Edit pull request", Heading: "Edit pull request",
@@ -1831,7 +1831,7 @@ func StoryPullEdit() {
 // inline comment form and one anchored comment.
 //
 //storybook:category pull requests
-//storybook:group renderPullFiles
+//storybook:rendergroup renderPullFiles
 func StoryPullFiles() {
 	files := []pullFileView{
 		{
@@ -1898,7 +1898,7 @@ func StoryPullFiles() {
 // StoryPullMerge renders the merge confirmation page on a clean probe.
 //
 //storybook:category pull requests
-//storybook:group renderPullMerge
+//storybook:rendergroup renderPullMerge
 func StoryPullMerge() {
 	renderPullMerge(http.StatusOK, pullMergePage{
 		Title: "Merge pull request", Section: "pulls",
@@ -1911,7 +1911,7 @@ func StoryPullMerge() {
 // conflict — the merge button is gone, the file list is shown.
 //
 //storybook:category pull requests
-//storybook:group renderPullMerge
+//storybook:rendergroup renderPullMerge
 func StoryPullMergeConflict() {
 	renderPullMerge(http.StatusOK, pullMergePage{
 		Title: "Merge pull request", Section: "pulls",
