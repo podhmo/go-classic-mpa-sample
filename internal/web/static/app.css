@@ -691,7 +691,7 @@
      Tabs are real links, so the slide happens inside the cross-document
      view transition — the pseudo carries view-transition-name so the old
      page's underline morphs to the new page's position. The .tab-active
-     border-bottom stays as the fallback for engines without anchor
+     border-block-end stays as the fallback for engines without anchor
      positioning (guide's @supports fallback). */
   .tabs {
     @supports (position-anchor: --x) {
