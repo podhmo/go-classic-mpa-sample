@@ -175,7 +175,7 @@ INSERT INTO workspaces(slug, name, description, created_at)
 	return err
 }
 
-func scanWorkspaceRef(s scanner) (*Workspace, error) {
+func scanWorkspaceRef(s rowScanner) (*Workspace, error) {
 	var w Workspace
 	var ts int64
 	if err := s.Scan(&w.ID, &w.Slug, &w.Name, &w.Description, &ts); err != nil {
@@ -185,7 +185,7 @@ func scanWorkspaceRef(s scanner) (*Workspace, error) {
 	return &w, nil
 }
 
-func scanWorkspace(s scanner) (*Workspace, error) {
+func scanWorkspace(s rowScanner) (*Workspace, error) {
 	var w Workspace
 	var ts int64
 	if err := s.Scan(&w.ID, &w.Slug, &w.Name, &w.Description, &ts,

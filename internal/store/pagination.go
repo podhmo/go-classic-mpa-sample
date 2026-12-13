@@ -11,6 +11,8 @@ const (
 // normalizePage applies the list endpoint defaults and rejects absurd page
 // numbers back to page 1. Store methods normalize even when callers forgot
 // to validate input themselves.
+//
+//declscope:shared
 func normalizePage(page, perPage int) (int, int) {
 	if page < 1 || page > MaxListPage {
 		page = 1

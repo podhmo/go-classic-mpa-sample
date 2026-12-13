@@ -35,21 +35,21 @@ type PRMarkdownData struct {
 func PullRequestMarkdown(d PRMarkdownData) string {
 	pr := d.PR
 	var b strings.Builder
-	fmt.Fprintf(&b, "# %s\n\n", oneLine(pr.Title))
+	fmt.Fprintf(&b, "# %s\n\n", markdownOneLine(pr.Title))
 	fmt.Fprintf(&b, "- **Pull request**: #%d\n", pr.ID)
 	fmt.Fprintf(&b, "- **Status**: %s\n", pr.Status)
 	fmt.Fprintf(&b, "- **Base**: %s\n", pr.BaseRef)
 	fmt.Fprintf(&b, "- **Head**: %s\n", pr.HeadRef)
-	fmt.Fprintf(&b, "- **Author**: %s\n", author(pr.Author))
-	fmt.Fprintf(&b, "- **Created**: %s\n", rfc3339(pr.CreatedAt))
-	fmt.Fprintf(&b, "- **Updated**: %s\n", rfc3339(pr.UpdatedAt))
+	fmt.Fprintf(&b, "- **Author**: %s\n", markdownAuthor(pr.Author))
+	fmt.Fprintf(&b, "- **Created**: %s\n", markdownRFC3339(pr.CreatedAt))
+	fmt.Fprintf(&b, "- **Updated**: %s\n", markdownRFC3339(pr.UpdatedAt))
 	if pr.Status == store.PRStatusMerged {
 		fmt.Fprintf(&b, "- **Merged**: %s (%s)\n", pr.MergeSHA, pr.MergeMethod)
 	}
 	if pr.ClosedAt != nil {
-		fmt.Fprintf(&b, "- **Closed**: %s\n", rfc3339(*pr.ClosedAt))
+		fmt.Fprintf(&b, "- **Closed**: %s\n", markdownRFC3339(*pr.ClosedAt))
 	}
-	body(&b, pr.Body)
+	writeMarkdownBody(&b, pr.Body)
 	if len(d.Commits) > 0 {
 		b.WriteString("\n## Commits\n")
 		for _, c := range d.Commits {
@@ -57,7 +57,7 @@ func PullRequestMarkdown(d PRMarkdownData) string {
 			if len(sha) > 12 {
 				sha = sha[:12]
 			}
-			fmt.Fprintf(&b, "\n- `%s` %s — %s · %s", sha, oneLine(c.Subject), oneLine(c.Author), rfc3339(c.Date))
+			fmt.Fprintf(&b, "\n- `%s` %s — %s · %s", sha, markdownOneLine(c.Subject), markdownOneLine(c.Author), markdownRFC3339(c.Date))
 		}
 		b.WriteString("\n")
 	}
@@ -67,8 +67,8 @@ func PullRequestMarkdown(d PRMarkdownData) string {
 			if c.Anchored() {
 				writeReviewComment(&b, c)
 			} else {
-				fmt.Fprintf(&b, "\n### Comment by %s · %s%s\n", author(c.Author), rfc3339(c.CreatedAt), moderationSuffix(c.Moderation))
-				body(&b, c.Body)
+				fmt.Fprintf(&b, "\n### Comment by %s · %s%s\n", markdownAuthor(c.Author), markdownRFC3339(c.CreatedAt), markdownModerationSuffix(c.Moderation))
+				writeMarkdownBody(&b, c.Body)
 			}
 		}
 	}
@@ -81,7 +81,7 @@ func PullRequestMarkdown(d PRMarkdownData) string {
 // prefixes — agents miscount them), then the body.
 func writeReviewComment(b *strings.Builder, c *store.PRComment) {
 	fmt.Fprintf(b, "\n### Review comment on `%s:L%d` (%s) · %s · %s%s\n",
-		c.Path, c.Line, c.Side, author(c.Author), rfc3339(c.CreatedAt), moderationSuffix(c.Moderation))
+		c.Path, c.Line, c.Side, markdownAuthor(c.Author), markdownRFC3339(c.CreatedAt), markdownModerationSuffix(c.Moderation))
 	if c.DiffSnippet != "" {
 		lines := strings.Split(strings.TrimSuffix(c.DiffSnippet, "\n"), "\n")
 		// the capture context, clamped at the blob's top
@@ -89,7 +89,7 @@ func writeReviewComment(b *strings.Builder, c *store.PRComment) {
 		fmt.Fprintf(b, "\n`%s` L%d-L%d:\n\n", c.Path, start, start+len(lines)-1)
 		fmt.Fprintf(b, "```%s\n%s\n```\n", fenceLang(c.Path), strings.Join(lines, "\n"))
 	}
-	body(b, c.Body)
+	writeMarkdownBody(b, c.Body)
 }
 
 // fenceLang picks a fenced-code language hint from the file extension;

@@ -10,6 +10,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -27,6 +28,8 @@ const apiMaxPerPage = 100
 // per_page and shift every later offset, so enough 100-item pages are
 // fetched and the caller's window sliced out client-side. fetch performs
 // one API request for the given API page and returns (items, total).
+//
+//declscope:shared
 func listWindow[E any](ctx context.Context, page, perPage int,
 	fetch func(apiPage, apiPerPage int) ([]*E, int, error)) ([]*E, int, error) {
 	if page < 1 || page > store.MaxListPage {
@@ -119,6 +122,8 @@ func (c *Client) In(slug string) *Client {
 // /w/{slug} segment. The empty ws keeps the bare path — the unscoped
 // client is only useful for /labels, /workspaces and `issues api`-style
 // raw calls anyway.
+//
+//declscope:shared
 func (c *Client) wsPath(p string) string {
 	if c.ws == "" {
 		return "/" + p
@@ -160,6 +165,8 @@ func (e *Error) Error() string {
 
 // do sends a JSON request and decodes a JSON response body into out
 // (nil out skips decoding). Non-2xx becomes *Error.
+//
+//declscope:shared
 func (c *Client) do(ctx context.Context, method, path string, in, out any) error {
 	return c.doWithOptions(ctx, method, path, in, out, requestOptions{})
 }
@@ -167,6 +174,8 @@ func (c *Client) do(ctx context.Context, method, path string, in, out any) error
 // doRecordEndpoint is do for an endpoint whose 404 means a missing
 // record. The distinction is endpoint context, not a global status-code
 // mapping; a non-API 404 without the JSON error body never gets the mark.
+//
+//declscope:shared
 func (c *Client) doRecordEndpoint(ctx context.Context, method, path string, in, out any) error {
 	return c.doWithOptions(ctx, method, path, in, out,
 		requestOptions{notFoundIsMissingRecord: true})
@@ -175,6 +184,8 @@ func (c *Client) doRecordEndpoint(ctx context.Context, method, path string, in, 
 // doWorkspaceRecordEndpoint is doRecordEndpoint for routes mounted only
 // under /w/{slug}. Without a workspace the same method calls a missing
 // route instead, so its 404 must not become ErrNotFound.
+//
+//declscope:shared
 func (c *Client) doWorkspaceRecordEndpoint(ctx context.Context, method, path string, in, out any) error {
 	if c.ws == "" {
 		return c.do(ctx, method, path, in, out)
@@ -187,6 +198,7 @@ type requestOptions struct {
 	ifMatch                 int64
 }
 
+//declscope:shared
 func (c *Client) doVersionedWorkspaceRecordEndpoint(ctx context.Context, method, path string, in, out any, expected int64) error {
 	if c.ws == "" {
 		return c.doWithOptions(ctx, method, path, in, out, requestOptions{ifMatch: expected})
@@ -195,6 +207,15 @@ func (c *Client) doVersionedWorkspaceRecordEndpoint(ctx context.Context, method,
 		requestOptions{notFoundIsMissingRecord: true, ifMatch: expected})
 }
 
+// doVersionedUnscopedEndpoint is doWithOptions for an unscoped endpoint
+// whose 404 may mean an unmounted route rather than a missing row.
+//
+//declscope:shared
+func (c *Client) doVersionedUnscopedEndpoint(ctx context.Context, method, path string, in, out any, expected int64) error {
+	return c.doWithOptions(ctx, method, path, in, out, requestOptions{ifMatch: expected})
+}
+
+//declscope:shared
 func (c *Client) doWithOptions(ctx context.Context, method, path string, in, out any, opts requestOptions) error {
 	var body *bytes.Reader
 	if in != nil {
@@ -241,4 +262,42 @@ func (c *Client) doWithOptions(ctx context.Context, method, path string, in, out
 		return nil
 	}
 	return json.NewDecoder(resp.Body).Decode(out)
+}
+
+// getText reads a non-JSON endpoint; non-2xx becomes *Error like do().
+//
+//declscope:shared
+func (c *Client) getText(ctx context.Context, path string) (string, error) {
+	body, _, err := c.getTextWithHeaders(ctx, path)
+	return body, err
+}
+
+//declscope:shared
+func (c *Client) getTextWithHeaders(ctx context.Context, path string) (string, http.Header, error) {
+	req, err := http.NewRequestWithContext(ctx, "GET", c.base+path, nil)
+	if err != nil {
+		return "", nil, err
+	}
+	if c.token != "" {
+		req.Header.Set("Authorization", "Bearer "+c.token)
+	}
+	resp, err := c.hc.Do(req)
+	if err != nil {
+		return "", nil, fmt.Errorf("GET %s: %w", req.URL, err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 400 {
+		var e struct {
+			Err struct {
+				Message string `json:"message"`
+			} `json:"error"`
+		}
+		ae := &Error{Status: resp.StatusCode, Message: resp.Status}
+		if json.NewDecoder(resp.Body).Decode(&e) == nil && e.Err.Message != "" {
+			ae.Message = e.Err.Message
+		}
+		return "", nil, ae
+	}
+	raw, err := io.ReadAll(resp.Body)
+	return string(raw), resp.Header, err
 }

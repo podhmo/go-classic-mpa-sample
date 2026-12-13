@@ -12,16 +12,6 @@ import (
 	"time"
 )
 
-func newTestStore(t *testing.T) *Store {
-	t.Helper()
-	s, err := Open(":memory:")
-	if err != nil {
-		t.Fatalf("Open: %v", err)
-	}
-	t.Cleanup(func() { s.Close() })
-	return s
-}
-
 func TestSQLiteMemoryDSNRepeatedModeUsesLastValue(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

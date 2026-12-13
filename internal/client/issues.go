@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/url"
 	"strconv"
-	"time"
 
 	"github.com/podhmo/go-classic-mpa-sample/internal/api"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
@@ -173,7 +172,7 @@ func issueFromDTO(i api.Issue) *store.Issue {
 	out := &store.Issue{
 		ID: i.ID, Version: i.Version, Title: i.Title, Body: i.Body, Status: i.Status,
 		Author:    userFromDTO(i.Author),
-		CreatedAt: parseTime(i.CreatedAt), UpdatedAt: parseTime(i.UpdatedAt),
+		CreatedAt: parseAPITime(i.CreatedAt), UpdatedAt: parseAPITime(i.UpdatedAt),
 	}
 	for _, l := range i.Labels {
 		out.Labels = append(out.Labels, labelFromDTO(l))
@@ -185,29 +184,7 @@ func commentFromDTO(c api.Comment, issueID int64) *store.Comment {
 	return &store.Comment{
 		ID: c.ID, Version: c.Version, IssueID: issueID, Body: c.Body,
 		Author:     userFromDTO(c.Author),
-		CreatedAt:  parseTime(c.CreatedAt),
+		CreatedAt:  parseAPITime(c.CreatedAt),
 		Moderation: moderationFromDTO(c.Hidden, c.HiddenReason, c.EditedAt),
 	}
-}
-
-// moderationFromDTO maps the shared moderation triple the DTOs carry
-// inline (edited_at / hidden / hidden_reason) onto store.Moderation.
-func moderationFromDTO(hidden bool, reason string, editedAt *string) store.Moderation {
-	m := store.Moderation{Hidden: hidden, HiddenReason: reason}
-	if editedAt != nil {
-		m.EditedAt = parseTime(*editedAt)
-	}
-	return m
-}
-
-func userFromDTO(u *api.User) *store.User {
-	if u == nil {
-		return nil
-	}
-	return &store.User{ID: u.ID, Name: u.Name}
-}
-
-func parseTime(s string) time.Time {
-	t, _ := time.Parse(time.RFC3339, s)
-	return t
 }

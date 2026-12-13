@@ -223,13 +223,3 @@ func TestWatchChangesSkipsBacklog(t *testing.T) {
 	case <-time.After(100 * time.Millisecond):
 	}
 }
-
-func mustOpen(t *testing.T, path string) *Store {
-	t.Helper()
-	s, err := Open(path)
-	if err != nil {
-		t.Fatalf("Open %q: %v", path, err)
-	}
-	t.Cleanup(func() { s.Close() })
-	return s
-}

@@ -7,56 +7,12 @@ import (
 	"time"
 )
 
-// mustLabel inserts a workspace-1 issue label; master labels of the same
-// name coexist per the union semantics.
-func mustLabel(t *testing.T, s *Store, name, color string) int64 {
-	t.Helper()
-	res, err := s.db.Exec("INSERT INTO labels(workspace_id, kind, name, color) VALUES(1, 'issue', ?, ?)", name, color)
-	if err != nil {
-		t.Fatalf("insert label: %v", err)
-	}
-	id, err := res.LastInsertId()
-	if err != nil {
-		t.Fatalf("LastInsertId: %v", err)
-	}
-	return id
-}
-
-// backdate moves created_at/updated_at of an issue age into the past.
-func backdate(t *testing.T, s *Store, id int64, age time.Duration) {
-	t.Helper()
-	ts := time.Now().UTC().Add(-age).Unix()
-	if _, err := s.db.Exec("UPDATE issues SET created_at = ?, updated_at = ? WHERE id = ?", ts, ts, id); err != nil {
-		t.Fatalf("backdate: %v", err)
-	}
-}
-
 func labelNames(i *Issue) []string {
 	var out []string
 	for _, l := range i.Labels {
 		out = append(out, l.Name)
 	}
 	return out
-}
-
-func issueIDs(issues []*Issue) []int64 {
-	out := make([]int64, len(issues))
-	for i, is := range issues {
-		out[i] = is.ID
-	}
-	return out
-}
-
-func equalIDs(got []int64, want ...int64) bool {
-	if len(got) != len(want) {
-		return false
-	}
-	for i := range got {
-		if got[i] != want[i] {
-			return false
-		}
-	}
-	return true
 }
 
 func TestCreateAndGetIssue(t *testing.T) {

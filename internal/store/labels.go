@@ -11,17 +11,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-
-	sqliteDriver "modernc.org/sqlite"
-	sqlite3 "modernc.org/sqlite/lib"
 )
-
-// isUniqueViolation reports the SQLite error produced by a UNIQUE
-// constraint conflict.
-func isUniqueViolation(err error) bool {
-	var sqliteErr *sqliteDriver.Error
-	return errors.As(err, &sqliteErr) && sqliteErr.Code() == sqlite3.SQLITE_CONSTRAINT_UNIQUE
-}
 
 const (
 	KindLabelIssue      = "issue"
@@ -56,7 +46,7 @@ type LabelInput struct {
 	ExpectedVersion int64
 }
 
-func scanLabel(s scanner) (*Label, error) {
+func scanLabel(s rowScanner) (*Label, error) {
 	var l Label
 	var ws sql.NullInt64
 	var archived int
@@ -142,7 +132,7 @@ func (s *Store) CreateLabel(ctx context.Context, wsID int64, kind string, in Lab
 	case errors.Is(err, sql.ErrNoRows):
 		res, err := s.db.ExecContext(ctx,
 			"INSERT INTO labels(workspace_id, kind, name, color) VALUES(?, ?, ?, ?)",
-			nullID(wsID), kind, in.Name, in.Color)
+			nullZeroID(wsID), kind, in.Name, in.Color)
 		if err != nil {
 			return 0, err
 		}

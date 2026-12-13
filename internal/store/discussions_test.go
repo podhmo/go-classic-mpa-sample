@@ -8,33 +8,6 @@ import (
 	"time"
 )
 
-// mustCategory inserts a discussion category and returns its ID.
-func mustCategory(t *testing.T, s *Store, name, slug, format string) int64 {
-	t.Helper()
-	res, err := s.db.Exec(
-		"INSERT INTO discussion_categories(name, slug, description, format) VALUES(?, ?, '', ?)",
-		name, slug, format)
-	if err != nil {
-		t.Fatalf("insert category: %v", err)
-	}
-	id, err := res.LastInsertId()
-	if err != nil {
-		t.Fatalf("category id: %v", err)
-	}
-	return id
-}
-
-// mustDiscussion creates a discussion and returns its ID.
-func mustDiscussion(t *testing.T, s *Store, categoryID int64, title string) int64 {
-	t.Helper()
-	id, err := s.CreateDiscussion(context.Background(), 1,
-		DiscussionInput{Title: title, Body: "body", CategoryID: categoryID}, 0)
-	if err != nil {
-		t.Fatalf("CreateDiscussion: %v", err)
-	}
-	return id
-}
-
 func TestDiscussionCRUD(t *testing.T) {
 	s := newTestStore(t)
 	ctx := context.Background()
@@ -280,15 +253,6 @@ func TestUpdateDiscussionToOpenCategoryClearsAnswers(t *testing.T) {
 			t.Fatalf("is_answer flag left on thread %d", th.ID)
 		}
 	}
-}
-
-func mustListDThreads(t *testing.T, s *Store, discussionID int64) []*DiscussionThread {
-	t.Helper()
-	ts, err := s.ListDiscussionThreads(context.Background(), discussionID)
-	if err != nil {
-		t.Fatalf("ListDiscussionThreads: %v", err)
-	}
-	return ts
 }
 
 func TestDeleteDiscussionCascadesComments(t *testing.T) {

@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 )
 
@@ -91,6 +92,34 @@ func openExplicit(ctx context.Context, path string) (*Repo, error) {
 	return repo, nil
 }
 
+// parseGitVersion extracts the triple from `git --version` output, tolerating
+// platform suffixes ("git version 2.39.3 (Apple Git-145)").
+func parseGitVersion(s string) Version {
+	var v Version
+	f := strings.FieldsSeq(s)
+	// "git version X.Y.Z ..." — find the first token that starts with a digit.
+	for tok := range f {
+		if tok == "" || tok[0] < '0' || tok[0] > '9' {
+			continue
+		}
+		parts := strings.SplitN(tok, ".", 3)
+		if len(parts) == 3 {
+			v.Major, _ = strconv.Atoi(parts[0])
+			v.Minor, _ = strconv.Atoi(parts[1])
+			// Patch may carry a suffix like "3 (Apple" is impossible —
+			// Fields split already — but things like "2.56.0.windows.1"
+			// leave a non-numeric tail; strconv fails → 0, acceptable.
+			patch := parts[2]
+			if i := strings.IndexAny(patch, ". -("); i >= 0 {
+				patch = patch[:i]
+			}
+			v.Patch, _ = strconv.Atoi(patch)
+			return v
+		}
+	}
+	return v
+}
+
 // open validates that dir sits inside a git worktree, then probes the
 // git version and shallowness once — both gate later behavior, so they
 // are decided at resolve time and never re-probed.
@@ -109,7 +138,7 @@ func open(ctx context.Context, dir string) (*Repo, error) {
 	if err != nil {
 		return nil, fmt.Errorf("git --version: %w", err)
 	}
-	r.Version = parseVersion(ver.stdout)
+	r.Version = parseGitVersion(ver.stdout)
 	if r.Version.Major == 0 {
 		return nil, fmt.Errorf("unparsable git version %q", strings.TrimSpace(ver.stdout))
 	}

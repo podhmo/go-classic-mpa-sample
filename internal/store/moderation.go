@@ -74,6 +74,8 @@ func (m Moderation) Edited() bool { return !m.EditedAt.IsZero() }
 // scanModeration maps the shared (edited_at, hidden_at, hidden_reason)
 // column triple — appended in that order to every post SELECT — to the
 // embedded Moderation.
+//
+//declscope:shared
 func scanModeration(edited, hidden sql.NullInt64, reason sql.NullString) Moderation {
 	var m Moderation
 	if edited.Valid {
@@ -334,6 +336,8 @@ func (s *Store) SetDiscussionCommentHidden(ctx context.Context, discussionID, th
 // setHidden writes the hidden_at/hidden_reason pair on one row of table
 // filtered by its parent column. reason "" restores (clears both);
 // anything else must pass ValidHideReason first.
+//
+//declscope:shared
 func setHidden(ctx context.Context, tx *sql.Tx, table, parentCol string, parentID, id int64, reason string) (sql.Result, error) {
 	if reason == "" {
 		return tx.ExecContext(ctx,

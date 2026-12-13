@@ -222,7 +222,7 @@ func (s *Store) CreatePullRequest(ctx context.Context, in PRInput, authorID int6
 	res, err := tx.ExecContext(ctx,
 		`INSERT INTO pull_requests(base_ref, head_ref, title, body, base_sha, head_sha, author_id, created_at, updated_at)
 			VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		in.BaseRef, in.HeadRef, in.Title, in.Body, in.BaseSHA, in.HeadSHA, nullID(authorID), now, now)
+		in.BaseRef, in.HeadRef, in.Title, in.Body, in.BaseSHA, in.HeadSHA, nullZeroID(authorID), now, now)
 	if err != nil {
 		if isUniqueViolation(err) {
 			return 0, ErrDuplicatePR
@@ -598,7 +598,7 @@ func (s *Store) CreatePRComment(ctx context.Context, prID int64, in PRCommentInp
 	res, err := tx.ExecContext(ctx,
 		`INSERT INTO pr_comments(pr_id, path, line, side, anchor_sha, diff_snippet, body, author_id, created_at)
 			VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		prID, nullStr(in.Path), nullInt(int64(in.Line)), side, nullStr(in.AnchorSHA), nullStr(in.DiffSnippet), in.Body, nullID(authorID), now)
+		prID, nullStr(in.Path), nullInt(int64(in.Line)), side, nullStr(in.AnchorSHA), nullStr(in.DiffSnippet), in.Body, nullZeroID(authorID), now)
 	if err != nil {
 		return 0, err
 	}
@@ -710,7 +710,7 @@ func nullInt(n int64) any {
 	return n
 }
 
-func scanPullRequest(s scanner) (*PullRequest, error) {
+func scanPullRequest(s rowScanner) (*PullRequest, error) {
 	var p PullRequest
 	var baseSHA, headSHA, mbaseSHA, mergeSHA, method sql.NullString
 	var created, updated int64
@@ -731,11 +731,11 @@ func scanPullRequest(s scanner) (*PullRequest, error) {
 		t := time.Unix(closed.Int64, 0).UTC()
 		p.ClosedAt = &t
 	}
-	p.Author = scanUser(aid, aname, acreated)
+	p.Author = scanAuthor(aid, aname, acreated)
 	return &p, nil
 }
 
-func scanPRComment(s scanner) (*PRComment, error) {
+func scanPRComment(s rowScanner) (*PRComment, error) {
 	var c PRComment
 	var path sql.NullString
 	var line sql.NullInt64
@@ -757,6 +757,6 @@ func scanPRComment(s scanner) (*PRComment, error) {
 	c.DiffSnippet = snippet.String
 	c.CreatedAt = time.Unix(ts, 0).UTC()
 	c.Moderation = scanModeration(ed, hid, reason)
-	c.Author = scanUser(aid, aname, acreated)
+	c.Author = scanAuthor(aid, aname, acreated)
 	return &c, nil
 }

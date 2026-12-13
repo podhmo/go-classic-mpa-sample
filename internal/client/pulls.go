@@ -5,10 +5,7 @@ package client
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
-	"io"
-	"net/http"
 	"net/url"
 	"strconv"
 	"time"
@@ -116,9 +113,9 @@ func (c *Client) CreatePullRequest(ctx context.Context, in store.PRInput, _ int6
 }
 
 func (c *Client) UpdatePullRequest(ctx context.Context, id int64, in store.PRInput) error {
-	return c.doWithOptions(ctx, "PATCH", "/pulls/"+fmt.Sprint(id), map[string]any{
+	return c.doVersionedUnscopedEndpoint(ctx, "PATCH", "/pulls/"+fmt.Sprint(id), map[string]any{
 		"title": in.Title, "body": in.Body,
-	}, nil, requestOptions{ifMatch: in.ExpectedVersion})
+	}, nil, in.ExpectedVersion)
 }
 
 func (c *Client) DeletePullRequest(ctx context.Context, id int64) error {
@@ -197,8 +194,8 @@ func (c *Client) UpdatePRComment(ctx context.Context, prID, commentID int64, bod
 }
 
 func (c *Client) UpdatePRCommentVersion(ctx context.Context, prID, commentID int64, body string, expectedVersion int64) error {
-	return c.doWithOptions(ctx, "PATCH", fmt.Sprintf("/pulls/%d/comments/%d", prID, commentID),
-		map[string]any{"body": body}, nil, requestOptions{ifMatch: expectedVersion})
+	return c.doVersionedUnscopedEndpoint(ctx, "PATCH", fmt.Sprintf("/pulls/%d/comments/%d", prID, commentID),
+		map[string]any{"body": body}, nil, expectedVersion)
 }
 
 func (c *Client) DeletePRComment(ctx context.Context, prID, commentID int64) error {
@@ -231,41 +228,6 @@ func (c *Client) PullDiffWithTruncation(ctx context.Context, id int64) (string, 
 // by internal/export.
 func (c *Client) PullMarkdown(ctx context.Context, id int64) (string, error) {
 	return c.getText(ctx, fmt.Sprintf("/pulls/%d/markdown", id))
-}
-
-// getText reads a non-JSON endpoint; non-2xx becomes *Error like do().
-func (c *Client) getText(ctx context.Context, path string) (string, error) {
-	body, _, err := c.getTextWithHeaders(ctx, path)
-	return body, err
-}
-
-func (c *Client) getTextWithHeaders(ctx context.Context, path string) (string, http.Header, error) {
-	req, err := http.NewRequestWithContext(ctx, "GET", c.base+path, nil)
-	if err != nil {
-		return "", nil, err
-	}
-	if c.token != "" {
-		req.Header.Set("Authorization", "Bearer "+c.token)
-	}
-	resp, err := c.hc.Do(req)
-	if err != nil {
-		return "", nil, fmt.Errorf("GET %s: %w", req.URL, err)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode >= 400 {
-		var e struct {
-			Err struct {
-				Message string `json:"message"`
-			} `json:"error"`
-		}
-		ae := &Error{Status: resp.StatusCode, Message: resp.Status}
-		if json.NewDecoder(resp.Body).Decode(&e) == nil && e.Err.Message != "" {
-			ae.Message = e.Err.Message
-		}
-		return "", nil, ae
-	}
-	raw, err := io.ReadAll(resp.Body)
-	return string(raw), resp.Header, err
 }
 
 func pullRequestFromDTO(p api.PullRequest) *store.PullRequest {

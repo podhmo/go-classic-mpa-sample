@@ -213,7 +213,7 @@ func (s *Store) CreateIssue(ctx context.Context, wsID int64, in IssueInput, auth
 	now := time.Now().UTC().Unix()
 	res, err := tx.ExecContext(ctx,
 		"INSERT INTO issues(workspace_id, title, body, status, created_at, updated_at, author_id) VALUES(?, ?, ?, ?, ?, ?, ?)",
-		wsID, in.Title, in.Body, StatusOpen, now, now, nullID(authorID))
+		wsID, in.Title, in.Body, StatusOpen, now, now, nullZeroID(authorID))
 	if err != nil {
 		return 0, err
 	}
@@ -441,7 +441,7 @@ func (s *Store) CreateComment(ctx context.Context, issueID int64, body string, a
 	now := time.Now().UTC().Unix()
 	res, err := tx.ExecContext(ctx,
 		"INSERT INTO comments(issue_id, body, created_at, author_id) VALUES(?, ?, ?, ?)",
-		issueID, body, now, nullID(authorID))
+		issueID, body, now, nullZeroID(authorID))
 	if err != nil {
 		return 0, err
 	}
@@ -522,7 +522,7 @@ func setIssueLabels(ctx context.Context, tx *sql.Tx, issueID, wsID int64, labelI
 	return nil
 }
 
-func scanIssue(s scanner) (*Issue, error) {
+func scanIssue(s rowScanner) (*Issue, error) {
 	var i Issue
 	var c, u int64
 	var aid sql.NullInt64
@@ -533,11 +533,11 @@ func scanIssue(s scanner) (*Issue, error) {
 	}
 	i.CreatedAt = time.Unix(c, 0).UTC()
 	i.UpdatedAt = time.Unix(u, 0).UTC()
-	i.Author = scanUser(aid, aname, acreated)
+	i.Author = scanAuthor(aid, aname, acreated)
 	return &i, nil
 }
 
-func scanComment(s scanner) (*Comment, error) {
+func scanComment(s rowScanner) (*Comment, error) {
 	var c Comment
 	var ts int64
 	var ed, hid sql.NullInt64
@@ -550,6 +550,6 @@ func scanComment(s scanner) (*Comment, error) {
 	}
 	c.CreatedAt = time.Unix(ts, 0).UTC()
 	c.Moderation = scanModeration(ed, hid, reason)
-	c.Author = scanUser(aid, aname, acreated)
+	c.Author = scanAuthor(aid, aname, acreated)
 	return &c, nil
 }

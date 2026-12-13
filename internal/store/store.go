@@ -11,7 +11,6 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
-	"time"
 
 	_ "modernc.org/sqlite"
 )
@@ -25,6 +24,7 @@ var ErrVersionConflict = errors.New("store: version conflict")
 
 // Store wraps the SQLite database handle.
 type Store struct {
+	//declscope:shared
 	db *sql.DB
 }
 
@@ -216,6 +216,8 @@ var migrations = []func(ctx context.Context, tx *sql.Tx) error{
 }
 
 // schemaVersion is the user_version a fully migrated database reports.
+//
+//declscope:shared
 var schemaVersion = len(migrations)
 
 func migrateV1(ctx context.Context, tx *sql.Tx) error {
@@ -250,6 +252,8 @@ func migrateV2(ctx context.Context, tx *sql.Tx) error {
 // transaction, so a failed migration leaves the database at the last good
 // version and can be retried on the next Open. A database newer than
 // schemaVersion is rejected rather than silently downgraded.
+//
+//declscope:shared
 func migrate(ctx context.Context, db *sql.DB) error {
 	var version int
 	if err := db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
@@ -642,55 +646,4 @@ func (s *Store) SchemaObjects(ctx context.Context) (tables, indexes []string, er
 		return nil, nil, fmt.Errorf("store: list indexes: %w", err)
 	}
 	return tables, indexes, nil
-}
-
-type scanner interface{ Scan(...any) error }
-
-// scanUser builds the author from a LEFT JOIN's nullable user columns; a
-// NULL id means an anonymous post.
-func scanUser(id sql.NullInt64, name sql.NullString, created sql.NullInt64) *User {
-	if !id.Valid {
-		return nil
-	}
-	return &User{ID: id.Int64, Name: name.String, CreatedAt: time.Unix(created.Int64, 0).UTC()}
-}
-
-// nullID maps a 0 author ID (anonymous) to SQL NULL.
-func nullID(id int64) any {
-	if id == 0 {
-		return nil
-	}
-	return id
-}
-
-// checkVersionedAffected distinguishes a version mismatch from a missing
-// row after a conditional UPDATE. existsQuery must select the row's current
-// version with the same identity predicates as the UPDATE.
-func checkVersionedAffected(ctx context.Context, tx *sql.Tx, res sql.Result, existsQuery string, args ...any) error {
-	n, err := res.RowsAffected()
-	if err != nil {
-		return err
-	}
-	if n > 0 {
-		return nil
-	}
-	var version int64
-	if err := tx.QueryRowContext(ctx, existsQuery, args...).Scan(&version); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return ErrNotFound
-		}
-		return err
-	}
-	return ErrVersionConflict
-}
-
-func checkAffected(res sql.Result) error {
-	n, err := res.RowsAffected()
-	if err != nil {
-		return err
-	}
-	if n == 0 {
-		return ErrNotFound
-	}
-	return nil
 }

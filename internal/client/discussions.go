@@ -228,7 +228,7 @@ func discussionFromDTO(d api.Discussion) *store.Discussion {
 		Category:  categoryFromDTO(d.Category),
 		Author:    userFromDTO(d.Author),
 		Answered:  d.Answered,
-		CreatedAt: parseTime(d.CreatedAt), UpdatedAt: parseTime(d.UpdatedAt),
+		CreatedAt: parseAPITime(d.CreatedAt), UpdatedAt: parseAPITime(d.UpdatedAt),
 	}
 	for _, l := range d.Labels {
 		out.Labels = append(out.Labels, labelFromDTO(l))
@@ -241,7 +241,7 @@ func discussionThreadFromDTO(t api.DiscussionThread, discussionID int64) *store.
 		ID: t.ID, Version: t.Version, DiscussionID: discussionID,
 		IsAnswer: t.IsAnswer, Body: t.Body,
 		Author:     userFromDTO(t.Author),
-		CreatedAt:  parseTime(t.CreatedAt),
+		CreatedAt:  parseAPITime(t.CreatedAt),
 		Moderation: moderationFromDTO(t.Hidden, t.HiddenReason, t.EditedAt),
 	}
 	for _, c := range t.Comments {
@@ -254,7 +254,7 @@ func discussionCommentFromDTO(c api.DiscussionComment, threadID int64) *store.Di
 	return &store.DiscussionComment{
 		ID: c.ID, Version: c.Version, ThreadID: threadID, Body: c.Body,
 		Author:     userFromDTO(c.Author),
-		CreatedAt:  parseTime(c.CreatedAt),
+		CreatedAt:  parseAPITime(c.CreatedAt),
 		Moderation: moderationFromDTO(c.Hidden, c.HiddenReason, c.EditedAt),
 	}
 }

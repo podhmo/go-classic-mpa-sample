@@ -255,7 +255,7 @@ func (s *Store) CreateDiscussion(ctx context.Context, wsID int64, in DiscussionI
 	now := time.Now().UTC().Unix()
 	res, err := tx.ExecContext(ctx,
 		"INSERT INTO discussions(workspace_id, category_id, title, body, created_at, updated_at, author_id) VALUES(?, ?, ?, ?, ?, ?, ?)",
-		wsID, in.CategoryID, in.Title, in.Body, now, now, nullID(authorID))
+		wsID, in.CategoryID, in.Title, in.Body, now, now, nullZeroID(authorID))
 	if err != nil {
 		return 0, err
 	}
@@ -501,7 +501,7 @@ func (s *Store) CreateDiscussionThread(ctx context.Context, discussionID int64, 
 	now := time.Now().UTC().Unix()
 	res, err := tx.ExecContext(ctx,
 		"INSERT INTO discussion_threads(discussion_id, body, created_at, author_id) VALUES(?, ?, ?, ?)",
-		discussionID, body, now, nullID(authorID))
+		discussionID, body, now, nullZeroID(authorID))
 	if err != nil {
 		return 0, err
 	}
@@ -551,7 +551,7 @@ func (s *Store) CreateDiscussionComment(ctx context.Context, discussionID, threa
 	now := time.Now().UTC().Unix()
 	res, err := tx.ExecContext(ctx,
 		"INSERT INTO discussion_comments(thread_id, body, created_at, author_id) VALUES(?, ?, ?, ?)",
-		threadID, body, now, nullID(authorID))
+		threadID, body, now, nullZeroID(authorID))
 	if err != nil {
 		return 0, err
 	}
@@ -651,7 +651,7 @@ func (s *Store) SetThreadAnswer(ctx context.Context, discussionID, threadID int6
 	return s.commitTx(ctx, tx, events.Change{Topic: events.DiscussionTopic(discussionID), Kind: events.KindAnswer, Target: threadID, Parent: prev})
 }
 
-func scanDiscussion(s scanner) (*Discussion, error) {
+func scanDiscussion(s rowScanner) (*Discussion, error) {
 	var d Discussion
 	var c, u int64
 	var aid sql.NullInt64
@@ -665,12 +665,12 @@ func scanDiscussion(s scanner) (*Discussion, error) {
 	}
 	d.CreatedAt = time.Unix(c, 0).UTC()
 	d.UpdatedAt = time.Unix(u, 0).UTC()
-	d.Author = scanUser(aid, aname, acreated)
+	d.Author = scanAuthor(aid, aname, acreated)
 	d.Answered = answered != 0
 	return &d, nil
 }
 
-func scanDiscussionThread(s scanner) (*DiscussionThread, error) {
+func scanDiscussionThread(s rowScanner) (*DiscussionThread, error) {
 	var t DiscussionThread
 	var ts int64
 	var ed, hid sql.NullInt64
@@ -684,11 +684,11 @@ func scanDiscussionThread(s scanner) (*DiscussionThread, error) {
 	}
 	t.CreatedAt = time.Unix(ts, 0).UTC()
 	t.Moderation = scanModeration(ed, hid, reason)
-	t.Author = scanUser(aid, aname, acreated)
+	t.Author = scanAuthor(aid, aname, acreated)
 	return &t, nil
 }
 
-func scanDiscussionComment(s scanner) (*DiscussionComment, error) {
+func scanDiscussionComment(s rowScanner) (*DiscussionComment, error) {
 	var c DiscussionComment
 	var ts int64
 	var ed, hid sql.NullInt64
@@ -702,6 +702,6 @@ func scanDiscussionComment(s scanner) (*DiscussionComment, error) {
 	}
 	c.CreatedAt = time.Unix(ts, 0).UTC()
 	c.Moderation = scanModeration(ed, hid, reason)
-	c.Author = scanUser(aid, aname, acreated)
+	c.Author = scanAuthor(aid, aname, acreated)
 	return &c, nil
 }
