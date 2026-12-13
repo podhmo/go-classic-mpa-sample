@@ -12,6 +12,9 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
 
 ## To Be Implemented
 
+- [-] **declscope による Go 構造整理**: `docs/sketch/ja/declscope-rearchitecture.md` に沿って flat package の所有権境界を整理する。対象は [issue #183](https://github.com/podhmo/go-classic-mpa-sample/issues/183)。全件 `-fix` や機械的な prefix rename はせず、小さな package から file 位置・symbol 名・shared 注釈を調整する。
+  - [ ] **declscope 第一回: export/store/gitrepo/client**: markdown format helper、SQL/transaction 基盤、git 実行/validation/cache、DTO 変換 helper の所有権を整理し、対象 package の production boundary を 0 にする。
+  - [ ] **declscope 第二回: api/web/cli**: route/command registration を feature file 側へ寄せ、transport/render/output の共有基盤と feature handler の境界を整理する。必要なら baseline 導入をここで判断する。
 - [x] **zatu agent coordination guide**: `zatudan-agent-guide` skill、階層化された CLI help、共有 DB opt-in 手順、2 cwd での issue/discussion 往復確認を行う。対象は [issue #168](https://github.com/podhmo/go-classic-mpa-sample/issues/168)。CLI/server の既定 DB は cwd の `zatudan.db` のまま維持する。
 - [x] **minigo storybook 更新追従**: 最新の `x/storybook`（fixture generation 等）で全 story / app mount / export が動くことを確認し、古い制限由来の迂回実装や手順を素直な使い方へ整理する。見つかった upstream 側の不足は minigo issue へ返す。
 - [-] **CSS 構造改善ロードマップ**: `docs/sketch/ja/css-improvement.md` に沿って `internal/web/static/app.css` を段階的に整理する。各段階は `tools/visual-diff.sh update` で baseline を作り、変更後に `check` する小さな PR へ分ける。
