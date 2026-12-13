@@ -929,61 +929,6 @@ go-spa-sample#23 で修正された SPA 側の comment mutation regression を M
 - **stylelint は repo に導入しない**: logical property や specificity の確認には監査時だけ `npx` で使う。継続的な機械検査が必要なものは、stylelint config を持たず `TestStaticCSS` の低コスト invariant として必要なものだけ育てる。
 - **behavior hook は `data-*`、semantic state は class に残す**: JS/test/partial target が使う behavior hook は `data-*` へ寄せ、`diff-ctx` のような意味のある state/structure class は CSS がなくても残してよい。どちらでもない命名残りは markup から消す。
 
-## visual-diff に狭幅代表 shot を追加する（2026-12-12、`@layer` 移行の基盤）
-
-- **狭幅検証は storybook の `?w=360` ではなく実 viewport を使う**: `?w=360` は preview frame の幅だけなので、`@media (max-width: 40em)`、`@media (pointer: coarse)`、`nav-menu.js` の実挙動を固定できない。visual-diff では代表 story を touch 付き mobile-like な 360x800 viewport で撮り直す。
-- **全 story を狭幅化しない**: 撮影時間と baseline noise を抑えるため、container query/filter のある issue list、detail actions/back-to-top、form control、diff overflow を代表する4 storyだけを対象にする。responsive nav は全 page 共通なので close/open の State shot だけ追加する。
-- **目的は cascade 構造変更の安全網**: `@layer` 移行では media query 内 rule の見かけ上の優先順位が変わりやすい。dead code audit のような ad-hoc coverage ではなく、継続的な見た目比較側で狭幅差分を拾う。
-
-## app.css を cascade layers へ分ける（2026-12-13、css-improvement `@layer` 対応）
-
-- **layer 順は `reset, base, layout, components, utilities, overrides` で固定する**: design token・element base は `base`、site chrome/container は `layout`、再利用 UI は `components`、例外的な page/context 調整と viewport/pointer による上書きは `overrides` に置く。`TestStaticCSS` が宣言順と unlayered style rule 残留を検査する。
-- **rule の分類は見た目を変えない cascade を優先する**: `.nav-menu-summary` は header layout の一部だが、同要素の `.btn` 由来 `display: inline-block` を広幅では打ち消す必要があるため nav menu 一式を `components` に置く。layer 名だけの抽象分類より、既存の勝敗関係を保つことを優先する。
-
-## 状態/fallback を native nesting へ寄せる（2026-12-13、css-improvement 対応）
-
-- **nesting は component 内の状態・fallback grouping に限定し、layer 間移動はしない**: `.label-badge` / `.category-badge` / `.toast` / `.copy-btn` / `.back-to-top` / `.nav-menu` / `.tabs` 系の hover/focus/reduced-motion/`@supports` を親 selector へ寄せる。narrow viewport / coarse pointer の上書きは従来どおり `overrides` layer に残し、その内部でだけ nesting する。
-- **selector の意味を保つことを nesting の深さより優先する**: `.copy-btn[data-copied] + .copy-tip` は `.copy-btn` 内へ入れると descendant 解釈を避けにくいため、`.copy-tip` 側で `.copy-btn[data-copied] + &` と書き、隣接 sibling の意味を保つ。同様に narrow nav の `.nav-menu-summary` は `.nav-menu` 内へ入れず、`.nav-menu .nav-menu-summary` への意味拡大を避ける。
-- **tab underline の `@supports` は active anchor と underline pseudo に分ける**: `.tab-active` 側と `.tabs::before` 側で同じ条件を繰り返すが、両方とも anchor positioning 非対応時は `.tab-active` の border fallback が残る既存意味を維持する。fallback 判定を共通化する新しい custom property や additional class は導入しない。
-- **nested `@starting-style` / `@container` は component rule の内側に置く**: toast entry/exit と back-to-top scroll-state query をそれぞれ `.toast` / `.back-to-top` に近づける。未対応 browser で必要な fallback コメントと `prefers-reduced-motion` の `no-preference` / `reduce` 区別は残し、統合しない。
-
-## 残りの状態 rule を native nesting へ寄せる（2026-12-13、css-improvement 対応）
-
-- **対象は限定リストの hover/focus/details state に絞る**: `.site-title` `.site-nav` `.issue-row` `.issue-title` `.comment-action` `.comment-hidden-body` `.reply-details` `.diff .line-no` を component の近くへ寄せる。base link、`.btn` 全般、`.comment-permalink`、form error、`.markdown-tabs` は既存 TODO の別 scope のまま残す。
-- **modifier は親 class へ無理に畳み込まない**: `.comment-action-danger:hover` を `.comment-action` 内へ入れると selector の意味か specificity が変わるため、modifier 側の小さな rule として hover だけ nesting する。結合子をまたぐ selector では、native nesting 展開時に現れる単一引数 `:is()` は元 selector と同じ対象・specificity を持つ表現として扱い、意味変更とみなさない。
-- **layout responsive rule は既存 layer に残す**: narrow viewport の `.nav-menu .site-nav` override は今回の hover/focus 集約対象ではないため `overrides` layer に残し、layer 間移動はしない。
-
-## logical properties / design token の事前監査（2026-12-13、css-improvement 対応）
-
-- **監査は一時的な `npx` 実行に留める**: stylelint 18.2.0 の `property-layout-mappings` を repo 外の一時 config で実行し、168 件の候補を得た。config、raw JSON、分類用の一時 script はコミットしない。
-- **logical intent**: typography/layout/forms/lists/detail/comments/markdown/PR 編集 UI の block/inline 方向の余白・境界、`width`/`max-width`/`min-width` のうち inline sizing として意味を持つもの、`scroll-padding-top`、blockquote/alert の inline-start 境界は logical properties へ寄せる。`min-width: 0` は機械変換せず、flex/grid item が inline axis で縮む意図が読み取れる場所だけ手動で `min-inline-size: 0` にする。
-- **physical intent**: sticky/fixed の viewport 位置（site header の `top`、toast の `right`/`bottom`、skip link の `top`/`left`）、1px clip とその解除、checkbox・badge dot・field error icon の正方形 sizing、diff table の固定幅・行番号幅は physical のまま残す。toast の `bottom` transition も physical position に追従するため残す。
-- **layout axis 依存**: `overflow-x` は horizontal writing mode の scroll container として意味を持ち、`overflow-inline`/`overflow-block` は 2026-12 時点で Chrome 135/Safari 26 系の新しい機能なので、repo の「Baseline newly available は採用しない」方針では変換しない。`100vw` を含む viewport 幅制約も、property だけを logical にして意味が変わらない場所では無理に変えない。
-- **単値 shorthand は対象外**: `margin: 0`、`padding: 20px` のような全方向同値は方向性を持たないため logical 化しない。変換は 2〜4 値 shorthand または方向付き longhand に限る。
-- **token の exact duplicate**: toast と narrow nav menu の `0 8px 24px rgb(0 0 0 / 0.18)`、comment target/new の `0 0 0 1px var(--accent)`、既存 `--radius` と同じ hardcoded `6px`、label/category badge pill の共通部は統合候補。
-- **token の semantic duplicate**: dialog/toast/nav/header/back-to-top の shadow は同じ elevation family だが size/alpha が違う。merge conflict banner と file deletion badge の danger-soft 色も意味は近いが用途が違う。無理に1 token へ寄せず、exact duplicate だけを先に整理する。
-- **token の単独 candidate**: dialog scrim の `rgb(0 0 0 / 0.45)`、header stuck shadow、dialog shadow、back-to-top shadow は現状1箇所または alpha が違うため統合しない。scrim 専用 token は重複が出てから検討する。
-
-## design token の exact duplicate だけを整理する（2026-12-13、css-improvement 対応）
-
-- **exact duplicate は semantic token または共通 rule に寄せる**: pill shape は `--radius-pill`、toast と narrow nav menu が共有する浮遊 overlay の影は `--shadow-overlay`、comment target/new が共有する accent highlight ring は `--ring-accent` にする。hardcoded `6px` radius は既存 `--radius` と同じなので token 参照へ置き換える。
-- **label/category badge は共通部だけを selector list へ寄せる**: 長文省略、pill shape、padding、font-size/weight/line-height は同じなので共有する。色の決まり方（label は DB color、category は fixed accent）と expand/filter behavior は違うため、色や interaction までは統合しない。
-- **semantic duplicate は統合しない**: dialog/toast/nav/header/back-to-top の shadow は elevation family として近いが size/alpha が違い、merge conflict banner と file deletion badge の danger-soft も用途と背景の決まり方が違う。これらを1 token にすると意味より値へ寄せることになるため現状維持とする。
-- **単独値は token にしない**: dialog scrim、header stuck shadow、dialog shadow、back-to-top shadow は現状1箇所または値が違う。scrim は今後同じ値の利用者が出てから `--scrim` 系 token を検討する。
-
-## `prefers-color-scheme` fallback は削除する（2026-12-13、css-improvement 対応）
-
-- **support floor**: `light-dark()` は Baseline widely available（low 2024-05-13 / high 2026-11-13、Chrome/Edge 123・Firefox 120・Safari 17.5）。native nesting のうちこの stylesheet が使う selector nesting は Chrome/Edge 120・Firefox 117・Safari 17.2 なので nesting 側が `light-dark()` より高い floor を要求するわけではないが、両者とも repo の「Baseline newly available は採用しない」制約には触れない。`light-dark()` 未対応かつ nesting 対応の古い browser は Baseline widely available を前提にする support policy の対象外とみなす。
-- **fallback は `@media (prefers-color-scheme: dark)` だけを削除し、`@supports` と light token 初期値は残す**: 未対応 browser で `light-dark()` を無条件に書くと custom property 経由の色が invalid at computed-value time になり得るため、対応 browser だけ `light-dark()` へ差し替える構造は残す。未対応 browser の degraded mode は dark theme ではなく常時 light theme。
-- **unsupported simulation**: Playwright route で `light-dark(` を未知関数 `unsupported-light-dark(` へ書き換えた dark emulation では、削除前は `body` background が `rgb(13, 17, 23)` / text が `rgb(240, 246, 252)`、削除後は `rgb(246, 248, 250)` / `rgb(31, 35, 40)` になった。失う影響は「未対応 browser で dark が light へ落ちる」だけであり、supported browser の light/dark visual-diff が変わらないことを確認して削除する。
-
-## logical properties / design token の再監査（2026-12-13、css-improvement 対応）
-
-- **physical property 候補は 168 → 29 件**: 残りは viewport 固定配置（site header、toast、skip link）、toast の viewport 幅制約、1px clip とその解除、checkbox・badge dot・field error icon の正方形 sizing、diff table の固定幅・行番号幅・行内 click target、`overflow-x` の例外である。`overflow-inline` / `overflow-block` は Baseline newly available 相当なので採用しない。
-- **token の scoped exact duplicate は整理済み**: toast/nav overlay shadow、comment accent ring、pill radius、hardcoded `--radius` 相当値、label/category badge pill 共通部を残していない。dialog scrim と alpha の違う shadow、danger-soft の組は引き続き単独または semantic duplicate であり、token 化しない。
-- **`badge-answered` / `badge-answer` は統合しない**: 見た目は同じだが、discussion 全体が answered である表示と、どの comment が answer かの表示で役割が違う。class 名は semantic state として残し、token 整理の対象外とする。
-- **追加 TODO は不要**: logical properties・token・theme fallback の残件は、例外として残した physical/layout-axis 依存と semantic duplicate の説明に集約できる。新たに conversion PR を切るほどの未分類候補は残っていない。
-
 ## `@scope` 採用可否の事前調査（2026-12-13、実装なし）
 
 ### support policy との照合
@@ -1040,3 +985,58 @@ visual-diff で最低限必要なもの:
 - scope root/limit の組を table-driven allowlist で固定する。最初の候補は `@scope (.markdown-body) to (pre)` と `@scope (.field) to (.label-option)` だけで、汎用の root pattern や広い limit pattern は許可しない。
 - inline `<style>` の `@scope` を template に導入しないことを検査する。
 - scoped rule 内の明示 `:scope` と `&` の使用箇所を allowlist し、specificity/proximity に影響する selector をレビュー可能にする。
+
+## visual-diff に狭幅代表 shot を追加する（2026-12-12、`@layer` 移行の基盤）
+
+- **狭幅検証は storybook の `?w=360` ではなく実 viewport を使う**: `?w=360` は preview frame の幅だけなので、`@media (max-width: 40em)`、`@media (pointer: coarse)`、`nav-menu.js` の実挙動を固定できない。visual-diff では代表 story を touch 付き mobile-like な 360x800 viewport で撮り直す。
+- **全 story を狭幅化しない**: 撮影時間と baseline noise を抑えるため、container query/filter のある issue list、detail actions/back-to-top、form control、diff overflow を代表する4 storyだけを対象にする。responsive nav は全 page 共通なので close/open の State shot だけ追加する。
+- **目的は cascade 構造変更の安全網**: `@layer` 移行では media query 内 rule の見かけ上の優先順位が変わりやすい。dead code audit のような ad-hoc coverage ではなく、継続的な見た目比較側で狭幅差分を拾う。
+
+## app.css を cascade layers へ分ける（2026-12-13、css-improvement `@layer` 対応）
+
+- **layer 順は `reset, base, layout, components, utilities, overrides` で固定する**: design token・element base は `base`、site chrome/container は `layout`、再利用 UI は `components`、例外的な page/context 調整と viewport/pointer による上書きは `overrides` に置く。`TestStaticCSS` が宣言順と unlayered style rule 残留を検査する。
+- **rule の分類は見た目を変えない cascade を優先する**: `.nav-menu-summary` は header layout の一部だが、同要素の `.btn` 由来 `display: inline-block` を広幅では打ち消す必要があるため nav menu 一式を `components` に置く。layer 名だけの抽象分類より、既存の勝敗関係を保つことを優先する。
+
+## 状態/fallback を native nesting へ寄せる（2026-12-13、css-improvement 対応）
+
+- **nesting は component 内の状態・fallback grouping に限定し、layer 間移動はしない**: `.label-badge` / `.category-badge` / `.toast` / `.copy-btn` / `.back-to-top` / `.nav-menu` / `.tabs` 系の hover/focus/reduced-motion/`@supports` を親 selector へ寄せる。narrow viewport / coarse pointer の上書きは従来どおり `overrides` layer に残し、その内部でだけ nesting する。
+- **selector の意味を保つことを nesting の深さより優先する**: `.copy-btn[data-copied] + .copy-tip` は `.copy-btn` 内へ入れると descendant 解釈を避けにくいため、`.copy-tip` 側で `.copy-btn[data-copied] + &` と書き、隣接 sibling の意味を保つ。同様に narrow nav の `.nav-menu-summary` は `.nav-menu` 内へ入れず、`.nav-menu .nav-menu-summary` への意味拡大を避ける。
+- **tab underline の `@supports` は active anchor と underline pseudo に分ける**: `.tab-active` 側と `.tabs::before` 側で同じ条件を繰り返すが、両方とも anchor positioning 非対応時は `.tab-active` の border fallback が残る既存意味を維持する。fallback 判定を共通化する新しい custom property や additional class は導入しない。
+- **nested `@starting-style` / `@container` は component rule の内側に置く**: toast entry/exit と back-to-top scroll-state query をそれぞれ `.toast` / `.back-to-top` に近づける。未対応 browser で必要な fallback コメントと `prefers-reduced-motion` の `no-preference` / `reduce` 区別は残し、統合しない。
+
+## 残りの状態 rule を native nesting へ寄せる（2026-12-13、css-improvement 対応）
+
+- **対象は限定リストの hover/focus/details state に絞る**: `.site-title` `.site-nav` `.issue-row` `.issue-title` `.comment-action` `.comment-hidden-body` `.reply-details` `.diff .line-no` を component の近くへ寄せる。base link、`.btn` 全般、`.comment-permalink`、form error、`.markdown-tabs` は既存 TODO の別 scope のまま残す。
+- **modifier は親 class へ無理に畳み込まない**: `.comment-action-danger:hover` を `.comment-action` 内へ入れると selector の意味か specificity が変わるため、modifier 側の小さな rule として hover だけ nesting する。結合子をまたぐ selector では、native nesting 展開時に現れる単一引数 `:is()` は元 selector と同じ対象・specificity を持つ表現として扱い、意味変更とみなさない。
+- **layout responsive rule は既存 layer に残す**: narrow viewport の `.nav-menu .site-nav` override は今回の hover/focus 集約対象ではないため `overrides` layer に残し、layer 間移動はしない。
+
+## logical properties / design token の事前監査（2026-12-13、css-improvement 対応）
+
+- **監査は一時的な `npx` 実行に留める**: stylelint 18.2.0 の `property-layout-mappings` を repo 外の一時 config で実行し、168 件の候補を得た。config、raw JSON、分類用の一時 script はコミットしない。
+- **logical intent**: typography/layout/forms/lists/detail/comments/markdown/PR 編集 UI の block/inline 方向の余白・境界、`width`/`max-width`/`min-width` のうち inline sizing として意味を持つもの、`scroll-padding-top`、blockquote/alert の inline-start 境界は logical properties へ寄せる。`min-width: 0` は機械変換せず、flex/grid item が inline axis で縮む意図が読み取れる場所だけ手動で `min-inline-size: 0` にする。
+- **physical intent**: sticky/fixed の viewport 位置（site header の `top`、toast の `right`/`bottom`、skip link の `top`/`left`）、1px clip とその解除、checkbox・badge dot・field error icon の正方形 sizing、diff table の固定幅・行番号幅は physical のまま残す。toast の `bottom` transition も physical position に追従するため残す。
+- **layout axis 依存**: `overflow-x` は horizontal writing mode の scroll container として意味を持ち、`overflow-inline`/`overflow-block` は 2026-12 時点で Chrome 135/Safari 26 系の新しい機能なので、repo の「Baseline newly available は採用しない」方針では変換しない。`100vw` を含む viewport 幅制約も、property だけを logical にして意味が変わらない場所では無理に変えない。
+- **単値 shorthand は対象外**: `margin: 0`、`padding: 20px` のような全方向同値は方向性を持たないため logical 化しない。変換は 2〜4 値 shorthand または方向付き longhand に限る。
+- **token の exact duplicate**: toast と narrow nav menu の `0 8px 24px rgb(0 0 0 / 0.18)`、comment target/new の `0 0 0 1px var(--accent)`、既存 `--radius` と同じ hardcoded `6px`、label/category badge pill の共通部は統合候補。
+- **token の semantic duplicate**: dialog/toast/nav/header/back-to-top の shadow は同じ elevation family だが size/alpha が違う。merge conflict banner と file deletion badge の danger-soft 色も意味は近いが用途が違う。無理に1 token へ寄せず、exact duplicate だけを先に整理する。
+- **token の単独 candidate**: dialog scrim の `rgb(0 0 0 / 0.45)`、header stuck shadow、dialog shadow、back-to-top shadow は現状1箇所または alpha が違うため統合しない。scrim 専用 token は重複が出てから検討する。
+
+## design token の exact duplicate だけを整理する（2026-12-13、css-improvement 対応）
+
+- **exact duplicate は semantic token または共通 rule に寄せる**: pill shape は `--radius-pill`、toast と narrow nav menu が共有する浮遊 overlay の影は `--shadow-overlay`、comment target/new が共有する accent highlight ring は `--ring-accent` にする。hardcoded `6px` radius は既存 `--radius` と同じなので token 参照へ置き換える。
+- **label/category badge は共通部だけを selector list へ寄せる**: 長文省略、pill shape、padding、font-size/weight/line-height は同じなので共有する。色の決まり方（label は DB color、category は fixed accent）と expand/filter behavior は違うため、色や interaction までは統合しない。
+- **semantic duplicate は統合しない**: dialog/toast/nav/header/back-to-top の shadow は elevation family として近いが size/alpha が違い、merge conflict banner と file deletion badge の danger-soft も用途と背景の決まり方が違う。これらを1 token にすると意味より値へ寄せることになるため現状維持とする。
+- **単独値は token にしない**: dialog scrim、header stuck shadow、dialog shadow、back-to-top shadow は現状1箇所または値が違う。scrim は今後同じ値の利用者が出てから `--scrim` 系 token を検討する。
+
+## `prefers-color-scheme` fallback は削除する（2026-12-13、css-improvement 対応）
+
+- **support floor**: `light-dark()` は Baseline widely available（low 2024-05-13 / high 2026-11-13、Chrome/Edge 123・Firefox 120・Safari 17.5）。native nesting のうちこの stylesheet が使う selector nesting は Chrome/Edge 120・Firefox 117・Safari 17.2 なので nesting 側が `light-dark()` より高い floor を要求するわけではないが、両者とも repo の「Baseline newly available は採用しない」制約には触れない。`light-dark()` 未対応かつ nesting 対応の古い browser は Baseline widely available を前提にする support policy の対象外とみなす。
+- **fallback は `@media (prefers-color-scheme: dark)` だけを削除し、`@supports` と light token 初期値は残す**: 未対応 browser で `light-dark()` を無条件に書くと custom property 経由の色が invalid at computed-value time になり得るため、対応 browser だけ `light-dark()` へ差し替える構造は残す。未対応 browser の degraded mode は dark theme ではなく常時 light theme。
+- **unsupported simulation**: Playwright route で `light-dark(` を未知関数 `unsupported-light-dark(` へ書き換えた dark emulation では、削除前は `body` background が `rgb(13, 17, 23)` / text が `rgb(240, 246, 252)`、削除後は `rgb(246, 248, 250)` / `rgb(31, 35, 40)` になった。失う影響は「未対応 browser で dark が light へ落ちる」だけであり、supported browser の light/dark visual-diff が変わらないことを確認して削除する。
+
+## logical properties / design token の再監査（2026-12-13、css-improvement 対応）
+
+- **physical property 候補は 168 → 29 件**: 残りは viewport 固定配置（site header、toast、skip link）、toast の viewport 幅制約、1px clip とその解除、checkbox・badge dot・field error icon の正方形 sizing、diff table の固定幅・行番号幅・行内 click target、`overflow-x` の例外である。`overflow-inline` / `overflow-block` は Baseline newly available 相当なので採用しない。
+- **token の scoped exact duplicate は整理済み**: toast/nav overlay shadow、comment accent ring、pill radius、hardcoded `--radius` 相当値、label/category badge pill 共通部を残していない。dialog scrim と alpha の違う shadow、danger-soft の組は引き続き単独または semantic duplicate であり、token 化しない。
+- **`badge-answered` / `badge-answer` は統合しない**: 見た目は同じだが、discussion 全体が answered である表示と、どの comment が answer かの表示で役割が違う。class 名は semantic state として残し、token 整理の対象外とする。
+- **追加 TODO は不要**: logical properties・token・theme fallback の残件は、例外として残した physical/layout-axis 依存と semantic duplicate の説明に集約できる。新たに conversion PR を切るほどの未分類候補は残っていない。
