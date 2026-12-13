@@ -159,7 +159,7 @@
     /* Keep focused elements and #fragment targets clear of the sticky header
        (WCAG 2.4.11 Focus Not Obscured). Roughly the header's height plus a
        breathing gap. */
-    scroll-padding-top: 5rem;
+    scroll-padding-block-start: 5rem;
   }
 
   body {
@@ -187,7 +187,8 @@
   h2 {
     font-size: 1.15rem;
     font-weight: 600;
-    margin: 0 0 12px;
+    margin-block: 0 12px;
+    margin-inline: 0;
     text-wrap: balance;
   }
 
@@ -224,16 +225,17 @@
     border-radius: var(--radius);
     /* 16px+ (at default settings) so iOS Safari does not zoom in on focus. */
     font-size: max(1rem, 1em);
-    padding: 7px 10px;
-    width: 100%;
+    padding-block: 7px;
+    padding-inline: 10px;
+    inline-size: 100%;
   }
 
   textarea {
     resize: vertical;
     /* Grow/shrink with content (Baseline 2026-06, newly available). The
        rows= attribute stays as the fixed-height fallback in browsers without
-       field-sizing — they degrade to a scrollable fixed box. width: 100% from
-       the shared rule keeps the inline size stable, per the guide. */
+       field-sizing — they degrade to a scrollable fixed box. inline-size: 100%
+       from the shared rule keeps the inline size stable, per the guide. */
     field-sizing: content;
   }
 
@@ -331,9 +333,11 @@
 @layer layout {
 
   .container {
-    max-width: 60rem;
-    margin: 0 auto;
-    padding: 0 16px;
+    max-inline-size: 60rem;
+    margin-block: 0;
+    margin-inline: auto;
+    padding-block: 0;
+    padding-inline: 16px;
   }
 
   /* Sticky site header: stays pinned at the top while scrolling. The stuck
@@ -352,7 +356,7 @@
 
   .header-bar {
     background: var(--surface);
-    border-bottom: 1px solid var(--border);
+    border-block-end: 1px solid var(--border);
     transition: box-shadow 0.2s;
   }
 
@@ -369,8 +373,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 16px;
-    padding-top: 12px;
-    padding-bottom: 12px;
+    padding-block: 12px;
   }
 
   .site-title {
@@ -423,15 +426,15 @@
 
   .main-content {
     container: main / inline-size;
-    padding-top: 24px;
-    padding-bottom: 48px;
+    padding-block: 24px 48px;
   }
 
   .site-footer {
-    border-top: 1px solid var(--border);
+    border-block-start: 1px solid var(--border);
     color: var(--text-muted);
     font-size: 0.85rem;
-    padding: 16px 0;
+    padding-block: 16px;
+    padding-inline: 0;
   }
 
   .page-head {
@@ -440,7 +443,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 16px;
-    margin-bottom: 16px;
+    margin-block-end: 16px;
   }
 
 }
@@ -449,7 +452,8 @@
 
   .btn {
     display: inline-block;
-    padding: 6px 14px;
+    padding-block: 6px;
+    padding-inline: 14px;
     font: inherit;
     font-weight: 500;
     line-height: 1.4;
@@ -529,7 +533,8 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    padding: 2px 10px;
+    padding-block: 2px;
+    padding-inline: 10px;
     font-size: 0.8rem;
     font-weight: 600;
     line-height: 1.5;
@@ -579,7 +584,8 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     vertical-align: bottom;
-    padding: 1px 10px;
+    padding-block: 1px;
+    padding-inline: 10px;
     font-size: 0.78rem;
     font-weight: 600;
     line-height: 1.6;
@@ -633,7 +639,8 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     vertical-align: bottom;
-    padding: 1px 10px;
+    padding-block: 1px;
+    padding-inline: 10px;
     font-size: 0.78rem;
     font-weight: 600;
     line-height: 1.6;
@@ -680,16 +687,17 @@
   .tabs {
     display: flex;
     gap: 4px;
-    border-bottom: 1px solid var(--border);
-    margin-bottom: 16px;
+    border-block-end: 1px solid var(--border);
+    margin-block-end: 16px;
   }
 
   .tab {
-    padding: 8px 14px;
+    padding-block: 8px;
+    padding-inline: 14px;
     color: var(--text-muted);
     font-weight: 500;
-    border-bottom: 2px solid transparent;
-    margin-bottom: -1px;
+    border-block-end: 2px solid transparent;
+    margin-block-end: -1px;
 
     @media (hover: hover) {
       &:hover {
@@ -701,12 +709,12 @@
 
   .tab-active {
     color: var(--text);
-    border-bottom-color: var(--accent);
+    border-block-end-color: var(--accent);
     font-weight: 600;
 
     @supports (position-anchor: --x) {
       anchor-name: --active-tab;
-      border-bottom-color: transparent;
+      border-block-end-color: transparent;
     }
   }
 
@@ -749,14 +757,14 @@
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: var(--radius-lg);
-    margin-bottom: 16px;
+    margin-block-end: 16px;
   }
 
   .filter-field {
     display: flex;
     flex-direction: column;
     gap: 4px;
-    min-width: 0;
+    min-inline-size: 0;
   }
 
   .filter-field label {
@@ -787,13 +795,13 @@
   }
 
   .field {
-    margin-bottom: 16px;
+    margin-block-end: 16px;
   }
 
   .field > label {
     display: block;
     font-weight: 600;
-    margin-bottom: 6px;
+    margin-block-end: 6px;
   }
 
   .req {
@@ -801,13 +809,15 @@
   }
 
   .field-hint {
-    margin: 4px 0 0;
+    margin-block: 4px 0;
+    margin-inline: 0;
     font-size: 0.82rem;
     color: var(--text-muted);
   }
 
   .form-note {
-    margin: 0 0 16px;
+    margin-block: 0 16px;
+    margin-inline: 0;
     font-size: 0.82rem;
     color: var(--text-muted);
   }
@@ -825,7 +835,8 @@
     display: flex;
     align-items: baseline;
     gap: 6px;
-    margin: 6px 0 0;
+    margin-block: 6px 0;
+    margin-inline: 0;
     font-size: 0.85rem;
     font-weight: 500;
     color: var(--danger);
@@ -880,14 +891,16 @@
     min-inline-size: 0;
     border: 1px solid var(--border-muted);
     border-radius: var(--radius);
-    padding: 12px 14px;
-    margin-bottom: 16px;
+    padding-block: 12px;
+    padding-inline: 14px;
+    margin-block-end: 16px;
   }
 
   .label-picker legend {
     font-weight: 600;
     font-size: 0.9rem;
-    padding: 0 6px;
+    padding-block: 0;
+    padding-inline: 6px;
   }
 
   /* .label-picker > prefix: .field > label (display: block) would otherwise
@@ -898,7 +911,8 @@
     max-inline-size: 100%;
     align-items: center;
     gap: 8px;
-    margin: 4px 14px 4px 0;
+    margin-block: 4px;
+    margin-inline: 0 14px;
     cursor: pointer;
     font-weight: 400;
   }
@@ -910,13 +924,14 @@
     align-items: center;
     justify-content: flex-end;
     gap: 10px;
-    margin-top: 8px;
+    margin-block-start: 8px;
   }
 
   .result-count {
     font-size: 0.85rem;
     color: var(--text-muted);
-    margin: 0 0 8px;
+    margin-block: 0 8px;
+    margin-inline: 0;
   }
 
   .issue-list {
@@ -936,7 +951,8 @@
   .issue-row {
     display: grid;
     gap: 8px 16px;
-    padding: 14px 16px;
+    padding-block: 14px;
+    padding-inline: 16px;
 
     @media (hover: hover) {
       &:hover {
@@ -957,7 +973,7 @@
   }
 
   .issue-row + .issue-row {
-    border-top: 1px solid var(--border-muted);
+    border-block-start: 1px solid var(--border-muted);
   }
 
   /* The number sits after the title as its own flex item, so it stays
@@ -966,7 +982,7 @@
     display: flex;
     align-items: baseline;
     gap: 0.35em;
-    min-width: 0;
+    min-inline-size: 0;
   }
 
   /* Long titles are clamped to two lines; the full title is the link's
@@ -977,7 +993,7 @@
     -webkit-line-clamp: 2;
     line-clamp: 2;
     overflow: hidden;
-    min-width: 0;
+    min-inline-size: 0;
     font-weight: 600;
     font-size: 1rem;
     color: var(--text);
@@ -1002,7 +1018,7 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 6px;
-    min-width: 0;
+    min-inline-size: 0;
   }
 
   .issue-time {
@@ -1013,7 +1029,8 @@
 
   .empty-state {
     text-align: center;
-    padding: 48px 20px;
+    padding-block: 48px;
+    padding-inline: 20px;
     background: var(--surface);
     border: 1px dashed var(--border);
     border-radius: var(--radius-lg);
@@ -1024,7 +1041,8 @@
     font-size: 1.05rem;
     font-weight: 600;
     color: var(--text);
-    margin: 0 0 6px;
+    margin-block: 0 6px;
+    margin-inline: 0;
   }
 
   .pagination {
@@ -1033,7 +1051,7 @@
     align-items: center;
     justify-content: center;
     gap: 14px;
-    margin-top: 20px;
+    margin-block-start: 20px;
   }
 
   .page-info {
@@ -1044,7 +1062,7 @@
   .breadcrumb {
     font-size: 0.85rem;
     color: var(--text-muted);
-    margin-bottom: 10px;
+    margin-block-end: 10px;
   }
 
   /* Structured trail: the ordered list carries the hierarchy and the
@@ -1083,13 +1101,13 @@
   }
 
   .issue-detail {
-    margin-bottom: 28px;
+    margin-block-end: 28px;
   }
 
   .issue-detail-head {
-    padding-bottom: 14px;
-    border-bottom: 1px solid var(--border-muted);
-    margin-bottom: 16px;
+    padding-block-end: 14px;
+    border-block-end: 1px solid var(--border-muted);
+    margin-block-end: 16px;
   }
 
   .issue-title-row {
@@ -1100,7 +1118,7 @@
   }
 
   .issue-title-row .badge {
-    margin-top: 5px;
+    margin-block-start: 5px;
   }
 
   .issue-title-row h1 .issue-num {
@@ -1111,18 +1129,19 @@
     display: flex;
     flex-wrap: wrap;
     gap: 6px;
-    margin-top: 10px;
+    margin-block-start: 10px;
   }
 
   .issue-meta {
-    margin: 10px 0 0;
+    margin-block: 10px 0;
+    margin-inline: 0;
     font-size: 0.85rem;
     color: var(--text-muted);
   }
 
   .issue-body {
     overflow-wrap: anywhere;
-    margin-bottom: 20px;
+    margin-block-end: 20px;
   }
 
   .issue-body-empty {
@@ -1134,8 +1153,8 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 10px;
-    padding-top: 16px;
-    border-top: 1px solid var(--border-muted);
+    padding-block-start: 16px;
+    border-block-start: 1px solid var(--border-muted);
   }
 
   .inline-form {
@@ -1144,7 +1163,7 @@
   }
 
   .confirm-dialog {
-    width: min(28rem, calc(100% - 32px));
+    inline-size: min(28rem, calc(100% - 32px));
     padding: 20px;
     color: var(--text);
     background: var(--surface);
@@ -1164,7 +1183,8 @@
   }
 
   .confirm-dialog h2 {
-    margin: 0 0 8px;
+    margin-block: 0 8px;
+    margin-inline: 0;
     font-size: 1.15rem;
   }
 

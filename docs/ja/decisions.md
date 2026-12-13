@@ -952,3 +952,14 @@ go-spa-sample#23 で修正された SPA 側の comment mutation regression を M
 - **対象は限定リストの hover/focus/details state に絞る**: `.site-title` `.site-nav` `.issue-row` `.issue-title` `.comment-action` `.comment-hidden-body` `.reply-details` `.diff .line-no` を component の近くへ寄せる。base link、`.btn` 全般、`.comment-permalink`、form error、`.markdown-tabs` は既存 TODO の別 scope のまま残す。
 - **modifier は親 class へ無理に畳み込まない**: `.comment-action-danger:hover` を `.comment-action` 内へ入れると selector の意味か specificity が変わるため、modifier 側の小さな rule として hover だけ nesting する。結合子をまたぐ selector では、native nesting 展開時に現れる単一引数 `:is()` は元 selector と同じ対象・specificity を持つ表現として扱い、意味変更とみなさない。
 - **layout responsive rule は既存 layer に残す**: narrow viewport の `.nav-menu .site-nav` override は今回の hover/focus 集約対象ではないため `overrides` layer に残し、layer 間移動はしない。
+
+## logical properties / design token の事前監査（2026-12-13、css-improvement 対応）
+
+- **監査は一時的な `npx` 実行に留める**: stylelint 18.2.0 の `property-layout-mappings` を repo 外の一時 config で実行し、168 件の候補を得た。config、raw JSON、分類用の一時 script はコミットしない。
+- **logical intent**: typography/layout/forms/lists/detail/comments/markdown/PR 編集 UI の block/inline 方向の余白・境界、`width`/`max-width`/`min-width` のうち inline sizing として意味を持つもの、`scroll-padding-top`、blockquote/alert の inline-start 境界は logical properties へ寄せる。`min-width: 0` は機械変換せず、flex/grid item が inline axis で縮む意図が読み取れる場所だけ手動で `min-inline-size: 0` にする。
+- **physical intent**: sticky/fixed の viewport 位置（site header の `top`、toast の `right`/`bottom`、skip link の `top`/`left`）、1px clip とその解除、checkbox・badge dot・field error icon の正方形 sizing、diff table の固定幅・行番号幅は physical のまま残す。toast の `bottom` transition も physical position に追従するため残す。
+- **layout axis 依存**: `overflow-x` は horizontal writing mode の scroll container として意味を持ち、`overflow-inline`/`overflow-block` は 2026-12 時点で Chrome 135/Safari 26 系の新しい機能なので、repo の「Baseline newly available は採用しない」方針では変換しない。`100vw` を含む viewport 幅制約も、property だけを logical にして意味が変わらない場所では無理に変えない。
+- **単値 shorthand は対象外**: `margin: 0`、`padding: 20px` のような全方向同値は方向性を持たないため logical 化しない。変換は 2〜4 値 shorthand または方向付き longhand に限る。
+- **token の exact duplicate**: toast と narrow nav menu の `0 8px 24px rgb(0 0 0 / 0.18)`、comment target/new の `0 0 0 1px var(--accent)`、既存 `--radius` と同じ hardcoded `6px`、label/category badge pill の共通部は統合候補。
+- **token の semantic duplicate**: dialog/toast/nav/header/back-to-top の shadow は同じ elevation family だが size/alpha が違う。merge conflict banner と file deletion badge の danger-soft 色も意味は近いが用途が違う。無理に1 token へ寄せず、exact duplicate だけを先に整理する。
+- **token の単独 candidate**: dialog scrim の `rgb(0 0 0 / 0.45)`、header stuck shadow、dialog shadow、back-to-top shadow は現状1箇所または alpha が違うため統合しない。scrim 専用 token は重複が出てから検討する。
