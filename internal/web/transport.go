@@ -159,7 +159,7 @@ func securityHeaders(next http.Handler) http.Handler {
 // handler bundles the dependencies shared by all route handlers.
 type handler struct {
 	store Store
-	r     *Renderer
+	r     *renderer
 	hub   *events.Hub
 	repo  *gitrepo.Repo
 	clock func() time.Time

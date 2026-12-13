@@ -122,6 +122,8 @@ type pullFilesPage struct {
 
 // openLineComment identifies the one row whose comment form is rendered.
 // Keeping the form server-rendered avoids one hidden form per diff line.
+//
+//declscope:shared
 type openLineComment struct {
 	Path string
 	Line int
@@ -130,6 +132,8 @@ type openLineComment struct {
 
 // pullFileView is one changed file: its diff split into numbered lines,
 // the anchored review comments, and a sanitized anchor id for #links.
+//
+//declscope:shared
 type pullFileView struct {
 	Change       gitrepo.FileChange
 	CommentPath  string // NewPath, or OldPath for deletions
@@ -143,6 +147,8 @@ type pullFileView struct {
 
 // diffLine is one parsed unified-diff row; Kind drives the CSS class and
 // which side's line number the comment form anchors to.
+//
+//declscope:shared
 type diffLine struct {
 	Kind         string // "meta" | "hunk" | "ctx" | "add" | "del"
 	OldNo        int
@@ -295,6 +301,8 @@ func parseOpenLineComment(q url.Values) *openLineComment {
 // annotateDiffLines adds the per-row GET link and marks the selected row.
 // The POST still carries path/line/side in hidden fields; only presentation
 // of the form is controlled by the GET.
+//
+//declscope:shared
 func annotateDiffLines(lines []diffLine, prID int64, ch gitrepo.FileChange, commentPath, anchor string, open *openLineComment, m *messages) {
 	for i := range lines {
 		line := &lines[i]

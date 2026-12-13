@@ -48,10 +48,10 @@ type backendFlags struct {
 
 func (o Options) addBackendFlags(fs *flag.FlagSet) *backendFlags {
 	b := &backendFlags{}
-	fs.StringVar(&b.db, "db", o.Getenv("ZATUDAN_DB"), "SQLite database file for local mode (env ZATUDAN_DB, default zatudan.db)")
-	fs.StringVar(&b.server, "server", o.Getenv("ZATUDAN_SERVER"), "server base URL for remote mode (env ZATUDAN_SERVER)")
-	fs.StringVar(&b.token, "token", o.Getenv("ZATUDAN_TOKEN"), "Bearer token for remote mode (env ZATUDAN_TOKEN)")
-	fs.StringVar(&b.ws, "workspace", o.Getenv("ZATUDAN_WORKSPACE"), `workspace slug for issue/discussion commands (env ZATUDAN_WORKSPACE, default "default")`)
+	fs.StringVar(&b.db, "db", o.getenv("ZATUDAN_DB"), "SQLite database file for local mode (env ZATUDAN_DB, default zatudan.db)")
+	fs.StringVar(&b.server, "server", o.getenv("ZATUDAN_SERVER"), "server base URL for remote mode (env ZATUDAN_SERVER)")
+	fs.StringVar(&b.token, "token", o.getenv("ZATUDAN_TOKEN"), "Bearer token for remote mode (env ZATUDAN_TOKEN)")
+	fs.StringVar(&b.ws, "workspace", o.getenv("ZATUDAN_WORKSPACE"), `workspace slug for issue/discussion commands (env ZATUDAN_WORKSPACE, default "default")`)
 	return b
 }
 
@@ -74,23 +74,23 @@ func (b *backendFlags) dbPath() string {
 	return b.db
 }
 
-// backend opens the Backend for the given flags: --server/ZATUDAN_SERVER
+// backend opens the backend for the given flags: --server/ZATUDAN_SERVER
 // selects remote mode, anything else opens the local database. The
 // returned io.Closer is nil for remote backends.
-func (o Options) backend(ctx context.Context, b *backendFlags) (Backend, io.Closer, error) {
+func (o Options) backend(ctx context.Context, b *backendFlags) (backend, io.Closer, error) {
 	return o.backendIn(ctx, b, b.wsSlug())
 }
 
-// backendIn opens the Backend scoped to an explicit workspace slug; ws==""
+// backendIn opens the backend scoped to an explicit workspace slug; ws==""
 // means unscoped (workspace management verbs must work even when no
 // workspace exists — e.g. after deleting default).
-func (o Options) backendIn(ctx context.Context, b *backendFlags, ws string) (Backend, io.Closer, error) {
+func (o Options) backendIn(ctx context.Context, b *backendFlags, ws string) (backend, io.Closer, error) {
 	if b.server != "" {
-		warnPlaintext(o.Stderr, b.server, b.token)
-		be, err := o.OpenRemote(b.server, b.token, ws)
+		warnPlaintext(o.stderr, b.server, b.token)
+		be, err := o.openRemote(b.server, b.token, ws)
 		return be, nil, err
 	}
-	return o.OpenLocal(ctx, b.dbPath(), ws)
+	return o.openLocal(ctx, b.dbPath(), ws)
 }
 
 // warnPlaintext warns when an API token is about to travel over
@@ -181,7 +181,7 @@ func (o Options) readBody(body, bodyFile string) (string, error) {
 	var data []byte
 	var err error
 	if bodyFile == "-" {
-		data, err = io.ReadAll(o.Stdin)
+		data, err = io.ReadAll(o.stdin)
 	} else {
 		data, err = os.ReadFile(bodyFile)
 	}
@@ -193,7 +193,7 @@ func (o Options) readBody(body, bodyFile string) (string, error) {
 
 // resolveLabelIDs maps label names to ids through the backend's label list
 // (the CLI takes names like gh's --label, the store takes ids).
-func resolveLabelIDs(ctx context.Context, b Backend, kind string, names []string) ([]int64, error) {
+func resolveLabelIDs(ctx context.Context, b backend, kind string, names []string) ([]int64, error) {
 	if len(names) == 0 {
 		return nil, nil
 	}
@@ -235,5 +235,5 @@ func (o Options) openPage(bf *backendFlags, prefix string, id int64) error {
 	if bf.server == "" {
 		return usageError{msg: "-w/--web requires --server (or ZATUDAN_SERVER)"}
 	}
-	return o.OpenBrowser(strings.TrimSuffix(bf.server, "/") + prefix + fmt.Sprint(id))
+	return o.openBrowser(strings.TrimSuffix(bf.server, "/") + prefix + fmt.Sprint(id))
 }

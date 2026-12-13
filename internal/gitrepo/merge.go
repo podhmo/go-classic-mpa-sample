@@ -72,7 +72,7 @@ func (r *Repo) Merge(ctx context.Context, base, head string, method MergeMethod,
 		return nil, err
 	}
 	if !strings.HasPrefix(baseRef, "refs/heads/") {
-		return nil, fmt.Errorf("%w: merge target %q is not a local branch", ErrNotMergeable, base)
+		return nil, fmt.Errorf("%w: merge target %q is not a local branch", errNotMergeable, base)
 	}
 	res := &MergeResult{Method: method}
 	if res.MergeBaseSHA, err = r.MergeBase(ctx, base, head); err != nil {
@@ -90,7 +90,7 @@ func (r *Repo) Merge(ctx context.Context, base, head string, method MergeMethod,
 		return nil, err
 	}
 	if empty == 0 {
-		return nil, fmt.Errorf("%w: %s is already merged into %s", ErrNotMergeable, head, base)
+		return nil, fmt.Errorf("%w: %s is already merged into %s", errNotMergeable, head, base)
 	}
 
 	// Pre-flight the conflict before touching anything (git >= 2.38; on
@@ -223,7 +223,7 @@ func (r *Repo) mergeInWorktree(ctx context.Context, dir, baseRef string, res *Me
 // compare-and-swap update-ref.
 func (r *Repo) mergePlumbing(ctx context.Context, baseRef, baseSHA string, res *MergeResult, msg string) (string, error) {
 	if !r.HasMergeTree() {
-		return "", ErrUnsupported
+		return "", errUnsupported
 	}
 	env := r.identityEnv(ctx)
 

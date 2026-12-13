@@ -297,10 +297,10 @@ func writeTemplate(w io.Writer, v any, tmpl string) error {
 //
 //declscope:private
 func (o Options) colorEnabled() bool {
-	if o.Getenv("NO_COLOR") != "" {
+	if o.getenv("NO_COLOR") != "" {
 		return false
 	}
-	f, ok := o.Stdout.(*os.File)
+	f, ok := o.stdout.(*os.File)
 	if !ok {
 		return false
 	}

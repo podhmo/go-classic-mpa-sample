@@ -20,11 +20,11 @@ func validateRevArg(ref string) error {
 func ValidatePath(p string) error {
 	switch {
 	case p == "":
-		return ErrBadPath
+		return errBadPath
 	case strings.HasPrefix(p, "/"), strings.HasPrefix(p, "-"), strings.HasPrefix(p, ":"):
-		return ErrBadPath
+		return errBadPath
 	case strings.HasPrefix(p, "./"), strings.Contains(p, ".."), strings.Contains(p, "::"):
-		return ErrBadPath
+		return errBadPath
 	}
 	return nil
 }

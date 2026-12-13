@@ -506,10 +506,10 @@ func TestMergeRejectsNonBranchBase(t *testing.T) {
 	dir := initRepo(t)
 	r := openRepo(t, dir)
 	sha := strings.TrimSpace(git(t, dir, "rev-parse", "HEAD"))
-	if _, err := r.Merge(ctx, sha, "main", MethodMerge, ""); !errors.Is(err, ErrNotMergeable) {
+	if _, err := r.Merge(ctx, sha, "main", MethodMerge, ""); !errors.Is(err, errNotMergeable) {
 		t.Fatalf("sha base err = %v", err)
 	}
-	if _, err := r.Merge(ctx, "main", "main", MethodMerge, ""); !errors.Is(err, ErrNotMergeable) {
+	if _, err := r.Merge(ctx, "main", "main", MethodMerge, ""); !errors.Is(err, errNotMergeable) {
 		t.Fatalf("empty range err = %v", err)
 	}
 }
@@ -803,10 +803,10 @@ func TestLogDiffFiles(t *testing.T) {
 	if err != nil || snip != "two\n" && snip != "two" || start != 1 {
 		t.Fatalf("snippet = %q @%d, %v", snip, start, err)
 	}
-	if err := ValidatePath("../x"); !errors.Is(err, ErrBadPath) {
+	if err := ValidatePath("../x"); !errors.Is(err, errBadPath) {
 		t.Fatal(".. accepted")
 	}
-	if err := ValidatePath(":(exclude)x"); !errors.Is(err, ErrBadPath) {
+	if err := ValidatePath(":(exclude)x"); !errors.Is(err, errBadPath) {
 		t.Fatal("pathspec magic accepted")
 	}
 	if err := ValidatePath("internal/web/x.go"); err != nil {

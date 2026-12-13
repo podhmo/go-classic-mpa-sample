@@ -1,7 +1,9 @@
 //go:build story
 
+//declscope:ignore overexported // cmd/storybook discovers exported Story* functions dynamically
+
 // Page stories for the storybook preview (cmd/storybook). Each one calls a
-// Renderer method with one data state and prints the response body, so a
+// renderer method with one data state and prints the response body, so a
 // browser shows how the page's markup and CSS hold up without a database,
 // a request, or real data. This file is excluded from ordinary builds by
 // the story tag.
@@ -188,7 +190,7 @@ func storyNow() time.Time {
 }
 
 func printRec(rec *httptest.ResponseRecorder) {
-	// Renderer execution answers a template failure with http.Error (5xx);
+	// renderer execution answers a template failure with http.Error (5xx);
 	// surface that instead of printing the error body as a "successful" story.
 	if rec.Code >= http.StatusInternalServerError {
 		panic(fmt.Sprintf("render failed: %d %s", rec.Code, rec.Body.String()))
@@ -196,7 +198,7 @@ func printRec(rec *httptest.ResponseRecorder) {
 	fmt.Print(rec.Body.String())
 }
 
-// The renderXxx helpers each wrap one Renderer method: a story body ends
+// The renderXxx helpers each wrap one renderer method: a story body ends
 // on one of these unqualified calls, so the storybook index can group a
 // page's data-state variants under the render function's name.
 
@@ -204,97 +206,97 @@ func renderIssueList(status int, data issueListPage) {
 	rec := httptest.NewRecorder()
 	// Stories render in the default locale; the ja set is covered by the
 	// locale tests and the real server.
-	NewRenderer().renderIssueList(rec, status, data, supportedLangs[0])
+	newRenderer().renderIssueList(rec, status, data, supportedLangs[0])
 	printRec(rec)
 }
 
 func renderIssueDetail(status int, data issueDetailPage) {
 	rec := httptest.NewRecorder()
-	NewRenderer().renderIssueDetail(rec, status, data, supportedLangs[0])
+	newRenderer().renderIssueDetail(rec, status, data, supportedLangs[0])
 	printRec(rec)
 }
 
 func renderIssueForm(status int, data issueFormPage) {
 	rec := httptest.NewRecorder()
-	NewRenderer().renderIssueForm(rec, status, data, supportedLangs[0])
+	newRenderer().renderIssueForm(rec, status, data, supportedLangs[0])
 	printRec(rec)
 }
 
 func renderIssueDelete(status int, data issueDeletePage) {
 	rec := httptest.NewRecorder()
-	NewRenderer().renderIssueDelete(rec, status, data, supportedLangs[0])
+	newRenderer().renderIssueDelete(rec, status, data, supportedLangs[0])
 	printRec(rec)
 }
 
 func renderError(status int, heading, message string) {
 	rec := httptest.NewRecorder()
-	NewRenderer().renderError(rec, status, heading, message)
+	newRenderer().renderError(rec, status, heading, message)
 	printRec(rec)
 }
 
 func renderDiscussionList(status int, data discussionListPage) {
 	rec := httptest.NewRecorder()
-	NewRenderer().renderDiscussionList(rec, status, data, supportedLangs[0])
+	newRenderer().renderDiscussionList(rec, status, data, supportedLangs[0])
 	printRec(rec)
 }
 
 func renderDiscussionDetail(status int, data discussionDetailPage) {
 	rec := httptest.NewRecorder()
-	NewRenderer().renderDiscussionDetail(rec, status, data, supportedLangs[0])
+	newRenderer().renderDiscussionDetail(rec, status, data, supportedLangs[0])
 	printRec(rec)
 }
 
 func renderDiscussionForm(status int, data discussionFormPage) {
 	rec := httptest.NewRecorder()
-	NewRenderer().renderDiscussionForm(rec, status, data, supportedLangs[0])
+	newRenderer().renderDiscussionForm(rec, status, data, supportedLangs[0])
 	printRec(rec)
 }
 
 func renderDiscussionDelete(status int, data discussionDeletePage) {
 	rec := httptest.NewRecorder()
-	NewRenderer().renderDiscussionDelete(rec, status, data, supportedLangs[0])
+	newRenderer().renderDiscussionDelete(rec, status, data, supportedLangs[0])
 	printRec(rec)
 }
 
 func renderLabels(status int, data labelsPage) {
 	rec := httptest.NewRecorder()
-	NewRenderer().renderLabels(rec, status, data, supportedLangs[0])
+	newRenderer().renderLabels(rec, status, data, supportedLangs[0])
 	printRec(rec)
 }
 
 func renderLabelForm(status int, data labelFormPage) {
 	rec := httptest.NewRecorder()
-	NewRenderer().renderLabelForm(rec, status, data, supportedLangs[0])
+	newRenderer().renderLabelForm(rec, status, data, supportedLangs[0])
 	printRec(rec)
 }
 
 func renderCommentEdit(status int, data commentEditPage) {
 	rec := httptest.NewRecorder()
-	NewRenderer().renderCommentEdit(rec, status, data, supportedLangs[0])
+	newRenderer().renderCommentEdit(rec, status, data, supportedLangs[0])
 	printRec(rec)
 }
 
 func renderCommentDelete(status int, data commentDeletePage) {
 	rec := httptest.NewRecorder()
-	NewRenderer().renderCommentDelete(rec, status, data, supportedLangs[0])
+	newRenderer().renderCommentDelete(rec, status, data, supportedLangs[0])
 	printRec(rec)
 }
 
 func renderAuthForm(status int, data authFormPage) {
 	rec := httptest.NewRecorder()
-	NewRenderer().renderAuthForm(rec, status, data, supportedLangs[0])
+	newRenderer().renderAuthForm(rec, status, data, supportedLangs[0])
 	printRec(rec)
 }
 
 func renderWorkspaceList(status int, data workspaceListPage) {
 	rec := httptest.NewRecorder()
-	NewRenderer().renderWorkspaceList(rec, status, data, supportedLangs[0])
+	newRenderer().renderWorkspaceList(rec, status, data, supportedLangs[0])
 	printRec(rec)
 }
 
 func renderWorkspaceForm(status int, data workspaceFormPage) {
 	rec := httptest.NewRecorder()
-	NewRenderer().renderWorkspaceForm(rec, status, data, supportedLangs[0])
+	newRenderer().renderWorkspaceForm(rec, status, data, supportedLangs[0])
 	printRec(rec)
 }
 
@@ -1353,7 +1355,7 @@ func StoryHttpNotFound(w http.ResponseWriter, r *http.Request) {
 // POST would return it — the markup partial-submit.js swaps in.
 func renderFragment(page, name string, status int, data any) {
 	rec := httptest.NewRecorder()
-	NewRenderer().renderFragment(rec, page, name, status, data, supportedLangs[0])
+	newRenderer().renderFragment(rec, page, name, status, data, supportedLangs[0])
 	printRec(rec)
 }
 
@@ -1436,7 +1438,7 @@ func storyPost(target string, form url.Values, partial bool) *http.Request {
 // newStoryHandler pins the handler clock so fragments rendered for a
 // successful POST stay byte-stable in visual-diff.
 func newStoryHandler() http.Handler {
-	return New(newStoryStore(), WithClock(storyNow))
+	return New(newStoryStore(), withClock(storyNow))
 }
 
 // StoryHttpCreateCommentPartial replays a comment POST with X-Partial:
@@ -1644,27 +1646,27 @@ func (storyStore) SetPRCommentHidden(ctx context.Context, prID, commentID int64,
 
 func renderPullList(status int, data pullListPage) {
 	rec := httptest.NewRecorder()
-	NewRendererWithPulls(true).renderPullList(rec, status, data, supportedLangs[0])
+	newRendererWithPulls(true).renderPullList(rec, status, data, supportedLangs[0])
 	printRec(rec)
 }
 func renderPullDetail(status int, data pullDetailPage) {
 	rec := httptest.NewRecorder()
-	NewRendererWithPulls(true).renderPullDetail(rec, status, data, supportedLangs[0])
+	newRendererWithPulls(true).renderPullDetail(rec, status, data, supportedLangs[0])
 	printRec(rec)
 }
 func renderPullForm(status int, data pullFormPage) {
 	rec := httptest.NewRecorder()
-	NewRendererWithPulls(true).renderPullForm(rec, status, data, supportedLangs[0])
+	newRendererWithPulls(true).renderPullForm(rec, status, data, supportedLangs[0])
 	printRec(rec)
 }
 func renderPullFiles(status int, data pullFilesPage) {
 	rec := httptest.NewRecorder()
-	NewRendererWithPulls(true).renderPullFiles(rec, status, data, supportedLangs[0])
+	newRendererWithPulls(true).renderPullFiles(rec, status, data, supportedLangs[0])
 	printRec(rec)
 }
 func renderPullMerge(status int, data pullMergePage) {
 	rec := httptest.NewRecorder()
-	NewRendererWithPulls(true).renderPullMerge(rec, status, data, supportedLangs[0])
+	newRendererWithPulls(true).renderPullMerge(rec, status, data, supportedLangs[0])
 	printRec(rec)
 }
 

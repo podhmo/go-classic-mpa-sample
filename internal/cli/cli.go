@@ -1,6 +1,6 @@
 // Package cli implements the gh-like command surface of the cmd/zatu
 // binary (docs/sketch/ja/cli-and-web-api.md, Phase 1 and 3). The commands
-// only know the Backend interface: locally it is *store.Store over -db,
+// only know the backend interface: locally it is *store.Store over -db,
 // remotely it is *client.Client over /api/v1 (--server/--token).
 //
 // Command grammar (gh-style):
@@ -35,11 +35,13 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 )
 
-// Backend is the persistence contract the CLI needs — the same "service
+// backend is the persistence contract the CLI needs — the same "service
 // contract" web.Store and api.Store already are (the design memo's 同一契約
 // の 2 実装). *store.Store satisfies it directly; *client.Client satisfies
 // it over HTTP. Commands never learn which one they are talking to.
-type Backend interface {
+//
+//declscope:shared
+type backend interface {
 	ListIssues(ctx context.Context, f store.ListFilter) ([]*store.Issue, int, error)
 	GetIssue(ctx context.Context, id int64) (*store.Issue, error)
 	CreateIssue(ctx context.Context, in store.IssueInput, authorID int64) (int64, error)
@@ -97,11 +99,13 @@ type Backend interface {
 	DeleteWorkspace(ctx context.Context, slug string) error
 }
 
-// TokenStore is the extra contract "auth token" needs. Token management
+// tokenStore is the extra contract "auth token" needs. Token management
 // is a local-mode operation: it reads and writes the api_tokens table
 // directly instead of going through HTTP, so it needs the concrete
-// store, not just Backend.
-type TokenStore interface {
+// store, not just backend.
+//
+//declscope:shared
+type tokenStore interface {
 	UserByName(ctx context.Context, name string) (*store.User, error)
 	CreateAPIToken(ctx context.Context, userID int64) (string, error)
 	ListAPITokens(ctx context.Context) ([]*store.APIToken, error)
@@ -113,30 +117,34 @@ type TokenStore interface {
 // Options carries the invocation environment. The zero value is usable:
 // nil fields fall back to os.Stdout/os.Stderr/os.Stdin, os.Getenv, the real
 // store/client constructors, and the platform's browser opener.
+//
+//declscope:shared
 type Options struct {
 	Args   []string // argv after the program name; Args[0] is the resource group
-	Stdout io.Writer
-	Stderr io.Writer
-	Stdin  io.Reader
-	Getenv func(string) string
+	stdout io.Writer
+	stderr io.Writer
+	stdin  io.Reader
+	getenv func(string) string
 
 	// Factory seams for tests (and for keeping package cli independent of
 	// *store.Store's concrete type). Defaults hit the real implementations.
-	// ResolveRepo opens the git repo for local `pr` commands; nil (repo
+	// resolveRepo opens the git repo for local `pr` commands; nil (repo
 	// undetected) is the "not a git repository" exit path, an error only
 	// for an explicit --repo. Unused in remote mode.
-	ResolveRepo    func(ctx context.Context, dbPath, repoPath string) (*gitrepo.Repo, error)
-	OpenLocal      func(ctx context.Context, dbPath, ws string) (Backend, io.Closer, error)
-	OpenRemote     func(server, token, ws string) (Backend, error)
-	OpenTokenStore func(dbPath string) (TokenStore, error)
-	OpenBrowser    func(url string) error
+	resolveRepo        func(ctx context.Context, dbPath, repoPath string) (*gitrepo.Repo, error)
+	openLocal          func(ctx context.Context, dbPath, ws string) (backend, io.Closer, error)
+	openRemote         func(server, token, ws string) (backend, error)
+	openTokenStoreFunc func(dbPath string) (tokenStore, error)
+	openBrowser        func(url string) error
 }
 
 // Exit codes returned by Run.
+//
+//declscope:shared
 const (
-	ExitOK    = 0
-	ExitError = 1
-	ExitUsage = 2
+	exitOK    = 0
+	exitError = 1
+	exitUsage = 2
 )
 
 // Run executes the CLI described by o and returns the process exit code.
@@ -144,8 +152,8 @@ func Run(ctx context.Context, o Options) int {
 	o = o.withDefaults()
 	args := o.Args
 	if len(args) == 0 || isHelpArg(args[0]) {
-		o.printUsage(o.Stdout)
-		return ExitOK
+		o.printUsage(o.stdout)
+		return exitOK
 	}
 	var err error
 	switch args[0] {
@@ -171,39 +179,39 @@ func Run(ctx context.Context, o Options) int {
 		err = usageError{msg: fmt.Sprintf("unknown command %q", args[0])}
 	}
 	if err == nil {
-		return ExitOK
+		return exitOK
 	}
 	if errors.Is(err, errHelp) {
-		return ExitOK
+		return exitOK
 	}
 	if ue, ok := errors.AsType[usageError](err); ok {
-		fmt.Fprintf(o.Stderr, "Error: %v\n\n", ue.msg)
+		fmt.Fprintf(o.stderr, "Error: %v\n\n", ue.msg)
 		if ue.usage != "" {
-			fmt.Fprint(o.Stderr, ue.usage)
+			fmt.Fprint(o.stderr, ue.usage)
 		} else {
-			o.printUsage(o.Stderr)
+			o.printUsage(o.stderr)
 		}
-		return ExitUsage
+		return exitUsage
 	}
-	fmt.Fprintf(o.Stderr, "Error: %v\n", err)
-	return ExitError
+	fmt.Fprintf(o.stderr, "Error: %v\n", err)
+	return exitError
 }
 
 func (o Options) withDefaults() Options {
-	if o.Stdout == nil {
-		o.Stdout = os.Stdout
+	if o.stdout == nil {
+		o.stdout = os.Stdout
 	}
-	if o.Stderr == nil {
-		o.Stderr = os.Stderr
+	if o.stderr == nil {
+		o.stderr = os.Stderr
 	}
-	if o.Stdin == nil {
-		o.Stdin = os.Stdin
+	if o.stdin == nil {
+		o.stdin = os.Stdin
 	}
-	if o.Getenv == nil {
-		o.Getenv = os.Getenv
+	if o.getenv == nil {
+		o.getenv = os.Getenv
 	}
-	if o.OpenLocal == nil {
-		o.OpenLocal = func(ctx context.Context, dbPath, ws string) (Backend, io.Closer, error) {
+	if o.openLocal == nil {
+		o.openLocal = func(ctx context.Context, dbPath, ws string) (backend, io.Closer, error) {
 			st, err := store.Open(dbPath)
 			if err != nil {
 				return nil, nil, err
@@ -216,27 +224,27 @@ func (o Options) withDefaults() Options {
 			return be, st, nil
 		}
 	}
-	if o.ResolveRepo == nil {
-		o.ResolveRepo = func(ctx context.Context, dbPath, repoPath string) (*gitrepo.Repo, error) {
+	if o.resolveRepo == nil {
+		o.resolveRepo = func(ctx context.Context, dbPath, repoPath string) (*gitrepo.Repo, error) {
 			return gitrepo.Resolve(ctx, gitrepo.Options{
 				RepoPath: repoPath,
-				EnvRepo:  o.Getenv("ZATUDAN_REPO"),
+				EnvRepo:  o.getenv("ZATUDAN_REPO"),
 				DBPath:   dbPath,
 			})
 		}
 	}
-	if o.OpenRemote == nil {
-		o.OpenRemote = func(server, token, ws string) (Backend, error) {
+	if o.openRemote == nil {
+		o.openRemote = func(server, token, ws string) (backend, error) {
 			return client.New(server, token).In(ws), nil
 		}
 	}
-	if o.OpenTokenStore == nil {
-		o.OpenTokenStore = func(dbPath string) (TokenStore, error) {
+	if o.openTokenStoreFunc == nil {
+		o.openTokenStoreFunc = func(dbPath string) (tokenStore, error) {
 			return store.Open(dbPath)
 		}
 	}
-	if o.OpenBrowser == nil {
-		o.OpenBrowser = openBrowser
+	if o.openBrowser == nil {
+		o.openBrowser = openBrowser
 	}
 	return o
 }

@@ -75,6 +75,8 @@ type discussionFormPage struct {
 
 // discussionFormErrors carries per-field validation messages for the
 // discussion form.
+//
+//declscope:shared
 type discussionFormErrors struct {
 	Title    string
 	Body     string

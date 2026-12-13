@@ -30,7 +30,7 @@ func TestIssueListAndViewLocal(t *testing.T) {
 	o := localOptions(t, db)
 
 	code, out, _ := run(t, o, "issue", "list")
-	if code != ExitOK {
+	if code != exitOK {
 		t.Fatalf("issue list: exit %d", code)
 	}
 	if !strings.Contains(out, "first issue") {
@@ -38,7 +38,7 @@ func TestIssueListAndViewLocal(t *testing.T) {
 	}
 
 	code, out, _ = run(t, o, "issue", "view", itoa(id))
-	if code != ExitOK || !strings.Contains(out, "title:\tfirst issue") {
+	if code != exitOK || !strings.Contains(out, "title:\tfirst issue") {
 		t.Fatalf("issue view: exit %d\n%s", code, out)
 	}
 }
@@ -57,11 +57,11 @@ func TestIssueListSearchStatusQualifierLocal(t *testing.T) {
 	o := localOptions(t, db)
 
 	code, out, _ := run(t, o, "issue", "list", "--search", "is:closed")
-	if code != ExitOK || !strings.Contains(out, "qualified issue") {
+	if code != exitOK || !strings.Contains(out, "qualified issue") {
 		t.Fatalf("issue list --search is:closed: exit %d\n%s", code, out)
 	}
 	code, out, _ = run(t, o, "issue", "list")
-	if code != ExitOK || strings.Contains(out, "qualified issue") {
+	if code != exitOK || strings.Contains(out, "qualified issue") {
 		t.Fatalf("default issue list should still hide closed issues: exit %d\n%s", code, out)
 	}
 }
@@ -74,12 +74,12 @@ func TestIssueViewMarkdown(t *testing.T) {
 	o := localOptions(t, db)
 
 	code, out, _ := run(t, o, "comment", "create", itoa(id), "--body", "me too")
-	if code != ExitOK {
+	if code != exitOK {
 		t.Fatalf("comment create: exit %d\n%s", code, out)
 	}
 
 	code, out, _ = run(t, o, "issue", "view", itoa(id), "--markdown")
-	if code != ExitOK {
+	if code != exitOK {
 		t.Fatalf("view --markdown: exit %d", code)
 	}
 	for _, want := range []string{"# first issue\n", "- **Status**: open\n", "body of first issue", "## Comments", "me too"} {
@@ -89,12 +89,12 @@ func TestIssueViewMarkdown(t *testing.T) {
 	}
 
 	code, _, _ = run(t, o, "issue", "view", itoa(id), "--markdown", "--json", "title")
-	if code != ExitUsage {
-		t.Fatalf("--markdown --json: exit %d, want %d", code, ExitUsage)
+	if code != exitUsage {
+		t.Fatalf("--markdown --json: exit %d, want %d", code, exitUsage)
 	}
 	code, _, _ = run(t, o, "issue", "view", itoa(id), "--markdown", "--comments")
-	if code != ExitUsage {
-		t.Fatalf("--markdown --comments: exit %d, want %d", code, ExitUsage)
+	if code != exitUsage {
+		t.Fatalf("--markdown --comments: exit %d, want %d", code, exitUsage)
 	}
 }
 
@@ -103,12 +103,12 @@ func TestIssueCreateJSONAndLifecycle(t *testing.T) {
 	o := localOptions(t, db)
 
 	code, out, _ := run(t, o, "issue", "create", "--title", "second", "--body", "b2")
-	if code != ExitOK || !strings.Contains(out, "created issue #1") {
+	if code != exitOK || !strings.Contains(out, "created issue #1") {
 		t.Fatalf("create: exit %d\n%s", code, out)
 	}
 
 	code, out, _ = run(t, o, "issue", "list", "--state", "all", "--json", "id,title")
-	if code != ExitOK {
+	if code != exitOK {
 		t.Fatalf("list --json: exit %d", code)
 	}
 	if !strings.Contains(out, `"id": 1`) || !strings.Contains(out, `"title": "second"`) {
@@ -126,7 +126,7 @@ func TestIssueCreateJSONAndLifecycle(t *testing.T) {
 		{"delete", "deleted issue #1"},
 	} {
 		code, out, _ = run(t, o, "issue", tc.action, "1")
-		if code != ExitOK || !strings.Contains(out, tc.want) {
+		if code != exitOK || !strings.Contains(out, tc.want) {
 			t.Fatalf("issue %s: exit %d want %q got\n%s", tc.action, code, tc.want, out)
 		}
 	}
@@ -138,35 +138,35 @@ func TestIssueEditAndComment(t *testing.T) {
 	o := localOptions(t, db)
 
 	code, _, _ := run(t, o, "issue", "edit", itoa(id), "--title", "edited")
-	if code != ExitOK {
+	if code != exitOK {
 		t.Fatalf("edit: exit %d", code)
 	}
 	code, out, _ := run(t, o, "issue", "view", itoa(id))
-	if code != ExitOK || !strings.Contains(out, "title:\tedited") {
+	if code != exitOK || !strings.Contains(out, "title:\tedited") {
 		t.Fatalf("view after edit:\n%s", out)
 	}
 
 	code, out, _ = run(t, o, "comment", "create", itoa(id), "--body", "looks good")
-	if code != ExitOK || !strings.Contains(out, "created comment #1") {
+	if code != exitOK || !strings.Contains(out, "created comment #1") {
 		t.Fatalf("comment create: exit %d\n%s", code, out)
 	}
 	code, out, _ = run(t, o, "issue", "view", itoa(id), "--comments")
-	if code != ExitOK || !strings.Contains(out, "looks good") {
+	if code != exitOK || !strings.Contains(out, "looks good") {
 		t.Fatalf("view --comments:\n%s", out)
 	}
 }
 
-func TestBodyFileStdin(t *testing.T) {
+func TestBodyFilestdin(t *testing.T) {
 	db := t.TempDir() + "/test.db"
 	o := localOptions(t, db)
-	o.Stdin = strings.NewReader("stdin body\n")
+	o.stdin = strings.NewReader("stdin body\n")
 
 	code, _, _ := run(t, o, "issue", "create", "--title", "piped", "--body-file", "-")
-	if code != ExitOK {
+	if code != exitOK {
 		t.Fatalf("create --body-file -: exit %d", code)
 	}
 	code, out, _ := run(t, o, "issue", "view", "1")
-	if code != ExitOK || !strings.Contains(out, "stdin body") {
+	if code != exitOK || !strings.Contains(out, "stdin body") {
 		t.Fatalf("view piped body:\n%s", out)
 	}
 }
@@ -202,15 +202,15 @@ func TestUsageErrors(t *testing.T) {
 		{"wat"},                      // unknown command
 	} {
 		code, _, errOut := run(t, o, args...)
-		if code != ExitUsage {
-			t.Fatalf("args %v: want exit %d, got %d (stderr %q)", args, ExitUsage, code, errOut)
+		if code != exitUsage {
+			t.Fatalf("args %v: want exit %d, got %d (stderr %q)", args, exitUsage, code, errOut)
 		}
 	}
 
 	// Leaf flag errors print that leaf's help rather than the top-level
 	// command index, so the correction is visible where the mistake happened.
 	code, _, errOut := run(t, o, "issue", "edit", "1", "--state", "closed")
-	if code != ExitUsage || !strings.Contains(errOut, "usage: zatu issue edit N") || strings.Contains(errOut, "Core commands:") {
+	if code != exitUsage || !strings.Contains(errOut, "usage: zatu issue edit N") || strings.Contains(errOut, "Core commands:") {
 		t.Fatalf("leaf flag error: exit %d, want leaf usage on stderr:\n%s", code, errOut)
 	}
 }
@@ -226,7 +226,7 @@ func TestHelp(t *testing.T) {
 		{}, {"help"}, {"--help"}, {"-h"},
 	} {
 		code, out, errOut := run(t, o, args...)
-		if code != ExitOK || !strings.Contains(out, "Core commands:") || !strings.Contains(out, "Agent coordination:") {
+		if code != exitOK || !strings.Contains(out, "Core commands:") || !strings.Contains(out, "Agent coordination:") {
 			t.Fatalf("args %v: exit %d, want usage on stdout:\n%s\nstderr: %s", args, code, out, errOut)
 		}
 	}
@@ -234,7 +234,7 @@ func TestHelp(t *testing.T) {
 	// The sharing guidance is opt-in: the help names ZATUDAN_DB while the
 	// command default itself remains the cwd database (tested above).
 	topCode, topOut, _ := run(t, o, "--help")
-	if topCode != ExitOK || !strings.Contains(topOut, `export ZATUDAN_DB="$HOME/.config/zatudan/zatudan.db"`) {
+	if topCode != exitOK || !strings.Contains(topOut, `export ZATUDAN_DB="$HOME/.config/zatudan/zatudan.db"`) {
 		t.Fatalf("top-level help missing shared-DB opt-in guidance: exit %d\n%s", topCode, topOut)
 	}
 
@@ -253,7 +253,7 @@ func TestHelp(t *testing.T) {
 		{[]string{"discussion", "comment", "--help"}, "usage: zatu discussion comment <action>"},
 	} {
 		code, out, _ := run(t, o, tc.args...)
-		if code != ExitOK || !strings.Contains(out, tc.want) {
+		if code != exitOK || !strings.Contains(out, tc.want) {
 			t.Fatalf("args %v: exit %d, want %q:\n%s", tc.args, code, tc.want, out)
 		}
 	}
@@ -275,8 +275,8 @@ func TestHelp(t *testing.T) {
 		{[]string{"completion", "--help"}, []string{"usage: zatu completion bash|zsh|fish"}},
 	} {
 		code, out, _ := run(t, o, tc.args...)
-		if code != ExitOK {
-			t.Fatalf("args %v: exit %d, want %d", tc.args, code, ExitOK)
+		if code != exitOK {
+			t.Fatalf("args %v: exit %d, want %d", tc.args, code, exitOK)
 		}
 		for _, w := range tc.want {
 			if !strings.Contains(out, w) {
@@ -287,7 +287,7 @@ func TestHelp(t *testing.T) {
 
 	// --help after a positional still resolves (flag re-parse in parseLeaf).
 	code, out, _ := run(t, o, "issue", "view", "1", "--help")
-	if code != ExitOK || !strings.Contains(out, "usage: zatu issue view N") {
+	if code != exitOK || !strings.Contains(out, "usage: zatu issue view N") {
 		t.Fatalf("view 1 --help: exit %d\n%s", code, out)
 	}
 }
@@ -309,7 +309,7 @@ func TestAuthTokenLocal(t *testing.T) {
 
 	o := localOptions(t, db)
 	code, out, errOut := run(t, o, "auth", "token", "--user", "carol")
-	if code != ExitOK {
+	if code != exitOK {
 		t.Fatalf("auth token: exit %d\n%s", code, errOut)
 	}
 	token := strings.TrimSpace(out)
@@ -331,8 +331,8 @@ func TestAuthTokenLocal(t *testing.T) {
 	}
 
 	code, _, _ = run(t, o, "auth", "token", "--user", "nobody")
-	if code != ExitError {
-		t.Fatalf("auth token --user nobody: want exit %d got %d", ExitError, code)
+	if code != exitError {
+		t.Fatalf("auth token --user nobody: want exit %d got %d", exitError, code)
 	}
 }
 
@@ -356,14 +356,14 @@ func TestAuthTokenListRevoke(t *testing.T) {
 	var tokens []string
 	for i := range 2 {
 		code, out, _ := run(t, o, "auth", "token", "--user", "dave")
-		if code != ExitOK {
+		if code != exitOK {
 			t.Fatalf("auth token #%d: exit %d", i, code)
 		}
 		tokens = append(tokens, strings.TrimSpace(out))
 	}
 
 	code, out, _ := run(t, o, "auth", "token", "list")
-	if code != ExitOK {
+	if code != exitOK {
 		t.Fatalf("token list: exit %d", code)
 	}
 	lines := strings.Split(strings.TrimSpace(out), "\n")
@@ -381,7 +381,7 @@ func TestAuthTokenListRevoke(t *testing.T) {
 	}
 
 	code, out, _ = run(t, o, "auth", "token", "list", "--json", "id,user")
-	if code != ExitOK || !strings.Contains(out, `"id"`) || !strings.Contains(out, `"dave"`) {
+	if code != exitOK || !strings.Contains(out, `"id"`) || !strings.Contains(out, `"dave"`) {
 		t.Fatalf("token list --json: exit %d\n%s", code, out)
 	}
 
@@ -398,24 +398,24 @@ func TestAuthTokenListRevoke(t *testing.T) {
 		}
 	}
 	code, _, errOut := run(t, o, "auth", "token", "revoke", prefix)
-	if code != ExitOK {
+	if code != exitOK {
 		t.Fatalf("token revoke %s: exit %d\n%s", prefix, code, errOut)
 	}
 	code, out, _ = run(t, o, "auth", "token", "list")
-	if code != ExitOK || len(strings.Split(strings.TrimSpace(out), "\n")) != 1 {
+	if code != exitOK || len(strings.Split(strings.TrimSpace(out), "\n")) != 1 {
 		t.Fatalf("after revoke: %d / %q", code, out)
 	}
 
 	code, _, _ = run(t, o, "auth", "token", "revoke", "zzzz-nope")
-	if code != ExitError {
-		t.Fatalf("revoke unknown id: want %d got %d", ExitError, code)
+	if code != exitError {
+		t.Fatalf("revoke unknown id: want %d got %d", exitError, code)
 	}
 	code, _, _ = run(t, o, "auth", "token", "revoke", "--token", remaining)
-	if code != ExitOK {
+	if code != exitOK {
 		t.Fatalf("revoke --token: exit %d", code)
 	}
 	code, out, _ = run(t, o, "auth", "token", "list")
-	if code != ExitOK || strings.TrimSpace(out) != "" {
+	if code != exitOK || strings.TrimSpace(out) != "" {
 		t.Fatalf("after --token revoke: %d / %q", code, out)
 	}
 
@@ -424,8 +424,8 @@ func TestAuthTokenListRevoke(t *testing.T) {
 		{"auth", "token", "list", "--server", "http://x"},
 		{"auth", "token", "revoke", "abc", "--server", "http://x"},
 	} {
-		if code, _, _ := run(t, o, args...); code != ExitUsage {
-			t.Fatalf("%v: want usage exit %d got %d", args, ExitUsage, code)
+		if code, _, _ := run(t, o, args...); code != exitUsage {
+			t.Fatalf("%v: want usage exit %d got %d", args, exitUsage, code)
 		}
 	}
 }
@@ -437,8 +437,8 @@ func TestReviewRegressions(t *testing.T) {
 	o := localOptions(t, db)
 
 	code, _, _ := run(t, o, "issue", "create", "--title", "no server", "-w")
-	if code != ExitUsage {
-		t.Fatalf("create -w: exit %d, want %d", code, ExitUsage)
+	if code != exitUsage {
+		t.Fatalf("create -w: exit %d, want %d", code, exitUsage)
 	}
 	code, out, _ := run(t, o, "issue", "list", "--state", "all")
 	if strings.Contains(out, "no server") {
@@ -446,8 +446,8 @@ func TestReviewRegressions(t *testing.T) {
 	}
 
 	code, _, _ = run(t, o, "issue", "edit", itoa(id), "--title", "   ")
-	if code != ExitError {
-		t.Fatalf("edit --title '   ': exit %d, want %d", code, ExitError)
+	if code != exitError {
+		t.Fatalf("edit --title '   ': exit %d, want %d", code, exitError)
 	}
 	code, out, _ = run(t, o, "issue", "view", itoa(id))
 	if !strings.Contains(out, "title:\ttarget") {
@@ -455,13 +455,13 @@ func TestReviewRegressions(t *testing.T) {
 	}
 	code, _, _ = run(t, o, "comment", "create", itoa(id),
 		"--body", strings.Repeat("x", 10001))
-	if code != ExitError {
-		t.Fatalf("oversized comment: exit %d, want %d", code, ExitError)
+	if code != exitError {
+		t.Fatalf("oversized comment: exit %d, want %d", code, exitError)
 	}
 
 	code, out, _ = run(t, o, "issue", "view", itoa(id), "--comments",
 		"--json", "title,comments")
-	if code != ExitOK {
+	if code != exitOK {
 		t.Fatalf("view --comments --json: exit %d", code)
 	}
 	if !strings.Contains(out, `"title": "target"`) || !strings.Contains(out, `"comments"`) {
@@ -479,22 +479,22 @@ func TestTemplateAndNoColor(t *testing.T) {
 
 	code, out, _ := run(t, o, "issue", "list", "--state", "all",
 		"--template", "{{range .}}{{.title}}\n{{end}}")
-	if code != ExitOK || !strings.Contains(out, "tmpl issue") {
+	if code != exitOK || !strings.Contains(out, "tmpl issue") {
 		t.Fatalf("issue list --template: exit %d\n%s", code, out)
 	}
 	code, out, _ = run(t, o, "issue", "list", "--state", "all")
-	if code != ExitOK {
+	if code != exitOK {
 		t.Fatalf("issue list: exit %d", code)
 	}
 	if strings.Contains(out, "\x1b[") {
 		t.Fatalf("non-TTY output must not contain ANSI escapes:\n%q", out)
 	}
 
-	if code, _, _ := run(t, o, "issue", "list", "--json", "id", "--template", "x"); code != ExitUsage {
-		t.Fatalf("--json + --template: want %d got %d", ExitUsage, code)
+	if code, _, _ := run(t, o, "issue", "list", "--json", "id", "--template", "x"); code != exitUsage {
+		t.Fatalf("--json + --template: want %d got %d", exitUsage, code)
 	}
-	if code, _, _ := run(t, o, "issue", "list", "--template", "{{."); code != ExitUsage {
-		t.Fatalf("bad template: want %d got %d", ExitUsage, code)
+	if code, _, _ := run(t, o, "issue", "list", "--template", "{{."); code != exitUsage {
+		t.Fatalf("bad template: want %d got %d", exitUsage, code)
 	}
 }
 
@@ -506,16 +506,16 @@ func TestCommentModerationLocal(t *testing.T) {
 	o := localOptions(t, db)
 
 	code, out, _ := run(t, o, "comment", "create", itoa(id), "--body", "first")
-	if code != ExitOK || !strings.Contains(out, "created comment #1") {
+	if code != exitOK || !strings.Contains(out, "created comment #1") {
 		t.Fatalf("create: exit %d\n%s", code, out)
 	}
 
 	code, out, _ = run(t, o, "comment", "edit", itoa(id), "1", "--body", "revised")
-	if code != ExitOK || !strings.Contains(out, "updated comment #1") {
+	if code != exitOK || !strings.Contains(out, "updated comment #1") {
 		t.Fatalf("edit: exit %d\n%s", code, out)
 	}
 	code, out, _ = run(t, o, "issue", "view", itoa(id), "--comments")
-	if code != ExitOK || !strings.Contains(out, "revised") || !strings.Contains(out, "[edited]") {
+	if code != exitOK || !strings.Contains(out, "revised") || !strings.Contains(out, "[edited]") {
 		t.Fatalf("view after edit:\n%s", out)
 	}
 
@@ -525,27 +525,27 @@ func TestCommentModerationLocal(t *testing.T) {
 		{"comment", "hide", itoa(id), "1", "--reason", "bogus"},
 		{"comment", "unhide", itoa(id), "1", "--reason", "spam"},
 	} {
-		if code, _, _ := run(t, o, args...); code != ExitUsage {
-			t.Fatalf("args %v: want exit %d, got %d", args, ExitUsage, code)
+		if code, _, _ := run(t, o, args...); code != exitUsage {
+			t.Fatalf("args %v: want exit %d, got %d", args, exitUsage, code)
 		}
 	}
 
 	code, out, _ = run(t, o, "comment", "hide", itoa(id), "1", "--reason", "spam")
-	if code != ExitOK || !strings.Contains(out, "hidden comment #1") {
+	if code != exitOK || !strings.Contains(out, "hidden comment #1") {
 		t.Fatalf("hide: exit %d\n%s", code, out)
 	}
 	code, out, _ = run(t, o, "issue", "view", itoa(id), "--comments")
-	if code != ExitOK || !strings.Contains(out, "[hidden: spam]") {
+	if code != exitOK || !strings.Contains(out, "[hidden: spam]") {
 		t.Fatalf("view after hide:\n%s", out)
 	}
 
 	code, out, _ = run(t, o, "comment", "unhide", itoa(id), "1")
-	if code != ExitOK || !strings.Contains(out, "unhidden comment #1") {
+	if code != exitOK || !strings.Contains(out, "unhidden comment #1") {
 		t.Fatalf("unhide: exit %d\n%s", code, out)
 	}
 
 	code, out, _ = run(t, o, "comment", "delete", itoa(id), "1")
-	if code != ExitOK || !strings.Contains(out, "deleted comment #1") {
+	if code != exitOK || !strings.Contains(out, "deleted comment #1") {
 		t.Fatalf("delete: exit %d\n%s", code, out)
 	}
 	code, out, _ = run(t, o, "issue", "view", itoa(id), "--comments")

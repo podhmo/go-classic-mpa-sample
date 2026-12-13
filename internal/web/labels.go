@@ -49,6 +49,8 @@ type labelFormPage struct {
 }
 
 // labelFormErrors carries per-field validation messages for label forms.
+//
+//declscope:shared
 type labelFormErrors struct {
 	Name  string
 	Color string

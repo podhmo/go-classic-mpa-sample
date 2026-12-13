@@ -279,7 +279,7 @@ func TestPullFilesRendersOneServerSideCommentForm(t *testing.T) {
 
 func TestPullFilesTruncatedNotice(t *testing.T) {
 	rec := httptest.NewRecorder()
-	NewRendererWithPulls(true).renderPullFiles(rec, http.StatusOK, pullFilesPage{
+	newRendererWithPulls(true).renderPullFiles(rec, http.StatusOK, pullFilesPage{
 		Title: "files", Section: "pulls",
 		PR: &store.PullRequest{ID: 1, Title: "t"},
 		Files: []pullFileView{{

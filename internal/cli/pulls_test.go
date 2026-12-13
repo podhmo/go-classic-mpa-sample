@@ -12,8 +12,8 @@ import (
 
 func TestPRRepairPinRequiresNumber(t *testing.T) {
 	code, _, errOut := run(t, Options{}, "pr", "repair-pin")
-	if code != ExitUsage {
-		t.Fatalf("code = %d stderr=%q, want usage %d", code, errOut, ExitUsage)
+	if code != exitUsage {
+		t.Fatalf("code = %d stderr=%q, want usage %d", code, errOut, exitUsage)
 	}
 	if !strings.Contains(errOut, "N is required") {
 		t.Fatalf("stderr = %q", errOut)
@@ -31,7 +31,7 @@ func TestPRDiffRemoteTruncationWarning(t *testing.T) {
 	defer srv.Close()
 
 	code, out, errOut := run(t, Options{}, "pr", "diff", "1", "--server", srv.URL)
-	if code != ExitOK || out != "partial diff\n" {
+	if code != exitOK || out != "partial diff\n" {
 		t.Fatalf("code=%d stdout=%q stderr=%q", code, out, errOut)
 	}
 	if !strings.Contains(errOut, "diff was truncated") {
@@ -59,11 +59,11 @@ func TestPRStateChangeRemote(t *testing.T) {
 	defer srv.Close()
 
 	code, out, errOut := run(t, Options{}, "pr", "close", "7", "--server", srv.URL)
-	if code != ExitOK || !strings.Contains(out, "pull request #7 closed") {
+	if code != exitOK || !strings.Contains(out, "pull request #7 closed") {
 		t.Fatalf("close: code=%d stdout=%q stderr=%q", code, out, errOut)
 	}
 	code, out, errOut = run(t, Options{}, "pr", "reopen", "7", "--server", srv.URL)
-	if code != ExitOK || !strings.Contains(out, "pull request #7 reopened") {
+	if code != exitOK || !strings.Contains(out, "pull request #7 reopened") {
 		t.Fatalf("reopen: code=%d stdout=%q stderr=%q", code, out, errOut)
 	}
 	mu.Lock()
@@ -85,7 +85,7 @@ func TestPRViewMarkdownRemote(t *testing.T) {
 	defer srv.Close()
 
 	code, out, errOut := run(t, Options{}, "pr", "view", "7", "--markdown", "--server", srv.URL)
-	if code != ExitOK || out != doc {
+	if code != exitOK || out != doc {
 		t.Fatalf("code=%d stdout=%q stderr=%q", code, out, errOut)
 	}
 }
@@ -99,8 +99,8 @@ func TestPRStateChangeRemoteError(t *testing.T) {
 	defer srv.Close()
 
 	code, _, errOut := run(t, Options{}, "pr", "close", "7", "--server", srv.URL)
-	if code != ExitError {
-		t.Fatalf("code = %d, want %d", code, ExitError)
+	if code != exitError {
+		t.Fatalf("code = %d, want %d", code, exitError)
 	}
 	if !strings.Contains(errOut, "status does not allow") {
 		t.Fatalf("stderr = %q, want server conflict message", errOut)

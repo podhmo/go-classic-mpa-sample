@@ -136,7 +136,7 @@ var leafHelpExtras = map[string]leafHelpExtra{
 //
 //declscope:shared
 func (o Options) printLeafUsage(fs *flag.FlagSet, argHint string) {
-	renderLeafUsage(o.Stdout, fs, argHint)
+	renderLeafUsage(o.stdout, fs, argHint)
 }
 
 //declscope:shared

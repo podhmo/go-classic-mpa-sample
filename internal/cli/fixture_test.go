@@ -19,10 +19,10 @@ func run(t *testing.T, o Options, args ...string) (code int, stdout, stderr stri
 	t.Helper()
 	var out, errBuf bytes.Buffer
 	o.Args = args
-	o.Stdout = &out
-	o.Stderr = &errBuf
-	if o.Stdin == nil {
-		o.Stdin = strings.NewReader("")
+	o.stdout = &out
+	o.stderr = &errBuf
+	if o.stdin == nil {
+		o.stdin = strings.NewReader("")
 	}
 	code = Run(context.Background(), o)
 	return code, out.String(), errBuf.String()
@@ -32,7 +32,7 @@ func run(t *testing.T, o Options, args ...string) (code int, stdout, stderr stri
 func localOptions(t *testing.T, dbPath string) Options {
 	t.Helper()
 	return Options{
-		OpenLocal: func(ctx context.Context, _ string, ws string) (Backend, io.Closer, error) {
+		openLocal: func(ctx context.Context, _ string, ws string) (backend, io.Closer, error) {
 			st, err := store.Open(dbPath)
 			if err != nil {
 				return nil, nil, err
@@ -44,14 +44,14 @@ func localOptions(t *testing.T, dbPath string) Options {
 			}
 			return be, st, nil
 		},
-		OpenTokenStore: func(string) (TokenStore, error) {
+		openTokenStoreFunc: func(string) (tokenStore, error) {
 			return store.Open(dbPath)
 		},
-		OpenRemote: func(string, string, string) (Backend, error) {
+		openRemote: func(string, string, string) (backend, error) {
 			t.Fatal("remote backend used in local-mode test")
 			return nil, nil
 		},
-		OpenBrowser: func(string) error {
+		openBrowser: func(string) error {
 			t.Fatal("browser used without -w")
 			return nil
 		},

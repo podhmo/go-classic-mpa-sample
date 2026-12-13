@@ -67,6 +67,8 @@ type issueFormPage struct {
 }
 
 // issueFormErrors carries per-field validation messages for the issue form.
+//
+//declscope:shared
 type issueFormErrors struct {
 	Title string
 	Body  string

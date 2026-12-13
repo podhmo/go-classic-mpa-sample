@@ -47,7 +47,7 @@ func discussionCmd(ctx context.Context, o Options, args []string) error {
 		return usageError{msg: "usage: zatu discussion list|view|create|edit|delete|comment|answer|categories"}
 	}
 	if isHelpArg(args[0]) {
-		fmt.Fprint(o.Stdout, discussionUsage)
+		fmt.Fprint(o.stdout, discussionUsage)
 		return nil
 	}
 	switch args[0] {
@@ -116,13 +116,13 @@ func discussionList(ctx context.Context, o Options, args []string) error {
 		return err
 	}
 	if *jsonFields != "" {
-		return writeJSONFields(o.Stdout, discussionViews(discussions), *jsonFields)
+		return writeJSONFields(o.stdout, discussionViews(discussions), *jsonFields)
 	}
 	if *tmpl != "" {
-		return writeTemplate(o.Stdout, discussionViews(discussions), *tmpl)
+		return writeTemplate(o.stdout, discussionViews(discussions), *tmpl)
 	}
 	for _, d := range discussions {
-		fmt.Fprintf(o.Stdout, "%d\t%s\t%s\t%s\t%s\n",
+		fmt.Fprintf(o.stdout, "%d\t%s\t%s\t%s\t%s\n",
 			d.ID, d.Category.Slug, o.answeredMark(d.Answered), d.Title, fmtTimeShort(d.UpdatedAt))
 	}
 	return nil
@@ -177,14 +177,14 @@ func discussionView(ctx context.Context, o Options, args []string) error {
 		}
 	}
 	if *markdown {
-		fmt.Fprint(o.Stdout, export.DiscussionMarkdown(d, ts, bf.wsSlug()))
+		fmt.Fprint(o.stdout, export.DiscussionMarkdown(d, ts, bf.wsSlug()))
 		return nil
 	}
 	out := func(v any) error {
 		if *tmpl != "" {
-			return writeTemplate(o.Stdout, v, *tmpl)
+			return writeTemplate(o.stdout, v, *tmpl)
 		}
-		return writeJSONFields(o.Stdout, v, *jsonFields)
+		return writeJSONFields(o.stdout, v, *jsonFields)
 	}
 	if *jsonFields != "" || *tmpl != "" {
 		if *comments {
@@ -198,15 +198,15 @@ func discussionView(ctx context.Context, o Options, args []string) error {
 		return out(discussionViewJSON(d))
 	}
 
-	fmt.Fprintf(o.Stdout, "title:\t%s\n", d.Title)
-	fmt.Fprintf(o.Stdout, "category:\t%s (%s)\n", d.Category.Name, d.Category.Slug)
-	fmt.Fprintf(o.Stdout, "answered:\t%s\n", map[bool]string{true: "yes", false: "no"}[d.Answered])
-	fmt.Fprintf(o.Stdout, "labels:\t%s\n", labelNames(d.Labels))
-	fmt.Fprintf(o.Stdout, "author:\t%s\n", authorName(d.Author))
-	fmt.Fprintf(o.Stdout, "updated:\t%s\n", fmtTimeShort(d.UpdatedAt))
-	fmt.Fprintf(o.Stdout, "--\n%s\n", d.Body)
+	fmt.Fprintf(o.stdout, "title:\t%s\n", d.Title)
+	fmt.Fprintf(o.stdout, "category:\t%s (%s)\n", d.Category.Name, d.Category.Slug)
+	fmt.Fprintf(o.stdout, "answered:\t%s\n", map[bool]string{true: "yes", false: "no"}[d.Answered])
+	fmt.Fprintf(o.stdout, "labels:\t%s\n", labelNames(d.Labels))
+	fmt.Fprintf(o.stdout, "author:\t%s\n", authorName(d.Author))
+	fmt.Fprintf(o.stdout, "updated:\t%s\n", fmtTimeShort(d.UpdatedAt))
+	fmt.Fprintf(o.stdout, "--\n%s\n", d.Body)
 	if *comments {
-		fmt.Fprintln(o.Stdout, "\ncomments:")
+		fmt.Fprintln(o.stdout, "\ncomments:")
 		for _, t := range ts {
 			printDiscussionThread(o, t, "  ")
 			for _, c := range t.Comments {
@@ -222,13 +222,13 @@ func printDiscussionThread(o Options, t *store.DiscussionThread, indent string) 
 	if t.IsAnswer {
 		answer = " " + o.paint("32", "[answer]")
 	}
-	fmt.Fprintf(o.Stdout, "%s#%d %s (%s)%s%s\n%s  %s\n",
+	fmt.Fprintf(o.stdout, "%s#%d %s (%s)%s%s\n%s  %s\n",
 		indent, t.ID, authorName(t.Author), fmtTimeShort(t.CreatedAt), answer, moderationMarks(t.Moderation),
 		indent, strings.ReplaceAll(t.Body, "\n", "\n"+indent+"  "))
 }
 
 func printDiscussionComment(o Options, c *store.DiscussionComment, indent string) {
-	fmt.Fprintf(o.Stdout, "%s#%d %s (%s)%s\n%s  %s\n",
+	fmt.Fprintf(o.stdout, "%s#%d %s (%s)%s\n%s  %s\n",
 		indent, c.ID, authorName(c.Author), fmtTimeShort(c.CreatedAt), moderationMarks(c.Moderation),
 		indent, strings.ReplaceAll(c.Body, "\n", "\n"+indent+"  "))
 }
@@ -288,7 +288,7 @@ func discussionCreate(ctx context.Context, o Options, args []string) error {
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(o.Stdout, "created discussion #%d\n", id)
+	fmt.Fprintf(o.stdout, "created discussion #%d\n", id)
 	if *web {
 		return o.openPage(bf, "/discussions/", id)
 	}
@@ -360,7 +360,7 @@ func discussionEdit(ctx context.Context, o Options, args []string) error {
 	if err := b.UpdateDiscussion(ctx, id, in); err != nil {
 		return err
 	}
-	fmt.Fprintf(o.Stdout, "updated discussion #%d\n", id)
+	fmt.Fprintf(o.stdout, "updated discussion #%d\n", id)
 	return nil
 }
 
@@ -385,7 +385,7 @@ func discussionDelete(ctx context.Context, o Options, args []string) error {
 	if err := b.DeleteDiscussion(ctx, id); err != nil {
 		return err
 	}
-	fmt.Fprintf(o.Stdout, "deleted discussion #%d\n", id)
+	fmt.Fprintf(o.stdout, "deleted discussion #%d\n", id)
 	return nil
 }
 
@@ -411,7 +411,7 @@ N is the discussion number. Omit --thread to start a top-level thread; pass
 // zatu discussion comment create|edit|delete|hide|unhide
 func discussionCommentCmd(ctx context.Context, o Options, args []string) error {
 	if len(args) > 0 && isHelpArg(args[0]) {
-		fmt.Fprint(o.Stdout, discussionCommentUsage)
+		fmt.Fprint(o.stdout, discussionCommentUsage)
 		return nil
 	}
 	if len(args) == 0 {
@@ -471,9 +471,9 @@ func discussionCommentCreate(ctx context.Context, o Options, args []string) erro
 		return err
 	}
 	if *thread != 0 {
-		fmt.Fprintf(o.Stdout, "created reply #%d on thread #%d of discussion #%d\n", cid, *thread, id)
+		fmt.Fprintf(o.stdout, "created reply #%d on thread #%d of discussion #%d\n", cid, *thread, id)
 	} else {
-		fmt.Fprintf(o.Stdout, "created thread #%d on discussion #%d\n", cid, id)
+		fmt.Fprintf(o.stdout, "created thread #%d on discussion #%d\n", cid, id)
 	}
 	return nil
 }
@@ -525,12 +525,12 @@ func discussionCommentEdit(ctx context.Context, o Options, args []string) error 
 		if err := b.UpdateDiscussionComment(ctx, id, tid, cid, bodyText); err != nil {
 			return err
 		}
-		fmt.Fprintf(o.Stdout, "updated reply #%d on thread #%d of discussion #%d\n", cid, tid, id)
+		fmt.Fprintf(o.stdout, "updated reply #%d on thread #%d of discussion #%d\n", cid, tid, id)
 	} else {
 		if err := b.UpdateDiscussionThread(ctx, id, tid, bodyText); err != nil {
 			return err
 		}
-		fmt.Fprintf(o.Stdout, "updated thread #%d on discussion #%d\n", tid, id)
+		fmt.Fprintf(o.stdout, "updated thread #%d on discussion #%d\n", tid, id)
 	}
 	return nil
 }
@@ -552,12 +552,12 @@ func discussionCommentDelete(ctx context.Context, o Options, args []string) erro
 		if err := b.DeleteDiscussionComment(ctx, id, tid, cid); err != nil {
 			return err
 		}
-		fmt.Fprintf(o.Stdout, "deleted reply #%d on thread #%d of discussion #%d\n", cid, tid, id)
+		fmt.Fprintf(o.stdout, "deleted reply #%d on thread #%d of discussion #%d\n", cid, tid, id)
 	} else {
 		if err := b.DeleteDiscussionThread(ctx, id, tid); err != nil {
 			return err
 		}
-		fmt.Fprintf(o.Stdout, "deleted thread #%d on discussion #%d (replies removed)\n", tid, id)
+		fmt.Fprintf(o.stdout, "deleted thread #%d on discussion #%d (replies removed)\n", tid, id)
 	}
 	return nil
 }
@@ -593,18 +593,18 @@ func discussionCommentHide(ctx context.Context, o Options, args []string, hide b
 			return err
 		}
 		if hide {
-			fmt.Fprintf(o.Stdout, "hidden reply #%d on thread #%d of discussion #%d (%s)\n", cid, tid, id, reason)
+			fmt.Fprintf(o.stdout, "hidden reply #%d on thread #%d of discussion #%d (%s)\n", cid, tid, id, reason)
 		} else {
-			fmt.Fprintf(o.Stdout, "unhidden reply #%d on thread #%d of discussion #%d\n", cid, tid, id)
+			fmt.Fprintf(o.stdout, "unhidden reply #%d on thread #%d of discussion #%d\n", cid, tid, id)
 		}
 	} else {
 		if err := b.SetDiscussionThreadHidden(ctx, id, tid, reason); err != nil {
 			return err
 		}
 		if hide {
-			fmt.Fprintf(o.Stdout, "hidden thread #%d on discussion #%d (%s)\n", tid, id, reason)
+			fmt.Fprintf(o.stdout, "hidden thread #%d on discussion #%d (%s)\n", tid, id, reason)
 		} else {
-			fmt.Fprintf(o.Stdout, "unhidden thread #%d on discussion #%d\n", tid, id)
+			fmt.Fprintf(o.stdout, "unhidden thread #%d on discussion #%d\n", tid, id)
 		}
 	}
 	return nil
@@ -637,9 +637,9 @@ func discussionAnswer(ctx context.Context, o Options, args []string) error {
 		return err
 	}
 	if *unmark {
-		fmt.Fprintf(o.Stdout, "unmarked thread #%d as answer on discussion #%d\n", *thread, id)
+		fmt.Fprintf(o.stdout, "unmarked thread #%d as answer on discussion #%d\n", *thread, id)
 	} else {
-		fmt.Fprintf(o.Stdout, "marked thread #%d as answer on discussion #%d\n", *thread, id)
+		fmt.Fprintf(o.stdout, "marked thread #%d as answer on discussion #%d\n", *thread, id)
 	}
 	return nil
 }
@@ -670,20 +670,20 @@ func discussionCategories(ctx context.Context, o Options, args []string) error {
 		return err
 	}
 	if *jsonFields != "" {
-		return writeJSONFields(o.Stdout, categoryViews(cats), *jsonFields)
+		return writeJSONFields(o.stdout, categoryViews(cats), *jsonFields)
 	}
 	if *tmpl != "" {
-		return writeTemplate(o.Stdout, categoryViews(cats), *tmpl)
+		return writeTemplate(o.stdout, categoryViews(cats), *tmpl)
 	}
 	for _, c := range cats {
-		fmt.Fprintf(o.Stdout, "%s\t%s\t%s\t%s\n", c.Slug, c.Name, c.Format, c.Description)
+		fmt.Fprintf(o.stdout, "%s\t%s\t%s\t%s\n", c.Slug, c.Name, c.Format, c.Description)
 	}
 	return nil
 }
 
 // resolveCategoryID maps a category slug to its id through the backend's
 // category list — the CLI takes slugs like the ?category= URL filter.
-func resolveCategoryID(ctx context.Context, b Backend, slug string) (int64, error) {
+func resolveCategoryID(ctx context.Context, b backend, slug string) (int64, error) {
 	cats, err := b.ListDiscussionCategories(ctx)
 	if err != nil {
 		return 0, err

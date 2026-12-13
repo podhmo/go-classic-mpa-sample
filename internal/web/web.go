@@ -356,9 +356,11 @@ func WithHub(hub *events.Hub) Option {
 	return func(c *config) { c.hub = hub }
 }
 
-// WithClock overrides the wall clock used for response-only entities.
+// withClock overrides the wall clock used for response-only entities.
 // Tests and storybook replays use it to keep rendered fragments deterministic.
-func WithClock(clock func() time.Time) Option {
+//
+//declscope:shared
+func withClock(clock func() time.Time) Option {
 	return func(c *config) { c.clock = clock }
 }
 
@@ -381,7 +383,7 @@ func New(st Store, opts ...Option) http.Handler {
 	if cfg.clock == nil {
 		cfg.clock = time.Now
 	}
-	h := &handler{store: st, r: NewRendererWithPulls(cfg.repo != nil), hub: cfg.hub, repo: cfg.repo, clock: cfg.clock}
+	h := &handler{store: st, r: newRendererWithPulls(cfg.repo != nil), hub: cfg.hub, repo: cfg.repo, clock: cfg.clock}
 
 	mux := http.NewServeMux()
 	h.registerAuthRoutes(mux)

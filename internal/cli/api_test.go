@@ -29,8 +29,8 @@ func TestAPICommandTimesOutStalledResponse(t *testing.T) {
 	defer func() { client.HTTPClient = old }()
 
 	code, _, errOut := run(t, Options{}, "api", "/issues", "--server", srv.URL)
-	if code != ExitError {
-		t.Fatalf("code = %d, want %d", code, ExitError)
+	if code != exitError {
+		t.Fatalf("code = %d, want %d", code, exitError)
 	}
 	if !strings.Contains(strings.ToLower(errOut), "timeout") && !strings.Contains(errOut, "deadline") {
 		t.Fatalf("stderr = %q, want timeout error", errOut)
@@ -63,7 +63,7 @@ func TestAPICommandFields(t *testing.T) {
 	}
 
 	code, _, errOut := runAPI(t, "api", "issues", "-f", "state=all", "-F", "per_page=5")
-	if code != ExitOK {
+	if code != exitOK {
 		t.Fatalf("api GET: exit %d\n%s", code, errOut)
 	}
 	if got.method != http.MethodGet || got.body != "" {
@@ -75,7 +75,7 @@ func TestAPICommandFields(t *testing.T) {
 
 	code, _, errOut = runAPI(t, "api", "issues", "-X", "POST",
 		"-f", "title=x", "-F", "n=3", "-F", "flag=true", "-F", "nothing=null")
-	if code != ExitOK {
+	if code != exitOK {
 		t.Fatalf("api POST: exit %d\n%s", code, errOut)
 	}
 	if got.method != http.MethodPost {
@@ -92,7 +92,7 @@ func TestAPICommandFields(t *testing.T) {
 	// A non-finite float stays a string rather than making the body
 	// unencodable (json.Marshal rejects NaN/Inf).
 	code, _, errOut = runAPI(t, "api", "issues", "-X", "POST", "-F", "v=NaN")
-	if code != ExitOK {
+	if code != exitOK {
 		t.Fatalf("api -F v=NaN: exit %d\n%s", code, errOut)
 	}
 	if err := json.Unmarshal([]byte(got.body), &body); err != nil {
@@ -103,13 +103,13 @@ func TestAPICommandFields(t *testing.T) {
 	}
 
 	code, out, _ := runAPI(t, "api", "issues", "--template", "{{.ok}}")
-	if code != ExitOK || strings.TrimSpace(out) != "true" {
+	if code != exitOK || strings.TrimSpace(out) != "true" {
 		t.Fatalf("api --template: exit %d out %q", code, out)
 	}
 
 	code, _, _ = runAPI(t, "api", "issues", "-f", "novalue")
-	if code != ExitUsage {
-		t.Fatalf("api -f novalue: want exit %d got %d", ExitUsage, code)
+	if code != exitUsage {
+		t.Fatalf("api -f novalue: want exit %d got %d", exitUsage, code)
 	}
 }
 
@@ -117,21 +117,21 @@ func TestCompletion(t *testing.T) {
 	o := Options{}
 
 	code, out, _ := run(t, o, "completion", "bash")
-	if code != ExitOK || !strings.Contains(out, "complete -F") {
+	if code != exitOK || !strings.Contains(out, "complete -F") {
 		t.Fatalf("completion bash: exit %d\n%s", code, out)
 	}
 	code, out, _ = run(t, o, "completion", "zsh")
-	if code != ExitOK || !strings.Contains(out, "compdef _zatu zatu") {
+	if code != exitOK || !strings.Contains(out, "compdef _zatu zatu") {
 		t.Fatalf("completion zsh must register via compdef: exit %d\n%s", code, out)
 	}
 	code, out, _ = run(t, o, "completion", "fish")
-	if code != ExitOK || !strings.Contains(out, "complete -c zatu") {
+	if code != exitOK || !strings.Contains(out, "complete -c zatu") {
 		t.Fatalf("completion fish: exit %d\n%s", code, out)
 	}
-	if code, _, _ := run(t, o, "completion"); code != ExitUsage {
-		t.Fatalf("completion (no shell): want %d got %d", ExitUsage, code)
+	if code, _, _ := run(t, o, "completion"); code != exitUsage {
+		t.Fatalf("completion (no shell): want %d got %d", exitUsage, code)
 	}
-	if code, _, _ := run(t, o, "completion", "tcsh"); code != ExitUsage {
-		t.Fatalf("completion tcsh: want %d got %d", ExitUsage, code)
+	if code, _, _ := run(t, o, "completion", "tcsh"); code != exitUsage {
+		t.Fatalf("completion tcsh: want %d got %d", exitUsage, code)
 	}
 }

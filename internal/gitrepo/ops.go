@@ -143,7 +143,7 @@ func (r *Repo) CurrentBranch(ctx context.Context) (string, error) {
 }
 
 // MergeBase returns the merge-base commit of base and head — the point a
-// three-dot diff starts from. ErrUnrelated when the histories do not meet.
+// three-dot diff starts from. errUnrelated when the histories do not meet.
 func (r *Repo) MergeBase(ctx context.Context, base, head string) (string, error) {
 	if err := validateRevArg(base); err != nil {
 		return "", err
@@ -153,7 +153,7 @@ func (r *Repo) MergeBase(ctx context.Context, base, head string) (string, error)
 	}
 	res, err := r.run(ctx, nil, "merge-base", base, head)
 	if err != nil {
-		return "", ErrUnrelated
+		return "", errUnrelated
 	}
 	return strings.TrimSpace(res.stdout), nil
 }
@@ -297,7 +297,7 @@ type MergeCheck struct {
 // CheckMerge resolves base/head in one git invocation, finds the merge-base,
 // and asks merge-tree --write-tree whether a merge would be clean. Old gits
 // and shallow clones report MergeUnknown. ErrBadRef when either side is gone;
-// ErrUnrelated when no merge base exists.
+// errUnrelated when no merge base exists.
 func (r *Repo) CheckMerge(ctx context.Context, base, head string) (*MergeCheck, error) {
 	baseSHA, headSHA, err := r.RevParsePair(ctx, base, head)
 	if err != nil {

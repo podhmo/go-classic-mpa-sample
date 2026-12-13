@@ -29,7 +29,7 @@ func createDiscussion(t *testing.T, o Options, title, category string) int64 {
 	code, out, errOut := run(t, o, "discussion", "create",
 		"--title", title, "--category", category, "--body", "body of "+title)
 	var id int64
-	if code != ExitOK {
+	if code != exitOK {
 		t.Fatalf("discussion create: exit %d\n%s", code, errOut)
 	}
 	if _, err := fmt.Sscanf(out, "created discussion #%d", &id); err != nil || id == 0 {
@@ -44,7 +44,7 @@ func createDThread(t *testing.T, o Options, id int64, body string) int64 {
 	t.Helper()
 	code, out, _ := run(t, o, "discussion", "comment", "create", itoa(id), "--body", body)
 	var cid int64
-	if code != ExitOK {
+	if code != exitOK {
 		t.Fatalf("comment create: exit %d\n%s", code, out)
 	}
 	if _, err := fmt.Sscanf(out, "created thread #%d", &cid); err != nil || cid == 0 {
@@ -61,12 +61,12 @@ func TestDiscussionLifecycleLocal(t *testing.T) {
 	id := createDiscussion(t, o, "cli question", "qa")
 
 	code, out, _ := run(t, o, "discussion", "list", "--search", "cli question")
-	if code != ExitOK || !strings.Contains(out, "cli question") || !strings.Contains(out, "qa") {
+	if code != exitOK || !strings.Contains(out, "cli question") || !strings.Contains(out, "qa") {
 		t.Fatalf("list: exit %d\n%s", code, out)
 	}
 
 	code, out, _ = run(t, o, "discussion", "view", itoa(id))
-	if code != ExitOK || !strings.Contains(out, "title:\tcli question") ||
+	if code != exitOK || !strings.Contains(out, "title:\tcli question") ||
 		!strings.Contains(out, "category:\tQ&A (qa)") ||
 		!strings.Contains(out, "answered:\tno") {
 		t.Fatalf("view: exit %d\n%s", code, out)
@@ -75,17 +75,17 @@ func TestDiscussionLifecycleLocal(t *testing.T) {
 	cid := createDThread(t, o, id, "the answer")
 	code, out, _ = run(t, o, "discussion", "comment", "create", itoa(id),
 		"--thread", itoa(cid), "--body", "a reply")
-	if code != ExitOK || !strings.Contains(out, "created reply #") {
+	if code != exitOK || !strings.Contains(out, "created reply #") {
 		t.Fatalf("reply create: exit %d\n%s", code, out)
 	}
 
 	code, out, _ = run(t, o, "discussion", "view", itoa(id), "--comments")
-	if code != ExitOK || !strings.Contains(out, "the answer") || !strings.Contains(out, "a reply") {
+	if code != exitOK || !strings.Contains(out, "the answer") || !strings.Contains(out, "a reply") {
 		t.Fatalf("view --comments: exit %d\n%s", code, out)
 	}
 
 	code, out, _ = run(t, o, "discussion", "answer", itoa(id), "--thread", itoa(cid))
-	if code != ExitOK || !strings.Contains(out, "marked thread #") {
+	if code != exitOK || !strings.Contains(out, "marked thread #") {
 		t.Fatalf("answer: exit %d\n%s", code, out)
 	}
 	code, out, _ = run(t, o, "discussion", "view", itoa(id))
@@ -93,11 +93,11 @@ func TestDiscussionLifecycleLocal(t *testing.T) {
 		t.Fatalf("view after answer:\n%s", out)
 	}
 	code, out, _ = run(t, o, "discussion", "list", "--answered", "yes", "--search", "cli question")
-	if code != ExitOK || !strings.Contains(out, "cli question") {
+	if code != exitOK || !strings.Contains(out, "cli question") {
 		t.Fatalf("list --answered yes: exit %d\n%s", code, out)
 	}
 	code, out, _ = run(t, o, "discussion", "answer", itoa(id), "--thread", itoa(cid), "--unmark")
-	if code != ExitOK || !strings.Contains(out, "unmarked") {
+	if code != exitOK || !strings.Contains(out, "unmarked") {
 		t.Fatalf("unmark: exit %d\n%s", code, out)
 	}
 	code, out, _ = run(t, o, "discussion", "view", itoa(id))
@@ -119,7 +119,7 @@ func TestDiscussionViewMarkdown(t *testing.T) {
 	run(t, o, "discussion", "answer", itoa(id), "--thread", itoa(cid))
 
 	code, out, _ := run(t, o, "discussion", "view", itoa(id), "--markdown")
-	if code != ExitOK {
+	if code != exitOK {
 		t.Fatalf("view --markdown: exit %d", code)
 	}
 	for _, want := range []string{
@@ -132,12 +132,12 @@ func TestDiscussionViewMarkdown(t *testing.T) {
 	}
 
 	code, _, _ = run(t, o, "discussion", "view", itoa(id), "--markdown", "--template", "{{.title}}")
-	if code != ExitUsage {
-		t.Fatalf("--markdown --template: exit %d, want %d", code, ExitUsage)
+	if code != exitUsage {
+		t.Fatalf("--markdown --template: exit %d, want %d", code, exitUsage)
 	}
 	code, _, _ = run(t, o, "discussion", "view", itoa(id), "--markdown", "--comments")
-	if code != ExitUsage {
-		t.Fatalf("--markdown --comments: exit %d, want %d", code, ExitUsage)
+	if code != exitUsage {
+		t.Fatalf("--markdown --comments: exit %d, want %d", code, exitUsage)
 	}
 }
 
@@ -149,27 +149,27 @@ func TestDiscussionEditDeleteAndJSON(t *testing.T) {
 	id := createDiscussion(t, o, "to rename", "general")
 
 	code, _, _ := run(t, o, "discussion", "edit", itoa(id), "--title", "renamed", "--category", "ideas")
-	if code != ExitOK {
+	if code != exitOK {
 		t.Fatalf("edit: exit %d", code)
 	}
 	code, out, _ := run(t, o, "discussion", "view", itoa(id))
-	if code != ExitOK || !strings.Contains(out, "title:\trenamed") ||
+	if code != exitOK || !strings.Contains(out, "title:\trenamed") ||
 		!strings.Contains(out, "category:\tIdeas (ideas)") {
 		t.Fatalf("view after edit: exit %d\n%s", code, out)
 	}
 
 	code, out, _ = run(t, o, "discussion", "list", "--category", "ideas", "--json", "id,title,category")
-	if code != ExitOK || !strings.Contains(out, `"title": "renamed"`) || !strings.Contains(out, `"slug": "ideas"`) {
+	if code != exitOK || !strings.Contains(out, `"title": "renamed"`) || !strings.Contains(out, `"slug": "ideas"`) {
 		t.Fatalf("list --json: exit %d\n%s", code, out)
 	}
 
 	code, out, _ = run(t, o, "discussion", "delete", itoa(id))
-	if code != ExitOK || !strings.Contains(out, "deleted discussion #") {
+	if code != exitOK || !strings.Contains(out, "deleted discussion #") {
 		t.Fatalf("delete: exit %d\n%s", code, out)
 	}
 	code, _, _ = run(t, o, "discussion", "view", itoa(id))
-	if code != ExitError {
-		t.Fatalf("view after delete: exit %d, want %d", code, ExitError)
+	if code != exitError {
+		t.Fatalf("view after delete: exit %d, want %d", code, exitError)
 	}
 }
 
@@ -182,7 +182,7 @@ func TestDiscussionCategories(t *testing.T) {
 	o := localOptions(t, db)
 
 	code, out, _ := run(t, o, "discussion", "categories")
-	if code != ExitOK {
+	if code != exitOK {
 		t.Fatalf("categories: exit %d", code)
 	}
 	for _, want := range []string{"announcements", "general", "ideas", "qa"} {
@@ -196,7 +196,7 @@ func TestDiscussionCategories(t *testing.T) {
 	}
 
 	code, out, _ = run(t, o, "discussion", "categories", "--json", "name,slug")
-	if code != ExitOK || !strings.Contains(out, `"slug": "qa"`) || !strings.Contains(out, `"name": "Ideas"`) {
+	if code != exitOK || !strings.Contains(out, `"slug": "qa"`) || !strings.Contains(out, `"name": "Ideas"`) {
 		t.Fatalf("categories --json: exit %d\n%s", code, out)
 	}
 	if strings.Contains(out, `"description"`) {
@@ -204,7 +204,7 @@ func TestDiscussionCategories(t *testing.T) {
 	}
 
 	code, out, _ = run(t, o, "discussion", "categories", "--workspace", "nope")
-	if code != ExitOK || !strings.Contains(out, "qa") {
+	if code != exitOK || !strings.Contains(out, "qa") {
 		t.Fatalf("categories --workspace nope: exit %d\n%s", code, out)
 	}
 }
@@ -226,22 +226,22 @@ func TestDiscussionUsageAndErrors(t *testing.T) {
 		{"discussion", "create", "--title", "x", "--category", "qa", "-w"}, // -w without --server
 	} {
 		code, _, _ := run(t, o, args...)
-		if code != ExitUsage {
-			t.Fatalf("args %v: want exit %d, got %d", args, ExitUsage, code)
+		if code != exitUsage {
+			t.Fatalf("args %v: want exit %d, got %d", args, exitUsage, code)
 		}
 	}
 
 	code, _, errOut := run(t, o, "discussion", "create",
 		"--title", "x", "--category", "nope")
-	if code != ExitError || !strings.Contains(errOut, "qa") {
+	if code != exitError || !strings.Contains(errOut, "qa") {
 		t.Fatalf("unknown category: exit %d\n%s", code, errOut)
 	}
 
 	id := createDiscussion(t, o, "not qa", "general")
 	cid := createDThread(t, o, id, "c")
 	code, _, _ = run(t, o, "discussion", "answer", itoa(id), "--thread", itoa(cid))
-	if code != ExitError {
-		t.Fatalf("answer on open category: exit %d, want %d", code, ExitError)
+	if code != exitError {
+		t.Fatalf("answer on open category: exit %d, want %d", code, exitError)
 	}
 }
 
@@ -257,7 +257,7 @@ func TestDiscussionCommentModerationLocal(t *testing.T) {
 	var rid int64
 	code, out, _ := run(t, o, "discussion", "comment", "create", itoa(id),
 		"--thread", itoa(tid), "--body", "a reply")
-	if code != ExitOK {
+	if code != exitOK {
 		t.Fatalf("reply create: exit %d", code)
 	}
 	if _, err := fmt.Sscanf(out, "created reply #%d", &rid); err != nil || rid == 0 {
@@ -271,49 +271,49 @@ func TestDiscussionCommentModerationLocal(t *testing.T) {
 		{"discussion", "comment", "hide", itoa(id), "--thread", itoa(tid), "--reason", "bogus"},
 		{"discussion", "comment", "unhide", itoa(id), "--thread", itoa(tid), "--reason", "spam"},
 	} {
-		if code, _, _ := run(t, o, args...); code != ExitUsage {
-			t.Fatalf("args %v: want exit %d, got %d", args, ExitUsage, code)
+		if code, _, _ := run(t, o, args...); code != exitUsage {
+			t.Fatalf("args %v: want exit %d, got %d", args, exitUsage, code)
 		}
 	}
 
 	// Reply edit + hide + delete.
 	code, out, _ = run(t, o, "discussion", "comment", "edit", itoa(id),
 		"--thread", itoa(tid), "--comment", itoa(rid), "--body", "better reply")
-	if code != ExitOK || !strings.Contains(out, "updated reply #") {
+	if code != exitOK || !strings.Contains(out, "updated reply #") {
 		t.Fatalf("reply edit: exit %d\n%s", code, out)
 	}
 	code, out, _ = run(t, o, "discussion", "comment", "hide", itoa(id),
 		"--thread", itoa(tid), "--comment", itoa(rid), "--reason", "off-topic")
-	if code != ExitOK || !strings.Contains(out, "hidden reply #") {
+	if code != exitOK || !strings.Contains(out, "hidden reply #") {
 		t.Fatalf("reply hide: exit %d\n%s", code, out)
 	}
 	code, out, _ = run(t, o, "discussion", "view", itoa(id), "--comments")
-	if code != ExitOK || !strings.Contains(out, "[hidden: off-topic]") || !strings.Contains(out, "[edited]") {
+	if code != exitOK || !strings.Contains(out, "[hidden: off-topic]") || !strings.Contains(out, "[edited]") {
 		t.Fatalf("view after reply moderation:\n%s", out)
 	}
 	code, out, _ = run(t, o, "discussion", "comment", "delete", itoa(id),
 		"--thread", itoa(tid), "--comment", itoa(rid))
-	if code != ExitOK || !strings.Contains(out, "deleted reply #") {
+	if code != exitOK || !strings.Contains(out, "deleted reply #") {
 		t.Fatalf("reply delete: exit %d\n%s", code, out)
 	}
 
 	// Thread edit + hide + unhide + delete (no --comment → the thread).
 	code, out, _ = run(t, o, "discussion", "comment", "edit", itoa(id),
 		"--thread", itoa(tid), "--body", "edited opening")
-	if code != ExitOK || !strings.Contains(out, "updated thread #") {
+	if code != exitOK || !strings.Contains(out, "updated thread #") {
 		t.Fatalf("thread edit: exit %d\n%s", code, out)
 	}
 	code, out, _ = run(t, o, "discussion", "comment", "hide", itoa(id),
 		"--thread", itoa(tid), "--reason", "duplicate")
-	if code != ExitOK || !strings.Contains(out, "hidden thread #") {
+	if code != exitOK || !strings.Contains(out, "hidden thread #") {
 		t.Fatalf("thread hide: exit %d\n%s", code, out)
 	}
 	code, out, _ = run(t, o, "discussion", "comment", "unhide", itoa(id), "--thread", itoa(tid))
-	if code != ExitOK || !strings.Contains(out, "unhidden thread #") {
+	if code != exitOK || !strings.Contains(out, "unhidden thread #") {
 		t.Fatalf("thread unhide: exit %d\n%s", code, out)
 	}
 	code, out, _ = run(t, o, "discussion", "comment", "delete", itoa(id), "--thread", itoa(tid))
-	if code != ExitOK || !strings.Contains(out, "deleted thread #") {
+	if code != exitOK || !strings.Contains(out, "deleted thread #") {
 		t.Fatalf("thread delete: exit %d\n%s", code, out)
 	}
 }

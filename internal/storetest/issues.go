@@ -37,6 +37,8 @@ type IssueFixture struct {
 
 	// Declared simplifications. These are part of the fake's public test
 	// contract rather than silently tolerated drift.
+	//
+	//declscope:ignore overexported // the story-tagged web contract test declares this fake capability
 	FiltersIgnored         bool // list ignores filters/pagination (storyStore)
 	UpdatesPersist         bool // UpdateIssue writes the new values
 	MissingCommentNotFound bool // CreateComment on a missing issue is ErrNotFound

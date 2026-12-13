@@ -25,11 +25,11 @@ func completionCmd(ctx context.Context, o Options, args []string) error {
 	}
 	switch rest[0] {
 	case "bash":
-		fmt.Fprint(o.Stdout, completionBash)
+		fmt.Fprint(o.stdout, completionBash)
 	case "zsh":
-		fmt.Fprint(o.Stdout, completionZsh)
+		fmt.Fprint(o.stdout, completionZsh)
 	case "fish":
-		fmt.Fprint(o.Stdout, completionFish)
+		fmt.Fprint(o.stdout, completionFish)
 	default:
 		return usageError{msg: fmt.Sprintf("unknown shell %q (bash|zsh|fish)", rest[0])}
 	}

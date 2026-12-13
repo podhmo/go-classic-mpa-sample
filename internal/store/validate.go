@@ -13,8 +13,8 @@ import (
 const (
 	// MaxTitleRunes is the title length limit for issues and discussions.
 	MaxTitleRunes = 200
-	// MaxBodyRunes is the length limit for bodies and comments.
-	MaxBodyRunes = 10000
+	// maxBodyRunes is the length limit for bodies and comments.
+	maxBodyRunes = 10000
 )
 
 // FieldError is a single field's validation failure. Code is a stable
@@ -58,11 +58,11 @@ func ValidateIssueInput(in IssueInput) FieldErrors {
 	case utf8.RuneCountInString(in.Title) > MaxTitleRunes:
 		errs = FieldErrors{"title": tooLong(fmt.Sprintf("Title must be %d characters or fewer.", MaxTitleRunes), MaxTitleRunes)}
 	}
-	if utf8.RuneCountInString(in.Body) > MaxBodyRunes {
+	if utf8.RuneCountInString(in.Body) > maxBodyRunes {
 		if errs == nil {
 			errs = FieldErrors{}
 		}
-		errs["body"] = tooLong(fmt.Sprintf("Body must be %d characters or fewer.", MaxBodyRunes), MaxBodyRunes)
+		errs["body"] = tooLong(fmt.Sprintf("Body must be %d characters or fewer.", maxBodyRunes), maxBodyRunes)
 	}
 	return errs
 }
@@ -81,8 +81,8 @@ func ValidateDiscussionInput(in DiscussionInput) FieldErrors {
 	return errs
 }
 
-// MaxLabelNameRunes is the label name length limit.
-const MaxLabelNameRunes = 64
+// maxLabelNameRunes is the label name length limit.
+const maxLabelNameRunes = 64
 
 // labelColorRE is the color rule for labels — they render through the
 // --label-color CSS custom property, so only a 6-digit hex color is
@@ -95,8 +95,8 @@ func ValidateLabelInput(in LabelInput) FieldErrors {
 	switch {
 	case in.Name == "":
 		errs = FieldErrors{"name": required("Name is required.")}
-	case utf8.RuneCountInString(in.Name) > MaxLabelNameRunes:
-		errs = FieldErrors{"name": tooLong(fmt.Sprintf("Name must be %d characters or fewer.", MaxLabelNameRunes), MaxLabelNameRunes)}
+	case utf8.RuneCountInString(in.Name) > maxLabelNameRunes:
+		errs = FieldErrors{"name": tooLong(fmt.Sprintf("Name must be %d characters or fewer.", maxLabelNameRunes), maxLabelNameRunes)}
 	}
 	if !labelColorRE.MatchString(in.Color) {
 		if errs == nil {
@@ -127,11 +127,11 @@ func ValidateWorkspaceInput(in WorkspaceInput) FieldErrors {
 	case utf8.RuneCountInString(in.Name) > MaxTitleRunes:
 		errs = FieldErrors{"name": tooLong(fmt.Sprintf("Name must be %d characters or fewer.", MaxTitleRunes), MaxTitleRunes)}
 	}
-	if utf8.RuneCountInString(in.Description) > MaxBodyRunes {
+	if utf8.RuneCountInString(in.Description) > maxBodyRunes {
 		if errs == nil {
 			errs = FieldErrors{}
 		}
-		errs["description"] = tooLong(fmt.Sprintf("Description must be %d characters or fewer.", MaxBodyRunes), MaxBodyRunes)
+		errs["description"] = tooLong(fmt.Sprintf("Description must be %d characters or fewer.", maxBodyRunes), maxBodyRunes)
 	}
 	return errs
 }
@@ -142,8 +142,8 @@ func ValidateCommentBody(body string) FieldError {
 	switch {
 	case body == "":
 		return required("Body is required.")
-	case utf8.RuneCountInString(body) > MaxBodyRunes:
-		return tooLong(fmt.Sprintf("Comment must be %d characters or fewer.", MaxBodyRunes), MaxBodyRunes)
+	case utf8.RuneCountInString(body) > maxBodyRunes:
+		return tooLong(fmt.Sprintf("Comment must be %d characters or fewer.", maxBodyRunes), maxBodyRunes)
 	}
 	return FieldError{}
 }

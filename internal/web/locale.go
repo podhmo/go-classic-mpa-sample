@@ -487,7 +487,7 @@ var jsDictCache sync.Map
 // jsDictFor marshals the JS-layer strings for lang into the JSON blob the
 // <html data-i18n> attribute carries; /static/i18n.js parses it. The
 // catalogs are immutable, so the JSON form is shared per locale instead of
-// being marshaled for every render or Renderer construction.
+// being marshaled for every render or renderer construction.
 //
 //declscope:shared
 func jsDictFor(lang string) template.HTMLAttr {

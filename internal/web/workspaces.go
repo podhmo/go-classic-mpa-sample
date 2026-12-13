@@ -178,6 +178,8 @@ type workspaceFormPage struct {
 }
 
 // workspaceFormErrors carries per-field validation messages.
+//
+//declscope:shared
 type workspaceFormErrors struct {
 	Slug        string
 	Name        string
