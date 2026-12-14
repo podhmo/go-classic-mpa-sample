@@ -23,7 +23,7 @@ func userFromDTO(u *api.User) *store.User {
 	if u == nil {
 		return nil
 	}
-	return &store.User{ID: u.ID, Name: u.Name, CreatedVia: u.CreatedVia}
+	return &store.User{ID: u.ID, Name: u.Name, CreatedVia: u.CreatedVia, AvatarKey: u.AvatarKey}
 }
 
 func parseAPITime(s string) time.Time {

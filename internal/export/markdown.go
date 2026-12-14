@@ -32,7 +32,7 @@ func IssueMarkdown(i *store.Issue, comments []*store.Comment, wsSlug string) str
 	if len(comments) > 0 {
 		b.WriteString("\n## Comments\n")
 		for _, c := range comments {
-			fmt.Fprintf(&b, "\n### Comment by %s · %s%s\n", markdownAuthor(c.Author), markdownRFC3339(c.CreatedAt), markdownModerationSuffix(c.Moderation))
+			fmt.Fprintf(&b, "\n### %s · Comment · %s%s\n", markdownAuthor(c.Author), markdownRFC3339(c.CreatedAt), markdownModerationSuffix(c.Moderation))
 			writeMarkdownBody(&b, c.Body)
 		}
 	}
@@ -67,10 +67,10 @@ func DiscussionMarkdown(d *store.Discussion, threads []*store.DiscussionThread, 
 			if t.IsAnswer {
 				answer = " · answer"
 			}
-			fmt.Fprintf(&b, "\n### Thread by %s · %s%s%s\n", markdownAuthor(t.Author), markdownRFC3339(t.CreatedAt), answer, markdownModerationSuffix(t.Moderation))
+			fmt.Fprintf(&b, "\n### %s · Thread · %s%s%s\n", markdownAuthor(t.Author), markdownRFC3339(t.CreatedAt), answer, markdownModerationSuffix(t.Moderation))
 			writeMarkdownBody(&b, t.Body)
 			for _, c := range t.Comments {
-				fmt.Fprintf(&b, "\n#### Reply by %s · %s%s\n", markdownAuthor(c.Author), markdownRFC3339(c.CreatedAt), markdownModerationSuffix(c.Moderation))
+				fmt.Fprintf(&b, "\n#### %s · Reply · %s%s\n", markdownAuthor(c.Author), markdownRFC3339(c.CreatedAt), markdownModerationSuffix(c.Moderation))
 				writeMarkdownBody(&b, c.Body)
 			}
 		}

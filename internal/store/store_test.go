@@ -255,7 +255,7 @@ func TestMigrationFreshAndLegacyDB(t *testing.T) {
 	for _, q := range []string{
 		"SELECT workspace_id, author_id FROM issues LIMIT 0",
 		"SELECT author_id FROM comments LIMIT 0",
-		"SELECT id, created_via FROM users LIMIT 0",
+		"SELECT id, created_via, avatar_key FROM users LIMIT 0",
 		"SELECT id, expires_at FROM sessions LIMIT 0",
 		"SELECT id, user_id, created_at FROM api_tokens LIMIT 0",
 		"SELECT id, slug FROM workspaces LIMIT 0",

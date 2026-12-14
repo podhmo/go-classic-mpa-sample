@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/podhmo/go-classic-mpa-sample/internal/auth"
+	"github.com/podhmo/go-classic-mpa-sample/internal/avatar"
 
 	sqliteDriver "modernc.org/sqlite"
 	sqlite3 "modernc.org/sqlite/lib"
@@ -41,6 +42,7 @@ type User struct {
 	Name       string
 	CreatedAt  time.Time
 	CreatedVia string
+	AvatarKey  string
 }
 
 // CreateUser inserts a web-registered user with a pre-computed PHC
@@ -54,14 +56,27 @@ func (s *Store) CreateUser(ctx context.Context, name, passwordHash string) (int6
 // is the web-registration wrapper; local --as provisioning passes its own
 // provenance.
 func (s *Store) createUser(ctx context.Context, name, passwordHash, createdVia string) (int64, error) {
-	res, err := s.db.ExecContext(ctx,
-		"INSERT INTO users(name, password_hash, created_at, created_via) VALUES(?, ?, ?, ?)",
-		name, passwordHash, time.Now().UTC().Unix(), createdVia)
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+
+	counts, err := avatarUseCounts(ctx, tx)
+	if err != nil {
+		return 0, err
+	}
+	res, err := tx.ExecContext(ctx,
+		"INSERT INTO users(name, password_hash, created_at, created_via, avatar_key) VALUES(?, ?, ?, ?, ?)",
+		name, passwordHash, time.Now().UTC().Unix(), createdVia, avatar.Choose(counts))
 	if err != nil {
 		var sqliteErr *sqliteDriver.Error
 		if errors.As(err, &sqliteErr) && sqliteErr.Code() == sqlite3.SQLITE_CONSTRAINT_UNIQUE {
 			return 0, ErrDuplicateName
 		}
+		return 0, err
+	}
+	if err := tx.Commit(); err != nil {
 		return 0, err
 	}
 	return res.LastInsertId()
@@ -104,8 +119,8 @@ func (s *Store) UserByName(ctx context.Context, name string) (*User, error) {
 	var u User
 	var created int64
 	err := s.db.QueryRowContext(ctx,
-		"SELECT id, name, created_at, created_via FROM users WHERE name = ?", name).
-		Scan(&u.ID, &u.Name, &created, &u.CreatedVia)
+		"SELECT id, name, created_at, created_via, avatar_key FROM users WHERE name = ?", name).
+		Scan(&u.ID, &u.Name, &created, &u.CreatedVia, &u.AvatarKey)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -121,8 +136,8 @@ func (s *Store) UserByID(ctx context.Context, id int64) (*User, error) {
 	var u User
 	var created int64
 	err := s.db.QueryRowContext(ctx,
-		"SELECT id, name, created_at, created_via FROM users WHERE id = ?", id).
-		Scan(&u.ID, &u.Name, &created, &u.CreatedVia)
+		"SELECT id, name, created_at, created_via, avatar_key FROM users WHERE id = ?", id).
+		Scan(&u.ID, &u.Name, &created, &u.CreatedVia, &u.AvatarKey)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -140,8 +155,8 @@ func (s *Store) AuthenticateUser(ctx context.Context, name, password string) (*U
 	var hash string
 	var created int64
 	err := s.db.QueryRowContext(ctx,
-		"SELECT id, name, password_hash, created_at, created_via FROM users WHERE name = ?", name).
-		Scan(&u.ID, &u.Name, &hash, &created, &u.CreatedVia)
+		"SELECT id, name, password_hash, created_at, created_via, avatar_key FROM users WHERE name = ?", name).
+		Scan(&u.ID, &u.Name, &hash, &created, &u.CreatedVia, &u.AvatarKey)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrInvalidCredentials
 	}
@@ -183,10 +198,10 @@ func (s *Store) SessionUser(ctx context.Context, token string, ttl time.Duration
 	var u User
 	var userCreated, expiresAt int64
 	err := s.db.QueryRowContext(ctx,
-		`SELECT u.id, u.name, u.created_at, u.created_via, s.expires_at
+		`SELECT u.id, u.name, u.created_at, u.created_via, u.avatar_key, s.expires_at
 		 FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id = ?`,
 		tokenHash).
-		Scan(&u.ID, &u.Name, &userCreated, &u.CreatedVia, &expiresAt)
+		Scan(&u.ID, &u.Name, &userCreated, &u.CreatedVia, &u.AvatarKey, &expiresAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -251,10 +266,10 @@ func (s *Store) APITokenUser(ctx context.Context, token string) (*User, error) {
 	var u User
 	var created int64
 	err := s.db.QueryRowContext(ctx,
-		`SELECT u.id, u.name, u.created_at, u.created_via
+		`SELECT u.id, u.name, u.created_at, u.created_via, u.avatar_key
 		 FROM api_tokens t JOIN users u ON u.id = t.user_id WHERE t.id = ?`,
 		auth.HashToken(token)).
-		Scan(&u.ID, &u.Name, &created, &u.CreatedVia)
+		Scan(&u.ID, &u.Name, &created, &u.CreatedVia, &u.AvatarKey)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -286,7 +301,7 @@ type APIToken struct {
 // owning user — the management view behind `issues auth token list`.
 func (s *Store) ListAPITokens(ctx context.Context) ([]*APIToken, error) {
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT t.id, t.created_at, u.id, u.name, u.created_at, u.created_via
+		`SELECT t.id, t.created_at, u.id, u.name, u.created_at, u.created_via, u.avatar_key
 		 FROM api_tokens t JOIN users u ON u.id = t.user_id
 		 ORDER BY t.created_at DESC, t.id DESC`)
 	if err != nil {
@@ -300,7 +315,7 @@ func (s *Store) ListAPITokens(ctx context.Context) ([]*APIToken, error) {
 		var created int64
 		var u User
 		var ucreated int64
-		if err := rows.Scan(&t.ID, &created, &u.ID, &u.Name, &ucreated, &u.CreatedVia); err != nil {
+		if err := rows.Scan(&t.ID, &created, &u.ID, &u.Name, &ucreated, &u.CreatedVia, &u.AvatarKey); err != nil {
 			return nil, err
 		}
 		t.CreatedAt = time.Unix(created, 0).UTC()

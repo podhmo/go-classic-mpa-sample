@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/podhmo/go-classic-mpa-sample/internal/auth"
+	"github.com/podhmo/go-classic-mpa-sample/internal/avatar"
 )
 
 type seedComment struct {
@@ -161,12 +162,21 @@ func (s *Store) SeedDemoData(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx,
-		`INSERT INTO users(name, password_hash, created_at, created_via)
-			SELECT 'demo', ?, ?, ?
-			WHERE NOT EXISTS (SELECT 1 FROM users WHERE name = 'demo')`,
-		demoHash, time.Now().UTC().Unix(), userCreatedViaSeed); err != nil {
+	var demoExists int
+	if err := tx.QueryRowContext(ctx,
+		"SELECT COUNT(*) FROM users WHERE name = 'demo'").Scan(&demoExists); err != nil {
 		return err
+	}
+	if demoExists == 0 {
+		counts, err := avatarUseCounts(ctx, tx)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx,
+			"INSERT INTO users(name, password_hash, created_at, created_via, avatar_key) VALUES('demo', ?, ?, ?, ?)",
+			demoHash, time.Now().UTC().Unix(), userCreatedViaSeed, avatar.Choose(counts)); err != nil {
+			return err
+		}
 	}
 
 	return tx.Commit()

@@ -144,12 +144,15 @@ func TestLocalAsAttributesWrites(t *testing.T) {
 		t.Fatalf("issue create output: %q", out)
 	}
 	code, out, _ = run(t, o, "issue", "view", "1")
-	if code != exitOK || !strings.Contains(out, "author:\tagent-a") {
+	if code != exitOK || !strings.Contains(out, "agent-a") {
 		t.Fatalf("issue view missing agent-a author: exit %d\n%s", code, out)
 	}
 	code, out, _ = run(t, o, "issue", "view", "1", "--json", "author")
 	if code != exitOK || !strings.Contains(out, `"created_via"`) || !strings.Contains(out, `"local-as"`) {
 		t.Fatalf("issue view --json author missing local-as provenance: exit %d\n%s", code, out)
+	}
+	if !strings.Contains(out, `"avatar_key"`) || !strings.Contains(out, `"name": "agent-a"`) {
+		t.Fatalf("issue view --json author should expose avatar_key without decorating name: exit %d\n%s", code, out)
 	}
 
 	code, _, errOut = run(t, o, "comment", "create", "1", "--body", "from another agent", "--as", "agent-b")

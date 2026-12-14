@@ -131,7 +131,7 @@ func (s *Store) ListIssues(ctx context.Context, wsID int64, f ListFilter) ([]*Is
 	page, perPage := normalizePage(f.Page, f.PerPage)
 
 	q := `SELECT i.id, i.workspace_id, i.title, i.body, i.status, i.created_at, i.updated_at, i.version,
-		u.id, u.name, u.created_at, u.created_via
+		u.id, u.name, u.created_at, u.created_via, u.avatar_key
 		FROM issues i LEFT JOIN users u ON u.id = i.author_id` + where +
 		" ORDER BY i.created_at " + dir + ", i.id " + dir + " LIMIT ? OFFSET ?"
 	rows, err := s.db.QueryContext(ctx, q, append(args, perPage, int64(page-1)*int64(perPage))...)
@@ -165,7 +165,7 @@ func (s *Store) ListIssues(ctx context.Context, wsID int64, f ListFilter) ([]*Is
 func (s *Store) GetIssue(ctx context.Context, id int64) (*Issue, error) {
 	i, err := scanIssue(s.db.QueryRowContext(ctx,
 		`SELECT i.id, i.workspace_id, i.title, i.body, i.status, i.created_at, i.updated_at, i.version,
-			u.id, u.name, u.created_at, u.created_via
+			u.id, u.name, u.created_at, u.created_via, u.avatar_key
 			FROM issues i LEFT JOIN users u ON u.id = i.author_id WHERE i.id = ?`, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
@@ -184,7 +184,7 @@ func (s *Store) GetIssue(ctx context.Context, id int64) (*Issue, error) {
 func (s *Store) GetIssueInWorkspace(ctx context.Context, wsID, id int64) (*Issue, error) {
 	i, err := scanIssue(s.db.QueryRowContext(ctx,
 		`SELECT i.id, i.workspace_id, i.title, i.body, i.status, i.created_at, i.updated_at, i.version,
-			u.id, u.name, u.created_at, u.created_via
+			u.id, u.name, u.created_at, u.created_via, u.avatar_key
 			FROM issues i LEFT JOIN users u ON u.id = i.author_id
 			WHERE i.id = ? AND i.workspace_id = ?`, id, wsID))
 	if errors.Is(err, sql.ErrNoRows) {
@@ -387,7 +387,7 @@ func (s *Store) ListComments(ctx context.Context, issueID int64) ([]*Comment, er
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT c.id, c.issue_id, c.body, c.created_at, c.version,
 			c.edited_at, c.hidden_at, c.hidden_reason,
-			u.id, u.name, u.created_at, u.created_via
+			u.id, u.name, u.created_at, u.created_via, u.avatar_key
 			FROM comments c LEFT JOIN users u ON u.id = c.author_id
 			WHERE c.issue_id = ? ORDER BY c.created_at ASC, c.id ASC`,
 		issueID)
@@ -412,7 +412,7 @@ func (s *Store) GetComment(ctx context.Context, issueID, commentID int64) (*Comm
 	c, err := scanComment(s.db.QueryRowContext(ctx,
 		`SELECT c.id, c.issue_id, c.body, c.created_at, c.version,
 			c.edited_at, c.hidden_at, c.hidden_reason,
-			u.id, u.name, u.created_at, u.created_via
+			u.id, u.name, u.created_at, u.created_via, u.avatar_key
 			FROM comments c LEFT JOIN users u ON u.id = c.author_id
 			WHERE c.issue_id = ? AND c.id = ?`, issueID, commentID))
 	if errors.Is(err, sql.ErrNoRows) {
@@ -529,12 +529,13 @@ func scanIssue(s rowScanner) (*Issue, error) {
 	var aname sql.NullString
 	var acreated sql.NullInt64
 	var acreatedVia sql.NullString
-	if err := s.Scan(&i.ID, &i.WorkspaceID, &i.Title, &i.Body, &i.Status, &c, &u, &i.Version, &aid, &aname, &acreated, &acreatedVia); err != nil {
+	var aavatar sql.NullString
+	if err := s.Scan(&i.ID, &i.WorkspaceID, &i.Title, &i.Body, &i.Status, &c, &u, &i.Version, &aid, &aname, &acreated, &acreatedVia, &aavatar); err != nil {
 		return nil, err
 	}
 	i.CreatedAt = time.Unix(c, 0).UTC()
 	i.UpdatedAt = time.Unix(u, 0).UTC()
-	i.Author = scanAuthor(aid, aname, acreated, acreatedVia)
+	i.Author = scanAuthor(aid, aname, acreated, acreatedVia, aavatar)
 	return &i, nil
 }
 
@@ -547,11 +548,12 @@ func scanComment(s rowScanner) (*Comment, error) {
 	var aname sql.NullString
 	var acreated sql.NullInt64
 	var acreatedVia sql.NullString
-	if err := s.Scan(&c.ID, &c.IssueID, &c.Body, &ts, &c.Version, &ed, &hid, &reason, &aid, &aname, &acreated, &acreatedVia); err != nil {
+	var aavatar sql.NullString
+	if err := s.Scan(&c.ID, &c.IssueID, &c.Body, &ts, &c.Version, &ed, &hid, &reason, &aid, &aname, &acreated, &acreatedVia, &aavatar); err != nil {
 		return nil, err
 	}
 	c.CreatedAt = time.Unix(ts, 0).UTC()
 	c.Moderation = scanModeration(ed, hid, reason)
-	c.Author = scanAuthor(aid, aname, acreated, acreatedVia)
+	c.Author = scanAuthor(aid, aname, acreated, acreatedVia, aavatar)
 	return &c, nil
 }

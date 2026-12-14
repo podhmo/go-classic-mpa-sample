@@ -12,13 +12,14 @@ type User struct {
 	ID         int64  `json:"id"`
 	Name       string `json:"name"`
 	CreatedVia string `json:"created_via"`
+	AvatarKey  string `json:"avatar_key"`
 }
 
 func userDTO(u *store.User) *User {
 	if u == nil {
 		return nil
 	}
-	return &User{ID: u.ID, Name: u.Name, CreatedVia: u.CreatedVia}
+	return &User{ID: u.ID, Name: u.Name, CreatedVia: u.CreatedVia, AvatarKey: u.AvatarKey}
 }
 
 func fmtTime(t time.Time) string { return t.Format(time.RFC3339) }

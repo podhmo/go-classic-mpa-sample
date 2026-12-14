@@ -142,7 +142,7 @@ func TestDiscussionMarkdown(t *testing.T) {
 	}
 	for _, want := range []string{
 		"# how?\n", "- **Answered**: yes\n", "details",
-		"## Threads", "· answer\n", "try this", "#### Reply by", "it worked",
+		"## Threads", "· answer\n", "try this", "· Reply ·", "it worked",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("markdown missing %q:\n%s", want, body)

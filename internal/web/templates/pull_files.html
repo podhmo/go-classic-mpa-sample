@@ -81,7 +81,7 @@
     {{range .Comments}}
     <div class="card comment{{if .Hidden}} comment-hidden{{end}}" id="comment-{{.ID}}">
       <header class="comment-meta">
-        <span class="comment-author">{{authorName .Author}}</span>
+        <span class="comment-author">{{authorHTML .Author}}</span>
         <span class="review-anchor"><code>{{OnAnchor (printf "%s:L%d" .Path .Line)}}</code>{{if eq .Side "left"}} {{SideLeft}}{{end}}</span>
         <a class="comment-permalink" href="/pulls/{{.PRID}}#comment-{{.ID}}"><time datetime="{{.CreatedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{fmtTime .CreatedAt}}</time></a>
         {{if .Edited}}· <span class="comment-edited">{{Edited}}</span>{{end}}

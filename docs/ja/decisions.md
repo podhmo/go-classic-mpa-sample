@@ -1053,3 +1053,9 @@ go-spa-sample#23 で修正された SPA 側の comment mutation regression を M
 - **暗黙 provision されたユーザーはパスワードログインできない**: 作成時にランダムなパスワードを生成してハッシュだけを保存し、平文は破棄する。`users.password_hash` は NOT NULL のまま維持しつつ、推測可能な固定パスワードや malformed hash を入れない。
 - **backend open 時に1回 provision する**: `ZATUDAN_AS` を shell に設定する運用では read/write どちらが最初でも同じ user row を作る。作成は DB ごとに1回だけで、case-insensitive unique index に従って既存行へ収束する。
 - **remote mode とは併用しない**: remote では Bearer token のユーザーが author になるため、`--as` との組み合わせは usage error にする。local write 側は command が従来渡していた anonymous の authorID を、backend factory が返す narrow interface decorator で置き換える。個々の create command へ同じ分岐を散らさないため。
+
+## 投稿者の動物アバターを永続化する（2026-12-14、issue #210）
+
+- **ユーザー名の hash ではなく作成時抽選を保存する**: hash だと絵文字の総数を増やしたとき既存ユーザーの見た目が変わり、同一 DB 内で衝突も制御できない。`users.avatar_key` に catalog key を保存し、絵文字と色調はアプリケーション側の固定 catalog から解決する。ユーザーによる選択・変更 UI は持たない。
+- **使用数の少ない動物から同一トランザクションで抽選する**: 未使用の動物を優先し、全種類を使い切った後は最少使用数の同率集合から `math/rand/v2` で選ぶ。集計と `INSERT` を同じ immediate transaction に入れ、同時作成でも順序づけられた抽選結果にする。既存ユーザーは migration で id 順に backfill し、既に key を持つ行は上書きしない。
+- **表示面では key ではなく絵文字を使う**: HTML は名前の左に `aria-hidden` の絵文字を置き、名前部分だけを淡い tone 色にする。Markdown/CLI には Unicode 絵文字を直接出し、JSON では `name` を装飾せず独立した `avatar_key` だけを返す。匿名投稿、key が空、未知 key のいずれでも従来どおり素の名前表示へ落とす。

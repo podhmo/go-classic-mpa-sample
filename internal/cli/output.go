@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/podhmo/go-classic-mpa-sample/internal/api"
+	"github.com/podhmo/go-classic-mpa-sample/internal/avatar"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 )
 
@@ -31,6 +32,9 @@ func fmtTimeShort(t time.Time) string {
 func authorName(u *store.User) string {
 	if u == nil {
 		return "anonymous"
+	}
+	if entry, ok := avatar.Lookup(u.AvatarKey); ok {
+		return entry.Emoji + " " + u.Name
 	}
 	return u.Name
 }
@@ -188,7 +192,7 @@ func userView(u *store.User) *api.User {
 	if u == nil {
 		return nil
 	}
-	return &api.User{ID: u.ID, Name: u.Name, CreatedVia: u.CreatedVia}
+	return &api.User{ID: u.ID, Name: u.Name, CreatedVia: u.CreatedVia, AvatarKey: u.AvatarKey}
 }
 
 // apiTokenViews is the --json shape of `auth token list`. The id is the

@@ -162,7 +162,7 @@ func TestDiscussionMarkdownEndpoint(t *testing.T) {
 	}
 	for _, want := range []string{
 		"# How does triage work?\n", "- **Category**: Q&A\n", "- **Answered**: yes\n",
-		"qa body", "## Threads", "· answer\n", "the fix", "#### Reply by", "it worked",
+		"qa body", "## Threads", "· answer\n", "the fix", "· Reply ·", "it worked",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("markdown missing %q:\n%s", want, body)

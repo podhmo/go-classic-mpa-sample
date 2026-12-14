@@ -26,6 +26,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/podhmo/go-classic-mpa-sample/internal/avatar"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 )
 
@@ -55,8 +56,9 @@ func messagesFor(lang string) *messages {
 // template function named after the field ({{AppName}}, {{IssuesTitle}},
 // {{IssuesCount args...}}). Values are printf format strings: args are only
 // applied when the template passes them, so literal text needs no escaping.
-// Fields ending in HTML return template.HTML with every arg escaped — the
-// message itself is trusted markup, user data is not.
+// Fields ending in HTML return template.HTML: string args are escaped,
+// while typed template.HTML args are already trusted markup. The message
+// itself is trusted markup, user data is not.
 //
 //declscope:shared
 func messageFuncs(funcs template.FuncMap, lang string) {
@@ -101,6 +103,7 @@ func messageFuncs(funcs template.FuncMap, lang string) {
 	// cloning the shared map.
 	funcs["fmtTime"] = func(t time.Time) string { return fmtTimeFor(lang, t) }
 	funcs["authorName"] = func(u *store.User) string { return authorNameFor(lang, u) }
+	funcs["authorHTML"] = func(u *store.User) template.HTML { return authorHTMLFor(lang, u) }
 	funcs["hideReasonLabel"] = func(code string) string { return hideReasonLabelFor(lang, code) }
 	funcs["noun"] = func(key string) string { return nounFor(lang, key) }
 	funcs["nounTitle"] = func(key string) string { return nounTitleFor(lang, key) }
@@ -126,6 +129,21 @@ func authorNameFor(lang string, u *store.User) string {
 		return messagesFor(lang).Anonymous
 	}
 	return u.Name
+}
+
+// authorHTMLFor renders the author with their persistent animal avatar.
+// The emoji is decorative because the adjacent name is the accessible text;
+// unknown keys deliberately degrade to the plain escaped name.
+func authorHTMLFor(lang string, u *store.User) template.HTML {
+	name := template.HTMLEscapeString(authorNameFor(lang, u))
+	if u == nil {
+		return template.HTML(name)
+	}
+	entry, ok := avatar.Lookup(u.AvatarKey)
+	if !ok {
+		return template.HTML(name)
+	}
+	return template.HTML(`<span class="post-author tone-` + entry.Tone + `"><span aria-hidden="true">` + entry.Emoji + `</span><span>` + name + `</span></span>`)
 }
 
 // hideReasonLabelFor renders a moderation hide-reason code (stored

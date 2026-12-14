@@ -74,7 +74,7 @@ func TestDiscussionLifecycleLocal(t *testing.T) {
 	code, out, _ = run(t, o, "discussion", "view", itoa(id))
 	if code != exitOK || !strings.Contains(out, "title:\tcli question") ||
 		!strings.Contains(out, "category:\tQ&A (qa)") ||
-		!strings.Contains(out, "author:\tagent-a") ||
+		!strings.Contains(out, "agent-a") ||
 		!strings.Contains(out, "answered:\tno") {
 		t.Fatalf("view: exit %d\n%s", code, out)
 	}
@@ -131,7 +131,7 @@ func TestDiscussionViewMarkdown(t *testing.T) {
 	}
 	for _, want := range []string{
 		"# cli question\n", "- **Category**: Q&A\n", "- **Answered**: yes\n",
-		"## Threads", "· answer\n", "the answer", "#### Reply by", "a reply",
+		"## Threads", "· answer\n", "the answer", "· Reply ·", "a reply",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("--markdown missing %q:\n%s", want, out)

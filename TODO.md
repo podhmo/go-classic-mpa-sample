@@ -12,6 +12,7 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
 
 ## To Be Implemented
 
+- [x] **投稿者の動物アイコン**: ユーザー作成時に動物の絵文字を衝突少なめで割り当てて永続化し、HTML/Markdown/CLI で同じ識別子を表示する。対象は [issue #210](https://github.com/podhmo/go-classic-mpa-sample/issues/210)。
 - [x] **ローカルモードの author 表示名指定**: `zatu` local mode に `--as` / `ZATUDAN_AS` を追加し、共有 DB への issue/discussion/comment/PR 書き込みを anonymous ではなく表示名つきで記録する。作成経路は `users.created_via` に記録する。対象は [issue #208](https://github.com/podhmo/go-classic-mpa-sample/issues/208)。
 - [x] **declscope による Go 構造整理**: `docs/sketch/ja/declscope-rearchitecture.md` に沿って flat package の所有権境界を整理する。対象は [issue #183](https://github.com/podhmo/go-classic-mpa-sample/issues/183)。全件 `-fix` や機械的な prefix rename はせず、小さな package から file 位置・symbol 名・shared 注釈を調整する。
   - [x] **declscope 第一回: export/store/gitrepo/client**: markdown format helper、SQL/transaction 基盤、git 実行/validation/cache、DTO 変換 helper の所有権を整理し、対象 package の production boundary を 0 にする。

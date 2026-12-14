@@ -33,7 +33,7 @@ func TestPullRequestMarkdown(t *testing.T) {
 	})
 	for _, want := range []string{
 		"# add b", "**Pull request**: #7", "**Status**: open",
-		"### Comment by @bob", "### Review comment on `b.txt:L3`",
+		"@bob · Comment ·", "@carol · Review comment on `b.txt:L3`",
 		"```\ntwo\nthree\nfour\n```",
 		"`abc123456789` add b — alice",
 	} {

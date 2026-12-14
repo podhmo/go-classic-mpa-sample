@@ -13,10 +13,10 @@ func TestIssueMarkdown(t *testing.T) {
 		ID: 3, Title: "Layout broken\non mobile", Body: "Steps:\n\n1. open\n2. look",
 		Status: store.StatusOpen, CreatedAt: at, UpdatedAt: at.Add(time.Hour),
 		Labels: []store.Label{{Name: "Bug"}, {Name: "Feature"}},
-		Author: &store.User{Name: "alice"},
+		Author: &store.User{Name: "alice", AvatarKey: "owl"},
 	}
 	comments := []*store.Comment{
-		{ID: 1, Body: "confirmed", CreatedAt: at.Add(2 * time.Hour), Author: &store.User{Name: "bob"}},
+		{ID: 1, Body: "confirmed", CreatedAt: at.Add(2 * time.Hour), Author: &store.User{Name: "bob", AvatarKey: "frog"}},
 		{ID: 2, Body: "no repro", CreatedAt: at.Add(3 * time.Hour)},
 	}
 	got := IssueMarkdown(i, comments, "default")
@@ -25,7 +25,7 @@ func TestIssueMarkdown(t *testing.T) {
 - **Issue**: #3
 - **Workspace**: default
 - **Status**: open
-- **Author**: @alice
+- **Author**: 🦉 @alice
 - **Labels**: Bug, Feature
 - **Created**: 2026-11-18T10:00:00Z
 - **Updated**: 2026-11-18T11:00:00Z
@@ -37,11 +37,11 @@ Steps:
 
 ## Comments
 
-### Comment by @bob · 2026-11-18T12:00:00Z
+### 🐸 @bob · Comment · 2026-11-18T12:00:00Z
 
 confirmed
 
-### Comment by anonymous · 2026-11-18T13:00:00Z
+### anonymous · Comment · 2026-11-18T13:00:00Z
 
 no repro
 `
@@ -74,13 +74,13 @@ func TestDiscussionMarkdown(t *testing.T) {
 		Category:  store.DiscussionCategory{Name: "Q&A", Format: store.CategoryFormatQA},
 		Answered:  true,
 		CreatedAt: at, UpdatedAt: at.Add(time.Hour),
-		Author: &store.User{Name: "alice"},
+		Author: &store.User{Name: "alice", AvatarKey: "owl"},
 	}
 	threads := []*store.DiscussionThread{
 		{ID: 1, Body: "try Y", IsAnswer: true, CreatedAt: at.Add(time.Hour),
-			Author: &store.User{Name: "bob"},
+			Author: &store.User{Name: "bob", AvatarKey: "frog"},
 			Comments: []*store.DiscussionComment{
-				{ID: 9, Body: "worked!", CreatedAt: at.Add(2 * time.Hour), Author: &store.User{Name: "alice"}},
+				{ID: 9, Body: "worked!", CreatedAt: at.Add(2 * time.Hour), Author: &store.User{Name: "alice", AvatarKey: "owl"}},
 			}},
 		{ID: 2, Body: "or Z", CreatedAt: at.Add(3 * time.Hour)},
 	}
@@ -90,7 +90,7 @@ func TestDiscussionMarkdown(t *testing.T) {
 - **Discussion**: #2
 - **Workspace**: default
 - **Category**: Q&A
-- **Author**: @alice
+- **Author**: 🦉 @alice
 - **Answered**: yes
 - **Created**: 2026-11-18T10:00:00Z
 - **Updated**: 2026-11-18T11:00:00Z
@@ -99,15 +99,15 @@ context
 
 ## Threads
 
-### Thread by @bob · 2026-11-18T11:00:00Z · answer
+### 🐸 @bob · Thread · 2026-11-18T11:00:00Z · answer
 
 try Y
 
-#### Reply by @alice · 2026-11-18T12:00:00Z
+#### 🦉 @alice · Reply · 2026-11-18T12:00:00Z
 
 worked!
 
-### Thread by anonymous · 2026-11-18T13:00:00Z
+### anonymous · Thread · 2026-11-18T13:00:00Z
 
 or Z
 `

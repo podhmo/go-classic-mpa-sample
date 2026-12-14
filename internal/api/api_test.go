@@ -11,6 +11,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"testing"
+
+	"github.com/podhmo/go-classic-mpa-sample/internal/avatar"
 )
 
 func TestAuthRequired(t *testing.T) {
@@ -154,6 +156,10 @@ func TestPerUserTokenActor(t *testing.T) {
 	author, _ := issue["author"].(map[string]any)
 	if author["name"] != "erin" || author["created_via"] != "web" {
 		t.Errorf("user-token issue author = %v, want erin/web", author)
+	}
+	key, _ := author["avatar_key"].(string)
+	if _, ok := avatar.Lookup(key); !ok {
+		t.Errorf("user-token issue author avatar_key = %q, want a catalog key", key)
 	}
 
 	// Unknown and revoked tokens are 401, and revoking takes effect at

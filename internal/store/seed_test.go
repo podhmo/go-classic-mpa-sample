@@ -72,6 +72,10 @@ func TestSeedDemoData(t *testing.T) {
 	if demo.CreatedVia != userCreatedViaSeed {
 		t.Fatalf("demo created_via = %q, want %q", demo.CreatedVia, userCreatedViaSeed)
 	}
+	if demo.AvatarKey == "" {
+		t.Fatal("demo avatar_key is empty")
+	}
+	demoAvatar := demo.AvatarKey
 
 	cats, err := s.ListDiscussionCategories(ctx)
 	if err != nil {
@@ -104,6 +108,13 @@ func TestSeedDemoData(t *testing.T) {
 
 	if err := s.SeedDemoData(ctx); err != nil {
 		t.Fatalf("second SeedDemoData: %v", err)
+	}
+	demoAfter, err := s.AuthenticateUser(ctx, "demo", "demo")
+	if err != nil {
+		t.Fatalf("demo login after second seed: %v", err)
+	}
+	if demoAfter.AvatarKey != demoAvatar {
+		t.Fatalf("demo avatar changed after re-seed: %q -> %q", demoAvatar, demoAfter.AvatarKey)
 	}
 	_, total2, err := s.ListIssues(ctx, 1, ListFilter{Status: "all", PerPage: 100})
 	if err != nil {

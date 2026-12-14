@@ -65,6 +65,26 @@
     --danger-bg-dark: #2d1214;
     --warn-light: #9a6700;
     --warn-dark: #d29922;
+    --author-orange-light: #9a4e00;
+    --author-orange-dark: #e8a13c;
+    --author-sky-light: #0550ae;
+    --author-sky-dark: #54aeff;
+    --author-green-light: #1a7f37;
+    --author-green-dark: #3fb950;
+    --author-rose-light: #a40e4f;
+    --author-rose-dark: #f778ba;
+    --author-gold-light: #7a4d00;
+    --author-gold-dark: #e3b341;
+    --author-blue-light: #0550ae;
+    --author-blue-dark: #58a6ff;
+    --author-sand-light: #6e4e13;
+    --author-sand-dark: #c9a66b;
+    --author-purple-light: #6639ba;
+    --author-purple-dark: #ab7df8;
+    --author-silver-light: #57606a;
+    --author-silver-dark: #b1bac4;
+    --author-teal-light: #0f6f75;
+    --author-teal-dark: #39c5cf;
     --label-border-light: rgb(0 0 0 / 0.08);
     --label-border-dark: rgb(255 255 255 / 0.12);
 
@@ -90,6 +110,16 @@
     --danger-emphasis: var(--danger-emphasis-light);
     --danger-bg: var(--danger-bg-light);
     --warn: var(--warn-light);
+    --author-orange: var(--author-orange-light);
+    --author-sky: var(--author-sky-light);
+    --author-green: var(--author-green-light);
+    --author-rose: var(--author-rose-light);
+    --author-gold: var(--author-gold-light);
+    --author-blue: var(--author-blue-light);
+    --author-sand: var(--author-sand-light);
+    --author-purple: var(--author-purple-light);
+    --author-silver: var(--author-silver-light);
+    --author-teal: var(--author-teal-light);
     --label-border: var(--label-border-light);
 
     --radius: 6px;
@@ -126,6 +156,16 @@
       --danger-emphasis: light-dark(var(--danger-emphasis-light), var(--danger-emphasis-dark));
       --danger-bg: light-dark(var(--danger-bg-light), var(--danger-bg-dark));
       --warn: light-dark(var(--warn-light), var(--warn-dark));
+      --author-orange: light-dark(var(--author-orange-light), var(--author-orange-dark));
+      --author-sky: light-dark(var(--author-sky-light), var(--author-sky-dark));
+      --author-green: light-dark(var(--author-green-light), var(--author-green-dark));
+      --author-rose: light-dark(var(--author-rose-light), var(--author-rose-dark));
+      --author-gold: light-dark(var(--author-gold-light), var(--author-gold-dark));
+      --author-blue: light-dark(var(--author-blue-light), var(--author-blue-dark));
+      --author-sand: light-dark(var(--author-sand-light), var(--author-sand-dark));
+      --author-purple: light-dark(var(--author-purple-light), var(--author-purple-dark));
+      --author-silver: light-dark(var(--author-silver-light), var(--author-silver-dark));
+      --author-teal: light-dark(var(--author-teal-light), var(--author-teal-dark));
       --label-border: light-dark(var(--label-border-light), var(--label-border-dark));
     }
   }
@@ -1106,6 +1146,28 @@
     font-size: 0.85rem;
     color: var(--text-muted);
   }
+
+  .post-author {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35em;
+  }
+
+  .post-author > [aria-hidden] {
+    font-size: 1.15em;
+    line-height: 1;
+  }
+
+  .tone-orange { color: var(--author-orange); }
+  .tone-sky { color: var(--author-sky); }
+  .tone-green { color: var(--author-green); }
+  .tone-rose { color: var(--author-rose); }
+  .tone-gold { color: var(--author-gold); }
+  .tone-blue { color: var(--author-blue); }
+  .tone-sand { color: var(--author-sand); }
+  .tone-purple { color: var(--author-purple); }
+  .tone-silver { color: var(--author-silver); }
+  .tone-teal { color: var(--author-teal); }
 
   .issue-body {
     overflow-wrap: anywhere;

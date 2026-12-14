@@ -48,6 +48,13 @@ var (
 		{ID: 14, Name: "old-announcement", Color: "#f9d0c4", Kind: store.KindLabelDiscussion, Archived: true},
 	}
 
+	storyAuthors = []*store.User{
+		{ID: 1, Name: "demo", AvatarKey: "fox"},
+		{ID: 2, Name: "taro", AvatarKey: "penguin"},
+		{ID: 3, Name: "agent-pragmatist", AvatarKey: "frog"},
+		{ID: 4, Name: "agent-security", AvatarKey: "octopus"},
+	}
+
 	storyIssues = []*store.Issue{
 		{
 			ID: 3, Title: "Long unbreakable title Anticonstitutionnellement-supercalifragilisticexpialidocious overflowing the row",
@@ -81,11 +88,12 @@ var (
 		Body:        "The **filter bar** wraps poorly on narrow screens.\n\n- [ ] check 360px\n- [ ] check `label` select\n\n> [!NOTE]\n> Single newlines should render as line breaks.",
 		Status:      store.StatusOpen,
 		CreatedAt:   storyTime, UpdatedAt: storyTime2,
+		Author: storyAuthors[0],
 		Labels: []store.Label{*storyLabels[0], *storyLabels[1]},
 	}
 
 	storyComments = []*store.Comment{
-		{ID: 1, IssueID: 2, Body: "Reproduced on Firefox at 360px.", CreatedAt: storyTime},
+		{ID: 1, IssueID: 2, Body: "Reproduced on Firefox at 360px.", CreatedAt: storyTime, Author: storyAuthors[2]},
 		{ID: 2, IssueID: 2, Body: "The select keeps its intrinsic width; see `min-width` on `.filter-field`.", CreatedAt: storyTime2},
 	}
 
@@ -128,6 +136,7 @@ var (
 		Body:        "I cannot find where the **palette** is defined.",
 		Category:    *storyCategories[3],
 		CreatedAt:   storyTime, UpdatedAt: storyTime2,
+		Author:   storyAuthors[3],
 		Labels:   []store.Label{*storyDLabels[0], *storyArchivedLabels[1]},
 		Answered: true,
 	}
@@ -135,14 +144,15 @@ var (
 	storyDThreads = []*store.DiscussionThread{
 		{
 			ID: 1, DiscussionID: 2, Body: "Look at `label_color` in the seed data.", CreatedAt: storyTime,
-			IsAnswer: true,
+			IsAnswer: true, Author: storyAuthors[2],
 			Comments: []*store.DiscussionComment{
-				{ID: 3, ThreadID: 1, Body: "That was it — thank you!", CreatedAt: storyTime2},
+				{ID: 3, ThreadID: 1, Body: "That was it — thank you!", CreatedAt: storyTime2, Author: storyAuthors[3]},
 			},
 		},
 		{ID: 2, DiscussionID: 2, Body: "Same question on Firefox.", CreatedAt: storyTime2,
+			Author: storyAuthors[0],
 			Comments: []*store.DiscussionComment{
-				{ID: 4, ThreadID: 2, Body: "On Firefox the dialog never opens.", CreatedAt: storyTime2},
+				{ID: 4, ThreadID: 2, Body: "On Firefox the dialog never opens.", CreatedAt: storyTime2, Author: storyAuthors[2]},
 				{ID: 5, ThreadID: 2, Body: "That's a known `showModal()` quirk — see #12.", CreatedAt: storyTime3},
 				{ID: 6, ThreadID: 2, Body: "Workaround: fall back to `hidden` toggling.", CreatedAt: storyTime3},
 			},
@@ -339,7 +349,7 @@ func StoryIssueListAuthenticated() {
 		RangeEnd:   len(storyIssues),
 		Workspace:  storyWorkspace,
 		Section:    "issues",
-		User:       &store.User{ID: 1, Name: "demo"},
+		User:       &store.User{ID: 1, Name: "demo", AvatarKey: "fox"},
 	})
 }
 
@@ -1367,13 +1377,13 @@ func (storyStore) CreateUser(ctx context.Context, name, passwordHash string) (in
 	return 1, nil
 }
 func (storyStore) AuthenticateUser(ctx context.Context, name, password string) (*store.User, error) {
-	return &store.User{ID: 1, Name: name}, nil
+	return &store.User{ID: 1, Name: name, AvatarKey: "fox"}, nil
 }
 func (storyStore) CreateSession(ctx context.Context, userID int64, ttl time.Duration) (string, error) {
 	return "story-token", nil
 }
 func (storyStore) SessionUser(ctx context.Context, token string, ttl time.Duration) (*store.User, error) {
-	return &store.User{ID: 1, Name: "demo"}, nil
+	return &store.User{ID: 1, Name: "demo", AvatarKey: "fox"}, nil
 }
 func (storyStore) DeleteSession(ctx context.Context, token string) error {
 	return nil
@@ -1647,8 +1657,8 @@ func (storyStore) DeleteWorkspace(ctx context.Context, slug string) error {
 
 // ---------------------------------------------------------------------------
 var storyPullAuthors = []*store.User{
-	{ID: 1, Name: "demo"},
-	{ID: 2, Name: "taro"},
+	{ID: 1, Name: "demo", AvatarKey: "fox"},
+	{ID: 2, Name: "taro", AvatarKey: "penguin"},
 }
 
 // Pull request fixtures — the storybook nav shows the Pull requests link and

@@ -67,7 +67,7 @@ func PullRequestMarkdown(d PRMarkdownData) string {
 			if c.Anchored() {
 				writeReviewComment(&b, c)
 			} else {
-				fmt.Fprintf(&b, "\n### Comment by %s · %s%s\n", markdownAuthor(c.Author), markdownRFC3339(c.CreatedAt), markdownModerationSuffix(c.Moderation))
+				fmt.Fprintf(&b, "\n### %s · Comment · %s%s\n", markdownAuthor(c.Author), markdownRFC3339(c.CreatedAt), markdownModerationSuffix(c.Moderation))
 				writeMarkdownBody(&b, c.Body)
 			}
 		}
@@ -80,8 +80,8 @@ func PullRequestMarkdown(d PRMarkdownData) string {
 // `path` L<start>-<end> locator, the plain snippet (no line-number
 // prefixes — agents miscount them), then the body.
 func writeReviewComment(b *strings.Builder, c *store.PRComment) {
-	fmt.Fprintf(b, "\n### Review comment on `%s:L%d` (%s) · %s · %s%s\n",
-		c.Path, c.Line, c.Side, markdownAuthor(c.Author), markdownRFC3339(c.CreatedAt), markdownModerationSuffix(c.Moderation))
+	fmt.Fprintf(b, "\n### %s · Review comment on `%s:L%d` (%s) · %s%s\n",
+		markdownAuthor(c.Author), c.Path, c.Line, c.Side, markdownRFC3339(c.CreatedAt), markdownModerationSuffix(c.Moderation))
 	if c.DiffSnippet != "" {
 		lines := strings.Split(strings.TrimSuffix(c.DiffSnippet, "\n"), "\n")
 		// the capture context, clamped at the blob's top

@@ -106,7 +106,7 @@ func TestIssueMarkdown(t *testing.T) {
 	if cd := hdr.Get("Content-Disposition"); cd != fmt.Sprintf(`inline; filename="issue-%d.md"`, id) {
 		t.Fatalf("Content-Disposition = %q", cd)
 	}
-	for _, want := range []string{"# first\n", "- **Status**: open\n", "hello", "## Comments", "### Comment by anonymous", "me too"} {
+	for _, want := range []string{"# first\n", "- **Status**: open\n", "hello", "## Comments", "anonymous · Comment ·", "me too"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("markdown missing %q:\n%s", want, body)
 		}

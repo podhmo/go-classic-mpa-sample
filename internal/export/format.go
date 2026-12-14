@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/podhmo/go-classic-mpa-sample/internal/avatar"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 )
 
@@ -48,7 +49,11 @@ func markdownAuthor(u *store.User) string {
 	}
 	// Names are only length-validated — an interior newline would inject
 	// a fake line into the metadata block, same as a multiline title.
-	return "@" + markdownOneLine(u.Name)
+	name := "@" + markdownOneLine(u.Name)
+	if entry, ok := avatar.Lookup(u.AvatarKey); ok {
+		return entry.Emoji + " " + name
+	}
+	return name
 }
 
 func markdownRFC3339(t time.Time) string {

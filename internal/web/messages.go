@@ -53,11 +53,11 @@ type messages struct {
 	EmptyTryPre        string
 	EmptyClearLink     string
 	EmptyTryTail       string // en ".", ja "してください。" — closes the clear-filters sentence
-	Commented          string // args: author name
-	ByAuthor           string // args: author name ("by alice")
+	CommentedHTML      string // args: author name
+	ByAuthorHTML       string // args: author name ("by alice")
 	Edited             string
 	Anonymous          string
-	MetaOpenedBy       string // args: author name
+	MetaOpenedByHTML   string // args: author name
 	MetaLastUpdated    string
 	CopyLink           string
 	AriaCopyLink       string // args: noun, id

@@ -63,6 +63,6 @@
 {{$row := .Row}}
 <span class="badge badge-{{$row.Status}}">{{if eq $row.Status "open"}}{{StatusOpen}}{{else if eq $row.Status "merged"}}{{StatusMerged}}{{else}}{{StatusClosed}}{{end}}</span>
 <span class="pr-refs"><code>{{shortRef $row.BaseRef}}</code> ← <code>{{shortRef $row.HeadRef}}</code></span>
-<span class="issue-time">{{ByAuthor (authorName $row.Author)}}</span>
+<span class="issue-time">{{ByAuthorHTML (authorHTML $row.Author)}}</span>
 <time class="issue-time" datetime="{{$row.CreatedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{OpenedAt (fmtTime $row.CreatedAt)}}</time>
 {{end}}
