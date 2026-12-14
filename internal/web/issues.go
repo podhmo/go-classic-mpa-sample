@@ -621,15 +621,15 @@ func parseListFilter(r *http.Request) store.ListFilter {
 //
 //declscope:shared
 func (h *handler) registerIssueRoutes(mux *http.ServeMux) {
-	mux.HandleFunc("GET /w/{ws}/issues", h.scopedIssues(h.listIssues))
-	mux.HandleFunc("GET /w/{ws}/issues/new", h.scopedIssues(h.newIssue))
-	mux.HandleFunc("POST /w/{ws}/issues", h.scopedIssues(h.createIssue))
-	mux.HandleFunc("GET /w/{ws}/issues/{id}", h.scopedIssues(h.showIssue))
-	mux.HandleFunc("GET /w/{ws}/issues/{id}/markdown", h.scopedIssues(h.issueMarkdown))
-	mux.HandleFunc("GET /w/{ws}/issues/{id}/edit", h.scopedIssues(h.editIssue))
-	mux.HandleFunc("POST /w/{ws}/issues/{id}/edit", h.scopedIssues(h.updateIssue))
-	mux.HandleFunc("POST /w/{ws}/issues/{id}/status", h.scopedIssues(h.setStatus))
-	mux.HandleFunc("GET /w/{ws}/issues/{id}/delete", h.scopedIssues(h.confirmDelete))
-	mux.HandleFunc("POST /w/{ws}/issues/{id}/delete", h.scopedIssues(h.deleteIssue))
-	mux.HandleFunc("POST /w/{ws}/issues/{id}/comments", h.scopedIssueComments(h.createComment))
+	mux.HandleFunc("GET /w/{ws}/issues", h.scoped(h.listIssues))
+	mux.HandleFunc("GET /w/{ws}/issues/new", h.scoped(h.newIssue))
+	mux.HandleFunc("POST /w/{ws}/issues", h.scoped(h.createIssue))
+	mux.HandleFunc("GET /w/{ws}/issues/{id}", h.scoped(h.showIssue))
+	mux.HandleFunc("GET /w/{ws}/issues/{id}/markdown", h.scoped(h.issueMarkdown))
+	mux.HandleFunc("GET /w/{ws}/issues/{id}/edit", h.scoped(h.editIssue))
+	mux.HandleFunc("POST /w/{ws}/issues/{id}/edit", h.scoped(h.updateIssue))
+	mux.HandleFunc("POST /w/{ws}/issues/{id}/status", h.scoped(h.setStatus))
+	mux.HandleFunc("GET /w/{ws}/issues/{id}/delete", h.scoped(h.confirmDelete))
+	mux.HandleFunc("POST /w/{ws}/issues/{id}/delete", h.scoped(h.deleteIssue))
+	mux.HandleFunc("POST /w/{ws}/issues/{id}/comments", h.scoped(h.createComment))
 }

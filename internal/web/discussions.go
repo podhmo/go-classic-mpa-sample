@@ -751,15 +751,15 @@ func dListURL(ws *store.Workspace, f store.DiscussionListFilter, page int) strin
 //
 //declscope:shared
 func (h *handler) registerDiscussionRoutes(mux *http.ServeMux) {
-	mux.HandleFunc("GET /w/{ws}/discussions", h.scopedDiscussions(h.listDiscussions))
-	mux.HandleFunc("GET /w/{ws}/discussions/new", h.scopedDiscussions(h.newDiscussion))
-	mux.HandleFunc("POST /w/{ws}/discussions", h.scopedDiscussions(h.createDiscussion))
-	mux.HandleFunc("GET /w/{ws}/discussions/{id}", h.scopedDiscussions(h.showDiscussion))
-	mux.HandleFunc("GET /w/{ws}/discussions/{id}/markdown", h.scopedDiscussions(h.discussionMarkdown))
-	mux.HandleFunc("GET /w/{ws}/discussions/{id}/edit", h.scopedDiscussions(h.editDiscussion))
-	mux.HandleFunc("POST /w/{ws}/discussions/{id}/edit", h.scopedDiscussions(h.updateDiscussion))
-	mux.HandleFunc("GET /w/{ws}/discussions/{id}/delete", h.scopedDiscussions(h.confirmDeleteDiscussion))
-	mux.HandleFunc("POST /w/{ws}/discussions/{id}/delete", h.scopedDiscussions(h.deleteDiscussion))
-	mux.HandleFunc("POST /w/{ws}/discussions/{id}/comments", h.scopedDiscussions(h.createDiscussionComment))
-	mux.HandleFunc("POST /w/{ws}/discussions/{id}/comments/{cid}/answer", h.scopedDiscussions(h.setCommentAnswer))
+	mux.HandleFunc("GET /w/{ws}/discussions", h.scoped(h.listDiscussions))
+	mux.HandleFunc("GET /w/{ws}/discussions/new", h.scoped(h.newDiscussion))
+	mux.HandleFunc("POST /w/{ws}/discussions", h.scoped(h.createDiscussion))
+	mux.HandleFunc("GET /w/{ws}/discussions/{id}", h.scoped(h.showDiscussion))
+	mux.HandleFunc("GET /w/{ws}/discussions/{id}/markdown", h.scoped(h.discussionMarkdown))
+	mux.HandleFunc("GET /w/{ws}/discussions/{id}/edit", h.scoped(h.editDiscussion))
+	mux.HandleFunc("POST /w/{ws}/discussions/{id}/edit", h.scoped(h.updateDiscussion))
+	mux.HandleFunc("GET /w/{ws}/discussions/{id}/delete", h.scoped(h.confirmDeleteDiscussion))
+	mux.HandleFunc("POST /w/{ws}/discussions/{id}/delete", h.scoped(h.deleteDiscussion))
+	mux.HandleFunc("POST /w/{ws}/discussions/{id}/comments", h.scoped(h.createDiscussionComment))
+	mux.HandleFunc("POST /w/{ws}/discussions/{id}/comments/{cid}/answer", h.scoped(h.setCommentAnswer))
 }

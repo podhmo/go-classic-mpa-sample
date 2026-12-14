@@ -13,7 +13,7 @@ import (
 // address, not a redirect hint.
 //
 //declscope:shared
-func (h *handler) scoped(fn func(http.ResponseWriter, *http.Request, *store.Workspace, WorkspaceStore)) http.HandlerFunc {
+func (h *handler) scoped[S any](fn func(http.ResponseWriter, *http.Request, *store.Workspace, S)) http.HandlerFunc {
 	return h.scopedWorkspace(fn, false)
 }
 
@@ -31,13 +31,13 @@ func (h *handler) scopedWorkspaceOnly(fn func(http.ResponseWriter, *http.Request
 	}
 }
 
-func (h *handler) scopedWorkspace(fn func(http.ResponseWriter, *http.Request, *store.Workspace, WorkspaceStore), withCounts bool) http.HandlerFunc {
+func (h *handler) scopedWorkspace[S any](fn func(http.ResponseWriter, *http.Request, *store.Workspace, S), withCounts bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		ws, ok := h.resolveWorkspace(w, r, withCounts)
 		if !ok {
 			return
 		}
-		fn(w, r, ws, h.workspaceStore(ws))
+		fn(w, r, ws, h.workspaceStore(ws).(S))
 	}
 }
 
@@ -54,55 +54,6 @@ func (h *handler) resolveWorkspace(w http.ResponseWriter, r *http.Request, withC
 		return nil, false
 	}
 	return ws, true
-}
-
-//declscope:shared
-func (h *handler) scopedIssues(fn func(http.ResponseWriter, *http.Request, *store.Workspace, issueWorkspaceStore)) http.HandlerFunc {
-	return h.scoped(func(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
-		fn(w, r, ws, st)
-	})
-}
-
-//declscope:shared
-func (h *handler) scopedIssueComments(fn func(http.ResponseWriter, *http.Request, *store.Workspace, issueCommentWorkspaceStore)) http.HandlerFunc {
-	return h.scoped(func(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
-		fn(w, r, ws, st)
-	})
-}
-
-//declscope:shared
-func (h *handler) scopedIssueDetail(fn func(http.ResponseWriter, *http.Request, *store.Workspace, issueDetailStore)) http.HandlerFunc {
-	return h.scoped(func(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
-		fn(w, r, ws, st)
-	})
-}
-
-//declscope:shared
-func (h *handler) scopedLabels(fn func(http.ResponseWriter, *http.Request, *store.Workspace, labelStore)) http.HandlerFunc {
-	return h.scoped(func(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
-		fn(w, r, ws, st)
-	})
-}
-
-//declscope:shared
-func (h *handler) scopedDiscussions(fn func(http.ResponseWriter, *http.Request, *store.Workspace, discussionWorkspaceStore)) http.HandlerFunc {
-	return h.scoped(func(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
-		fn(w, r, ws, st)
-	})
-}
-
-//declscope:shared
-func (h *handler) scopedDiscussionThreads(fn func(http.ResponseWriter, *http.Request, *store.Workspace, discussionThreadWorkspaceStore)) http.HandlerFunc {
-	return h.scoped(func(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
-		fn(w, r, ws, st)
-	})
-}
-
-//declscope:shared
-func (h *handler) scopedDiscussionDetail(fn func(http.ResponseWriter, *http.Request, *store.Workspace, discussionDetailStore)) http.HandlerFunc {
-	return h.scoped(func(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
-		fn(w, r, ws, st)
-	})
 }
 
 // redirectWorkspaceMismatch performs the HTML-only canonical redirect for

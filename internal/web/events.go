@@ -268,11 +268,11 @@ func (h *handler) discussionArticleFragment(w http.ResponseWriter, r *http.Reque
 func (h *handler) registerEventRoutes(mux *http.ServeMux) {
 	// Live updates (docs/sketch/ja/live-updates.md): SSE change channels
 	// plus the fragment endpoints live-updates.js refetches after a hint.
-	mux.HandleFunc("GET /w/{ws}/issues/{id}/events", h.scopedIssueDetail(h.issueEvents))
-	mux.HandleFunc("GET /w/{ws}/issues/{id}/fragments/comments", h.scopedIssueDetail(h.issueCommentsFragment))
-	mux.HandleFunc("GET /w/{ws}/issues/{id}/fragments/article", h.scopedIssueDetail(h.issueArticleFragment))
-	mux.HandleFunc("GET /w/{ws}/discussions/{id}/events", h.scopedDiscussionDetail(h.discussionEvents))
-	mux.HandleFunc("GET /w/{ws}/discussions/{id}/fragments/threads", h.scopedDiscussionDetail(h.discussionThreadsFragment))
-	mux.HandleFunc("GET /w/{ws}/discussions/{id}/fragments/replies", h.scopedDiscussionDetail(h.discussionRepliesFragment))
-	mux.HandleFunc("GET /w/{ws}/discussions/{id}/fragments/article", h.scopedDiscussionDetail(h.discussionArticleFragment))
+	mux.HandleFunc("GET /w/{ws}/issues/{id}/events", h.scoped(h.issueEvents))
+	mux.HandleFunc("GET /w/{ws}/issues/{id}/fragments/comments", h.scoped(h.issueCommentsFragment))
+	mux.HandleFunc("GET /w/{ws}/issues/{id}/fragments/article", h.scoped(h.issueArticleFragment))
+	mux.HandleFunc("GET /w/{ws}/discussions/{id}/events", h.scoped(h.discussionEvents))
+	mux.HandleFunc("GET /w/{ws}/discussions/{id}/fragments/threads", h.scoped(h.discussionThreadsFragment))
+	mux.HandleFunc("GET /w/{ws}/discussions/{id}/fragments/replies", h.scoped(h.discussionRepliesFragment))
+	mux.HandleFunc("GET /w/{ws}/discussions/{id}/fragments/article", h.scoped(h.discussionArticleFragment))
 }

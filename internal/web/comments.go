@@ -598,25 +598,25 @@ func (h *handler) registerCommentRoutes(mux *http.ServeMux) {
 	// Comment moderation (internal/web/comments.go): edit via a dedicated
 	// page, delete via a GET confirmation page, hide/unhide as in-place
 	// POSTs — the same shapes the issue resource itself uses.
-	mux.HandleFunc("GET /w/{ws}/issues/{id}/comments/{cid}/edit", h.scopedIssueComments(h.editCommentForm))
-	mux.HandleFunc("POST /w/{ws}/issues/{id}/comments/{cid}/edit", h.scopedIssueComments(h.updateComment))
-	mux.HandleFunc("GET /w/{ws}/issues/{id}/comments/{cid}/delete", h.scopedIssueComments(h.confirmDeleteComment))
-	mux.HandleFunc("POST /w/{ws}/issues/{id}/comments/{cid}/delete", h.scopedIssueComments(h.deleteComment))
-	mux.HandleFunc("POST /w/{ws}/issues/{id}/comments/{cid}/hide", h.scopedIssueComments(h.hideComment))
-	mux.HandleFunc("POST /w/{ws}/issues/{id}/comments/{cid}/unhide", h.scopedIssueComments(h.unhideComment))
+	mux.HandleFunc("GET /w/{ws}/issues/{id}/comments/{cid}/edit", h.scoped(h.editCommentForm))
+	mux.HandleFunc("POST /w/{ws}/issues/{id}/comments/{cid}/edit", h.scoped(h.updateComment))
+	mux.HandleFunc("GET /w/{ws}/issues/{id}/comments/{cid}/delete", h.scoped(h.confirmDeleteComment))
+	mux.HandleFunc("POST /w/{ws}/issues/{id}/comments/{cid}/delete", h.scoped(h.deleteComment))
+	mux.HandleFunc("POST /w/{ws}/issues/{id}/comments/{cid}/hide", h.scoped(h.hideComment))
+	mux.HandleFunc("POST /w/{ws}/issues/{id}/comments/{cid}/unhide", h.scoped(h.unhideComment))
 	// Thread and reply moderation — the same edit/delete/hide shapes as
 	// issue comments (internal/web/comments.go). Threads own the
 	// threads/{tid} tree; replies live one level under it.
-	mux.HandleFunc("GET /w/{ws}/discussions/{id}/threads/{tid}/edit", h.scopedDiscussionThreads(h.editThreadForm))
-	mux.HandleFunc("POST /w/{ws}/discussions/{id}/threads/{tid}/edit", h.scopedDiscussionThreads(h.updateThread))
-	mux.HandleFunc("GET /w/{ws}/discussions/{id}/threads/{tid}/delete", h.scopedDiscussionThreads(h.confirmDeleteThread))
-	mux.HandleFunc("POST /w/{ws}/discussions/{id}/threads/{tid}/delete", h.scopedDiscussionThreads(h.deleteThread))
-	mux.HandleFunc("POST /w/{ws}/discussions/{id}/threads/{tid}/hide", h.scopedDiscussionThreads(h.hideThread))
-	mux.HandleFunc("POST /w/{ws}/discussions/{id}/threads/{tid}/unhide", h.scopedDiscussionThreads(h.unhideThread))
-	mux.HandleFunc("GET /w/{ws}/discussions/{id}/threads/{tid}/comments/{cid}/edit", h.scopedDiscussionThreads(h.editReplyForm))
-	mux.HandleFunc("POST /w/{ws}/discussions/{id}/threads/{tid}/comments/{cid}/edit", h.scopedDiscussionThreads(h.updateReply))
-	mux.HandleFunc("GET /w/{ws}/discussions/{id}/threads/{tid}/comments/{cid}/delete", h.scopedDiscussionThreads(h.confirmDeleteReply))
-	mux.HandleFunc("POST /w/{ws}/discussions/{id}/threads/{tid}/comments/{cid}/delete", h.scopedDiscussionThreads(h.deleteReply))
-	mux.HandleFunc("POST /w/{ws}/discussions/{id}/threads/{tid}/comments/{cid}/hide", h.scopedDiscussionThreads(h.hideReply))
-	mux.HandleFunc("POST /w/{ws}/discussions/{id}/threads/{tid}/comments/{cid}/unhide", h.scopedDiscussionThreads(h.unhideReply))
+	mux.HandleFunc("GET /w/{ws}/discussions/{id}/threads/{tid}/edit", h.scoped(h.editThreadForm))
+	mux.HandleFunc("POST /w/{ws}/discussions/{id}/threads/{tid}/edit", h.scoped(h.updateThread))
+	mux.HandleFunc("GET /w/{ws}/discussions/{id}/threads/{tid}/delete", h.scoped(h.confirmDeleteThread))
+	mux.HandleFunc("POST /w/{ws}/discussions/{id}/threads/{tid}/delete", h.scoped(h.deleteThread))
+	mux.HandleFunc("POST /w/{ws}/discussions/{id}/threads/{tid}/hide", h.scoped(h.hideThread))
+	mux.HandleFunc("POST /w/{ws}/discussions/{id}/threads/{tid}/unhide", h.scoped(h.unhideThread))
+	mux.HandleFunc("GET /w/{ws}/discussions/{id}/threads/{tid}/comments/{cid}/edit", h.scoped(h.editReplyForm))
+	mux.HandleFunc("POST /w/{ws}/discussions/{id}/threads/{tid}/comments/{cid}/edit", h.scoped(h.updateReply))
+	mux.HandleFunc("GET /w/{ws}/discussions/{id}/threads/{tid}/comments/{cid}/delete", h.scoped(h.confirmDeleteReply))
+	mux.HandleFunc("POST /w/{ws}/discussions/{id}/threads/{tid}/comments/{cid}/delete", h.scoped(h.deleteReply))
+	mux.HandleFunc("POST /w/{ws}/discussions/{id}/threads/{tid}/comments/{cid}/hide", h.scoped(h.hideReply))
+	mux.HandleFunc("POST /w/{ws}/discussions/{id}/threads/{tid}/comments/{cid}/unhide", h.scoped(h.unhideReply))
 }

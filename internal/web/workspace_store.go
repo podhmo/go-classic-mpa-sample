@@ -134,6 +134,18 @@ type WorkspaceStore interface {
 	discussionThreadStore
 }
 
+// Route role contracts must remain structural subsets of WorkspaceStore:
+// scoped narrows the complete product with a type assertion after inference.
+var (
+	_ issueWorkspaceStore            = WorkspaceStore(nil)
+	_ issueCommentWorkspaceStore     = WorkspaceStore(nil)
+	_ issueDetailStore               = WorkspaceStore(nil)
+	_ labelStore                     = WorkspaceStore(nil)
+	_ discussionWorkspaceStore       = WorkspaceStore(nil)
+	_ discussionThreadWorkspaceStore = WorkspaceStore(nil)
+	_ discussionDetailStore          = WorkspaceStore(nil)
+)
+
 // unscopedWorkspaceStore is the legacy fixture shape adapted by
 // workspaceStoreAdapter. It is deliberately unexported: production handlers
 // must depend on the scoped contracts above, not on wsID-passing persistence.

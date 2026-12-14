@@ -264,9 +264,9 @@ func (h *handler) registerLabelRoutes(mux *http.ServeMux) {
 	// Label management (docs/ja/decisions.md — labels are DB-managed, not
 	// constants): /w/{ws}/labels administers both the workspace's own
 	// labels and the shared master labels.
-	mux.HandleFunc("GET /w/{ws}/labels", h.scopedLabels(h.listLabels))
-	mux.HandleFunc("POST /w/{ws}/labels", h.scopedLabels(h.createLabel))
-	mux.HandleFunc("GET /w/{ws}/labels/{id}/edit", h.scopedLabels(h.editLabel))
-	mux.HandleFunc("POST /w/{ws}/labels/{id}/edit", h.scopedLabels(h.updateLabel))
-	mux.HandleFunc("POST /w/{ws}/labels/{id}/archive", h.scopedLabels(h.archiveLabel))
+	mux.HandleFunc("GET /w/{ws}/labels", h.scoped(h.listLabels))
+	mux.HandleFunc("POST /w/{ws}/labels", h.scoped(h.createLabel))
+	mux.HandleFunc("GET /w/{ws}/labels/{id}/edit", h.scoped(h.editLabel))
+	mux.HandleFunc("POST /w/{ws}/labels/{id}/edit", h.scoped(h.updateLabel))
+	mux.HandleFunc("POST /w/{ws}/labels/{id}/archive", h.scoped(h.archiveLabel))
 }
