@@ -48,6 +48,13 @@ func apiCmd(ctx context.Context, o Options, args []string) error {
 	if bf.server == "" {
 		return usageError{msg: "zatu api requires --server (or ZATUDAN_SERVER)"}
 	}
+	as, err := bf.authorName()
+	if err != nil {
+		return err
+	}
+	if as != "" {
+		return usageError{msg: "--as is local-mode only; remote writes use the --token user's name"}
+	}
 	warnPlaintext(o.stderr, bf.server, bf.token)
 
 	// Paths resolve under /api/v1 like gh api resolves under its API host,

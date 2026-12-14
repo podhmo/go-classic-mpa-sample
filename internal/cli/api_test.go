@@ -113,6 +113,18 @@ func TestAPICommandFields(t *testing.T) {
 	}
 }
 
+func TestAPICommandRejectsLocalAs(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Error("request must not be sent when --as is present")
+	}))
+	defer srv.Close()
+
+	code, _, errOut := run(t, Options{}, "api", "issues", "--server", srv.URL, "--as", "agent-a")
+	if code != exitUsage || !strings.Contains(errOut, "--as is local-mode only") {
+		t.Fatalf("api --as: exit %d, want usage error; stderr:\n%s", code, errOut)
+	}
+}
+
 func TestCompletion(t *testing.T) {
 	o := Options{}
 
