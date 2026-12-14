@@ -13,7 +13,7 @@ import (
 // address, not a redirect hint.
 //
 //declscope:shared
-func (h *handler) scoped(fn func(http.ResponseWriter, *http.Request, *store.Workspace)) http.HandlerFunc {
+func (h *handler) scoped(fn func(http.ResponseWriter, *http.Request, *store.Workspace, WorkspaceStore)) http.HandlerFunc {
 	return h.scopedWorkspace(fn, false)
 }
 
@@ -22,11 +22,11 @@ func (h *handler) scoped(fn func(http.ResponseWriter, *http.Request, *store.Work
 // lookup because they never display those totals.
 //
 //declscope:shared
-func (h *handler) scopedWithCounts(fn func(http.ResponseWriter, *http.Request, *store.Workspace)) http.HandlerFunc {
+func (h *handler) scopedWithCounts(fn func(http.ResponseWriter, *http.Request, *store.Workspace, WorkspaceStore)) http.HandlerFunc {
 	return h.scopedWorkspace(fn, true)
 }
 
-func (h *handler) scopedWorkspace(fn func(http.ResponseWriter, *http.Request, *store.Workspace), withCounts bool) http.HandlerFunc {
+func (h *handler) scopedWorkspace(fn func(http.ResponseWriter, *http.Request, *store.Workspace, WorkspaceStore), withCounts bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var ws *store.Workspace
 		var err error
@@ -39,32 +39,28 @@ func (h *handler) scopedWorkspace(fn func(http.ResponseWriter, *http.Request, *s
 			h.workspaceError(w, r, err)
 			return
 		}
-		fn(w, r, ws)
+		fn(w, r, ws, h.workspaceStore(ws))
 	}
 }
 
-// requireScope checks that a fetched resource belongs to the request's
-// workspace. On a mismatch GET/HEAD redirect (302) to the same path under
-// the resource's real workspace — the canonical URL rule of
-// docs/sketch/ja/workspaces.md — while non-GET methods get a 404: a POST
-// silently replayed in another workspace could mutate the wrong place.
+// redirectWorkspaceMismatch performs the HTML-only canonical redirect for
+// a scoped-store miss that names an existing resource in another
+// workspace. Non-GET methods stay a plain 404, so the caller's normal
+// ErrNotFound mapping handles them.
 //
 //declscope:shared
-func (h *handler) requireScope(w http.ResponseWriter, r *http.Request, ws *store.Workspace, realWSID int64) bool {
-	if realWSID == ws.ID {
+func (h *handler) redirectWorkspaceMismatch(w http.ResponseWriter, r *http.Request, ws *store.Workspace, err error) bool {
+	realWSID, ok := store.WorkspaceMismatch(err)
+	if !ok || realWSID == ws.ID || (r.Method != http.MethodGet && r.Method != http.MethodHead) {
+		return false
+	}
+	real, lookupErr := h.store.WorkspaceByID(r.Context(), realWSID)
+	if lookupErr != nil {
+		h.internalError(w, r, lookupErr)
 		return true
 	}
-	if r.Method != http.MethodGet && r.Method != http.MethodHead {
-		h.notFound(w, r)
-		return false
-	}
-	real, err := h.store.WorkspaceByID(r.Context(), realWSID)
-	if err != nil {
-		h.internalError(w, r, err)
-		return false
-	}
 	http.Redirect(w, r, rebasePath(r, "/w/"+real.Slug), http.StatusFound)
-	return false
+	return true
 }
 
 // rebasePath returns the request path with its /w/{old}/ prefix replaced,

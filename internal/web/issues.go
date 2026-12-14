@@ -105,10 +105,10 @@ type issueDeletePage struct {
 
 // listIssues handles GET /issues: status tabs, keyword search, label
 // filtering, sorting and pagination.
-func (h *handler) listIssues(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
+func (h *handler) listIssues(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
 	f := parseListFilter(r)
 
-	issues, total, err := h.store.ListIssues(r.Context(), ws.ID, f)
+	issues, total, err := st.ListIssues(r.Context(), f)
 	if err != nil {
 		h.internalError(w, r, err)
 		return
@@ -120,14 +120,14 @@ func (h *handler) listIssues(w http.ResponseWriter, r *http.Request, ws *store.W
 	totalPages := (total + perPage - 1) / perPage
 	if total > 0 && f.Page > totalPages {
 		f.Page = totalPages
-		issues, total, err = h.store.ListIssues(r.Context(), ws.ID, f)
+		issues, total, err = st.ListIssues(r.Context(), f)
 		if err != nil {
 			h.internalError(w, r, err)
 			return
 		}
 	}
 
-	labels, err := h.store.ListLabels(r.Context(), ws.ID, store.KindLabelIssue)
+	labels, err := st.ListLabels(r.Context(), store.KindLabelIssue)
 	if err != nil {
 		h.internalError(w, r, err)
 		return
@@ -163,8 +163,8 @@ func (h *handler) listIssues(w http.ResponseWriter, r *http.Request, ws *store.W
 }
 
 // newIssue renders the empty create form.
-func (h *handler) newIssue(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
-	labels, err := h.store.ListLabels(r.Context(), ws.ID, store.KindLabelIssue)
+func (h *handler) newIssue(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
+	labels, err := st.ListLabels(r.Context(), store.KindLabelIssue)
 	if err != nil {
 		h.internalError(w, r, err)
 		return
@@ -176,13 +176,13 @@ func (h *handler) newIssue(w http.ResponseWriter, r *http.Request, ws *store.Wor
 }
 
 // createIssue validates POST /issues and redirects to the new issue.
-func (h *handler) createIssue(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
+func (h *handler) createIssue(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
 	if !h.parseForm(w, r) {
 		return
 	}
 	in, errs := validateIssueInput(r)
 	if errs.any() {
-		labels, err := h.store.ListLabels(r.Context(), ws.ID, store.KindLabelIssue)
+		labels, err := st.ListLabels(r.Context(), store.KindLabelIssue)
 		if err != nil {
 			h.internalError(w, r, err)
 			return
@@ -193,7 +193,7 @@ func (h *handler) createIssue(w http.ResponseWriter, r *http.Request, ws *store.
 
 		return
 	}
-	id, err := h.store.CreateIssue(r.Context(), ws.ID, in, authorIDFromContext(r.Context()))
+	id, err := st.CreateIssue(r.Context(), in, authorIDFromContext(r.Context()))
 	if err != nil {
 		h.internalError(w, r, err)
 		return
@@ -205,30 +205,30 @@ func (h *handler) createIssue(w http.ResponseWriter, r *http.Request, ws *store.
 // a response.
 //
 //declscope:shared
-func (h *handler) requireIssue(w http.ResponseWriter, r *http.Request, ws *store.Workspace) (*store.Issue, bool) {
+func (h *handler) requireIssue(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) (*store.Issue, bool) {
 	id, ok := parseID(r)
 	if !ok {
 		h.notFound(w, r)
 		return nil, false
 	}
-	issue, err := h.store.GetIssue(r.Context(), id)
+	issue, err := st.GetIssue(r.Context(), id)
 	if err != nil {
+		if h.redirectWorkspaceMismatch(w, r, ws, err) {
+			return nil, false
+		}
 		h.issueError(w, r, err)
-		return nil, false
-	}
-	if !h.requireScope(w, r, ws, issue.WorkspaceID) {
 		return nil, false
 	}
 	return issue, true
 }
 
 // showIssue renders the detail page including comments and the comment form.
-func (h *handler) showIssue(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
-	issue, ok := h.requireIssue(w, r, ws)
+func (h *handler) showIssue(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
+	issue, ok := h.requireIssue(w, r, ws, st)
 	if !ok {
 		return
 	}
-	comments, err := h.store.ListComments(r.Context(), issue.ID)
+	comments, err := st.ListComments(r.Context(), issue.ID)
 	if err != nil {
 		h.internalError(w, r, err)
 		return
@@ -248,12 +248,12 @@ func (h *handler) showIssue(w http.ResponseWriter, r *http.Request, ws *store.Wo
 // API's markdown endpoint returns, fetched by the "Copy as markdown"
 // action. The API route can't serve the HTML page (Bearer auth), so this
 // is the cookie-session twin of it.
-func (h *handler) issueMarkdown(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
-	issue, ok := h.requireIssue(w, r, ws)
+func (h *handler) issueMarkdown(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
+	issue, ok := h.requireIssue(w, r, ws, st)
 	if !ok {
 		return
 	}
-	comments, err := h.store.ListComments(r.Context(), issue.ID)
+	comments, err := st.ListComments(r.Context(), issue.ID)
 	if err != nil {
 		h.internalError(w, r, err)
 		return
@@ -262,12 +262,12 @@ func (h *handler) issueMarkdown(w http.ResponseWriter, r *http.Request, ws *stor
 }
 
 // editIssue renders the edit form populated with the current values.
-func (h *handler) editIssue(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
-	issue, ok := h.requireIssue(w, r, ws)
+func (h *handler) editIssue(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
+	issue, ok := h.requireIssue(w, r, ws, st)
 	if !ok {
 		return
 	}
-	labels, err := h.store.ListLabels(r.Context(), ws.ID, store.KindLabelIssue)
+	labels, err := st.ListLabels(r.Context(), store.KindLabelIssue)
 	if err != nil {
 		h.internalError(w, r, err)
 		return
@@ -289,10 +289,10 @@ func (h *handler) editIssue(w http.ResponseWriter, r *http.Request, ws *store.Wo
 }
 
 // updateIssue validates POST /issues/{id}/edit and redirects to the detail.
-func (h *handler) updateIssue(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
+func (h *handler) updateIssue(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
 	// Fetch the issue up front so ANY POST to a missing issue — including
 	// one that fails validation — is a 404 rather than a 422 edit form.
-	issue, ok := h.requireIssue(w, r, ws)
+	issue, ok := h.requireIssue(w, r, ws, st)
 	if !ok {
 		return
 	}
@@ -301,7 +301,7 @@ func (h *handler) updateIssue(w http.ResponseWriter, r *http.Request, ws *store.
 	}
 	in, errs := validateIssueInput(r)
 	if errs.any() {
-		labels, err := h.store.ListLabels(r.Context(), ws.ID, store.KindLabelIssue)
+		labels, err := st.ListLabels(r.Context(), store.KindLabelIssue)
 		if err != nil {
 			h.internalError(w, r, err)
 			return
@@ -313,7 +313,7 @@ func (h *handler) updateIssue(w http.ResponseWriter, r *http.Request, ws *store.
 
 		return
 	}
-	if err := h.store.UpdateIssue(r.Context(), issue.ID, in); err != nil {
+	if err := st.UpdateIssue(r.Context(), issue.ID, in); err != nil {
 		h.issueError(w, r, err)
 		return
 	}
@@ -323,8 +323,8 @@ func (h *handler) updateIssue(w http.ResponseWriter, r *http.Request, ws *store.
 // setStatus handles POST /issues/{id}/status. The target status arrives as a
 // hidden form field rendered by the detail page ("closed" on an open issue,
 // "open" on a closed one).
-func (h *handler) setStatus(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
-	issue, ok := h.requireIssue(w, r, ws)
+func (h *handler) setStatus(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
+	issue, ok := h.requireIssue(w, r, ws, st)
 	if !ok {
 		return
 	}
@@ -336,7 +336,7 @@ func (h *handler) setStatus(w http.ResponseWriter, r *http.Request, ws *store.Wo
 		h.renderError(w, r, http.StatusBadRequest, msgFor(r).ErrBadRequestH, msgFor(r).ErrStatusValue)
 		return
 	}
-	if err := h.store.SetIssueStatus(r.Context(), issue.ID, status); err != nil {
+	if err := st.SetIssueStatus(r.Context(), issue.ID, status); err != nil {
 		h.issueError(w, r, err)
 		return
 	}
@@ -346,7 +346,7 @@ func (h *handler) setStatus(w http.ResponseWriter, r *http.Request, ws *store.Wo
 		// the true post-state: the store bumps updated_at only when the
 		// status actually changes, so a no-op toggle must echo the stored
 		// timestamp, not the time of the request.
-		issue, err := h.store.GetIssue(r.Context(), issue.ID)
+		issue, err := st.GetIssue(r.Context(), issue.ID)
 		if err != nil {
 			h.issueError(w, r, err)
 			return
@@ -364,8 +364,8 @@ func (h *handler) setStatus(w http.ResponseWriter, r *http.Request, ws *store.Wo
 
 // confirmDelete renders the delete confirmation page. Being a GET, it must
 // never delete anything itself.
-func (h *handler) confirmDelete(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
-	issue, ok := h.requireIssue(w, r, ws)
+func (h *handler) confirmDelete(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
+	issue, ok := h.requireIssue(w, r, ws, st)
 	if !ok {
 		return
 	}
@@ -380,15 +380,15 @@ func (h *handler) confirmDelete(w http.ResponseWriter, r *http.Request, ws *stor
 }
 
 // deleteIssue performs the deletion and returns to the list.
-func (h *handler) deleteIssue(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
-	issue, ok := h.requireIssue(w, r, ws)
+func (h *handler) deleteIssue(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
+	issue, ok := h.requireIssue(w, r, ws, st)
 	if !ok {
 		return
 	}
 	if !h.parseForm(w, r) {
 		return
 	}
-	if err := h.store.DeleteIssue(r.Context(), issue.ID); err != nil {
+	if err := st.DeleteIssue(r.Context(), issue.ID); err != nil {
 		h.issueError(w, r, err)
 		return
 	}
@@ -400,7 +400,7 @@ func (h *handler) deleteIssue(w http.ResponseWriter, r *http.Request, ws *store.
 // X-Partial gets a fragment instead: the new comment's <li> on success, or
 // the error-marked form on a validation failure (422) — the same defines
 // the detail page uses, so the DOM swap is markup-identical to a reload.
-func (h *handler) createComment(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
+func (h *handler) createComment(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
 	id, ok := parseID(r)
 	if !ok {
 		h.notFound(w, r)
@@ -412,7 +412,7 @@ func (h *handler) createComment(w http.ResponseWriter, r *http.Request, ws *stor
 	body := strings.TrimSpace(r.PostFormValue("body"))
 	partial := wantsPartial(r)
 
-	issue, ok := h.requireIssue(w, r, ws)
+	issue, ok := h.requireIssue(w, r, ws, st)
 	if !ok {
 		return
 	}
@@ -431,7 +431,7 @@ func (h *handler) createComment(w http.ResponseWriter, r *http.Request, ws *stor
 
 			return
 		}
-		comments, err := h.store.ListComments(r.Context(), issue.ID)
+		comments, err := st.ListComments(r.Context(), issue.ID)
 		if err != nil {
 			h.internalError(w, r, err)
 			return
@@ -450,7 +450,7 @@ func (h *handler) createComment(w http.ResponseWriter, r *http.Request, ws *stor
 		return
 	}
 
-	commentID, err := h.store.CreateComment(r.Context(), id, body, authorIDFromContext(r.Context()))
+	commentID, err := st.CreateComment(r.Context(), id, body, authorIDFromContext(r.Context()))
 	if err != nil {
 		h.issueError(w, r, err)
 		return
@@ -459,7 +459,7 @@ func (h *handler) createComment(w http.ResponseWriter, r *http.Request, ws *stor
 		// The fragment also carries the header meta as a data-swap node —
 		// the comment bumped updated_at, so the stale "Last updated" line
 		// must be re-rendered from the post-write issue.
-		issue, err = h.store.GetIssue(r.Context(), issue.ID)
+		issue, err = st.GetIssue(r.Context(), issue.ID)
 		if err != nil {
 			h.issueError(w, r, err)
 			return

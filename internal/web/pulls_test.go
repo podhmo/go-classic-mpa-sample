@@ -67,7 +67,7 @@ func TestListPullsOutOfRangePageShowsLastPage(t *testing.T) {
 	for i := range 25 {
 		addFakePull(f, "Paged pull "+string(rune('a'+i)), store.PRStatusOpen, now.Add(-time.Duration(i)*time.Hour))
 	}
-	srv := httptest.NewServer(New(f, WithRepo(repo)))
+	srv := httptest.NewServer(New(f, workspaceStoreAdapterFactory(f), WithRepo(repo)))
 	t.Cleanup(srv.Close)
 
 	resp, err := srv.Client().Get(srv.URL + "/pulls?status=all&page=99999")
@@ -126,9 +126,9 @@ func TestPullsURLOmitsEmptyQuery(t *testing.T) {
 func TestPullsNavStateIsPerHandler(t *testing.T) {
 	repo := initTestGitRepo(t)
 	f := newFakeStore()
-	withRepo := httptest.NewServer(New(f, WithRepo(repo)))
+	withRepo := httptest.NewServer(New(f, workspaceStoreAdapterFactory(f), WithRepo(repo)))
 	t.Cleanup(withRepo.Close)
-	withoutRepo := httptest.NewServer(New(f))
+	withoutRepo := httptest.NewServer(New(f, workspaceStoreAdapterFactory(f)))
 	t.Cleanup(withoutRepo.Close)
 
 	resp, err := withRepo.Client().Get(withRepo.URL + "/w/default/issues")
@@ -158,7 +158,8 @@ func TestPullsNavStateIsPerHandler(t *testing.T) {
 
 func TestCreatePullInvalidRefRendersUnprocessable(t *testing.T) {
 	repo := initTestGitRepo(t)
-	srv := httptest.NewServer(New(newFakeStore(), WithRepo(repo)))
+	f := newFakeStore()
+	srv := httptest.NewServer(New(f, workspaceStoreAdapterFactory(f), WithRepo(repo)))
 	t.Cleanup(srv.Close)
 
 	for _, tc := range []struct {
@@ -233,7 +234,7 @@ func TestPullFilesRendersOneServerSideCommentForm(t *testing.T) {
 		Title: "files test", Status: store.PRStatusOpen,
 		CreatedAt: time.Now(), UpdatedAt: time.Now(),
 	})
-	srv := httptest.NewServer(New(f, WithRepo(repo)))
+	srv := httptest.NewServer(New(f, workspaceStoreAdapterFactory(f), WithRepo(repo)))
 	t.Cleanup(srv.Close)
 
 	resp, err := srv.Client().Get(srv.URL + "/pulls/1/files")

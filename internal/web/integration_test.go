@@ -32,7 +32,7 @@ func newRealServer(t *testing.T) (*httptest.Server, *store.Store) {
 		t.Fatalf("store.Open: %v", err)
 	}
 	t.Cleanup(func() { st.Close() })
-	srv := httptest.NewServer(New(st))
+	srv := httptest.NewServer(New(st, func(ws *store.Workspace) WorkspaceStore { return st.InID(ws.ID) }))
 	t.Cleanup(srv.Close)
 	return srv, st
 }
@@ -581,7 +581,7 @@ func TestE2ESeededDataRenders(t *testing.T) {
 // there is no unauthenticated API surface at all.
 
 func TestAPINotMountedWithoutToken(t *testing.T) {
-	srv, _ := newRealServer(t) // New(st) — no API handler
+	srv, _ := newRealServer(t) // New(st, func(ws *store.Workspace) WorkspaceStore { return st.InID(ws.ID) }) — no API handler
 	status, _, body := e2eGet(t, srv, "/api/v1/w/default/issues")
 	if status != http.StatusNotFound {
 		t.Fatalf("GET /api/v1/issues without token = %d, want 404", status)
@@ -598,7 +598,7 @@ func TestAPIMountedWithToken(t *testing.T) {
 		t.Fatalf("store.Open: %v", err)
 	}
 	t.Cleanup(func() { st.Close() })
-	srv := httptest.NewServer(New(st, WithAPIHandler(api.New(st, "secret-token", nil, func(ws *store.Workspace) api.WorkspaceStore { return st.InID(ws.ID) }))))
+	srv := httptest.NewServer(New(st, func(ws *store.Workspace) WorkspaceStore { return st.InID(ws.ID) }, WithAPIHandler(api.New(st, "secret-token", nil, func(ws *store.Workspace) api.WorkspaceStore { return st.InID(ws.ID) }))))
 	t.Cleanup(srv.Close)
 
 	resp, err := srv.Client().Get(srv.URL + "/api/v1/w/default/issues")
@@ -653,14 +653,14 @@ func TestAPIMountedWithUserTokensOnly(t *testing.T) {
 	}
 
 	// Mount gated only on the env token would leave the API unreachable.
-	srv := httptest.NewServer(New(st))
+	srv := httptest.NewServer(New(st, func(ws *store.Workspace) WorkspaceStore { return st.InID(ws.ID) }))
 	t.Cleanup(srv.Close)
 	status, _, _ := e2eGet(t, srv, "/api/v1/w/default/labels")
 	if status != http.StatusNotFound {
 		t.Fatalf("GET /api/v1/labels unmounted = %d, want 404", status)
 	}
 
-	srv2 := httptest.NewServer(New(st, WithAPIHandler(api.New(st, "", nil, func(ws *store.Workspace) api.WorkspaceStore { return st.InID(ws.ID) }))))
+	srv2 := httptest.NewServer(New(st, func(ws *store.Workspace) WorkspaceStore { return st.InID(ws.ID) }, WithAPIHandler(api.New(st, "", nil, func(ws *store.Workspace) api.WorkspaceStore { return st.InID(ws.ID) }))))
 	t.Cleanup(srv2.Close)
 	req, _ := http.NewRequest("GET", srv2.URL+"/api/v1/w/default/labels", nil)
 	req.Header.Set("Authorization", "Bearer "+token)
@@ -704,5 +704,37 @@ func TestE2EStaleCommentEditConflicts(t *testing.T) {
 	body = getBody(t, resp)
 	if !strings.Contains(body, "Someone else updated this record.") {
 		t.Fatal("409 page missing conflict explanation")
+	}
+}
+
+func TestE2ECrossWorkspaceScopeEnforcement(t *testing.T) {
+	srv, st := newRealServer(t)
+	ctx := context.Background()
+	issueID, err := st.CreateIssue(ctx, 1, store.IssueInput{Title: "scoped", Body: "body"}, 0)
+	if err != nil {
+		t.Fatalf("CreateIssue: %v", err)
+	}
+	if _, err := st.CreateWorkspace(ctx, store.WorkspaceInput{Slug: "other"}); err != nil {
+		t.Fatalf("CreateWorkspace: %v", err)
+	}
+
+	client := noRedirectClient()
+	resp, err := client.Get(srv.URL + "/w/other/issues/" + strconv.FormatInt(issueID, 10))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusFound {
+		t.Fatalf("cross-workspace GET status = %d, want 302", resp.StatusCode)
+	}
+	want := "/w/default/issues/" + strconv.FormatInt(issueID, 10)
+	if loc := resp.Header.Get("Location"); loc != want {
+		t.Fatalf("cross-workspace GET Location = %q, want %q", loc, want)
+	}
+
+	resp = postForm(t, client, srv.URL+"/w/other/issues/"+strconv.FormatInt(issueID, 10)+"/status", url.Values{"status": {"closed"}})
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("cross-workspace POST status = %d, want 404", resp.StatusCode)
 	}
 }

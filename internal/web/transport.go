@@ -158,11 +158,12 @@ func securityHeaders(next http.Handler) http.Handler {
 
 // handler bundles the dependencies shared by all route handlers.
 type handler struct {
-	store Store
-	r     *renderer
-	hub   *events.Hub
-	repo  *gitrepo.Repo
-	clock func() time.Time
+	store          Store
+	workspaceStore WorkspaceStoreFactory
+	r              *renderer
+	hub            *events.Hub
+	repo           *gitrepo.Repo
+	clock          func() time.Time
 }
 
 // dict builds a map from alternating key/value pairs so templates can pass

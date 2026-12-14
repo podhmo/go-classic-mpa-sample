@@ -1111,7 +1111,7 @@ var _ Store = (*fakeStore)(nil)
 func newTestServer(t *testing.T) (*httptest.Server, *fakeStore) {
 	t.Helper()
 	f := newFakeStore()
-	srv := httptest.NewServer(New(f))
+	srv := httptest.NewServer(New(f, workspaceStoreAdapterFactory(f)))
 	t.Cleanup(srv.Close)
 	return srv, f
 }

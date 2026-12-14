@@ -9,7 +9,7 @@ import (
 // markdownPreview serves the HTML fragment used by the client-side
 // Write/Preview tabs. It renders through the same goldmark pipeline as the
 // persisted views, so the preview includes server-side issue references.
-func (h *handler) markdownPreview(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
+func (h *handler) markdownPreview(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
 	if !h.parseForm(w, r) {
 		return
 	}
@@ -20,7 +20,7 @@ func (h *handler) markdownPreview(w http.ResponseWriter, r *http.Request, ws *st
 }
 
 func (h *handler) scopedMarkdownPreview(w http.ResponseWriter, r *http.Request) {
-	h.markdownPreview(w, r, h.navWorkspace(r))
+	h.markdownPreview(w, r, h.navWorkspace(r), nil)
 }
 
 // registerPreviewRoutes owns this feature's route registration. New assembles feature

@@ -1494,7 +1494,8 @@ func storyPost(target string, form url.Values, partial bool) *http.Request {
 // newStoryHandler pins the handler clock so fragments rendered for a
 // successful POST stay byte-stable in visual-diff.
 func newStoryHandler() http.Handler {
-	return New(newStoryStore(), withClock(storyNow))
+	st := newStoryStore()
+	return New(st, workspaceStoreAdapterFactory(st), withClock(storyNow))
 }
 
 // StoryHttpCreateCommentPartial replays a comment POST with X-Partial:
@@ -1571,7 +1572,7 @@ func StoryHttpHideCommentRedirect(w http.ResponseWriter, r *http.Request) {
 func StoryHttpUnhideCommentPartial(w http.ResponseWriter, r *http.Request) {
 	st := newStoryStore()
 	_ = st.SetCommentHidden(r.Context(), 2, 2, "spam")
-	New(st).ServeHTTP(w, storyPost("/w/default/issues/2/comments/2/unhide", nil, true))
+	New(st, workspaceStoreAdapterFactory(st)).ServeHTTP(w, storyPost("/w/default/issues/2/comments/2/unhide", nil, true))
 }
 
 // StoryHttpSetCommentAnswerPartial replays a partial answer mark on the

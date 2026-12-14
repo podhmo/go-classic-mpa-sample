@@ -1015,3 +1015,10 @@ go-spa-sample#23 で修正された SPA 側の comment mutation regression を M
 - **`/api/v1/w/{slug}` の handler は unscoped store を直接触らない**: `scoped` middleware が workspace を1回だけ解決し、composition root から渡された `WorkspaceStoreFactory` で workspace-bound な `WorkspaceStore` を作る。issue/comment/label/discussion の操作はその scoped contract 経由にする。
 - **slug mismatch は型の外ではなく scoped store の責務にする**: API では cross-workspace access を canonical redirect せず 404 にする契約なので、`store.ScopedStore` が返す `ErrNotFound` をそのまま wire contract に使える。個別 handler から手書きの `requireScope` と親 resource の存在確認だけの preload を外す。
 - **global な語彙は scoped contract に混ぜない**: workspace 管理、API token、discussion category、pull request は `api.Store` に残し、workspace 資源の method は `WorkspaceStore` 側へ分ける。`WorkspaceStore` 自体の resource/role 分割は後続タスクで行う。
+
+
+## HTML の workspace 資源を scoped store で扱う（2026-12-14、interface 境界の再設計）
+
+- **`/w/{slug}` の HTML handler も workspace-bound な `WorkspaceStore` を受け取る**: `web.New` は `WorkspaceStoreFactory` を constructor 依存として受け取り、`scoped` middleware が workspace 解決後に handler へ渡す。production では `store.ScopedStore`、storybook/fake では legacy unscoped store を包む test adapter を使う。
+- **canonical redirect のために scoped miss を識別する**: `store.ScopedStore` は cross-workspace の resource を単なる `ErrNotFound` ではなく `WorkspaceMismatchError`（`errors.Is(err, ErrNotFound)` は true）で返す。HTML だけが real workspace を引いて GET/HEAD を canonical URL へ redirect し、API/CLI は従来どおり 404 として扱う。
+- **手書き `requireScope` は廃止する**: issue/discussion/comment/thread の workspace 判定は scoped backend が行い、handler 側に残るのは mismatch error から canonical redirect へ写像する transport 処理だけにする。label の master-or-own 判定も `ScopedStore.GetLabel` に揃える。

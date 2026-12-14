@@ -263,7 +263,7 @@ func (h *handler) createWorkspace(w http.ResponseWriter, r *http.Request) {
 }
 
 // confirmDeleteWorkspace renders the delete confirmation page.
-func (h *handler) confirmDeleteWorkspace(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
+func (h *handler) confirmDeleteWorkspace(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
 	h.r.renderWorkspaceDelete(w, http.StatusOK, workspaceDeletePage{
 		Title:     fmt.Sprintf(msgFor(r).DeleteWorkspace, ws.Slug),
 		Workspace: ws,
@@ -275,7 +275,7 @@ func (h *handler) confirmDeleteWorkspace(w http.ResponseWriter, r *http.Request,
 
 // deleteWorkspace performs the deletion — contents included — and returns
 // to the workspace index. The last remaining workspace refuses.
-func (h *handler) deleteWorkspace(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
+func (h *handler) deleteWorkspace(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
 	if !h.parseForm(w, r) {
 		return
 	}

@@ -26,8 +26,8 @@ import (
 const sseHeartbeat = 25 * time.Second
 
 // issueEvents streams changes for one issue as text/event-stream.
-func (h *handler) issueEvents(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
-	i, ok := h.requireIssue(w, r, ws)
+func (h *handler) issueEvents(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
+	i, ok := h.requireIssue(w, r, ws, st)
 	if !ok {
 		return
 	}
@@ -35,8 +35,8 @@ func (h *handler) issueEvents(w http.ResponseWriter, r *http.Request, ws *store.
 }
 
 // discussionEvents streams changes for one discussion.
-func (h *handler) discussionEvents(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
-	d, ok := h.requireDiscussion(w, r, ws)
+func (h *handler) discussionEvents(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
+	d, ok := h.requireDiscussion(w, r, ws, st)
 	if !ok {
 		return
 	}
@@ -148,17 +148,17 @@ func filterByID[T any](items []T, ids map[int64]bool, id func(T) int64) []T {
 // ?ids= filters to those comments, otherwise the whole list (resync).
 // The fragment leads with the issue meta as a data-swap node — a new
 // comment bumps updated_at.
-func (h *handler) issueCommentsFragment(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
+func (h *handler) issueCommentsFragment(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
 	ids, err := parseIDSet(r)
 	if err != nil {
 		h.renderError(w, r, http.StatusBadRequest, msgFor(r).ErrBadRequestH, msgFor(r).ErrInvalidIDs)
 		return
 	}
-	issue, ok := h.requireIssue(w, r, ws)
+	issue, ok := h.requireIssue(w, r, ws, st)
 	if !ok {
 		return
 	}
-	comments, err := h.store.ListComments(r.Context(), issue.ID)
+	comments, err := st.ListComments(r.Context(), issue.ID)
 	if err != nil {
 		h.internalError(w, r, err)
 		return
@@ -170,8 +170,8 @@ func (h *handler) issueCommentsFragment(w http.ResponseWriter, r *http.Request, 
 
 // issueArticleFragment serves GET /issues/{id}/fragments/article — the
 // whole issue card for status/edit live swaps.
-func (h *handler) issueArticleFragment(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
-	issue, ok := h.requireIssue(w, r, ws)
+func (h *handler) issueArticleFragment(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
+	issue, ok := h.requireIssue(w, r, ws, st)
 	if !ok {
 		return
 	}
@@ -186,17 +186,17 @@ func (h *handler) issueArticleFragment(w http.ResponseWriter, r *http.Request, w
 // discussionThreadsFragment serves GET /discussions/{id}/fragments/threads
 // — ?ids= picks specific threads (also how answer-move swaps fetch the two
 // changed <li>s), no ids returns the whole list.
-func (h *handler) discussionThreadsFragment(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
+func (h *handler) discussionThreadsFragment(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
 	ids, err := parseIDSet(r)
 	if err != nil {
 		h.renderError(w, r, http.StatusBadRequest, msgFor(r).ErrBadRequestH, msgFor(r).ErrInvalidIDs)
 		return
 	}
-	discussion, ok := h.requireDiscussion(w, r, ws)
+	discussion, ok := h.requireDiscussion(w, r, ws, st)
 	if !ok {
 		return
 	}
-	threads, err := h.store.ListDiscussionThreads(r.Context(), discussion.ID)
+	threads, err := st.ListDiscussionThreads(r.Context(), discussion.ID)
 	if err != nil {
 		h.internalError(w, r, err)
 		return
@@ -210,7 +210,7 @@ func (h *handler) discussionThreadsFragment(w http.ResponseWriter, r *http.Reque
 // GET /discussions/{id}/fragments/replies?thread=T(&ids=…): the reply
 // <li>s of one thread, for appending pushed replies without touching the
 // thread's open reply form.
-func (h *handler) discussionRepliesFragment(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
+func (h *handler) discussionRepliesFragment(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
 	threadID, err := strconv.ParseInt(r.URL.Query().Get("thread"), 10, 64)
 	if err != nil || threadID < 1 {
 		h.renderError(w, r, http.StatusBadRequest, msgFor(r).ErrBadRequestH, msgFor(r).ErrInvalidThreadID)
@@ -221,11 +221,11 @@ func (h *handler) discussionRepliesFragment(w http.ResponseWriter, r *http.Reque
 		h.renderError(w, r, http.StatusBadRequest, msgFor(r).ErrBadRequestH, msgFor(r).ErrInvalidIDs)
 		return
 	}
-	discussion, ok := h.requireDiscussion(w, r, ws)
+	discussion, ok := h.requireDiscussion(w, r, ws, st)
 	if !ok {
 		return
 	}
-	threads, err := h.store.ListDiscussionThreads(r.Context(), discussion.ID)
+	threads, err := st.ListDiscussionThreads(r.Context(), discussion.ID)
 	if err != nil {
 		h.internalError(w, r, err)
 		return
@@ -248,8 +248,8 @@ func (h *handler) discussionRepliesFragment(w http.ResponseWriter, r *http.Reque
 
 // discussionArticleFragment serves GET /discussions/{id}/fragments/article
 // — the whole discussion card for edit live swaps.
-func (h *handler) discussionArticleFragment(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
-	discussion, ok := h.requireDiscussion(w, r, ws)
+func (h *handler) discussionArticleFragment(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
+	discussion, ok := h.requireDiscussion(w, r, ws, st)
 	if !ok {
 		return
 	}

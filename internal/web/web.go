@@ -355,7 +355,7 @@ func WithRepo(repo *gitrepo.Repo) Option {
 }
 
 // New returns the root http.Handler for the application.
-func New(st Store, opts ...Option) http.Handler {
+func New(st Store, workspaceStore WorkspaceStoreFactory, opts ...Option) http.Handler {
 	var cfg config
 	for _, o := range opts {
 		o(&cfg)
@@ -366,7 +366,7 @@ func New(st Store, opts ...Option) http.Handler {
 	if cfg.clock == nil {
 		cfg.clock = time.Now
 	}
-	h := &handler{store: st, r: newRendererWithPulls(cfg.repo != nil), hub: cfg.hub, repo: cfg.repo, clock: cfg.clock}
+	h := &handler{store: st, workspaceStore: workspaceStore, r: newRendererWithPulls(cfg.repo != nil), hub: cfg.hub, repo: cfg.repo, clock: cfg.clock}
 
 	mux := http.NewServeMux()
 	h.registerAuthRoutes(mux)

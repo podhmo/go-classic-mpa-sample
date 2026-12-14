@@ -1,17 +1,48 @@
-// ScopedStore is a workspace-bound view of Store used by the local CLI
-// backend: every issue/discussion operation is confined to one workspace
-// so a local `--workspace` behaves like the remote API's /w/{slug}/...
-// routes (out-of-scope ids answer ErrNotFound). Workspace management
-// methods pass straight through.
+// ScopedStore is a workspace-bound view of Store. Every issue/discussion
+// operation is confined to one workspace, so API/HTML /w/{slug}/... routes
+// and a local CLI `--workspace` share the same out-of-scope behavior
+// (ErrNotFound). Workspace management methods pass straight through.
 package store
 
 import (
 	"context"
+	"errors"
+	"fmt"
 )
 
 type ScopedStore struct {
 	s    *Store
 	wsID int64
+}
+
+// WorkspaceMismatchError is an ErrNotFound whose cause is specifically
+// that the resource exists in another workspace. HTML uses WorkspaceID to
+// build the canonical redirect; API/CLI callers can keep treating it as a
+// plain ErrNotFound through errors.Is.
+type WorkspaceMismatchError struct {
+	WorkspaceID int64
+}
+
+func (e *WorkspaceMismatchError) Error() string {
+	return fmt.Sprintf("resource belongs to workspace %d", e.WorkspaceID)
+}
+
+func (e *WorkspaceMismatchError) Is(target error) bool {
+	return target == ErrNotFound
+}
+
+// WorkspaceMismatch extracts the real workspace id from a scoped-store
+// miss. ok is false for a genuinely missing resource or any other error.
+func WorkspaceMismatch(err error) (wsID int64, ok bool) {
+	var mismatch *WorkspaceMismatchError
+	if errors.As(err, &mismatch) {
+		return mismatch.WorkspaceID, true
+	}
+	return 0, false
+}
+
+func workspaceMismatch(wsID int64) error {
+	return &WorkspaceMismatchError{WorkspaceID: wsID}
 }
 
 // In resolves the workspace slug eagerly — a miss is ErrNotFound — and
@@ -41,7 +72,7 @@ func (sc *ScopedStore) inScope(ctx context.Context, id int64) error {
 		return err
 	}
 	if i.WorkspaceID != sc.wsID {
-		return ErrNotFound
+		return workspaceMismatch(i.WorkspaceID)
 	}
 	return nil
 }
@@ -52,7 +83,7 @@ func (sc *ScopedStore) inScopeDiscussion(ctx context.Context, id int64) error {
 		return err
 	}
 	if d.WorkspaceID != sc.wsID {
-		return ErrNotFound
+		return workspaceMismatch(d.WorkspaceID)
 	}
 	return nil
 }
@@ -67,7 +98,7 @@ func (sc *ScopedStore) GetIssue(ctx context.Context, id int64) (*Issue, error) {
 		return nil, err
 	}
 	if i.WorkspaceID != sc.wsID {
-		return nil, ErrNotFound
+		return nil, workspaceMismatch(i.WorkspaceID)
 	}
 	return i, nil
 }
@@ -170,7 +201,7 @@ func (sc *ScopedStore) inScopeLabel(ctx context.Context, id int64) error {
 		return err
 	}
 	if l.WorkspaceID != 0 && l.WorkspaceID != sc.wsID {
-		return ErrNotFound
+		return workspaceMismatch(l.WorkspaceID)
 	}
 	return nil
 }
@@ -181,7 +212,7 @@ func (sc *ScopedStore) GetLabel(ctx context.Context, id int64) (*Label, error) {
 		return nil, err
 	}
 	if l.WorkspaceID != 0 && l.WorkspaceID != sc.wsID {
-		return nil, ErrNotFound
+		return nil, workspaceMismatch(l.WorkspaceID)
 	}
 	return l, nil
 }
@@ -224,7 +255,7 @@ func (sc *ScopedStore) GetDiscussion(ctx context.Context, id int64) (*Discussion
 		return nil, err
 	}
 	if d.WorkspaceID != sc.wsID {
-		return nil, ErrNotFound
+		return nil, workspaceMismatch(d.WorkspaceID)
 	}
 	return d, nil
 }

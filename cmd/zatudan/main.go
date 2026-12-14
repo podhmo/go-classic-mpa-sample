@@ -137,14 +137,17 @@ func main() {
 	}
 	go st.WatchChanges(ctx, watermark, hub.Publish)
 
+	apiWorkspaceStore := func(ws *store.Workspace) api.WorkspaceStore { return st.InID(ws.ID) }
+	webWorkspaceStore := func(ws *store.Workspace) web.WorkspaceStore { return st.InID(ws.ID) }
+
 	var apiHandler http.Handler
 	if *apiToken != "" || hasAPITokens {
-		apiHandler = api.New(st, *apiToken, repo, func(ws *store.Workspace) api.WorkspaceStore { return st.InID(ws.ID) })
+		apiHandler = api.New(st, *apiToken, repo, apiWorkspaceStore)
 	}
 
 	srv := &http.Server{
 		Addr:              *addr,
-		Handler:           web.New(st, web.WithAPIHandler(apiHandler), web.WithHub(hub), web.WithRepo(repo)),
+		Handler:           web.New(st, webWorkspaceStore, web.WithAPIHandler(apiHandler), web.WithHub(hub), web.WithRepo(repo)),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		// WriteTimeout covers SSE too, but each events handler lifts its

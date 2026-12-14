@@ -115,10 +115,10 @@ type discussionDeletePage struct {
 
 // listDiscussions handles GET /discussions: category filter, keyword
 // search, answered filter, sorting and pagination.
-func (h *handler) listDiscussions(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
+func (h *handler) listDiscussions(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
 	f := parseDiscussionFilter(r)
 
-	discussions, total, err := h.store.ListDiscussions(r.Context(), ws.ID, f)
+	discussions, total, err := st.ListDiscussions(r.Context(), f)
 	if err != nil {
 		h.internalError(w, r, err)
 		return
@@ -129,7 +129,7 @@ func (h *handler) listDiscussions(w http.ResponseWriter, r *http.Request, ws *st
 	totalPages := (total + perPage - 1) / perPage
 	if total > 0 && f.Page > totalPages {
 		f.Page = totalPages
-		discussions, total, err = h.store.ListDiscussions(r.Context(), ws.ID, f)
+		discussions, total, err = st.ListDiscussions(r.Context(), f)
 		if err != nil {
 			h.internalError(w, r, err)
 			return
@@ -168,8 +168,8 @@ func (h *handler) listDiscussions(w http.ResponseWriter, r *http.Request, ws *st
 }
 
 // newDiscussion renders the empty create form.
-func (h *handler) newDiscussion(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
-	categories, labels, err := h.discussionFormChoices(r, ws)
+func (h *handler) newDiscussion(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
+	categories, labels, err := h.discussionFormChoices(r, ws, st)
 	if err != nil {
 		h.internalError(w, r, err)
 		return
@@ -182,12 +182,12 @@ func (h *handler) newDiscussion(w http.ResponseWriter, r *http.Request, ws *stor
 
 // discussionFormChoices loads the category list and the workspace's
 // discussion-kind labels the form's picker needs.
-func (h *handler) discussionFormChoices(r *http.Request, ws *store.Workspace) ([]*store.DiscussionCategory, []*store.Label, error) {
+func (h *handler) discussionFormChoices(r *http.Request, ws *store.Workspace, st WorkspaceStore) ([]*store.DiscussionCategory, []*store.Label, error) {
 	categories, err := h.store.ListDiscussionCategories(r.Context())
 	if err != nil {
 		return nil, nil, err
 	}
-	labels, err := h.store.ListLabels(r.Context(), ws.ID, store.KindLabelDiscussion)
+	labels, err := st.ListLabels(r.Context(), store.KindLabelDiscussion)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -196,13 +196,13 @@ func (h *handler) discussionFormChoices(r *http.Request, ws *store.Workspace) ([
 
 // createDiscussion validates POST /discussions and redirects to the new
 // discussion.
-func (h *handler) createDiscussion(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
+func (h *handler) createDiscussion(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
 	if !h.parseForm(w, r) {
 		return
 	}
 	in, errs := h.validateDiscussionInput(w, r)
 	if errs == nil {
-		id, err := h.store.CreateDiscussion(r.Context(), ws.ID, *in, authorIDFromContext(r.Context()))
+		id, err := st.CreateDiscussion(r.Context(), *in, authorIDFromContext(r.Context()))
 		switch {
 		case errors.Is(err, store.ErrInvalidCategory):
 			errs = &discussionFormErrors{Category: msgFor(r).CategoryRequired}
@@ -214,7 +214,7 @@ func (h *handler) createDiscussion(w http.ResponseWriter, r *http.Request, ws *s
 			return
 		}
 	}
-	h.renderDiscussionFormError(w, r, ws, msgFor(r).NewDiscussion,
+	h.renderDiscussionFormError(w, r, ws, st, msgFor(r).NewDiscussion,
 		"/w/"+ws.Slug+"/discussions", msgFor(r).CreateDiscussion, *in, *errs)
 }
 
@@ -222,18 +222,18 @@ func (h *handler) createDiscussion(w http.ResponseWriter, r *http.Request, ws *s
 // already wrote a response.
 //
 //declscope:shared
-func (h *handler) requireDiscussion(w http.ResponseWriter, r *http.Request, ws *store.Workspace) (*store.Discussion, bool) {
+func (h *handler) requireDiscussion(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) (*store.Discussion, bool) {
 	id, ok := parseID(r)
 	if !ok {
 		h.notFound(w, r)
 		return nil, false
 	}
-	discussion, err := h.store.GetDiscussion(r.Context(), id)
+	discussion, err := st.GetDiscussion(r.Context(), id)
 	if err != nil {
+		if h.redirectWorkspaceMismatch(w, r, ws, err) {
+			return nil, false
+		}
 		h.discussionError(w, r, err)
-		return nil, false
-	}
-	if !h.requireScope(w, r, ws, discussion.WorkspaceID) {
 		return nil, false
 	}
 	return discussion, true
@@ -241,12 +241,12 @@ func (h *handler) requireDiscussion(w http.ResponseWriter, r *http.Request, ws *
 
 // showDiscussion renders the detail page including threaded comments and
 // the comment form.
-func (h *handler) showDiscussion(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
-	discussion, ok := h.requireDiscussion(w, r, ws)
+func (h *handler) showDiscussion(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
+	discussion, ok := h.requireDiscussion(w, r, ws, st)
 	if !ok {
 		return
 	}
-	threads, err := h.store.ListDiscussionThreads(r.Context(), discussion.ID)
+	threads, err := st.ListDiscussionThreads(r.Context(), discussion.ID)
 	if err != nil {
 		h.internalError(w, r, err)
 		return
@@ -265,12 +265,12 @@ func (h *handler) showDiscussion(w http.ResponseWriter, r *http.Request, ws *sto
 // discussionMarkdown serves GET /discussions/{id}/markdown — the cookie-
 // session twin of the API endpoint, fetched by the "Copy as markdown"
 // action.
-func (h *handler) discussionMarkdown(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
-	discussion, ok := h.requireDiscussion(w, r, ws)
+func (h *handler) discussionMarkdown(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
+	discussion, ok := h.requireDiscussion(w, r, ws, st)
 	if !ok {
 		return
 	}
-	threads, err := h.store.ListDiscussionThreads(r.Context(), discussion.ID)
+	threads, err := st.ListDiscussionThreads(r.Context(), discussion.ID)
 	if err != nil {
 		h.internalError(w, r, err)
 		return
@@ -279,12 +279,12 @@ func (h *handler) discussionMarkdown(w http.ResponseWriter, r *http.Request, ws 
 }
 
 // editDiscussion renders the edit form populated with the current values.
-func (h *handler) editDiscussion(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
-	discussion, ok := h.requireDiscussion(w, r, ws)
+func (h *handler) editDiscussion(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
+	discussion, ok := h.requireDiscussion(w, r, ws, st)
 	if !ok {
 		return
 	}
-	categories, labels, err := h.discussionFormChoices(r, ws)
+	categories, labels, err := h.discussionFormChoices(r, ws, st)
 	if err != nil {
 		h.internalError(w, r, err)
 		return
@@ -308,10 +308,10 @@ func (h *handler) editDiscussion(w http.ResponseWriter, r *http.Request, ws *sto
 
 // updateDiscussion validates POST /discussions/{id}/edit and redirects to
 // the detail page.
-func (h *handler) updateDiscussion(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
+func (h *handler) updateDiscussion(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
 	// Same rule as updateIssue: ANY POST to a missing discussion is a 404,
 	// even one that would fail validation.
-	discussion, ok := h.requireDiscussion(w, r, ws)
+	discussion, ok := h.requireDiscussion(w, r, ws, st)
 	if !ok {
 		return
 	}
@@ -320,7 +320,7 @@ func (h *handler) updateDiscussion(w http.ResponseWriter, r *http.Request, ws *s
 	}
 	in, errs := h.validateDiscussionInput(w, r)
 	if errs == nil {
-		err := h.store.UpdateDiscussion(r.Context(), discussion.ID, *in)
+		err := st.UpdateDiscussion(r.Context(), discussion.ID, *in)
 		switch {
 		case errors.Is(err, store.ErrInvalidCategory):
 			errs = &discussionFormErrors{Category: msgFor(r).CategoryRequired}
@@ -332,15 +332,15 @@ func (h *handler) updateDiscussion(w http.ResponseWriter, r *http.Request, ws *s
 			return
 		}
 	}
-	h.renderDiscussionFormError(w, r, ws,
+	h.renderDiscussionFormError(w, r, ws, st,
 		fmt.Sprintf(msgFor(r).EditDiscussion, discussion.ID),
 		discussionURL(ws, discussion.ID)+"/edit", msgFor(r).BtnSaveChanges, *in, *errs)
 }
 
 // confirmDeleteDiscussion renders the delete confirmation page. Being a
 // GET, it must never delete anything itself.
-func (h *handler) confirmDeleteDiscussion(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
-	discussion, ok := h.requireDiscussion(w, r, ws)
+func (h *handler) confirmDeleteDiscussion(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
+	discussion, ok := h.requireDiscussion(w, r, ws, st)
 	if !ok {
 		return
 	}
@@ -355,15 +355,15 @@ func (h *handler) confirmDeleteDiscussion(w http.ResponseWriter, r *http.Request
 }
 
 // deleteDiscussion performs the deletion and returns to the list.
-func (h *handler) deleteDiscussion(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
-	discussion, ok := h.requireDiscussion(w, r, ws)
+func (h *handler) deleteDiscussion(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
+	discussion, ok := h.requireDiscussion(w, r, ws, st)
 	if !ok {
 		return
 	}
 	if !h.parseForm(w, r) {
 		return
 	}
-	if err := h.store.DeleteDiscussion(r.Context(), discussion.ID); err != nil {
+	if err := st.DeleteDiscussion(r.Context(), discussion.ID); err != nil {
 		h.discussionError(w, r, err)
 		return
 	}
@@ -376,13 +376,13 @@ func (h *handler) deleteDiscussion(w http.ResponseWriter, r *http.Request, ws *s
 // X-Partial it answers a fragment instead: the new <li> on success, or the
 // error-marked form (the thread's reply form, or the bottom form)
 // on a validation failure (422).
-func (h *handler) createDiscussionComment(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
+func (h *handler) createDiscussionComment(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
 	id, ok := parseID(r)
 	if !ok {
 		h.notFound(w, r)
 		return
 	}
-	if _, ok := h.requireDiscussion(w, r, ws); !ok {
+	if _, ok := h.requireDiscussion(w, r, ws, st); !ok {
 		return
 	}
 	if !h.parseForm(w, r) {
@@ -409,14 +409,14 @@ func (h *handler) createDiscussionComment(w http.ResponseWriter, r *http.Request
 		var commentID int64
 		var err error
 		if threadID == 0 {
-			commentID, err = h.store.CreateDiscussionThread(r.Context(), id, body, authorIDFromContext(r.Context()))
+			commentID, err = st.CreateDiscussionThread(r.Context(), id, body, authorIDFromContext(r.Context()))
 		} else {
-			commentID, err = h.store.CreateDiscussionComment(r.Context(), id, threadID, body, authorIDFromContext(r.Context()))
+			commentID, err = st.CreateDiscussionComment(r.Context(), id, threadID, body, authorIDFromContext(r.Context()))
 		}
 		switch {
 		case err == nil:
 			if partial {
-				h.renderNewDiscussionComment(w, r, ws, id, threadID, commentID, body)
+				h.renderNewDiscussionComment(w, r, ws, st, id, threadID, commentID, body)
 				return
 			}
 			anchor := "comment"
@@ -438,12 +438,12 @@ func (h *handler) createDiscussionComment(w http.ResponseWriter, r *http.Request
 
 	// Re-render the detail page with the error. ThreadDraftID points the
 	// failed reply's draft and error at that thread's reply form.
-	discussion, err := h.store.GetDiscussion(r.Context(), id)
+	discussion, err := st.GetDiscussion(r.Context(), id)
 	if err != nil {
 		h.discussionError(w, r, err)
 		return
 	}
-	threads, err := h.store.ListDiscussionThreads(r.Context(), discussion.ID)
+	threads, err := st.ListDiscussionThreads(r.Context(), discussion.ID)
 	if err != nil {
 		h.internalError(w, r, err)
 		return
@@ -501,8 +501,8 @@ func (h *handler) createDiscussionComment(w http.ResponseWriter, r *http.Request
 // answer button, so it needs the parent discussion's category). Either
 // way the fragment starts with the header meta as a data-swap node — the
 // post bumped discussion.updated_at.
-func (h *handler) renderNewDiscussionComment(w http.ResponseWriter, r *http.Request, ws *store.Workspace, id, threadID, commentID int64, body string) {
-	discussion, err := h.store.GetDiscussion(r.Context(), id)
+func (h *handler) renderNewDiscussionComment(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore, id, threadID, commentID int64, body string) {
+	discussion, err := st.GetDiscussion(r.Context(), id)
 	if err != nil {
 		h.discussionError(w, r, err)
 		return
@@ -535,7 +535,7 @@ func (h *handler) renderNewDiscussionComment(w http.ResponseWriter, r *http.Requ
 // post, so the route predating the rename still reads naturally. The
 // target state arrives as a hidden field ("1" to mark, "0" to unmark) —
 // the same hidden-field toggle pattern as setStatus.
-func (h *handler) setCommentAnswer(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
+func (h *handler) setCommentAnswer(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
 	id, ok := parseID(r)
 	if !ok {
 		h.notFound(w, r)
@@ -546,7 +546,7 @@ func (h *handler) setCommentAnswer(w http.ResponseWriter, r *http.Request, ws *s
 		h.notFound(w, r)
 		return
 	}
-	if _, ok := h.requireDiscussion(w, r, ws); !ok {
+	if _, ok := h.requireDiscussion(w, r, ws, st); !ok {
 		return
 	}
 	if !h.parseForm(w, r) {
@@ -568,7 +568,7 @@ func (h *handler) setCommentAnswer(w http.ResponseWriter, r *http.Request, ws *s
 	// post-mutation by the time the response renders.
 	var prevID int64
 	if wantsPartial(r) {
-		ts, err := h.store.ListDiscussionThreads(r.Context(), id)
+		ts, err := st.ListDiscussionThreads(r.Context(), id)
 		if err != nil {
 			h.internalError(w, r, err)
 			return
@@ -579,11 +579,11 @@ func (h *handler) setCommentAnswer(w http.ResponseWriter, r *http.Request, ws *s
 			}
 		}
 	}
-	err = h.store.SetThreadAnswer(r.Context(), id, cid, answer)
+	err = st.SetThreadAnswer(r.Context(), id, cid, answer)
 	switch {
 	case err == nil:
 		if wantsPartial(r) {
-			h.renderAnswerSwap(w, r, ws, id, cid, prevID)
+			h.renderAnswerSwap(w, r, ws, st, id, cid, prevID)
 			return
 		}
 		redirectSeeOther(w, r, fmt.Sprintf("%s#thread-%d", discussionURL(ws, id), cid))
@@ -600,13 +600,13 @@ func (h *handler) setCommentAnswer(w http.ResponseWriter, r *http.Request, ws *s
 // that changed: the toggled thread plus, when the mark moved, the
 // thread that carried it before (prevID, 0 when nothing was marked).
 // Each <li> self-targets by id in the client's replace swap.
-func (h *handler) renderAnswerSwap(w http.ResponseWriter, r *http.Request, ws *store.Workspace, id, cid, prevID int64) {
-	discussion, err := h.store.GetDiscussion(r.Context(), id)
+func (h *handler) renderAnswerSwap(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore, id, cid, prevID int64) {
+	discussion, err := st.GetDiscussion(r.Context(), id)
 	if err != nil {
 		h.discussionError(w, r, err)
 		return
 	}
-	ts, err := h.store.ListDiscussionThreads(r.Context(), discussion.ID)
+	ts, err := st.ListDiscussionThreads(r.Context(), discussion.ID)
 	if err != nil {
 		h.internalError(w, r, err)
 		return
@@ -642,9 +642,9 @@ func (h *handler) discussionError(w http.ResponseWriter, r *http.Request, err er
 }
 
 // renderDiscussionFormError re-renders the discussion form with 422.
-func (h *handler) renderDiscussionFormError(w http.ResponseWriter, r *http.Request, ws *store.Workspace,
+func (h *handler) renderDiscussionFormError(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore,
 	title, action, submitLabel string, in store.DiscussionInput, errs discussionFormErrors) {
-	categories, labels, err := h.discussionFormChoices(r, ws)
+	categories, labels, err := h.discussionFormChoices(r, ws, st)
 	if err != nil {
 		h.internalError(w, r, err)
 		return

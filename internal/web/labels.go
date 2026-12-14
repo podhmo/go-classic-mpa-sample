@@ -61,31 +61,31 @@ func (e labelFormErrors) any() bool { return e.Name != "" || e.Color != "" || e.
 
 // listLabels renders the management page: active labels grouped by kind
 // plus the archived ones.
-func (h *handler) listLabels(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
-	h.renderLabels(w, r, ws, http.StatusOK, labelsPage{Title: msgFor(r).LabelsTitle, Section: "labels"})
+func (h *handler) listLabels(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
+	h.renderLabels(w, r, ws, st, http.StatusOK, labelsPage{Title: msgFor(r).LabelsTitle, Section: "labels"})
 }
 
 // renderLabels loads the three label groups and renders the page with
 // the given status; data supplies the create form's draft on error
 // re-renders.
-func (h *handler) renderLabels(w http.ResponseWriter, r *http.Request, ws *store.Workspace, status int, data labelsPage) {
+func (h *handler) renderLabels(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore, status int, data labelsPage) {
 	var err error
-	data.IssueLabels, err = h.store.ListLabels(r.Context(), ws.ID, store.KindLabelIssue)
+	data.IssueLabels, err = st.ListLabels(r.Context(), store.KindLabelIssue)
 	if err != nil {
 		h.internalError(w, r, err)
 		return
 	}
-	data.DiscussionLabels, err = h.store.ListLabels(r.Context(), ws.ID, store.KindLabelDiscussion)
+	data.DiscussionLabels, err = st.ListLabels(r.Context(), store.KindLabelDiscussion)
 	if err != nil {
 		h.internalError(w, r, err)
 		return
 	}
-	archived, err := h.store.ListArchivedLabels(r.Context(), ws.ID, store.KindLabelIssue)
+	archived, err := st.ListArchivedLabels(r.Context(), store.KindLabelIssue)
 	if err != nil {
 		h.internalError(w, r, err)
 		return
 	}
-	archivedD, err := h.store.ListArchivedLabels(r.Context(), ws.ID, store.KindLabelDiscussion)
+	archivedD, err := st.ListArchivedLabels(r.Context(), store.KindLabelDiscussion)
 	if err != nil {
 		h.internalError(w, r, err)
 		return
@@ -103,7 +103,7 @@ func (h *handler) renderLabels(w http.ResponseWriter, r *http.Request, ws *store
 // createLabel validates POST /w/{ws}/labels and redirects back to the
 // list. Fields: name, color, kind (issue|discussion), scope
 // (workspace|shared).
-func (h *handler) createLabel(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
+func (h *handler) createLabel(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
 	if !h.parseForm(w, r) {
 		return
 	}
@@ -127,11 +127,7 @@ func (h *handler) createLabel(w http.ResponseWriter, r *http.Request, ws *store.
 	errs.Color = fieldErrText(lang, "color", fe["color"])
 
 	if !errs.any() {
-		wsID := ws.ID
-		if scope == "shared" {
-			wsID = 0
-		}
-		_, err := h.store.CreateLabel(r.Context(), wsID, kind, in)
+		_, err := st.CreateLabel(r.Context(), kind, in, scope == "shared")
 		switch {
 		case err == nil:
 			http.Redirect(w, r, "/w/"+ws.Slug+"/labels", http.StatusSeeOther)
@@ -143,7 +139,7 @@ func (h *handler) createLabel(w http.ResponseWriter, r *http.Request, ws *store.
 			return
 		}
 	}
-	h.renderLabels(w, r, ws, http.StatusUnprocessableEntity, labelsPage{
+	h.renderLabels(w, r, ws, st, http.StatusUnprocessableEntity, labelsPage{
 		Input:  in,
 		Kind:   kind,
 		Scope:  scope,
@@ -151,27 +147,17 @@ func (h *handler) createLabel(w http.ResponseWriter, r *http.Request, ws *store.
 	})
 }
 
-// labelInScope reports whether the label is manageable from ws: master
-// labels anywhere, workspace labels only in their own workspace.
-func labelInScope(l *store.Label, ws *store.Workspace) bool {
-	return l.WorkspaceID == 0 || l.WorkspaceID == ws.ID
-}
-
 // editLabel renders the edit form for one label (master or this
 // workspace's); another workspace's label is a 404.
-func (h *handler) editLabel(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
+func (h *handler) editLabel(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
 	id, ok := parseID(r)
 	if !ok {
 		h.notFound(w, r)
 		return
 	}
-	l, err := h.store.GetLabel(r.Context(), id)
+	l, err := st.GetLabel(r.Context(), id)
 	if err != nil {
 		h.issueError(w, r, err)
-		return
-	}
-	if !labelInScope(l, ws) {
-		h.notFound(w, r)
 		return
 	}
 	h.r.renderLabelForm(w, http.StatusOK, labelFormPage{
@@ -189,19 +175,15 @@ func (h *handler) editLabel(w http.ResponseWriter, r *http.Request, ws *store.Wo
 
 // updateLabel validates POST /w/{ws}/labels/{id}/edit and redirects to the
 // list. Only name and color change.
-func (h *handler) updateLabel(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
+func (h *handler) updateLabel(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
 	id, ok := parseID(r)
 	if !ok {
 		h.notFound(w, r)
 		return
 	}
-	l, err := h.store.GetLabel(r.Context(), id)
+	l, err := st.GetLabel(r.Context(), id)
 	if err != nil {
 		h.issueError(w, r, err)
-		return
-	}
-	if !labelInScope(l, ws) {
-		h.notFound(w, r)
 		return
 	}
 	if !h.parseForm(w, r) {
@@ -216,7 +198,7 @@ func (h *handler) updateLabel(w http.ResponseWriter, r *http.Request, ws *store.
 	lang := localeFromContext(r.Context())
 	errs := labelFormErrors{Name: fieldErrText(lang, "name", fe["name"]), Color: fieldErrText(lang, "color", fe["color"])}
 	if !errs.any() {
-		err := h.store.UpdateLabel(r.Context(), id, in)
+		err := st.UpdateLabel(r.Context(), id, in)
 		switch {
 		case err == nil:
 			http.Redirect(w, r, "/w/"+ws.Slug+"/labels", http.StatusSeeOther)
@@ -245,19 +227,14 @@ func (h *handler) updateLabel(w http.ResponseWriter, r *http.Request, ws *store.
 // archiveLabel handles POST /w/{ws}/labels/{id}/archive — the "delete"
 // button submits archived=1, the archived section's restore button
 // archived=0.
-func (h *handler) archiveLabel(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
+func (h *handler) archiveLabel(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
 	id, ok := parseID(r)
 	if !ok {
 		h.notFound(w, r)
 		return
 	}
-	l, err := h.store.GetLabel(r.Context(), id)
-	if err != nil {
+	if _, err := st.GetLabel(r.Context(), id); err != nil {
 		h.issueError(w, r, err)
-		return
-	}
-	if !labelInScope(l, ws) {
-		h.notFound(w, r)
 		return
 	}
 	if !h.parseForm(w, r) {
@@ -272,7 +249,7 @@ func (h *handler) archiveLabel(w http.ResponseWriter, r *http.Request, ws *store
 		h.renderError(w, r, http.StatusBadRequest, msgFor(r).ErrBadRequestH, msgFor(r).ErrArchivedValue)
 		return
 	}
-	if err := h.store.ArchiveLabel(r.Context(), id, archived); err != nil {
+	if err := st.ArchiveLabel(r.Context(), id, archived); err != nil {
 		h.issueError(w, r, err)
 		return
 	}
