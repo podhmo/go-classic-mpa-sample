@@ -33,6 +33,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/podhmo/go-classic-mpa-sample/internal/api"
 	"github.com/podhmo/go-classic-mpa-sample/internal/events"
 	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
@@ -136,9 +137,14 @@ func main() {
 	}
 	go st.WatchChanges(ctx, watermark, hub.Publish)
 
+	var apiHandler http.Handler
+	if *apiToken != "" || hasAPITokens {
+		apiHandler = api.New(st, *apiToken, repo)
+	}
+
 	srv := &http.Server{
 		Addr:              *addr,
-		Handler:           web.New(st, web.WithAPIToken(*apiToken), web.WithAPIEnabled(*apiToken != "" || hasAPITokens), web.WithHub(hub), web.WithRepo(repo)),
+		Handler:           web.New(st, web.WithAPIHandler(apiHandler), web.WithHub(hub), web.WithRepo(repo)),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		// WriteTimeout covers SSE too, but each events handler lifts its

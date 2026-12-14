@@ -38,7 +38,7 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
   - [x] **CSS invariant test を拡充する**: `TestStaticCSS` に custom property 未定義参照や dynamic class family safelist、layer order などの低コスト invariant を追加する。dead code 検出ではなく regression を防ぐ範囲に留める。
   - [x] **`@scope` の採用可否を再調査する**: 他の CSS 構造改善がすべて完了した後に着手する。Baseline status と browser support policy を確認し、policy を満たす場合だけ spike の要否を判断する。現時点では実装しない。
 - [ ] **interface 境界の再設計**: `docs/sketch/ja/interface-consumer-review.md` に沿って、consumer package に置かれた巨大 interface を実際の利用単位へ直す。`owner-improvements.md` §3.3 の interface 分割と ScopedStore 再利用もここに統合する。
-  - [ ] **API handler の生成を composition root へ移す**: `web.New` の内部で `api.New` を組み立てるのをやめ、`cmd/zatudan` で API handler を作るか完成済み handler を注入する。これにより `web.Store` が `api.Store` の上位セットになる必然性を外す。
+  - [x] **API handler の生成を composition root へ移す**: `web.New` の内部で `api.New` を組み立てるのをやめ、`cmd/zatudan` で API handler を作るか完成済み handler を注入する。これにより `web.Store` が `api.Store` の上位セットになる必然性を外す。
   - [ ] **API/web の workspace scoped backend 化**: `/w/{slug}` 配下の handler が unscoped store と手書き `requireScope` に依存する構造をやめ、workspace に束縛された backend/factory を受け取る形へ寄せる。`store.ScopedStore` の再利用を優先しつつ、consumer interface factory が必要かは実装時に判断する。
   - [ ] **api/web/cli の巨大 interface を resource/role 単位へ分割する**: `api.Store` / `web.Store` / `cli.backend` を provider メソッドの union ではなく、利用文脈ごとの小さな contract に分ける。consumer が呼ばない `MarkMerged` や不要な non-versioned update を外し、fake/storybook の全件実装負担を減らす。
 

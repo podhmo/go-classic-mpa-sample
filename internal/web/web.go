@@ -20,7 +20,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/podhmo/go-classic-mpa-sample/internal/api"
 	"github.com/podhmo/go-classic-mpa-sample/internal/events"
 	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
@@ -316,33 +315,18 @@ type Store interface {
 type Option func(*config)
 
 type config struct {
-	apiToken   string
-	apiEnabled bool
+	apiHandler http.Handler
 	hub        *events.Hub
 	repo       *gitrepo.Repo
 	clock      func() time.Time
 }
 
-// WithAPIToken mounts the JSON API (docs/sketch/ja/cli-and-web-api.md)
-// under /api/v1 guarded by the given shared Bearer token. A non-empty
-// token also enables the API; per-user api_tokens credentials work
-// alongside it. An empty token alone keeps /api/v1 unmounted — the API is
-// fail-closed: no usable credential, no endpoint.
-func WithAPIToken(token string) Option {
-	return func(c *config) {
-		c.apiToken = token
-		if token != "" {
-			c.apiEnabled = true
-		}
-	}
-}
-
-// WithAPIEnabled mounts /api/v1 even without a shared token, for the case
-// where per-user api_tokens rows are the only credential. Callers decide
-// this once at startup (e.g. store.HasAPITokens); a token issued later
-// while the server runs does not remount the API.
-func WithAPIEnabled(on bool) Option {
-	return func(c *config) { c.apiEnabled = on }
+// WithAPIHandler mounts a fully constructed JSON API handler under /api/v1.
+// The composition root decides whether the API exists and which credentials
+// it accepts; a nil handler keeps /api/v1 unmounted, so there is no
+// unauthenticated API surface.
+func WithAPIHandler(handler http.Handler) Option {
+	return func(c *config) { c.apiHandler = handler }
 }
 
 // WithHub supplies the change hub the /{issues,discussions}/{id}/events
@@ -398,13 +382,12 @@ func New(st Store, opts ...Option) http.Handler {
 	}
 	// Canonical resource URLs live under /w/{slug}; the workspace-less
 	// /issues and /discussions paths stay as redirects at the bottom.
-	if cfg.apiEnabled {
+	if cfg.apiHandler != nil {
 		// Method-scoped subtree patterns: a method-less "/api/v1/" would
 		// conflict with the catch-all "GET /" (more general path, fewer
 		// methods). Other verbs (PUT, OPTIONS, ...) keep the mux's 405.
-		apiHandler := api.New(st, cfg.apiToken, cfg.repo)
 		for _, method := range []string{"GET", "POST", "PATCH", "DELETE"} {
-			mux.Handle(method+" /api/v1/", apiHandler)
+			mux.Handle(method+" /api/v1/", cfg.apiHandler)
 		}
 	}
 	// Static files: explicit per-file routes — a bare "GET /static/" file

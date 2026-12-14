@@ -1003,3 +1003,9 @@ go-spa-sample#23 で修正された SPA 側の comment mutation regression を M
 - **fullPage static shot では `content-visibility: auto` だけを `visible` にする**: Playwright の captureBeyondViewport に任せると、長文 story で撮影中に skip/render 状態が動き、同一 CSS self-check でも偽差分になりうる。visual-diff はブラウザの省レンダリング状態ではなく最終的な見た目を比較したいので、撮影直前に computed style が `auto` の要素へ inline style で `content-visibility: visible !important` を付ける。`hidden` は性能ヒントではなく描画状態なので触らない。
 - **viewport は広げない**: document 高さの 1 viewport へ広げて viewport shot を撮る方法でも本文は安定して描画できるが、document box の外への overflow を別途撮影範囲へ含める必要があり、fixed element の位置や viewport 依存の見た目も変わる。fullPage capture の撮影範囲と viewport 条件を保つため、lazy rendering だけを無効化する方式を採る。
 - **viewport 撮影と役割を分ける**: dialog/toast/copy feedback/narrow nav の State shot は実利用時の viewport 依存 UI なので従来どおり固定 viewport で撮り、`content-visibility` の強制描画もしない。対象は fullPage static story と narrow static storyだけに限定する。
+
+## API handler の生成を composition root へ移す（2026-12-14、interface 境界の再設計）
+
+- **`web.New` は API の credential や construction を知らない**: `/api/v1` に mount するのは `web.WithAPIHandler` で受け取った完成済み `http.Handler` だけにする。`WithAPIToken` / `WithAPIEnabled` は廃止し、web package は `internal/api` を import しない。
+- **mount 判定は `cmd/zatudan` が持つ**: 従来どおり `env token 非空 OR api_tokens 非空` を起動時に1回だけ評価し、必要な場合だけ `api.New(st, token, repo)` を構築して渡す。credential が無ければ handler は nil のままで、`/api/v1` は HTML の汎用 404 に落ちる fail-closed 挙動を維持する。
+- **目的は interface の上位セット化を防ぐこと**: web の静的な store contract が API の contract を内包する必要はない。API/web それぞれの consumer interface 分割は後続タスクで行う。

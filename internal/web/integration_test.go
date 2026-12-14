@@ -16,6 +16,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/podhmo/go-classic-mpa-sample/internal/api"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 )
 
@@ -575,12 +576,12 @@ func TestE2ESeededDataRenders(t *testing.T) {
 	}
 }
 
-// The JSON API only exists when a Bearer token is configured
-// (web.WithAPIToken); without one, /api/v1/* must fall through to the
-// app's ordinary 404 — there is no unauthenticated API surface at all.
+// The JSON API only exists when the composition root mounts a handler;
+// without one, /api/v1/* must fall through to the app's ordinary 404 —
+// there is no unauthenticated API surface at all.
 
 func TestAPINotMountedWithoutToken(t *testing.T) {
-	srv, _ := newRealServer(t) // New(st) — no WithAPIToken
+	srv, _ := newRealServer(t) // New(st) — no API handler
 	status, _, body := e2eGet(t, srv, "/api/v1/w/default/issues")
 	if status != http.StatusNotFound {
 		t.Fatalf("GET /api/v1/issues without token = %d, want 404", status)
@@ -597,7 +598,7 @@ func TestAPIMountedWithToken(t *testing.T) {
 		t.Fatalf("store.Open: %v", err)
 	}
 	t.Cleanup(func() { st.Close() })
-	srv := httptest.NewServer(New(st, WithAPIToken("secret-token")))
+	srv := httptest.NewServer(New(st, WithAPIHandler(api.New(st, "secret-token", nil))))
 	t.Cleanup(srv.Close)
 
 	resp, err := srv.Client().Get(srv.URL + "/api/v1/w/default/issues")
@@ -632,9 +633,9 @@ func TestAPIMountedWithToken(t *testing.T) {
 }
 
 // With only per-user api_tokens as credentials (no shared env token) the
-// API is still reachable via WithAPIEnabled, and requests resolve to the
-// token's user. Without it, /api/v1 stays unmounted even when tokens
-// exist in the database.
+// API is still reachable when the composition root mounts it, and requests
+// resolve to the token's user. Without a mounted handler, /api/v1 stays
+// absent even when tokens exist in the database.
 func TestAPIMountedWithUserTokensOnly(t *testing.T) {
 	st, err := store.Open(filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
@@ -659,7 +660,7 @@ func TestAPIMountedWithUserTokensOnly(t *testing.T) {
 		t.Fatalf("GET /api/v1/labels unmounted = %d, want 404", status)
 	}
 
-	srv2 := httptest.NewServer(New(st, WithAPIEnabled(true)))
+	srv2 := httptest.NewServer(New(st, WithAPIHandler(api.New(st, "", nil))))
 	t.Cleanup(srv2.Close)
 	req, _ := http.NewRequest("GET", srv2.URL+"/api/v1/w/default/labels", nil)
 	req.Header.Set("Authorization", "Bearer "+token)
