@@ -29,7 +29,7 @@ func (h *handler) issueRoutes() routeTable {
 // and is ambiguous when shared and workspace labels share a name. q supports
 // the shared issue syntax: is:open|is:closed, label:NAME, author:NAME,
 // and space-separated text terms, all ANDed.
-func (h *handler) listIssues(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
+func (h *handler) listIssues(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
 	q := r.URL.Query()
 	f := store.ListFilter{
 		Status:  q.Get("status"),
@@ -41,7 +41,7 @@ func (h *handler) listIssues(w http.ResponseWriter, r *http.Request, ws *store.W
 	if lid := q.Get("label_id"); lid != "" {
 		f.LabelID = int64(queryInt(r, "label_id", 0))
 	} else if name := q.Get("label"); name != "" {
-		label, err := h.store.LabelByName(r.Context(), ws.ID, store.KindLabelIssue, name)
+		label, err := st.LabelByName(r.Context(), store.KindLabelIssue, name)
 		if err == store.ErrNotFound {
 			writeError(w, http.StatusUnprocessableEntity, "Validation failed.", map[string]string{"label": "Unknown label: " + name})
 			return
@@ -52,7 +52,7 @@ func (h *handler) listIssues(w http.ResponseWriter, r *http.Request, ws *store.W
 		}
 		f.LabelID = label.ID
 	}
-	issues, total, err := h.store.ListIssues(r.Context(), ws.ID, f)
+	issues, total, err := st.ListIssues(r.Context(), f)
 	if err != nil {
 		h.storeError(w, err)
 		return
@@ -68,20 +68,17 @@ func (h *handler) listIssues(w http.ResponseWriter, r *http.Request, ws *store.W
 
 // GET /api/v1/issues/{id} — one call returns the issue with labels plus
 // its comments, matching the HTML detail page's shape.
-func (h *handler) getIssue(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
+func (h *handler) getIssue(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
 	id, ok := h.pathID(w, r, "id")
 	if !ok {
 		return
 	}
-	issue, err := h.store.GetIssue(r.Context(), id)
+	issue, err := st.GetIssue(r.Context(), id)
 	if err != nil {
 		h.storeError(w, err)
 		return
 	}
-	if !h.requireScope(w, ws, issue.WorkspaceID) {
-		return
-	}
-	comments, err := h.store.ListComments(r.Context(), id)
+	comments, err := st.ListComments(r.Context(), id)
 	if err != nil {
 		h.storeError(w, err)
 		return
@@ -97,20 +94,17 @@ func (h *handler) getIssue(w http.ResponseWriter, r *http.Request, ws *store.Wor
 // with all comments rendered by internal/export. The HTML app's "Copy as
 // markdown" cannot use this endpoint (Bearer only), so /w/{ws}/issues/
 // {id}/markdown serves the same document on the cookie session.
-func (h *handler) issueMarkdown(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
+func (h *handler) issueMarkdown(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
 	id, ok := h.pathID(w, r, "id")
 	if !ok {
 		return
 	}
-	issue, err := h.store.GetIssue(r.Context(), id)
+	issue, err := st.GetIssue(r.Context(), id)
 	if err != nil {
 		h.storeError(w, err)
 		return
 	}
-	if !h.requireScope(w, ws, issue.WorkspaceID) {
-		return
-	}
-	comments, err := h.store.ListComments(r.Context(), id)
+	comments, err := st.ListComments(r.Context(), id)
 	if err != nil {
 		h.storeError(w, err)
 		return
@@ -126,14 +120,14 @@ type issueBody struct {
 }
 
 // POST /api/v1/issues {"title", "body", "label_ids"|"labels"} → 201
-func (h *handler) createIssue(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
+func (h *handler) createIssue(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
 	var in issueBody
 	if !decodeBody(w, r, &in) {
 		return
 	}
 	title := strings.TrimSpace(deref(in.Title))
 	body := strings.TrimSpace(deref(in.Body))
-	labelIDs, ferr, err := h.resolveLabelIDs(r, ws, store.KindLabelIssue, in.LabelIDs, in.Labels)
+	labelIDs, ferr, err := h.resolveLabelIDs(st, r, store.KindLabelIssue, in.LabelIDs, in.Labels)
 	if err != nil {
 		h.storeError(w, err)
 		return
@@ -147,12 +141,12 @@ func (h *handler) createIssue(w http.ResponseWriter, r *http.Request, ws *store.
 		writeError(w, http.StatusUnprocessableEntity, "Validation failed.", fields(fe))
 		return
 	}
-	id, err := h.store.CreateIssue(r.Context(), ws.ID, input, actorID(r))
+	id, err := st.CreateIssue(r.Context(), input, actorID(r))
 	if err != nil {
 		h.storeError(w, err)
 		return
 	}
-	issue, err := h.store.GetIssue(r.Context(), id)
+	issue, err := st.GetIssue(r.Context(), id)
 	if err != nil {
 		h.storeError(w, err)
 		return
@@ -163,7 +157,7 @@ func (h *handler) createIssue(w http.ResponseWriter, r *http.Request, ws *store.
 // PATCH /api/v1/issues/{id} — only fields present in the body are updated;
 // absent fields keep their current values. Validation happens before the
 // scoped update, so an invalid body can be a 422 even when the id is missing.
-func (h *handler) updateIssue(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
+func (h *handler) updateIssue(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
 	id, ok := h.pathID(w, r, "id")
 	if !ok {
 		return
@@ -189,7 +183,7 @@ func (h *handler) updateIssue(w http.ResponseWriter, r *http.Request, ws *store.
 		validation.Body = body
 	}
 	if in.LabelIDs != nil || len(in.Labels) > 0 {
-		labelIDs, ferr, err := h.resolveLabelIDs(r, ws, store.KindLabelIssue, in.LabelIDs, in.Labels)
+		labelIDs, ferr, err := h.resolveLabelIDs(st, r, store.KindLabelIssue, in.LabelIDs, in.Labels)
 		if err != nil {
 			h.storeError(w, err)
 			return
@@ -205,11 +199,11 @@ func (h *handler) updateIssue(w http.ResponseWriter, r *http.Request, ws *store.
 		writeError(w, http.StatusUnprocessableEntity, "Validation failed.", fields(fe))
 		return
 	}
-	if err := h.store.PatchIssueInWorkspace(r.Context(), ws.ID, id, patch); err != nil {
+	if err := st.PatchIssue(r.Context(), id, patch); err != nil {
 		h.storeError(w, err)
 		return
 	}
-	issue, err := h.store.GetIssueInWorkspace(r.Context(), ws.ID, id)
+	issue, err := st.GetIssue(r.Context(), id)
 	if err != nil {
 		h.storeError(w, err)
 		return
@@ -220,7 +214,7 @@ func (h *handler) updateIssue(w http.ResponseWriter, r *http.Request, ws *store.
 // POST /api/v1/issues/{id}/status {"status": "open"|"closed"} → 200.
 // Status change stays a POST (not PATCH) so the wire mirrors the HTML app's
 // explicit action endpoint.
-func (h *handler) setIssueStatus(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
+func (h *handler) setIssueStatus(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
 	id, ok := h.pathID(w, r, "id")
 	if !ok {
 		return
@@ -235,19 +229,11 @@ func (h *handler) setIssueStatus(w http.ResponseWriter, r *http.Request, ws *sto
 		writeError(w, http.StatusUnprocessableEntity, "Validation failed.", map[string]string{"status": "Status must be \"open\" or \"closed\"."})
 		return
 	}
-	issue0, err := h.store.GetIssue(r.Context(), id)
-	if err != nil {
+	if err := st.SetIssueStatus(r.Context(), id, in.Status); err != nil {
 		h.storeError(w, err)
 		return
 	}
-	if !h.requireScope(w, ws, issue0.WorkspaceID) {
-		return
-	}
-	if err := h.store.SetIssueStatus(r.Context(), id, in.Status); err != nil {
-		h.storeError(w, err)
-		return
-	}
-	issue, err := h.store.GetIssue(r.Context(), id)
+	issue, err := st.GetIssue(r.Context(), id)
 	if err != nil {
 		h.storeError(w, err)
 		return
@@ -256,20 +242,12 @@ func (h *handler) setIssueStatus(w http.ResponseWriter, r *http.Request, ws *sto
 }
 
 // DELETE /api/v1/issues/{id} → 204
-func (h *handler) deleteIssue(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
+func (h *handler) deleteIssue(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
 	id, ok := h.pathID(w, r, "id")
 	if !ok {
 		return
 	}
-	issue, err := h.store.GetIssue(r.Context(), id)
-	if err != nil {
-		h.storeError(w, err)
-		return
-	}
-	if !h.requireScope(w, ws, issue.WorkspaceID) {
-		return
-	}
-	if err := h.store.DeleteIssue(r.Context(), id); err != nil {
+	if err := st.DeleteIssue(r.Context(), id); err != nil {
 		h.storeError(w, err)
 		return
 	}
@@ -277,7 +255,7 @@ func (h *handler) deleteIssue(w http.ResponseWriter, r *http.Request, ws *store.
 }
 
 // POST /api/v1/issues/{id}/comments {"body"} → 201
-func (h *handler) createComment(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
+func (h *handler) createComment(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
 	id, ok := h.pathID(w, r, "id")
 	if !ok {
 		return
@@ -293,22 +271,12 @@ func (h *handler) createComment(w http.ResponseWriter, r *http.Request, ws *stor
 		writeError(w, http.StatusUnprocessableEntity, "Validation failed.", map[string]string{"body": fe.Message})
 		return
 	}
-	// GetIssue keeps a missing issue a 404 rather than a dangling comment
-	// (the store also FK-guards, but the error would be generic).
-	issue0, err := h.store.GetIssue(r.Context(), id)
+	cid, err := st.CreateComment(r.Context(), id, body, actorID(r))
 	if err != nil {
 		h.storeError(w, err)
 		return
 	}
-	if !h.requireScope(w, ws, issue0.WorkspaceID) {
-		return
-	}
-	cid, err := h.store.CreateComment(r.Context(), id, body, actorID(r))
-	if err != nil {
-		h.storeError(w, err)
-		return
-	}
-	c, err := h.store.GetComment(r.Context(), id, cid)
+	c, err := st.GetComment(r.Context(), id, cid)
 	if err != nil {
 		h.storeError(w, err)
 		return

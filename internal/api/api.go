@@ -18,50 +18,12 @@ import (
 // Store is the consumer-side persistence contract the API needs.
 // *store.Store satisfies it automatically; tests may substitute a fake.
 type Store interface {
-	ListIssues(ctx context.Context, wsID int64, f store.ListFilter) ([]*store.Issue, int, error)
-	GetIssue(ctx context.Context, id int64) (*store.Issue, error)
-	GetIssueInWorkspace(ctx context.Context, wsID, id int64) (*store.Issue, error)
-	CreateIssue(ctx context.Context, wsID int64, in store.IssueInput, authorID int64) (int64, error)
-	UpdateIssue(ctx context.Context, id int64, in store.IssueInput) error
-	PatchIssueInWorkspace(ctx context.Context, wsID, id int64, patch store.IssuePatch) error
-	SetIssueStatus(ctx context.Context, id int64, status string) error
-	DeleteIssue(ctx context.Context, id int64) error
-	ListComments(ctx context.Context, issueID int64) ([]*store.Comment, error)
-	GetComment(ctx context.Context, issueID, commentID int64) (*store.Comment, error)
-	CreateComment(ctx context.Context, issueID int64, body string, authorID int64) (int64, error)
-	UpdateComment(ctx context.Context, issueID, commentID int64, body string) error
-	UpdateCommentVersion(ctx context.Context, issueID, commentID int64, body string, expectedVersion int64) error
-	DeleteComment(ctx context.Context, issueID, commentID int64) error
-	SetCommentHidden(ctx context.Context, issueID, commentID int64, reason string) error
-	ListLabels(ctx context.Context, wsID int64, kind string) ([]*store.Label, error)
-	GetLabel(ctx context.Context, id int64) (*store.Label, error)
-	LabelByName(ctx context.Context, wsID int64, kind, name string) (*store.Label, error)
-	CreateLabel(ctx context.Context, wsID int64, kind string, in store.LabelInput) (int64, error)
-	UpdateLabel(ctx context.Context, id int64, in store.LabelInput) error
-	ArchiveLabel(ctx context.Context, id int64, archived bool) error
-	ListDiscussions(ctx context.Context, wsID int64, f store.DiscussionListFilter) ([]*store.Discussion, int, error)
-	GetDiscussion(ctx context.Context, id int64) (*store.Discussion, error)
-	CreateDiscussion(ctx context.Context, wsID int64, in store.DiscussionInput, authorID int64) (int64, error)
-	UpdateDiscussion(ctx context.Context, id int64, in store.DiscussionInput) error
-	DeleteDiscussion(ctx context.Context, id int64) error
-	ListDiscussionThreads(ctx context.Context, discussionID int64) ([]*store.DiscussionThread, error)
-	CreateDiscussionThread(ctx context.Context, discussionID int64, body string, authorID int64) (int64, error)
-	CreateDiscussionComment(ctx context.Context, discussionID, threadID int64, body string, authorID int64) (int64, error)
-	SetThreadAnswer(ctx context.Context, discussionID, threadID int64, answer bool) error
-	UpdateDiscussionThread(ctx context.Context, discussionID, threadID int64, body string) error
-	UpdateDiscussionThreadVersion(ctx context.Context, discussionID, threadID int64, body string, expectedVersion int64) error
-	DeleteDiscussionThread(ctx context.Context, discussionID, threadID int64) error
-	SetDiscussionThreadHidden(ctx context.Context, discussionID, threadID int64, reason string) error
-	UpdateDiscussionComment(ctx context.Context, discussionID, threadID, commentID int64, body string) error
-	UpdateDiscussionCommentVersion(ctx context.Context, discussionID, threadID, commentID int64, body string, expectedVersion int64) error
-	DeleteDiscussionComment(ctx context.Context, discussionID, threadID, commentID int64) error
-	SetDiscussionCommentHidden(ctx context.Context, discussionID, threadID, commentID int64, reason string) error
-	ListDiscussionCategories(ctx context.Context) ([]*store.DiscussionCategory, error)
 	ListWorkspaces(ctx context.Context) ([]*store.Workspace, error)
 	WorkspaceRefBySlug(ctx context.Context, slug string) (*store.Workspace, error)
 	WorkspaceBySlug(ctx context.Context, slug string) (*store.Workspace, error)
 	CreateWorkspace(ctx context.Context, in store.WorkspaceInput) (int64, error)
 	DeleteWorkspace(ctx context.Context, slug string) error
+	ListDiscussionCategories(ctx context.Context) ([]*store.DiscussionCategory, error)
 	APITokenUser(ctx context.Context, token string) (*store.User, error)
 
 	// Pull requests — workspace-independent (docs/sketch/ja/
@@ -91,8 +53,8 @@ type Store interface {
 // credential (constant-time compared; its requests are anonymous); any
 // other token is resolved through the store's api_tokens table and its
 // requests run as that user.
-func New(st Store, envToken string, repo *gitrepo.Repo) http.Handler {
-	h := &handler{store: st, repo: repo}
+func New(st Store, envToken string, repo *gitrepo.Repo, workspaceStore WorkspaceStoreFactory) http.Handler {
+	h := &handler{store: st, repo: repo, workspaceStore: workspaceStore}
 	mux := http.NewServeMux()
 
 	// Routes are registered methodless per path and dispatched on

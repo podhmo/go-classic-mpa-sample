@@ -25,7 +25,7 @@ func (h *handler) labelRoutes() routeTable {
 
 // GET /api/v1/w/{ws}/labels?kind=issue|discussion → {"labels": [...]}
 // kind filters; absent returns both kinds.
-func (h *handler) listLabels(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
+func (h *handler) listLabels(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
 	kind := r.URL.Query().Get("kind")
 	out := []Label{}
 	kinds := []string{kind}
@@ -37,7 +37,7 @@ func (h *handler) listLabels(w http.ResponseWriter, r *http.Request, ws *store.W
 			writeError(w, http.StatusUnprocessableEntity, "Validation failed.", map[string]string{"kind": "Kind must be \"issue\" or \"discussion\"."})
 			return
 		}
-		labels, err := h.store.ListLabels(r.Context(), ws.ID, k)
+		labels, err := st.ListLabels(r.Context(), k)
 		if err != nil {
 			h.storeError(w, err)
 			return
@@ -57,7 +57,7 @@ type labelBody struct {
 }
 
 // POST /api/v1/w/{ws}/labels {"name","color","kind","shared"} → 201
-func (h *handler) createLabel(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
+func (h *handler) createLabel(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
 	var in labelBody
 	if !decodeBody(w, r, &in) {
 		return
@@ -78,16 +78,12 @@ func (h *handler) createLabel(w http.ResponseWriter, r *http.Request, ws *store.
 		writeError(w, http.StatusUnprocessableEntity, "Validation failed.", fields(fe))
 		return
 	}
-	wsID := ws.ID
-	if in.Shared {
-		wsID = 0
-	}
-	id, err := h.store.CreateLabel(r.Context(), wsID, kind, input)
+	id, err := st.CreateLabel(r.Context(), kind, input, in.Shared)
 	if err != nil {
 		h.labelStoreError(w, err)
 		return
 	}
-	l, err := h.store.GetLabel(r.Context(), id)
+	l, err := st.GetLabel(r.Context(), id)
 	if err != nil {
 		h.storeError(w, err)
 		return
@@ -97,8 +93,8 @@ func (h *handler) createLabel(w http.ResponseWriter, r *http.Request, ws *store.
 
 // PATCH /api/v1/w/{ws}/labels/{id} {"name","color"} → 200. Kind and
 // workspace scope are immutable.
-func (h *handler) updateLabel(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
-	l, ok := h.labelInScope(w, r, ws)
+func (h *handler) updateLabel(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
+	l, ok := h.labelInScope(w, r, st)
 	if !ok {
 		return
 	}
@@ -121,11 +117,11 @@ func (h *handler) updateLabel(w http.ResponseWriter, r *http.Request, ws *store.
 		writeError(w, http.StatusUnprocessableEntity, "Validation failed.", fields(fe))
 		return
 	}
-	if err := h.store.UpdateLabel(r.Context(), l.ID, input); err != nil {
+	if err := st.UpdateLabel(r.Context(), l.ID, input); err != nil {
 		h.labelStoreError(w, err)
 		return
 	}
-	l, err := h.store.GetLabel(r.Context(), l.ID)
+	l, err := st.GetLabel(r.Context(), l.ID)
 	if err != nil {
 		h.storeError(w, err)
 		return
@@ -135,12 +131,12 @@ func (h *handler) updateLabel(w http.ResponseWriter, r *http.Request, ws *store.
 
 // DELETE /api/v1/w/{ws}/labels/{id} → 204. Archives the label: it leaves
 // pickers and filters but stays attached to existing issues/discussions.
-func (h *handler) deleteLabel(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
-	l, ok := h.labelInScope(w, r, ws)
+func (h *handler) deleteLabel(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
+	l, ok := h.labelInScope(w, r, st)
 	if !ok {
 		return
 	}
-	if err := h.store.ArchiveLabel(r.Context(), l.ID, true); err != nil {
+	if err := st.ArchiveLabel(r.Context(), l.ID, true); err != nil {
 		h.storeError(w, err)
 		return
 	}
@@ -150,18 +146,14 @@ func (h *handler) deleteLabel(w http.ResponseWriter, r *http.Request, ws *store.
 // labelInScope loads the {id} label and applies the same scope rule the
 // HTML handlers use: master labels anywhere, workspace labels only in
 // their own workspace.
-func (h *handler) labelInScope(w http.ResponseWriter, r *http.Request, ws *store.Workspace) (*store.Label, bool) {
+func (h *handler) labelInScope(w http.ResponseWriter, r *http.Request, st WorkspaceStore) (*store.Label, bool) {
 	id, ok := h.pathID(w, r, "id")
 	if !ok {
 		return nil, false
 	}
-	l, err := h.store.GetLabel(r.Context(), id)
+	l, err := st.GetLabel(r.Context(), id)
 	if err != nil {
 		h.storeError(w, err)
-		return nil, false
-	}
-	if l.WorkspaceID != 0 && l.WorkspaceID != ws.ID {
-		writeError(w, http.StatusNotFound, "Not found.", nil)
 		return nil, false
 	}
 	return l, true
@@ -183,7 +175,7 @@ func (h *handler) labelStoreError(w http.ResponseWriter, err error) {
 // client asked for.
 //
 //declscope:shared
-func (h *handler) resolveLabelIDs(r *http.Request, ws *store.Workspace, kind string, ids []int64, names []string) ([]int64, map[string]string, error) {
+func (h *handler) resolveLabelIDs(st WorkspaceStore, r *http.Request, kind string, ids []int64, names []string) ([]int64, map[string]string, error) {
 	if len(names) == 0 {
 		return ids, nil, nil
 	}
@@ -195,36 +187,19 @@ func (h *handler) resolveLabelIDs(r *http.Request, ws *store.Workspace, kind str
 			unique = append(unique, n)
 		}
 	}
-	if len(unique) == 1 {
-		label, err := h.store.LabelByName(r.Context(), ws.ID, kind, unique[0])
+	resolved := map[string]int64{}
+	for _, n := range unique {
+		label, err := st.LabelByName(r.Context(), kind, n)
 		if err == store.ErrNotFound {
-			return nil, map[string]string{"labels": fmt.Sprintf("Unknown label: %s", unique[0])}, nil
+			return nil, map[string]string{"labels": fmt.Sprintf("Unknown label: %s", n)}, nil
 		}
 		if err != nil {
 			return nil, nil, err
 		}
-		for range names {
-			ids = append(ids, label.ID)
-		}
-		return ids, nil, nil
-	}
-
-	all, err := h.store.ListLabels(r.Context(), ws.ID, kind)
-	if err != nil {
-		return nil, nil, err
-	}
-	byName := map[string]*store.Label{}
-	for _, l := range all {
-		if old := byName[l.Name]; old == nil || (old.WorkspaceID == 0 && l.WorkspaceID == ws.ID) {
-			byName[l.Name] = l
-		}
+		resolved[n] = label.ID
 	}
 	for _, n := range names {
-		label := byName[n]
-		if label == nil {
-			return nil, map[string]string{"labels": fmt.Sprintf("Unknown label: %s", n)}, nil
-		}
-		ids = append(ids, label.ID)
+		ids = append(ids, resolved[n])
 	}
 	return ids, nil, nil
 }

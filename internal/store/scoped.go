@@ -26,7 +26,12 @@ func (s *Store) In(ctx context.Context, slug string) (*ScopedStore, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &ScopedStore{s: s, wsID: ws.ID}, nil
+	return s.InID(ws.ID), nil
+}
+
+// InID returns the scoped view for an already resolved workspace id.
+func (s *Store) InID(wsID int64) *ScopedStore {
+	return &ScopedStore{s: s, wsID: wsID}
 }
 
 // inScope is ErrNotFound when id names an issue of another workspace.
@@ -67,13 +72,6 @@ func (sc *ScopedStore) GetIssue(ctx context.Context, id int64) (*Issue, error) {
 	return i, nil
 }
 
-func (sc *ScopedStore) GetIssueInWorkspace(ctx context.Context, wsID, id int64) (*Issue, error) {
-	if wsID != sc.wsID {
-		return nil, ErrNotFound
-	}
-	return sc.GetIssue(ctx, id)
-}
-
 func (sc *ScopedStore) CreateIssue(ctx context.Context, in IssueInput, authorID int64) (int64, error) {
 	return sc.s.CreateIssue(ctx, sc.wsID, in, authorID)
 }
@@ -85,10 +83,7 @@ func (sc *ScopedStore) UpdateIssue(ctx context.Context, id int64, in IssueInput)
 	return sc.s.UpdateIssue(ctx, id, in)
 }
 
-func (sc *ScopedStore) PatchIssueInWorkspace(ctx context.Context, wsID, id int64, patch IssuePatch) error {
-	if wsID != sc.wsID {
-		return ErrNotFound
-	}
+func (sc *ScopedStore) PatchIssue(ctx context.Context, id int64, patch IssuePatch) error {
 	return sc.s.PatchIssueInWorkspace(ctx, sc.wsID, id, patch)
 }
 
@@ -132,10 +127,14 @@ func (sc *ScopedStore) CreateComment(ctx context.Context, issueID int64, body st
 // another issue answers ErrNotFound.
 
 func (sc *ScopedStore) UpdateComment(ctx context.Context, issueID, commentID int64, body string) error {
+	return sc.UpdateCommentVersion(ctx, issueID, commentID, body, 0)
+}
+
+func (sc *ScopedStore) UpdateCommentVersion(ctx context.Context, issueID, commentID int64, body string, expectedVersion int64) error {
 	if err := sc.inScope(ctx, issueID); err != nil {
 		return err
 	}
-	return sc.s.UpdateComment(ctx, issueID, commentID, body)
+	return sc.s.UpdateCommentVersion(ctx, issueID, commentID, body, expectedVersion)
 }
 
 func (sc *ScopedStore) DeleteComment(ctx context.Context, issueID, commentID int64) error {
@@ -187,10 +186,7 @@ func (sc *ScopedStore) GetLabel(ctx context.Context, id int64) (*Label, error) {
 	return l, nil
 }
 
-func (sc *ScopedStore) LabelByName(ctx context.Context, wsID int64, kind, name string) (*Label, error) {
-	if wsID != sc.wsID {
-		return nil, ErrNotFound
-	}
+func (sc *ScopedStore) LabelByName(ctx context.Context, kind, name string) (*Label, error) {
 	return sc.s.LabelByName(ctx, sc.wsID, kind, name)
 }
 
@@ -284,10 +280,14 @@ func (sc *ScopedStore) SetThreadAnswer(ctx context.Context, discussionID, thread
 // reply chain, so mismatched ids answer ErrNotFound.
 
 func (sc *ScopedStore) UpdateDiscussionThread(ctx context.Context, discussionID, threadID int64, body string) error {
+	return sc.UpdateDiscussionThreadVersion(ctx, discussionID, threadID, body, 0)
+}
+
+func (sc *ScopedStore) UpdateDiscussionThreadVersion(ctx context.Context, discussionID, threadID int64, body string, expectedVersion int64) error {
 	if err := sc.inScopeDiscussion(ctx, discussionID); err != nil {
 		return err
 	}
-	return sc.s.UpdateDiscussionThread(ctx, discussionID, threadID, body)
+	return sc.s.UpdateDiscussionThreadVersion(ctx, discussionID, threadID, body, expectedVersion)
 }
 
 func (sc *ScopedStore) DeleteDiscussionThread(ctx context.Context, discussionID, threadID int64) error {
@@ -305,10 +305,14 @@ func (sc *ScopedStore) SetDiscussionThreadHidden(ctx context.Context, discussion
 }
 
 func (sc *ScopedStore) UpdateDiscussionComment(ctx context.Context, discussionID, threadID, commentID int64, body string) error {
+	return sc.UpdateDiscussionCommentVersion(ctx, discussionID, threadID, commentID, body, 0)
+}
+
+func (sc *ScopedStore) UpdateDiscussionCommentVersion(ctx context.Context, discussionID, threadID, commentID int64, body string, expectedVersion int64) error {
 	if err := sc.inScopeDiscussion(ctx, discussionID); err != nil {
 		return err
 	}
-	return sc.s.UpdateDiscussionComment(ctx, discussionID, threadID, commentID, body)
+	return sc.s.UpdateDiscussionCommentVersion(ctx, discussionID, threadID, commentID, body, expectedVersion)
 }
 
 func (sc *ScopedStore) DeleteDiscussionComment(ctx context.Context, discussionID, threadID, commentID int64) error {

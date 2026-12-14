@@ -114,8 +114,9 @@ func actorID(r *http.Request) int64 {
 }
 
 type handler struct {
-	store Store
-	repo  *gitrepo.Repo // nil → /api/v1/pulls* unmounted
+	store          Store
+	workspaceStore WorkspaceStoreFactory
+	repo           *gitrepo.Repo // nil → /api/v1/pulls* unmounted
 }
 
 // writeJSON answers with a JSON body. All API responses use the same
@@ -216,29 +217,6 @@ func queryPage(r *http.Request) int {
 		return v
 	}
 	return 1
-}
-
-// scoped resolves the {ws} path segment into its workspace (a JSON 404 on
-// a miss) and calls fn with it.
-func (h *handler) scoped(fn func(http.ResponseWriter, *http.Request, *store.Workspace)) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		ws, err := h.store.WorkspaceRefBySlug(r.Context(), r.PathValue("ws"))
-		if err != nil {
-			h.storeError(w, err)
-			return
-		}
-		fn(w, r, ws)
-	}
-}
-
-// requireScope replies 404 when the resource belongs to another
-// workspace — the API's slug-mismatch contract (no redirect like HTML).
-func (h *handler) requireScope(w http.ResponseWriter, ws *store.Workspace, realWSID int64) bool {
-	if realWSID != ws.ID {
-		writeError(w, http.StatusNotFound, "Not found.", nil)
-		return false
-	}
-	return true
 }
 
 // hideReasonField is the shared 422 field map for an out-of-set reason

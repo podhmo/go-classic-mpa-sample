@@ -1009,3 +1009,9 @@ go-spa-sample#23 で修正された SPA 側の comment mutation regression を M
 - **`web.New` は API の credential や construction を知らない**: `/api/v1` に mount するのは `web.WithAPIHandler` で受け取った完成済み `http.Handler` だけにする。`WithAPIToken` / `WithAPIEnabled` は廃止し、web package は `internal/api` を import しない。
 - **mount 判定は `cmd/zatudan` が持つ**: 従来どおり `env token 非空 OR api_tokens 非空` を起動時に1回だけ評価し、必要な場合だけ `api.New(st, token, repo)` を構築して渡す。credential が無ければ handler は nil のままで、`/api/v1` は HTML の汎用 404 に落ちる fail-closed 挙動を維持する。
 - **目的は interface の上位セット化を防ぐこと**: web の静的な store contract が API の contract を内包する必要はない。API/web それぞれの consumer interface 分割は後続タスクで行う。
+
+## API の workspace 資源を scoped store で扱う（2026-12-14、interface 境界の再設計）
+
+- **`/api/v1/w/{slug}` の handler は unscoped store を直接触らない**: `scoped` middleware が workspace を1回だけ解決し、composition root から渡された `WorkspaceStoreFactory` で workspace-bound な `WorkspaceStore` を作る。issue/comment/label/discussion の操作はその scoped contract 経由にする。
+- **slug mismatch は型の外ではなく scoped store の責務にする**: API では cross-workspace access を canonical redirect せず 404 にする契約なので、`store.ScopedStore` が返す `ErrNotFound` をそのまま wire contract に使える。個別 handler から手書きの `requireScope` と親 resource の存在確認だけの preload を外す。
+- **global な語彙は scoped contract に混ぜない**: workspace 管理、API token、discussion category、pull request は `api.Store` に残し、workspace 資源の method は `WorkspaceStore` 側へ分ける。`WorkspaceStore` 自体の resource/role 分割は後続タスクで行う。
