@@ -1016,7 +1016,7 @@ func StoryAuthRegisterErrors() {
 	})
 }
 
-// storyStore implements the Store contract with story fixtures so
+// storyStore implements the web fixture contracts with story fixtures so
 // handler-shaped stories drive the real mux — routing, security
 // headers, status codes — without a database. newStoryStore gives each
 // replayed request its own deep copy of the comment fixtures so
@@ -1030,7 +1030,6 @@ func StoryAuthRegisterErrors() {
 // id 99); authentication always succeeds as the demo user and API
 // tokens are never valid.
 type storyStore struct {
-	Store
 	issues      map[int64]*store.Issue
 	comments    map[int64][]*store.Comment
 	discussions map[int64]*store.Discussion
@@ -1138,7 +1137,7 @@ func (s storyStore) CreateComment(ctx context.Context, issueID int64, body strin
 
 // Comment moderation on the request-scoped fixture copy, same
 // ErrNotFound contract as the real store.
-func (s storyStore) UpdateComment(ctx context.Context, issueID, commentID int64, body string) error {
+func (s storyStore) updateComment(ctx context.Context, issueID, commentID int64, body string) error {
 	c := findComment(s.comments[issueID], commentID)
 	if c == nil {
 		return store.ErrNotFound
@@ -1167,7 +1166,7 @@ func (s storyStore) SetCommentHidden(ctx context.Context, issueID, commentID int
 	c.HiddenReason = reason
 	return nil
 }
-func (s storyStore) UpdateDiscussionThread(ctx context.Context, discussionID, threadID int64, body string) error {
+func (s storyStore) updateDiscussionThread(ctx context.Context, discussionID, threadID int64, body string) error {
 	t := findThread(s.dthreads[discussionID], threadID)
 	if t == nil {
 		return store.ErrNotFound
@@ -1196,7 +1195,7 @@ func (s storyStore) SetDiscussionThreadHidden(ctx context.Context, discussionID,
 	t.HiddenReason = reason
 	return nil
 }
-func (s storyStore) UpdateDiscussionComment(ctx context.Context, discussionID, threadID, commentID int64, body string) error {
+func (s storyStore) updateDiscussionComment(ctx context.Context, discussionID, threadID, commentID int64, body string) error {
 	t := findThread(s.dthreads[discussionID], threadID)
 	if t == nil {
 		return store.ErrNotFound
@@ -1379,9 +1378,6 @@ func (storyStore) SessionUser(ctx context.Context, token string, ttl time.Durati
 func (storyStore) DeleteSession(ctx context.Context, token string) error {
 	return nil
 }
-func (storyStore) APITokenUser(ctx context.Context, token string) (*store.User, error) {
-	return nil, store.ErrNotFound
-}
 
 // StoryHttpIssueList drives the real mux for GET /issues, so the
 // preview replays the handler's status and security headers too.
@@ -1493,9 +1489,14 @@ func storyPost(target string, form url.Values, partial bool) *http.Request {
 
 // newStoryHandler pins the handler clock so fragments rendered for a
 // successful POST stay byte-stable in visual-diff.
+
+func storyDependencies(st storyStore) Dependencies {
+	return Dependencies{Workspaces: st, Auth: st, Resources: st, Categories: st, PullRequest: st}
+}
+
 func newStoryHandler() http.Handler {
 	st := newStoryStore()
-	return New(st, workspaceStoreAdapterFactory(st), withClock(storyNow))
+	return New(storyDependencies(st), workspaceStoreAdapterFactory(st), withClock(storyNow))
 }
 
 // StoryHttpCreateCommentPartial replays a comment POST with X-Partial:
@@ -1572,7 +1573,7 @@ func StoryHttpHideCommentRedirect(w http.ResponseWriter, r *http.Request) {
 func StoryHttpUnhideCommentPartial(w http.ResponseWriter, r *http.Request) {
 	st := newStoryStore()
 	_ = st.SetCommentHidden(r.Context(), 2, 2, "spam")
-	New(st, workspaceStoreAdapterFactory(st)).ServeHTTP(w, storyPost("/w/default/issues/2/comments/2/unhide", nil, true))
+	New(storyDependencies(st), workspaceStoreAdapterFactory(st)).ServeHTTP(w, storyPost("/w/default/issues/2/comments/2/unhide", nil, true))
 }
 
 // StoryHttpSetCommentAnswerPartial replays a partial answer mark on the
@@ -1700,14 +1701,26 @@ func (storyStore) CreatePullRequest(ctx context.Context, in store.PRInput, autho
 func (storyStore) UpdatePullRequest(ctx context.Context, id int64, in store.PRInput) error {
 	return nil
 }
+func (storyStore) DeletePullRequest(ctx context.Context, id int64) error {
+	return nil
+}
 func (storyStore) ClosePullRequest(ctx context.Context, id int64, headSHA, mergeBaseSHA string) error {
 	return nil
 }
 func (storyStore) ReopenPullRequest(ctx context.Context, id int64) error {
 	return nil
 }
-func (storyStore) MarkMerged(ctx context.Context, id int64, mi store.PRMergeInfo) error {
+func (storyStore) markMerged(ctx context.Context, id int64, mi store.PRMergeInfo) error {
 	return nil
+}
+func (storyStore) ReserveMerge(ctx context.Context, id int64) (int64, error) {
+	return 1, nil
+}
+func (storyStore) ReleaseMerge(ctx context.Context, id int64, token int64) error {
+	return nil
+}
+func (s storyStore) MarkMergedWithReservation(ctx context.Context, id int64, mi store.PRMergeInfo, token int64) error {
+	return s.markMerged(ctx, id, mi)
 }
 func (storyStore) ListPRComments(ctx context.Context, prID int64) ([]*store.PRComment, error) {
 	return storyPRComments, nil
@@ -1715,7 +1728,7 @@ func (storyStore) ListPRComments(ctx context.Context, prID int64) ([]*store.PRCo
 func (storyStore) CreatePRComment(ctx context.Context, prID int64, in store.PRCommentInput, authorID int64) (int64, error) {
 	return 99, nil
 }
-func (storyStore) UpdatePRComment(ctx context.Context, prID, commentID int64, body string) error {
+func (storyStore) updatePRComment(ctx context.Context, prID, commentID int64, body string) error {
 	return nil
 }
 func (storyStore) DeletePRComment(ctx context.Context, prID, commentID int64) error {
@@ -1922,47 +1935,6 @@ func StoryPullMergeConflict() {
 	})
 }
 
-func (s storyStore) GetIssueInWorkspace(ctx context.Context, wsID, id int64) (*store.Issue, error) {
-	is, err := s.GetIssue(ctx, id)
-	if err != nil || is.WorkspaceID != wsID {
-		return nil, store.ErrNotFound
-	}
-	return is, nil
-}
-
-func (storyStore) PatchIssueInWorkspace(context.Context, int64, int64, store.IssuePatch) error {
-	return nil
-}
-
-func (s storyStore) GetComment(_ context.Context, issueID, commentID int64) (*store.Comment, error) {
-	for _, c := range s.comments[issueID] {
-		if c.ID == commentID {
-			return c, nil
-		}
-	}
-	return nil, store.ErrNotFound
-}
-
-func (s storyStore) LabelByName(ctx context.Context, wsID int64, kind, name string) (*store.Label, error) {
-	labels, _ := s.ListLabels(ctx, wsID, kind)
-	var shared *store.Label
-	for _, l := range labels {
-		if l.Name != name {
-			continue
-		}
-		if l.WorkspaceID == wsID {
-			return l, nil
-		}
-		if l.WorkspaceID == 0 {
-			shared = l
-		}
-	}
-	if shared != nil {
-		return shared, nil
-	}
-	return nil, store.ErrNotFound
-}
-
 func (storyStore) GetPRComment(_ context.Context, prID, commentID int64) (*store.PRComment, error) {
 	for _, c := range storyPRComments {
 		if c.PRID == prID && c.ID == commentID {
@@ -1973,17 +1945,17 @@ func (storyStore) GetPRComment(_ context.Context, prID, commentID int64) (*store
 }
 
 func (s storyStore) UpdateCommentVersion(ctx context.Context, issueID, commentID int64, body string, _ int64) error {
-	return s.UpdateComment(ctx, issueID, commentID, body)
+	return s.updateComment(ctx, issueID, commentID, body)
 }
 
 func (s storyStore) UpdateDiscussionThreadVersion(ctx context.Context, discussionID, threadID int64, body string, _ int64) error {
-	return s.UpdateDiscussionThread(ctx, discussionID, threadID, body)
+	return s.updateDiscussionThread(ctx, discussionID, threadID, body)
 }
 
 func (s storyStore) UpdateDiscussionCommentVersion(ctx context.Context, discussionID, threadID, commentID int64, body string, _ int64) error {
-	return s.UpdateDiscussionComment(ctx, discussionID, threadID, commentID, body)
+	return s.updateDiscussionComment(ctx, discussionID, threadID, commentID, body)
 }
 
 func (s storyStore) UpdatePRCommentVersion(ctx context.Context, prID, commentID int64, body string, _ int64) error {
-	return s.UpdatePRComment(ctx, prID, commentID, body)
+	return s.updatePRComment(ctx, prID, commentID, body)
 }

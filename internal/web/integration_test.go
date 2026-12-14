@@ -20,7 +20,17 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 )
 
-var _ Store = (*store.Store)(nil)
+var (
+	_ WorkspaceRegistry       = (*store.Store)(nil)
+	_ AuthStore               = (*store.Store)(nil)
+	_ ResourceLocator         = (*store.Store)(nil)
+	_ DiscussionCategoryStore = (*store.Store)(nil)
+	_ PullRequestStore        = (*store.Store)(nil)
+)
+
+func realDependencies(st *store.Store) Dependencies {
+	return Dependencies{Workspaces: st, Auth: st, Resources: st, Categories: st, PullRequest: st}
+}
 
 // newRealServer boots the full application against a fresh, empty SQLite
 // database (no SeedDemoData) and returns the server plus the store handle
@@ -32,7 +42,7 @@ func newRealServer(t *testing.T) (*httptest.Server, *store.Store) {
 		t.Fatalf("store.Open: %v", err)
 	}
 	t.Cleanup(func() { st.Close() })
-	srv := httptest.NewServer(New(st, func(ws *store.Workspace) WorkspaceStore { return st.InID(ws.ID) }))
+	srv := httptest.NewServer(New(realDependencies(st), func(ws *store.Workspace) WorkspaceStore { return st.InID(ws.ID) }))
 	t.Cleanup(srv.Close)
 	return srv, st
 }
@@ -581,7 +591,7 @@ func TestE2ESeededDataRenders(t *testing.T) {
 // there is no unauthenticated API surface at all.
 
 func TestAPINotMountedWithoutToken(t *testing.T) {
-	srv, _ := newRealServer(t) // New(st, func(ws *store.Workspace) WorkspaceStore { return st.InID(ws.ID) }) — no API handler
+	srv, _ := newRealServer(t) // New(realDependencies(st), func(ws *store.Workspace) WorkspaceStore { return st.InID(ws.ID) }) — no API handler
 	status, _, body := e2eGet(t, srv, "/api/v1/w/default/issues")
 	if status != http.StatusNotFound {
 		t.Fatalf("GET /api/v1/issues without token = %d, want 404", status)
@@ -598,7 +608,7 @@ func TestAPIMountedWithToken(t *testing.T) {
 		t.Fatalf("store.Open: %v", err)
 	}
 	t.Cleanup(func() { st.Close() })
-	srv := httptest.NewServer(New(st, func(ws *store.Workspace) WorkspaceStore { return st.InID(ws.ID) }, WithAPIHandler(api.New(api.Dependencies{Auth: st, Workspaces: st, Categories: st, PullRequest: st}, "secret-token", nil, func(ws *store.Workspace) api.WorkspaceStore { return st.InID(ws.ID) }))))
+	srv := httptest.NewServer(New(realDependencies(st), func(ws *store.Workspace) WorkspaceStore { return st.InID(ws.ID) }, WithAPIHandler(api.New(api.Dependencies{Auth: st, Workspaces: st, Categories: st, PullRequest: st}, "secret-token", nil, func(ws *store.Workspace) api.WorkspaceStore { return st.InID(ws.ID) }))))
 	t.Cleanup(srv.Close)
 
 	resp, err := srv.Client().Get(srv.URL + "/api/v1/w/default/issues")
@@ -653,14 +663,14 @@ func TestAPIMountedWithUserTokensOnly(t *testing.T) {
 	}
 
 	// Mount gated only on the env token would leave the API unreachable.
-	srv := httptest.NewServer(New(st, func(ws *store.Workspace) WorkspaceStore { return st.InID(ws.ID) }))
+	srv := httptest.NewServer(New(realDependencies(st), func(ws *store.Workspace) WorkspaceStore { return st.InID(ws.ID) }))
 	t.Cleanup(srv.Close)
 	status, _, _ := e2eGet(t, srv, "/api/v1/w/default/labels")
 	if status != http.StatusNotFound {
 		t.Fatalf("GET /api/v1/labels unmounted = %d, want 404", status)
 	}
 
-	srv2 := httptest.NewServer(New(st, func(ws *store.Workspace) WorkspaceStore { return st.InID(ws.ID) }, WithAPIHandler(api.New(api.Dependencies{Auth: st, Workspaces: st, Categories: st, PullRequest: st}, "", nil, func(ws *store.Workspace) api.WorkspaceStore { return st.InID(ws.ID) }))))
+	srv2 := httptest.NewServer(New(realDependencies(st), func(ws *store.Workspace) WorkspaceStore { return st.InID(ws.ID) }, WithAPIHandler(api.New(api.Dependencies{Auth: st, Workspaces: st, Categories: st, PullRequest: st}, "", nil, func(ws *store.Workspace) api.WorkspaceStore { return st.InID(ws.ID) }))))
 	t.Cleanup(srv2.Close)
 	req, _ := http.NewRequest("GET", srv2.URL+"/api/v1/w/default/labels", nil)
 	req.Header.Set("Authorization", "Bearer "+token)

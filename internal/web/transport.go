@@ -158,7 +158,11 @@ func securityHeaders(next http.Handler) http.Handler {
 
 // handler bundles the dependencies shared by all route handlers.
 type handler struct {
-	store          Store
+	workspaces     WorkspaceRegistry
+	auth           AuthStore
+	resources      ResourceLocator
+	categories     DiscussionCategoryStore
+	pullRequest    PullRequestStore
 	workspaceStore WorkspaceStoreFactory
 	r              *renderer
 	hub            *events.Hub

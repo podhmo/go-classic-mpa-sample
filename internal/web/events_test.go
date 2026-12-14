@@ -30,7 +30,7 @@ func TestIssueEventsStreamsPublishedChanges(t *testing.T) {
 	st := newFakeStore()
 	issue := st.addIssue("live", "body", "open", time.Now())
 	hub := events.NewHub()
-	srv := httptest.NewServer(New(st, workspaceStoreAdapterFactory(st), WithHub(hub)))
+	srv := httptest.NewServer(New(fakeDependencies(st), workspaceStoreAdapterFactory(st), WithHub(hub)))
 	defer srv.Close()
 
 	resp, err := srv.Client().Get(srv.URL + "/w/default/issues/" + itoa(issue.ID) + "/events")
@@ -76,7 +76,7 @@ func TestIssueEventsStreamsPublishedChanges(t *testing.T) {
 
 func TestIssueEventsNotFound(t *testing.T) {
 	st := newFakeStore()
-	srv := httptest.NewServer(New(st, workspaceStoreAdapterFactory(st)))
+	srv := httptest.NewServer(New(fakeDependencies(st), workspaceStoreAdapterFactory(st)))
 	defer srv.Close()
 	resp, err := srv.Client().Get(srv.URL + "/w/default/issues/999/events")
 	if err != nil {
@@ -97,7 +97,7 @@ func TestIssueCommentsFragment(t *testing.T) {
 	if _, err := st.CreateComment(t.Context(), issue.ID, "second", 0); err != nil {
 		t.Fatal(err)
 	}
-	srv := httptest.NewServer(New(st, workspaceStoreAdapterFactory(st)))
+	srv := httptest.NewServer(New(fakeDependencies(st), workspaceStoreAdapterFactory(st)))
 	defer srv.Close()
 
 	resp, err := srv.Client().Get(srv.URL + "/w/default/issues/" + itoa(issue.ID) + "/fragments/comments?ids=2")

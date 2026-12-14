@@ -163,7 +163,7 @@ func (h *handler) register(w http.ResponseWriter, r *http.Request) {
 		h.internalError(w, r, err)
 		return
 	}
-	userID, err := h.store.CreateUser(r.Context(), name, hash)
+	userID, err := h.auth.CreateUser(r.Context(), name, hash)
 	if errors.Is(err, store.ErrDuplicateName) {
 		page.NameError = msgFor(r).AuthNameTaken
 		h.r.renderAuthForm(w, http.StatusUnprocessableEntity, page, localeFromContext(r.Context()))
@@ -175,7 +175,7 @@ func (h *handler) register(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Registration logs the user in: issue a fresh session immediately.
-	token, err := h.store.CreateSession(r.Context(), userID, sessionTTL)
+	token, err := h.auth.CreateSession(r.Context(), userID, sessionTTL)
 	if err != nil {
 		h.internalError(w, r, err)
 		return
@@ -234,7 +234,7 @@ func (h *handler) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	user, err := h.store.AuthenticateUser(r.Context(), name, password)
+	user, err := h.auth.AuthenticateUser(r.Context(), name, password)
 	if errors.Is(err, store.ErrInvalidCredentials) {
 		time.Sleep(failedLoginDelay)
 		// Deliberately vague: never reveal which of name/password failed.
@@ -247,7 +247,7 @@ func (h *handler) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	token, err := h.store.CreateSession(r.Context(), user.ID, sessionTTL)
+	token, err := h.auth.CreateSession(r.Context(), user.ID, sessionTTL)
 	if err != nil {
 		h.internalError(w, r, err)
 		return
@@ -261,7 +261,7 @@ func (h *handler) login(w http.ResponseWriter, r *http.Request) {
 // prefetch or an <img> on a foreign page.
 func (h *handler) logout(w http.ResponseWriter, r *http.Request) {
 	if c, err := r.Cookie(sessionCookieName); err == nil {
-		if err := h.store.DeleteSession(r.Context(), c.Value); err != nil {
+		if err := h.auth.DeleteSession(r.Context(), c.Value); err != nil {
 			h.internalError(w, r, err)
 			return
 		}
@@ -318,7 +318,7 @@ func authorIDFromContext(ctx context.Context) int64 {
 func withUser(h *handler, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if c, err := r.Cookie(sessionCookieName); err == nil {
-			u, err := h.store.SessionUser(r.Context(), c.Value, sessionTTL)
+			u, err := h.auth.SessionUser(r.Context(), c.Value, sessionTTL)
 			switch {
 			case err == nil:
 				r = r.WithContext(context.WithValue(r.Context(), userContextKey{}, u))

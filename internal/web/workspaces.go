@@ -33,14 +33,14 @@ func (h *handler) home(w http.ResponseWriter, r *http.Request) {
 // defaultWorkspace returns 'default' when present, else the first
 // workspace by slug, else nil.
 func (h *handler) defaultWorkspace(r *http.Request) (*store.Workspace, error) {
-	ws, err := h.store.WorkspaceRefBySlug(r.Context(), store.DefaultWorkspaceSlug)
+	ws, err := h.workspaces.WorkspaceRefBySlug(r.Context(), store.DefaultWorkspaceSlug)
 	if err == nil {
 		return ws, nil
 	}
 	if !errors.Is(err, store.ErrNotFound) {
 		return nil, err
 	}
-	list, err := h.store.ListWorkspaces(r.Context())
+	list, err := h.workspaces.ListWorkspaces(r.Context())
 	if err != nil {
 		return nil, err
 	}
@@ -56,7 +56,7 @@ func (h *handler) defaultWorkspace(r *http.Request) (*store.Workspace, error) {
 //
 //declscope:shared
 func (h *handler) navWorkspace(r *http.Request) *store.Workspace {
-	wss, err := h.store.ListWorkspaces(r.Context())
+	wss, err := h.workspaces.ListWorkspaces(r.Context())
 	if err != nil || len(wss) == 0 {
 		return nil
 	}
@@ -123,19 +123,19 @@ func (h *handler) legacySub(kind string) http.HandlerFunc {
 func (h *handler) resourceWorkspace(r *http.Request, kind string, id int64) (*store.Workspace, error) {
 	var wsID int64
 	if kind == "issues" {
-		i, err := h.store.GetIssue(r.Context(), id)
+		i, err := h.resources.GetIssue(r.Context(), id)
 		if err != nil {
 			return nil, err
 		}
 		wsID = i.WorkspaceID
 	} else {
-		d, err := h.store.GetDiscussion(r.Context(), id)
+		d, err := h.resources.GetDiscussion(r.Context(), id)
 		if err != nil {
 			return nil, err
 		}
 		wsID = d.WorkspaceID
 	}
-	return h.store.WorkspaceByID(r.Context(), wsID)
+	return h.workspaces.WorkspaceByID(r.Context(), wsID)
 }
 
 func (h *handler) legacyRedirect(w http.ResponseWriter, r *http.Request, target string) {
@@ -202,7 +202,7 @@ type workspaceDeletePage struct {
 
 // listWorkspaces renders GET /workspaces — the management index.
 func (h *handler) listWorkspaces(w http.ResponseWriter, r *http.Request) {
-	wss, err := h.store.ListWorkspaces(r.Context())
+	wss, err := h.workspaces.ListWorkspaces(r.Context())
 	if err != nil {
 		h.internalError(w, r, err)
 		return
@@ -250,7 +250,7 @@ func (h *handler) createWorkspace(w http.ResponseWriter, r *http.Request) {
 		h.renderWorkspaceFormError(w, r, in, errs)
 		return
 	}
-	if _, err := h.store.CreateWorkspace(r.Context(), in); err != nil {
+	if _, err := h.workspaces.CreateWorkspace(r.Context(), in); err != nil {
 		if errors.Is(err, store.ErrDuplicateSlug) {
 			errs.Slug = msgFor(r).ErrSlugTaken
 			h.renderWorkspaceFormError(w, r, in, errs)
@@ -263,7 +263,7 @@ func (h *handler) createWorkspace(w http.ResponseWriter, r *http.Request) {
 }
 
 // confirmDeleteWorkspace renders the delete confirmation page.
-func (h *handler) confirmDeleteWorkspace(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
+func (h *handler) confirmDeleteWorkspace(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
 	h.r.renderWorkspaceDelete(w, http.StatusOK, workspaceDeletePage{
 		Title:     fmt.Sprintf(msgFor(r).DeleteWorkspace, ws.Slug),
 		Workspace: ws,
@@ -275,11 +275,11 @@ func (h *handler) confirmDeleteWorkspace(w http.ResponseWriter, r *http.Request,
 
 // deleteWorkspace performs the deletion — contents included — and returns
 // to the workspace index. The last remaining workspace refuses.
-func (h *handler) deleteWorkspace(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
+func (h *handler) deleteWorkspace(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
 	if !h.parseForm(w, r) {
 		return
 	}
-	if err := h.store.DeleteWorkspace(r.Context(), ws.Slug); err != nil {
+	if err := h.workspaces.DeleteWorkspace(r.Context(), ws.Slug); err != nil {
 		switch {
 		case errors.Is(err, store.ErrLastWorkspace):
 			h.renderError(w, r, http.StatusUnprocessableEntity, msgFor(r).ErrDeleteLastWsH,
@@ -328,8 +328,8 @@ func (h *handler) registerWorkspaceRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /workspaces", h.listWorkspaces)
 	mux.HandleFunc("GET /workspaces/new", h.newWorkspace)
 	mux.HandleFunc("POST /workspaces", h.createWorkspace)
-	mux.HandleFunc("GET /w/{ws}/delete", h.scopedWithCounts(h.confirmDeleteWorkspace))
-	mux.HandleFunc("POST /w/{ws}/delete", h.scoped(h.deleteWorkspace))
+	mux.HandleFunc("GET /w/{ws}/delete", h.scopedWorkspaceOnly(h.confirmDeleteWorkspace, true))
+	mux.HandleFunc("POST /w/{ws}/delete", h.scopedWorkspaceOnly(h.deleteWorkspace, false))
 	// Legacy workspace-less URLs redirect into a workspace: collections
 	// land in the default workspace, {id} paths in the resource's real
 	// one (GET/HEAD → 302, other methods → 307 keeps method and body). They must be

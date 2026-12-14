@@ -17,30 +17,92 @@ func (h *handler) scoped(fn func(http.ResponseWriter, *http.Request, *store.Work
 	return h.scopedWorkspace(fn, false)
 }
 
-// scopedWithCounts is for workspace-management screens that render the
-// number of contents being deleted. Ordinary scoped routes use the count-free
-// lookup because they never display those totals.
+// scopedWorkspaceOnly is for routes that need the resolved workspace but no
+// workspace resources (workspace administration, markdown preview).
 //
 //declscope:shared
-func (h *handler) scopedWithCounts(fn func(http.ResponseWriter, *http.Request, *store.Workspace, WorkspaceStore)) http.HandlerFunc {
-	return h.scopedWorkspace(fn, true)
+func (h *handler) scopedWorkspaceOnly(fn func(http.ResponseWriter, *http.Request, *store.Workspace), withCounts bool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		ws, ok := h.resolveWorkspace(w, r, withCounts)
+		if !ok {
+			return
+		}
+		fn(w, r, ws)
+	}
 }
 
 func (h *handler) scopedWorkspace(fn func(http.ResponseWriter, *http.Request, *store.Workspace, WorkspaceStore), withCounts bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		var ws *store.Workspace
-		var err error
-		if withCounts {
-			ws, err = h.store.WorkspaceBySlug(r.Context(), r.PathValue("ws"))
-		} else {
-			ws, err = h.store.WorkspaceRefBySlug(r.Context(), r.PathValue("ws"))
-		}
-		if err != nil {
-			h.workspaceError(w, r, err)
+		ws, ok := h.resolveWorkspace(w, r, withCounts)
+		if !ok {
 			return
 		}
 		fn(w, r, ws, h.workspaceStore(ws))
 	}
+}
+
+func (h *handler) resolveWorkspace(w http.ResponseWriter, r *http.Request, withCounts bool) (*store.Workspace, bool) {
+	var ws *store.Workspace
+	var err error
+	if withCounts {
+		ws, err = h.workspaces.WorkspaceBySlug(r.Context(), r.PathValue("ws"))
+	} else {
+		ws, err = h.workspaces.WorkspaceRefBySlug(r.Context(), r.PathValue("ws"))
+	}
+	if err != nil {
+		h.workspaceError(w, r, err)
+		return nil, false
+	}
+	return ws, true
+}
+
+//declscope:shared
+func (h *handler) scopedIssues(fn func(http.ResponseWriter, *http.Request, *store.Workspace, issueWorkspaceStore)) http.HandlerFunc {
+	return h.scoped(func(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
+		fn(w, r, ws, st)
+	})
+}
+
+//declscope:shared
+func (h *handler) scopedIssueComments(fn func(http.ResponseWriter, *http.Request, *store.Workspace, issueCommentWorkspaceStore)) http.HandlerFunc {
+	return h.scoped(func(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
+		fn(w, r, ws, st)
+	})
+}
+
+//declscope:shared
+func (h *handler) scopedIssueDetail(fn func(http.ResponseWriter, *http.Request, *store.Workspace, issueDetailStore)) http.HandlerFunc {
+	return h.scoped(func(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
+		fn(w, r, ws, st)
+	})
+}
+
+//declscope:shared
+func (h *handler) scopedLabels(fn func(http.ResponseWriter, *http.Request, *store.Workspace, labelStore)) http.HandlerFunc {
+	return h.scoped(func(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
+		fn(w, r, ws, st)
+	})
+}
+
+//declscope:shared
+func (h *handler) scopedDiscussions(fn func(http.ResponseWriter, *http.Request, *store.Workspace, discussionWorkspaceStore)) http.HandlerFunc {
+	return h.scoped(func(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
+		fn(w, r, ws, st)
+	})
+}
+
+//declscope:shared
+func (h *handler) scopedDiscussionThreads(fn func(http.ResponseWriter, *http.Request, *store.Workspace, discussionThreadWorkspaceStore)) http.HandlerFunc {
+	return h.scoped(func(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
+		fn(w, r, ws, st)
+	})
+}
+
+//declscope:shared
+func (h *handler) scopedDiscussionDetail(fn func(http.ResponseWriter, *http.Request, *store.Workspace, discussionDetailStore)) http.HandlerFunc {
+	return h.scoped(func(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
+		fn(w, r, ws, st)
+	})
 }
 
 // redirectWorkspaceMismatch performs the HTML-only canonical redirect for
@@ -54,7 +116,7 @@ func (h *handler) redirectWorkspaceMismatch(w http.ResponseWriter, r *http.Reque
 	if !ok || realWSID == ws.ID || (r.Method != http.MethodGet && r.Method != http.MethodHead) {
 		return false
 	}
-	real, lookupErr := h.store.WorkspaceByID(r.Context(), realWSID)
+	real, lookupErr := h.workspaces.WorkspaceByID(r.Context(), realWSID)
 	if lookupErr != nil {
 		h.internalError(w, r, lookupErr)
 		return true

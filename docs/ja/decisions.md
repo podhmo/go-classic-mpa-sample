@@ -1030,3 +1030,9 @@ go-spa-sample#23 で修正された SPA 側の comment mutation regression を M
 - **scoped workspace backend も resource/role 単位に分ける**: `IssueStore` / `IssueCommentStore` / `LabelStore` / `DiscussionStore` / `DiscussionThreadStore` を基本単位とし、route handler には `IssueWorkspaceStore`、`DiscussionWorkspaceStore`、または単独の comment/thread contract を渡す。`WorkspaceStore` は factory が返す complete product を表す composition 用 interface に留め、個別 handler が直接依存する巨大 contract にはしない。
 - **handler/usecase 単位のさらに細かい interface は採らない**: issue 詳細が comment read を必要とするように、role 内で自然に一緒に使う capability は小さな composite にまとめる。1 メソッド interface の量産による結線の複雑化は避ける。
 - **role ごとの scoped wrapper は generic method に寄せる**: Go 1.27 の generic method で `scoped[S]` とし、handler の最終引数に書かれた narrow interface から `S` を推論する。`WorkspaceStore` から `S` への narrowing は type assertion になるが、各 role が `WorkspaceStore` の subset であることは compile-time assignment で固定し、resource ごとの wrapper boilerplate を残さない。
+
+## HTML の persistence contract を role 単位へ分割する（2026-12-14、interface 境界の再設計）
+
+- **巨大な `web.Store` は廃止する**: global な依存は `Dependencies` の `Workspaces` / `Auth` / `Resources` / `Categories` / `PullRequest` に分け、production では同じ `*store.Store` を各 role に代入する。`Resources` は legacy `/issues/{id}` / `/discussions/{id}` redirect のための read-only locator に限定する。HTML/API で使わない `MarkMerged`、non-versioned update、workspace 付き patch/get の convenience method は contract から外す。
+- **scoped workspace backend も resource/role 単位に分ける**: issue、issue comment、label、discussion、discussion thread を基本単位とし、route handler には issue pages、comment moderation、live fragment などの利用文脈に応じた小さな composite を渡す。親 resource は canonical redirect/render state のための getter だけを要求し、moderation contract から issue/discussion 全体の CRUD は外す。
+- **factory の complete product と handler dependency を分ける**: `WorkspaceStore` は factory が scoped backend 1 個を route へ運ぶための composition 用 interface に留め、個別 handler が直接依存する巨大 contract にはしない。fake/storybook 側も `Store` embedding をやめ、contract に残った method だけを明示実装する。

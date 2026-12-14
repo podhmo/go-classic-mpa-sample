@@ -375,7 +375,7 @@ func (f *fakeStore) CreateComment(_ context.Context, issueID int64, body string,
 // The moderation trio mirrors the real store's contract: ErrNotFound
 // when the (issue, comment) chain does not resolve; an edit stamps
 // EditedAt only on a real change; hide/unhide never bumps updated_at.
-func (f *fakeStore) UpdateComment(_ context.Context, issueID, commentID int64, body string) error {
+func (f *fakeStore) updateComment(_ context.Context, issueID, commentID int64, body string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if _, ok := f.issues[issueID]; !ok {
@@ -802,7 +802,7 @@ func (f *fakeStore) SetThreadAnswer(_ context.Context, discussionID, threadID in
 // ErrNotFound when the (discussion, thread[, reply]) chain does not
 // resolve. A deleted thread drops its replies along — the real schema
 // cascades them.
-func (f *fakeStore) UpdateDiscussionThread(_ context.Context, discussionID, threadID int64, body string) error {
+func (f *fakeStore) updateDiscussionThread(_ context.Context, discussionID, threadID int64, body string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if _, ok := f.discussions[discussionID]; !ok {
@@ -853,7 +853,7 @@ func (f *fakeStore) SetDiscussionThreadHidden(_ context.Context, discussionID, t
 	return nil
 }
 
-func (f *fakeStore) UpdateDiscussionComment(_ context.Context, discussionID, threadID, commentID int64, body string) error {
+func (f *fakeStore) updateDiscussionComment(_ context.Context, discussionID, threadID, commentID int64, body string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	t, err := f.lockedThread(discussionID, threadID)
@@ -1101,17 +1101,25 @@ func (f *fakeStore) DeleteSession(_ context.Context, token string) error {
 	return nil
 }
 
-func (f *fakeStore) APITokenUser(_ context.Context, token string) (*store.User, error) {
-	return nil, store.ErrNotFound
-}
+var (
+	_ WorkspaceRegistry       = (*fakeStore)(nil)
+	_ AuthStore               = (*fakeStore)(nil)
+	_ ResourceLocator         = (*fakeStore)(nil)
+	_ DiscussionCategoryStore = (*fakeStore)(nil)
+	_ PullRequestStore        = (*fakeStore)(nil)
+	_ unscopedWorkspaceStore  = (*fakeStore)(nil)
+)
 
-var _ Store = (*fakeStore)(nil)
+//declscope:shared
+func fakeDependencies(f *fakeStore) Dependencies {
+	return Dependencies{Workspaces: f, Auth: f, Resources: f, Categories: f, PullRequest: f}
+}
 
 //declscope:shared
 func newTestServer(t *testing.T) (*httptest.Server, *fakeStore) {
 	t.Helper()
 	f := newFakeStore()
-	srv := httptest.NewServer(New(f, workspaceStoreAdapterFactory(f)))
+	srv := httptest.NewServer(New(fakeDependencies(f), workspaceStoreAdapterFactory(f)))
 	t.Cleanup(srv.Close)
 	return srv, f
 }
@@ -1292,7 +1300,7 @@ func (f *fakeStore) ReopenPullRequest(context.Context, int64) error {
 	return store.ErrNotFound
 }
 
-func (f *fakeStore) MarkMerged(context.Context, int64, store.PRMergeInfo) error {
+func (f *fakeStore) markMerged(context.Context, int64, store.PRMergeInfo) error {
 	return store.ErrNotFound
 }
 
@@ -1305,7 +1313,7 @@ func (f *fakeStore) ReleaseMerge(context.Context, int64, int64) error {
 }
 
 func (f *fakeStore) MarkMergedWithReservation(ctx context.Context, id int64, info store.PRMergeInfo, token int64) error {
-	return f.MarkMerged(ctx, id, info)
+	return f.markMerged(ctx, id, info)
 }
 
 func (f *fakeStore) ListPRComments(context.Context, int64) ([]*store.PRComment, error) {
@@ -1316,7 +1324,7 @@ func (f *fakeStore) CreatePRComment(context.Context, int64, store.PRCommentInput
 	return 0, errors.New("fakeStore: unimplemented")
 }
 
-func (f *fakeStore) UpdatePRComment(context.Context, int64, int64, string) error {
+func (f *fakeStore) updatePRComment(context.Context, int64, int64, string) error {
 	return store.ErrNotFound
 }
 
@@ -1328,88 +1336,22 @@ func (f *fakeStore) SetPRCommentHidden(context.Context, int64, int64, string) er
 	return store.ErrNotFound
 }
 
-func (f *fakeStore) GetIssueInWorkspace(_ context.Context, wsID, id int64) (*store.Issue, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	is, ok := f.issues[id]
-	if !ok || is.WorkspaceID != wsID {
-		return nil, store.ErrNotFound
-	}
-	c := *is
-	return &c, nil
-}
-
-func (f *fakeStore) PatchIssueInWorkspace(_ context.Context, wsID, id int64, patch store.IssuePatch) error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	is, ok := f.issues[id]
-	if !ok || is.WorkspaceID != wsID {
-		return store.ErrNotFound
-	}
-	if patch.Title != nil {
-		is.Title = *patch.Title
-	}
-	if patch.Body != nil {
-		is.Body = *patch.Body
-	}
-	if patch.SetLabels {
-		is.Labels = f.resolveLabels(patch.LabelIDs)
-	}
-	is.UpdatedAt = time.Now()
-	return nil
-}
-
-func (f *fakeStore) GetComment(_ context.Context, issueID, commentID int64) (*store.Comment, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	for _, c := range f.comments[issueID] {
-		if c.ID == commentID {
-			cc := *c
-			return &cc, nil
-		}
-	}
-	return nil, store.ErrNotFound
-}
-
-func (f *fakeStore) LabelByName(_ context.Context, wsID int64, kind, name string) (*store.Label, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	var shared *store.Label
-	for _, l := range f.labels {
-		if l.Kind != kind || l.Name != name || l.Archived {
-			continue
-		}
-		if l.WorkspaceID == wsID {
-			c := *l
-			return &c, nil
-		}
-		if l.WorkspaceID == 0 && shared == nil {
-			shared = l
-		}
-	}
-	if shared != nil {
-		c := *shared
-		return &c, nil
-	}
-	return nil, store.ErrNotFound
-}
-
 func (f *fakeStore) GetPRComment(context.Context, int64, int64) (*store.PRComment, error) {
 	return nil, store.ErrNotFound
 }
 
 func (f *fakeStore) UpdateCommentVersion(ctx context.Context, issueID, commentID int64, body string, _ int64) error {
-	return f.UpdateComment(ctx, issueID, commentID, body)
+	return f.updateComment(ctx, issueID, commentID, body)
 }
 
 func (f *fakeStore) UpdateDiscussionThreadVersion(ctx context.Context, discussionID, threadID int64, body string, _ int64) error {
-	return f.UpdateDiscussionThread(ctx, discussionID, threadID, body)
+	return f.updateDiscussionThread(ctx, discussionID, threadID, body)
 }
 
 func (f *fakeStore) UpdateDiscussionCommentVersion(ctx context.Context, discussionID, threadID, commentID int64, body string, _ int64) error {
-	return f.UpdateDiscussionComment(ctx, discussionID, threadID, commentID, body)
+	return f.updateDiscussionComment(ctx, discussionID, threadID, commentID, body)
 }
 
 func (f *fakeStore) UpdatePRCommentVersion(ctx context.Context, prID, commentID int64, body string, _ int64) error {
-	return f.UpdatePRComment(ctx, prID, commentID, body)
+	return f.updatePRComment(ctx, prID, commentID, body)
 }

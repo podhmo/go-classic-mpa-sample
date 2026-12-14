@@ -61,14 +61,14 @@ func (e labelFormErrors) any() bool { return e.Name != "" || e.Color != "" || e.
 
 // listLabels renders the management page: active labels grouped by kind
 // plus the archived ones.
-func (h *handler) listLabels(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
+func (h *handler) listLabels(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st labelStore) {
 	h.renderLabels(w, r, ws, st, http.StatusOK, labelsPage{Title: msgFor(r).LabelsTitle, Section: "labels"})
 }
 
 // renderLabels loads the three label groups and renders the page with
 // the given status; data supplies the create form's draft on error
 // re-renders.
-func (h *handler) renderLabels(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore, status int, data labelsPage) {
+func (h *handler) renderLabels(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st labelStore, status int, data labelsPage) {
 	var err error
 	data.IssueLabels, err = st.ListLabels(r.Context(), store.KindLabelIssue)
 	if err != nil {
@@ -103,7 +103,7 @@ func (h *handler) renderLabels(w http.ResponseWriter, r *http.Request, ws *store
 // createLabel validates POST /w/{ws}/labels and redirects back to the
 // list. Fields: name, color, kind (issue|discussion), scope
 // (workspace|shared).
-func (h *handler) createLabel(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
+func (h *handler) createLabel(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st labelStore) {
 	if !h.parseForm(w, r) {
 		return
 	}
@@ -149,7 +149,7 @@ func (h *handler) createLabel(w http.ResponseWriter, r *http.Request, ws *store.
 
 // editLabel renders the edit form for one label (master or this
 // workspace's); another workspace's label is a 404.
-func (h *handler) editLabel(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
+func (h *handler) editLabel(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st labelStore) {
 	id, ok := parseID(r)
 	if !ok {
 		h.notFound(w, r)
@@ -175,7 +175,7 @@ func (h *handler) editLabel(w http.ResponseWriter, r *http.Request, ws *store.Wo
 
 // updateLabel validates POST /w/{ws}/labels/{id}/edit and redirects to the
 // list. Only name and color change.
-func (h *handler) updateLabel(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
+func (h *handler) updateLabel(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st labelStore) {
 	id, ok := parseID(r)
 	if !ok {
 		h.notFound(w, r)
@@ -227,7 +227,7 @@ func (h *handler) updateLabel(w http.ResponseWriter, r *http.Request, ws *store.
 // archiveLabel handles POST /w/{ws}/labels/{id}/archive — the "delete"
 // button submits archived=1, the archived section's restore button
 // archived=0.
-func (h *handler) archiveLabel(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
+func (h *handler) archiveLabel(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st labelStore) {
 	id, ok := parseID(r)
 	if !ok {
 		h.notFound(w, r)
@@ -264,9 +264,9 @@ func (h *handler) registerLabelRoutes(mux *http.ServeMux) {
 	// Label management (docs/ja/decisions.md — labels are DB-managed, not
 	// constants): /w/{ws}/labels administers both the workspace's own
 	// labels and the shared master labels.
-	mux.HandleFunc("GET /w/{ws}/labels", h.scoped(h.listLabels))
-	mux.HandleFunc("POST /w/{ws}/labels", h.scoped(h.createLabel))
-	mux.HandleFunc("GET /w/{ws}/labels/{id}/edit", h.scoped(h.editLabel))
-	mux.HandleFunc("POST /w/{ws}/labels/{id}/edit", h.scoped(h.updateLabel))
-	mux.HandleFunc("POST /w/{ws}/labels/{id}/archive", h.scoped(h.archiveLabel))
+	mux.HandleFunc("GET /w/{ws}/labels", h.scopedLabels(h.listLabels))
+	mux.HandleFunc("POST /w/{ws}/labels", h.scopedLabels(h.createLabel))
+	mux.HandleFunc("GET /w/{ws}/labels/{id}/edit", h.scopedLabels(h.editLabel))
+	mux.HandleFunc("POST /w/{ws}/labels/{id}/edit", h.scopedLabels(h.updateLabel))
+	mux.HandleFunc("POST /w/{ws}/labels/{id}/archive", h.scopedLabels(h.archiveLabel))
 }

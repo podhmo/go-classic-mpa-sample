@@ -8,13 +8,139 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 )
 
-// WorkspaceStore is the workspace-bound persistence contract used by
-// /w/{slug} resource handlers. The workspace is part of the value, so
-// callers do not pass wsID around or repeat membership checks.
-type WorkspaceStore interface {
+// issueGetter is the minimal parent lookup shared by detail and moderation
+// helpers.
+type issueGetter interface {
+	GetIssue(ctx context.Context, id int64) (*store.Issue, error)
+}
+
+// discussionGetter is the minimal parent lookup shared by detail and
+// moderation helpers.
+type discussionGetter interface {
+	GetDiscussion(ctx context.Context, id int64) (*store.Discussion, error)
+}
+
+// issueStore is the workspace-scoped issue resource contract.
+type issueStore interface {
 	ListIssues(ctx context.Context, f store.ListFilter) ([]*store.Issue, int, error)
 	GetIssue(ctx context.Context, id int64) (*store.Issue, error)
 	CreateIssue(ctx context.Context, in store.IssueInput, authorID int64) (int64, error)
+	UpdateIssue(ctx context.Context, id int64, in store.IssueInput) error
+	SetIssueStatus(ctx context.Context, id int64, status string) error
+	DeleteIssue(ctx context.Context, id int64) error
+}
+
+// issueCommentStore is the workspace-scoped issue-comment resource contract.
+type issueCommentStore interface {
+	ListComments(ctx context.Context, issueID int64) ([]*store.Comment, error)
+	CreateComment(ctx context.Context, issueID int64, body string, authorID int64) (int64, error)
+	UpdateCommentVersion(ctx context.Context, issueID, commentID int64, body string, expectedVersion int64) error
+	DeleteComment(ctx context.Context, issueID, commentID int64) error
+	SetCommentHidden(ctx context.Context, issueID, commentID int64, reason string) error
+}
+
+// labelCatalog is the read-only label picker/filter capability issue and
+// discussion pages need.
+type labelCatalog interface {
+	ListLabels(ctx context.Context, kind string) ([]*store.Label, error)
+}
+
+// labelStore is the workspace-scoped label administration contract.
+type labelStore interface {
+	labelCatalog
+	ListArchivedLabels(ctx context.Context, kind string) ([]*store.Label, error)
+	GetLabel(ctx context.Context, id int64) (*store.Label, error)
+	CreateLabel(ctx context.Context, kind string, in store.LabelInput, master bool) (int64, error)
+	UpdateLabel(ctx context.Context, id int64, in store.LabelInput) error
+	ArchiveLabel(ctx context.Context, id int64, archived bool) error
+}
+
+// discussionStore is the workspace-scoped discussion resource contract.
+type discussionStore interface {
+	ListDiscussions(ctx context.Context, f store.DiscussionListFilter) ([]*store.Discussion, int, error)
+	GetDiscussion(ctx context.Context, id int64) (*store.Discussion, error)
+	CreateDiscussion(ctx context.Context, in store.DiscussionInput, authorID int64) (int64, error)
+	UpdateDiscussion(ctx context.Context, id int64, in store.DiscussionInput) error
+	DeleteDiscussion(ctx context.Context, id int64) error
+}
+
+// discussionThreadStore is the workspace-scoped thread/reply contract.
+type discussionThreadStore interface {
+	ListDiscussionThreads(ctx context.Context, discussionID int64) ([]*store.DiscussionThread, error)
+	CreateDiscussionThread(ctx context.Context, discussionID int64, body string, authorID int64) (int64, error)
+	CreateDiscussionComment(ctx context.Context, discussionID, threadID int64, body string, authorID int64) (int64, error)
+	SetThreadAnswer(ctx context.Context, discussionID, threadID int64, answer bool) error
+	UpdateDiscussionThreadVersion(ctx context.Context, discussionID, threadID int64, body string, expectedVersion int64) error
+	DeleteDiscussionThread(ctx context.Context, discussionID, threadID int64) error
+	SetDiscussionThreadHidden(ctx context.Context, discussionID, threadID int64, reason string) error
+	UpdateDiscussionCommentVersion(ctx context.Context, discussionID, threadID, commentID int64, body string, expectedVersion int64) error
+	DeleteDiscussionComment(ctx context.Context, discussionID, threadID, commentID int64) error
+	SetDiscussionCommentHidden(ctx context.Context, discussionID, threadID, commentID int64, reason string) error
+}
+
+// issueWorkspaceStore is the role contract used by issue pages: issues,
+// their comments, and the label catalog their list/forms render.
+type issueWorkspaceStore interface {
+	issueStore
+	issueCommentStore
+	labelCatalog
+}
+
+// issueCommentWorkspaceStore is the role contract used by issue-comment
+// moderation: the parent issue is needed for canonical redirects and render
+// state, while writes stay confined to the comment resource.
+type issueCommentWorkspaceStore interface {
+	issueGetter
+	issueCommentStore
+}
+
+// issueDetailStore is the read role used by live-update fragments.
+type issueDetailStore interface {
+	GetIssue(ctx context.Context, id int64) (*store.Issue, error)
+	ListComments(ctx context.Context, issueID int64) ([]*store.Comment, error)
+}
+
+// discussionWorkspaceStore is the role contract used by discussion pages:
+// discussions, their threads/replies, and the label catalog forms render.
+type discussionWorkspaceStore interface {
+	discussionStore
+	discussionThreadStore
+	labelCatalog
+}
+
+// discussionThreadWorkspaceStore is the role contract used by thread/reply
+// moderation: the parent discussion is needed for canonical redirects and
+// render state, while writes stay confined to the thread/reply resource.
+type discussionThreadWorkspaceStore interface {
+	discussionGetter
+	discussionThreadStore
+}
+
+// discussionDetailStore is the read role used by live-update fragments.
+type discussionDetailStore interface {
+	GetDiscussion(ctx context.Context, id int64) (*store.Discussion, error)
+	ListDiscussionThreads(ctx context.Context, discussionID int64) ([]*store.DiscussionThread, error)
+}
+
+// WorkspaceStore is the complete scoped product the composition root must be
+// able to build. Route handlers depend on the smaller resource/role contracts
+// above; this composite exists only so one factory can carry the scoped
+// implementation through routing before it is narrowed.
+type WorkspaceStore interface {
+	issueStore
+	issueCommentStore
+	labelStore
+	discussionStore
+	discussionThreadStore
+}
+
+// unscopedWorkspaceStore is the legacy fixture shape adapted by
+// workspaceStoreAdapter. It is deliberately unexported: production handlers
+// must depend on the scoped contracts above, not on wsID-passing persistence.
+type unscopedWorkspaceStore interface {
+	ListIssues(ctx context.Context, wsID int64, f store.ListFilter) ([]*store.Issue, int, error)
+	GetIssue(ctx context.Context, id int64) (*store.Issue, error)
+	CreateIssue(ctx context.Context, wsID int64, in store.IssueInput, authorID int64) (int64, error)
 	UpdateIssue(ctx context.Context, id int64, in store.IssueInput) error
 	SetIssueStatus(ctx context.Context, id int64, status string) error
 	DeleteIssue(ctx context.Context, id int64) error
@@ -23,17 +149,15 @@ type WorkspaceStore interface {
 	UpdateCommentVersion(ctx context.Context, issueID, commentID int64, body string, expectedVersion int64) error
 	DeleteComment(ctx context.Context, issueID, commentID int64) error
 	SetCommentHidden(ctx context.Context, issueID, commentID int64, reason string) error
-
-	ListLabels(ctx context.Context, kind string) ([]*store.Label, error)
-	ListArchivedLabels(ctx context.Context, kind string) ([]*store.Label, error)
+	ListLabels(ctx context.Context, wsID int64, kind string) ([]*store.Label, error)
+	ListArchivedLabels(ctx context.Context, wsID int64, kind string) ([]*store.Label, error)
 	GetLabel(ctx context.Context, id int64) (*store.Label, error)
-	CreateLabel(ctx context.Context, kind string, in store.LabelInput, master bool) (int64, error)
+	CreateLabel(ctx context.Context, wsID int64, kind string, in store.LabelInput) (int64, error)
 	UpdateLabel(ctx context.Context, id int64, in store.LabelInput) error
 	ArchiveLabel(ctx context.Context, id int64, archived bool) error
-
-	ListDiscussions(ctx context.Context, f store.DiscussionListFilter) ([]*store.Discussion, int, error)
+	ListDiscussions(ctx context.Context, wsID int64, f store.DiscussionListFilter) ([]*store.Discussion, int, error)
 	GetDiscussion(ctx context.Context, id int64) (*store.Discussion, error)
-	CreateDiscussion(ctx context.Context, in store.DiscussionInput, authorID int64) (int64, error)
+	CreateDiscussion(ctx context.Context, wsID int64, in store.DiscussionInput, authorID int64) (int64, error)
 	UpdateDiscussion(ctx context.Context, id int64, in store.DiscussionInput) error
 	DeleteDiscussion(ctx context.Context, id int64) error
 	ListDiscussionThreads(ctx context.Context, discussionID int64) ([]*store.DiscussionThread, error)
@@ -53,26 +177,26 @@ type WorkspaceStore interface {
 // see the scoped contract.
 type WorkspaceStoreFactory func(ws *store.Workspace) WorkspaceStore
 
-func workspaceStoreAdapterFactory(st Store) WorkspaceStoreFactory {
+func workspaceStoreAdapterFactory(st unscopedWorkspaceStore) WorkspaceStoreFactory {
 	return func(ws *store.Workspace) WorkspaceStore {
-		return workspaceStoreAdapter{Store: st, wsID: ws.ID}
+		return workspaceStoreAdapter{unscopedWorkspaceStore: st, wsID: ws.ID}
 	}
 }
 
-// workspaceStoreAdapter adapts the legacy unscoped Store shape to
+// workspaceStoreAdapter adapts the legacy unscoped fixture shape to
 // WorkspaceStore. It exists for in-memory web fixtures; production wiring
 // passes store.ScopedStore through the New constructor factory.
 type workspaceStoreAdapter struct {
-	Store
+	unscopedWorkspaceStore
 	wsID int64
 }
 
 func (a workspaceStoreAdapter) ListIssues(ctx context.Context, f store.ListFilter) ([]*store.Issue, int, error) {
-	return a.Store.ListIssues(ctx, a.wsID, f)
+	return a.unscopedWorkspaceStore.ListIssues(ctx, a.wsID, f)
 }
 
 func (a workspaceStoreAdapter) GetIssue(ctx context.Context, id int64) (*store.Issue, error) {
-	i, err := a.Store.GetIssue(ctx, id)
+	i, err := a.unscopedWorkspaceStore.GetIssue(ctx, id)
 	if err != nil {
 		return nil, err
 	}
@@ -83,7 +207,7 @@ func (a workspaceStoreAdapter) GetIssue(ctx context.Context, id int64) (*store.I
 }
 
 func (a workspaceStoreAdapter) CreateIssue(ctx context.Context, in store.IssueInput, authorID int64) (int64, error) {
-	return a.Store.CreateIssue(ctx, a.wsID, in, authorID)
+	return a.unscopedWorkspaceStore.CreateIssue(ctx, a.wsID, in, authorID)
 }
 
 func (a workspaceStoreAdapter) requireIssue(ctx context.Context, id int64) error {
@@ -95,68 +219,68 @@ func (a workspaceStoreAdapter) UpdateIssue(ctx context.Context, id int64, in sto
 	if err := a.requireIssue(ctx, id); err != nil {
 		return err
 	}
-	return a.Store.UpdateIssue(ctx, id, in)
+	return a.unscopedWorkspaceStore.UpdateIssue(ctx, id, in)
 }
 
 func (a workspaceStoreAdapter) SetIssueStatus(ctx context.Context, id int64, status string) error {
 	if err := a.requireIssue(ctx, id); err != nil {
 		return err
 	}
-	return a.Store.SetIssueStatus(ctx, id, status)
+	return a.unscopedWorkspaceStore.SetIssueStatus(ctx, id, status)
 }
 
 func (a workspaceStoreAdapter) DeleteIssue(ctx context.Context, id int64) error {
 	if err := a.requireIssue(ctx, id); err != nil {
 		return err
 	}
-	return a.Store.DeleteIssue(ctx, id)
+	return a.unscopedWorkspaceStore.DeleteIssue(ctx, id)
 }
 
 func (a workspaceStoreAdapter) ListComments(ctx context.Context, issueID int64) ([]*store.Comment, error) {
 	if err := a.requireIssue(ctx, issueID); err != nil {
 		return nil, err
 	}
-	return a.Store.ListComments(ctx, issueID)
+	return a.unscopedWorkspaceStore.ListComments(ctx, issueID)
 }
 
 func (a workspaceStoreAdapter) CreateComment(ctx context.Context, issueID int64, body string, authorID int64) (int64, error) {
 	if err := a.requireIssue(ctx, issueID); err != nil {
 		return 0, err
 	}
-	return a.Store.CreateComment(ctx, issueID, body, authorID)
+	return a.unscopedWorkspaceStore.CreateComment(ctx, issueID, body, authorID)
 }
 
 func (a workspaceStoreAdapter) UpdateCommentVersion(ctx context.Context, issueID, commentID int64, body string, expectedVersion int64) error {
 	if err := a.requireIssue(ctx, issueID); err != nil {
 		return err
 	}
-	return a.Store.UpdateCommentVersion(ctx, issueID, commentID, body, expectedVersion)
+	return a.unscopedWorkspaceStore.UpdateCommentVersion(ctx, issueID, commentID, body, expectedVersion)
 }
 
 func (a workspaceStoreAdapter) DeleteComment(ctx context.Context, issueID, commentID int64) error {
 	if err := a.requireIssue(ctx, issueID); err != nil {
 		return err
 	}
-	return a.Store.DeleteComment(ctx, issueID, commentID)
+	return a.unscopedWorkspaceStore.DeleteComment(ctx, issueID, commentID)
 }
 
 func (a workspaceStoreAdapter) SetCommentHidden(ctx context.Context, issueID, commentID int64, reason string) error {
 	if err := a.requireIssue(ctx, issueID); err != nil {
 		return err
 	}
-	return a.Store.SetCommentHidden(ctx, issueID, commentID, reason)
+	return a.unscopedWorkspaceStore.SetCommentHidden(ctx, issueID, commentID, reason)
 }
 
 func (a workspaceStoreAdapter) ListLabels(ctx context.Context, kind string) ([]*store.Label, error) {
-	return a.Store.ListLabels(ctx, a.wsID, kind)
+	return a.unscopedWorkspaceStore.ListLabels(ctx, a.wsID, kind)
 }
 
 func (a workspaceStoreAdapter) ListArchivedLabels(ctx context.Context, kind string) ([]*store.Label, error) {
-	return a.Store.ListArchivedLabels(ctx, a.wsID, kind)
+	return a.unscopedWorkspaceStore.ListArchivedLabels(ctx, a.wsID, kind)
 }
 
 func (a workspaceStoreAdapter) GetLabel(ctx context.Context, id int64) (*store.Label, error) {
-	l, err := a.Store.GetLabel(ctx, id)
+	l, err := a.unscopedWorkspaceStore.GetLabel(ctx, id)
 	if err != nil {
 		return nil, err
 	}
@@ -171,7 +295,7 @@ func (a workspaceStoreAdapter) CreateLabel(ctx context.Context, kind string, in 
 	if master {
 		wsID = 0
 	}
-	return a.Store.CreateLabel(ctx, wsID, kind, in)
+	return a.unscopedWorkspaceStore.CreateLabel(ctx, wsID, kind, in)
 }
 
 func (a workspaceStoreAdapter) requireLabel(ctx context.Context, id int64) error {
@@ -183,22 +307,22 @@ func (a workspaceStoreAdapter) UpdateLabel(ctx context.Context, id int64, in sto
 	if err := a.requireLabel(ctx, id); err != nil {
 		return err
 	}
-	return a.Store.UpdateLabel(ctx, id, in)
+	return a.unscopedWorkspaceStore.UpdateLabel(ctx, id, in)
 }
 
 func (a workspaceStoreAdapter) ArchiveLabel(ctx context.Context, id int64, archived bool) error {
 	if err := a.requireLabel(ctx, id); err != nil {
 		return err
 	}
-	return a.Store.ArchiveLabel(ctx, id, archived)
+	return a.unscopedWorkspaceStore.ArchiveLabel(ctx, id, archived)
 }
 
 func (a workspaceStoreAdapter) ListDiscussions(ctx context.Context, f store.DiscussionListFilter) ([]*store.Discussion, int, error) {
-	return a.Store.ListDiscussions(ctx, a.wsID, f)
+	return a.unscopedWorkspaceStore.ListDiscussions(ctx, a.wsID, f)
 }
 
 func (a workspaceStoreAdapter) GetDiscussion(ctx context.Context, id int64) (*store.Discussion, error) {
-	d, err := a.Store.GetDiscussion(ctx, id)
+	d, err := a.unscopedWorkspaceStore.GetDiscussion(ctx, id)
 	if err != nil {
 		return nil, err
 	}
@@ -209,7 +333,7 @@ func (a workspaceStoreAdapter) GetDiscussion(ctx context.Context, id int64) (*st
 }
 
 func (a workspaceStoreAdapter) CreateDiscussion(ctx context.Context, in store.DiscussionInput, authorID int64) (int64, error) {
-	return a.Store.CreateDiscussion(ctx, a.wsID, in, authorID)
+	return a.unscopedWorkspaceStore.CreateDiscussion(ctx, a.wsID, in, authorID)
 }
 
 func (a workspaceStoreAdapter) requireDiscussion(ctx context.Context, id int64) error {
@@ -221,82 +345,82 @@ func (a workspaceStoreAdapter) UpdateDiscussion(ctx context.Context, id int64, i
 	if err := a.requireDiscussion(ctx, id); err != nil {
 		return err
 	}
-	return a.Store.UpdateDiscussion(ctx, id, in)
+	return a.unscopedWorkspaceStore.UpdateDiscussion(ctx, id, in)
 }
 
 func (a workspaceStoreAdapter) DeleteDiscussion(ctx context.Context, id int64) error {
 	if err := a.requireDiscussion(ctx, id); err != nil {
 		return err
 	}
-	return a.Store.DeleteDiscussion(ctx, id)
+	return a.unscopedWorkspaceStore.DeleteDiscussion(ctx, id)
 }
 
 func (a workspaceStoreAdapter) ListDiscussionThreads(ctx context.Context, discussionID int64) ([]*store.DiscussionThread, error) {
 	if err := a.requireDiscussion(ctx, discussionID); err != nil {
 		return nil, err
 	}
-	return a.Store.ListDiscussionThreads(ctx, discussionID)
+	return a.unscopedWorkspaceStore.ListDiscussionThreads(ctx, discussionID)
 }
 
 func (a workspaceStoreAdapter) CreateDiscussionThread(ctx context.Context, discussionID int64, body string, authorID int64) (int64, error) {
 	if err := a.requireDiscussion(ctx, discussionID); err != nil {
 		return 0, err
 	}
-	return a.Store.CreateDiscussionThread(ctx, discussionID, body, authorID)
+	return a.unscopedWorkspaceStore.CreateDiscussionThread(ctx, discussionID, body, authorID)
 }
 
 func (a workspaceStoreAdapter) CreateDiscussionComment(ctx context.Context, discussionID, threadID int64, body string, authorID int64) (int64, error) {
 	if err := a.requireDiscussion(ctx, discussionID); err != nil {
 		return 0, err
 	}
-	return a.Store.CreateDiscussionComment(ctx, discussionID, threadID, body, authorID)
+	return a.unscopedWorkspaceStore.CreateDiscussionComment(ctx, discussionID, threadID, body, authorID)
 }
 
 func (a workspaceStoreAdapter) SetThreadAnswer(ctx context.Context, discussionID, threadID int64, answer bool) error {
 	if err := a.requireDiscussion(ctx, discussionID); err != nil {
 		return err
 	}
-	return a.Store.SetThreadAnswer(ctx, discussionID, threadID, answer)
+	return a.unscopedWorkspaceStore.SetThreadAnswer(ctx, discussionID, threadID, answer)
 }
 
 func (a workspaceStoreAdapter) UpdateDiscussionThreadVersion(ctx context.Context, discussionID, threadID int64, body string, expectedVersion int64) error {
 	if err := a.requireDiscussion(ctx, discussionID); err != nil {
 		return err
 	}
-	return a.Store.UpdateDiscussionThreadVersion(ctx, discussionID, threadID, body, expectedVersion)
+	return a.unscopedWorkspaceStore.UpdateDiscussionThreadVersion(ctx, discussionID, threadID, body, expectedVersion)
 }
 
 func (a workspaceStoreAdapter) DeleteDiscussionThread(ctx context.Context, discussionID, threadID int64) error {
 	if err := a.requireDiscussion(ctx, discussionID); err != nil {
 		return err
 	}
-	return a.Store.DeleteDiscussionThread(ctx, discussionID, threadID)
+	return a.unscopedWorkspaceStore.DeleteDiscussionThread(ctx, discussionID, threadID)
 }
 
 func (a workspaceStoreAdapter) SetDiscussionThreadHidden(ctx context.Context, discussionID, threadID int64, reason string) error {
 	if err := a.requireDiscussion(ctx, discussionID); err != nil {
 		return err
 	}
-	return a.Store.SetDiscussionThreadHidden(ctx, discussionID, threadID, reason)
+	return a.unscopedWorkspaceStore.SetDiscussionThreadHidden(ctx, discussionID, threadID, reason)
 }
 
 func (a workspaceStoreAdapter) UpdateDiscussionCommentVersion(ctx context.Context, discussionID, threadID, commentID int64, body string, expectedVersion int64) error {
 	if err := a.requireDiscussion(ctx, discussionID); err != nil {
 		return err
 	}
-	return a.Store.UpdateDiscussionCommentVersion(ctx, discussionID, threadID, commentID, body, expectedVersion)
+	return a.unscopedWorkspaceStore.UpdateDiscussionCommentVersion(ctx, discussionID, threadID, commentID, body, expectedVersion)
 }
 
 func (a workspaceStoreAdapter) DeleteDiscussionComment(ctx context.Context, discussionID, threadID, commentID int64) error {
 	if err := a.requireDiscussion(ctx, discussionID); err != nil {
 		return err
 	}
-	return a.Store.DeleteDiscussionComment(ctx, discussionID, threadID, commentID)
+	return a.unscopedWorkspaceStore.DeleteDiscussionComment(ctx, discussionID, threadID, commentID)
 }
 
 func (a workspaceStoreAdapter) SetDiscussionCommentHidden(ctx context.Context, discussionID, threadID, commentID int64, reason string) error {
 	if err := a.requireDiscussion(ctx, discussionID); err != nil {
 		return err
 	}
-	return a.Store.SetDiscussionCommentHidden(ctx, discussionID, threadID, commentID, reason)
+	return a.unscopedWorkspaceStore.SetDiscussionCommentHidden(ctx, discussionID, threadID, commentID, reason)
 }

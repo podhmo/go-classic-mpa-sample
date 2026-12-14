@@ -233,64 +233,44 @@ func ifNoneMatch(header, etag string) bool {
 	return false
 }
 
-// Store is the persistence contract the web layer depends on. It matches the
-// methods of *store.Store, which satisfies this interface automatically.
-// Tests provide an in-memory implementation instead.
-type Store interface {
-	ListIssues(ctx context.Context, wsID int64, f store.ListFilter) ([]*store.Issue, int, error)
-	GetIssue(ctx context.Context, id int64) (*store.Issue, error)
-	GetIssueInWorkspace(ctx context.Context, wsID, id int64) (*store.Issue, error)
-	CreateIssue(ctx context.Context, wsID int64, in store.IssueInput, authorID int64) (int64, error)
-	UpdateIssue(ctx context.Context, id int64, in store.IssueInput) error
-	PatchIssueInWorkspace(ctx context.Context, wsID, id int64, patch store.IssuePatch) error
-	SetIssueStatus(ctx context.Context, id int64, status string) error
-	DeleteIssue(ctx context.Context, id int64) error
-	ListComments(ctx context.Context, issueID int64) ([]*store.Comment, error)
-	GetComment(ctx context.Context, issueID, commentID int64) (*store.Comment, error)
-	CreateComment(ctx context.Context, issueID int64, body string, authorID int64) (int64, error)
-	UpdateComment(ctx context.Context, issueID, commentID int64, body string) error
-	UpdateCommentVersion(ctx context.Context, issueID, commentID int64, body string, expectedVersion int64) error
-	DeleteComment(ctx context.Context, issueID, commentID int64) error
-	SetCommentHidden(ctx context.Context, issueID, commentID int64, reason string) error
-	ListLabels(ctx context.Context, wsID int64, kind string) ([]*store.Label, error)
-	ListArchivedLabels(ctx context.Context, wsID int64, kind string) ([]*store.Label, error)
-	GetLabel(ctx context.Context, id int64) (*store.Label, error)
-	LabelByName(ctx context.Context, wsID int64, kind, name string) (*store.Label, error)
-	CreateLabel(ctx context.Context, wsID int64, kind string, in store.LabelInput) (int64, error)
-	UpdateLabel(ctx context.Context, id int64, in store.LabelInput) error
-	ArchiveLabel(ctx context.Context, id int64, archived bool) error
-	ListDiscussions(ctx context.Context, wsID int64, f store.DiscussionListFilter) ([]*store.Discussion, int, error)
-	GetDiscussion(ctx context.Context, id int64) (*store.Discussion, error)
-	CreateDiscussion(ctx context.Context, wsID int64, in store.DiscussionInput, authorID int64) (int64, error)
-	UpdateDiscussion(ctx context.Context, id int64, in store.DiscussionInput) error
-	DeleteDiscussion(ctx context.Context, id int64) error
-	ListDiscussionThreads(ctx context.Context, discussionID int64) ([]*store.DiscussionThread, error)
-	CreateDiscussionThread(ctx context.Context, discussionID int64, body string, authorID int64) (int64, error)
-	CreateDiscussionComment(ctx context.Context, discussionID, threadID int64, body string, authorID int64) (int64, error)
-	SetThreadAnswer(ctx context.Context, discussionID, threadID int64, answer bool) error
-	UpdateDiscussionThread(ctx context.Context, discussionID, threadID int64, body string) error
-	UpdateDiscussionThreadVersion(ctx context.Context, discussionID, threadID int64, body string, expectedVersion int64) error
-	DeleteDiscussionThread(ctx context.Context, discussionID, threadID int64) error
-	SetDiscussionThreadHidden(ctx context.Context, discussionID, threadID int64, reason string) error
-	UpdateDiscussionComment(ctx context.Context, discussionID, threadID, commentID int64, body string) error
-	UpdateDiscussionCommentVersion(ctx context.Context, discussionID, threadID, commentID int64, body string, expectedVersion int64) error
-	DeleteDiscussionComment(ctx context.Context, discussionID, threadID, commentID int64) error
-	SetDiscussionCommentHidden(ctx context.Context, discussionID, threadID, commentID int64, reason string) error
-	ListDiscussionCategories(ctx context.Context) ([]*store.DiscussionCategory, error)
+// WorkspaceRegistry is the global workspace lookup/administration contract.
+type WorkspaceRegistry interface {
 	ListWorkspaces(ctx context.Context) ([]*store.Workspace, error)
 	WorkspaceRefBySlug(ctx context.Context, slug string) (*store.Workspace, error)
 	WorkspaceBySlug(ctx context.Context, slug string) (*store.Workspace, error)
 	WorkspaceByID(ctx context.Context, id int64) (*store.Workspace, error)
 	CreateWorkspace(ctx context.Context, in store.WorkspaceInput) (int64, error)
 	DeleteWorkspace(ctx context.Context, slug string) error
+}
+
+// AuthStore is the user/session contract used by the HTML authentication
+// middleware and auth routes.
+type AuthStore interface {
 	CreateUser(ctx context.Context, name, passwordHash string) (int64, error)
 	AuthenticateUser(ctx context.Context, name, password string) (*store.User, error)
 	CreateSession(ctx context.Context, userID int64, ttl time.Duration) (string, error)
 	SessionUser(ctx context.Context, token string, ttl time.Duration) (*store.User, error)
 	DeleteSession(ctx context.Context, token string) error
-	APITokenUser(ctx context.Context, token string) (*store.User, error)
-	// Pull requests (docs/sketch/ja/pull-requests.md) — workspace-independent;
-	// used only when the repo was resolved at startup.
+}
+
+// ResourceLocator resolves legacy workspace-less issue/discussion URLs to
+// the workspace that owns the resource. This intentionally remains unscoped:
+// it exists only to build canonical redirects.
+type ResourceLocator interface {
+	GetIssue(ctx context.Context, id int64) (*store.Issue, error)
+	GetDiscussion(ctx context.Context, id int64) (*store.Discussion, error)
+}
+
+// DiscussionCategoryStore reads the global discussion category master data.
+type DiscussionCategoryStore interface {
+	ListDiscussionCategories(ctx context.Context) ([]*store.DiscussionCategory, error)
+}
+
+// PullRequestStore is the workspace-independent pull-request contract used by
+// /pulls. It omits local-only and unused store verbs (MarkMerged and the
+// non-versioned PR comment update); HTML mutations use versioned or
+// reservation-aware operations.
+type PullRequestStore interface {
 	ListPullRequests(ctx context.Context, f store.PRListFilter) ([]*store.PullRequest, int, error)
 	GetPullRequest(ctx context.Context, id int64) (*store.PullRequest, error)
 	CreatePullRequest(ctx context.Context, in store.PRInput, authorID int64, pin func(prID int64) error) (int64, error)
@@ -298,17 +278,27 @@ type Store interface {
 	DeletePullRequest(ctx context.Context, id int64) error
 	ClosePullRequest(ctx context.Context, id int64, headSHA, mergeBaseSHA string) error
 	ReopenPullRequest(ctx context.Context, id int64) error
-	MarkMerged(ctx context.Context, id int64, info store.PRMergeInfo) error
 	ReserveMerge(ctx context.Context, id int64) (int64, error)
 	ReleaseMerge(ctx context.Context, id int64, token int64) error
 	MarkMergedWithReservation(ctx context.Context, id int64, info store.PRMergeInfo, token int64) error
 	ListPRComments(ctx context.Context, prID int64) ([]*store.PRComment, error)
 	GetPRComment(ctx context.Context, prID, commentID int64) (*store.PRComment, error)
 	CreatePRComment(ctx context.Context, prID int64, in store.PRCommentInput, authorID int64) (int64, error)
-	UpdatePRComment(ctx context.Context, prID, commentID int64, body string) error
 	UpdatePRCommentVersion(ctx context.Context, prID, commentID int64, body string, expectedVersion int64) error
 	DeletePRComment(ctx context.Context, prID, commentID int64) error
 	SetPRCommentHidden(ctx context.Context, prID, commentID int64, reason string) error
+}
+
+// Dependencies are the web app's global persistence capabilities, split by
+// the role that consumes them. Production normally assigns the same
+// *store.Store to every field; workspace-scoped resources are separate and
+// come from WorkspaceStoreFactory.
+type Dependencies struct {
+	Workspaces  WorkspaceRegistry
+	Auth        AuthStore
+	Resources   ResourceLocator
+	Categories  DiscussionCategoryStore
+	PullRequest PullRequestStore
 }
 
 // Option configures New.
@@ -355,7 +345,7 @@ func WithRepo(repo *gitrepo.Repo) Option {
 }
 
 // New returns the root http.Handler for the application.
-func New(st Store, workspaceStore WorkspaceStoreFactory, opts ...Option) http.Handler {
+func New(deps Dependencies, workspaceStore WorkspaceStoreFactory, opts ...Option) http.Handler {
 	var cfg config
 	for _, o := range opts {
 		o(&cfg)
@@ -366,7 +356,18 @@ func New(st Store, workspaceStore WorkspaceStoreFactory, opts ...Option) http.Ha
 	if cfg.clock == nil {
 		cfg.clock = time.Now
 	}
-	h := &handler{store: st, workspaceStore: workspaceStore, r: newRendererWithPulls(cfg.repo != nil), hub: cfg.hub, repo: cfg.repo, clock: cfg.clock}
+	h := &handler{
+		workspaces:     deps.Workspaces,
+		auth:           deps.Auth,
+		resources:      deps.Resources,
+		categories:     deps.Categories,
+		pullRequest:    deps.PullRequest,
+		workspaceStore: workspaceStore,
+		r:              newRendererWithPulls(cfg.repo != nil),
+		hub:            cfg.hub,
+		repo:           cfg.repo,
+		clock:          cfg.clock,
+	}
 
 	mux := http.NewServeMux()
 	h.registerAuthRoutes(mux)

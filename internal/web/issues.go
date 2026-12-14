@@ -105,7 +105,7 @@ type issueDeletePage struct {
 
 // listIssues handles GET /issues: status tabs, keyword search, label
 // filtering, sorting and pagination.
-func (h *handler) listIssues(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
+func (h *handler) listIssues(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st issueWorkspaceStore) {
 	f := parseListFilter(r)
 
 	issues, total, err := st.ListIssues(r.Context(), f)
@@ -163,7 +163,7 @@ func (h *handler) listIssues(w http.ResponseWriter, r *http.Request, ws *store.W
 }
 
 // newIssue renders the empty create form.
-func (h *handler) newIssue(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
+func (h *handler) newIssue(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st issueWorkspaceStore) {
 	labels, err := st.ListLabels(r.Context(), store.KindLabelIssue)
 	if err != nil {
 		h.internalError(w, r, err)
@@ -176,7 +176,7 @@ func (h *handler) newIssue(w http.ResponseWriter, r *http.Request, ws *store.Wor
 }
 
 // createIssue validates POST /issues and redirects to the new issue.
-func (h *handler) createIssue(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
+func (h *handler) createIssue(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st issueWorkspaceStore) {
 	if !h.parseForm(w, r) {
 		return
 	}
@@ -205,7 +205,7 @@ func (h *handler) createIssue(w http.ResponseWriter, r *http.Request, ws *store.
 // a response.
 //
 //declscope:shared
-func (h *handler) requireIssue(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) (*store.Issue, bool) {
+func (h *handler) requireIssue(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st issueGetter) (*store.Issue, bool) {
 	id, ok := parseID(r)
 	if !ok {
 		h.notFound(w, r)
@@ -223,7 +223,7 @@ func (h *handler) requireIssue(w http.ResponseWriter, r *http.Request, ws *store
 }
 
 // showIssue renders the detail page including comments and the comment form.
-func (h *handler) showIssue(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
+func (h *handler) showIssue(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st issueWorkspaceStore) {
 	issue, ok := h.requireIssue(w, r, ws, st)
 	if !ok {
 		return
@@ -248,7 +248,7 @@ func (h *handler) showIssue(w http.ResponseWriter, r *http.Request, ws *store.Wo
 // API's markdown endpoint returns, fetched by the "Copy as markdown"
 // action. The API route can't serve the HTML page (Bearer auth), so this
 // is the cookie-session twin of it.
-func (h *handler) issueMarkdown(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
+func (h *handler) issueMarkdown(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st issueWorkspaceStore) {
 	issue, ok := h.requireIssue(w, r, ws, st)
 	if !ok {
 		return
@@ -262,7 +262,7 @@ func (h *handler) issueMarkdown(w http.ResponseWriter, r *http.Request, ws *stor
 }
 
 // editIssue renders the edit form populated with the current values.
-func (h *handler) editIssue(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
+func (h *handler) editIssue(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st issueWorkspaceStore) {
 	issue, ok := h.requireIssue(w, r, ws, st)
 	if !ok {
 		return
@@ -289,7 +289,7 @@ func (h *handler) editIssue(w http.ResponseWriter, r *http.Request, ws *store.Wo
 }
 
 // updateIssue validates POST /issues/{id}/edit and redirects to the detail.
-func (h *handler) updateIssue(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
+func (h *handler) updateIssue(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st issueWorkspaceStore) {
 	// Fetch the issue up front so ANY POST to a missing issue — including
 	// one that fails validation — is a 404 rather than a 422 edit form.
 	issue, ok := h.requireIssue(w, r, ws, st)
@@ -323,7 +323,7 @@ func (h *handler) updateIssue(w http.ResponseWriter, r *http.Request, ws *store.
 // setStatus handles POST /issues/{id}/status. The target status arrives as a
 // hidden form field rendered by the detail page ("closed" on an open issue,
 // "open" on a closed one).
-func (h *handler) setStatus(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
+func (h *handler) setStatus(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st issueWorkspaceStore) {
 	issue, ok := h.requireIssue(w, r, ws, st)
 	if !ok {
 		return
@@ -364,7 +364,7 @@ func (h *handler) setStatus(w http.ResponseWriter, r *http.Request, ws *store.Wo
 
 // confirmDelete renders the delete confirmation page. Being a GET, it must
 // never delete anything itself.
-func (h *handler) confirmDelete(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
+func (h *handler) confirmDelete(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st issueWorkspaceStore) {
 	issue, ok := h.requireIssue(w, r, ws, st)
 	if !ok {
 		return
@@ -380,7 +380,7 @@ func (h *handler) confirmDelete(w http.ResponseWriter, r *http.Request, ws *stor
 }
 
 // deleteIssue performs the deletion and returns to the list.
-func (h *handler) deleteIssue(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
+func (h *handler) deleteIssue(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st issueWorkspaceStore) {
 	issue, ok := h.requireIssue(w, r, ws, st)
 	if !ok {
 		return
@@ -400,7 +400,7 @@ func (h *handler) deleteIssue(w http.ResponseWriter, r *http.Request, ws *store.
 // X-Partial gets a fragment instead: the new comment's <li> on success, or
 // the error-marked form on a validation failure (422) — the same defines
 // the detail page uses, so the DOM swap is markup-identical to a reload.
-func (h *handler) createComment(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
+func (h *handler) createComment(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st issueCommentWorkspaceStore) {
 	id, ok := parseID(r)
 	if !ok {
 		h.notFound(w, r)
@@ -621,15 +621,15 @@ func parseListFilter(r *http.Request) store.ListFilter {
 //
 //declscope:shared
 func (h *handler) registerIssueRoutes(mux *http.ServeMux) {
-	mux.HandleFunc("GET /w/{ws}/issues", h.scoped(h.listIssues))
-	mux.HandleFunc("GET /w/{ws}/issues/new", h.scoped(h.newIssue))
-	mux.HandleFunc("POST /w/{ws}/issues", h.scoped(h.createIssue))
-	mux.HandleFunc("GET /w/{ws}/issues/{id}", h.scoped(h.showIssue))
-	mux.HandleFunc("GET /w/{ws}/issues/{id}/markdown", h.scoped(h.issueMarkdown))
-	mux.HandleFunc("GET /w/{ws}/issues/{id}/edit", h.scoped(h.editIssue))
-	mux.HandleFunc("POST /w/{ws}/issues/{id}/edit", h.scoped(h.updateIssue))
-	mux.HandleFunc("POST /w/{ws}/issues/{id}/status", h.scoped(h.setStatus))
-	mux.HandleFunc("GET /w/{ws}/issues/{id}/delete", h.scoped(h.confirmDelete))
-	mux.HandleFunc("POST /w/{ws}/issues/{id}/delete", h.scoped(h.deleteIssue))
-	mux.HandleFunc("POST /w/{ws}/issues/{id}/comments", h.scoped(h.createComment))
+	mux.HandleFunc("GET /w/{ws}/issues", h.scopedIssues(h.listIssues))
+	mux.HandleFunc("GET /w/{ws}/issues/new", h.scopedIssues(h.newIssue))
+	mux.HandleFunc("POST /w/{ws}/issues", h.scopedIssues(h.createIssue))
+	mux.HandleFunc("GET /w/{ws}/issues/{id}", h.scopedIssues(h.showIssue))
+	mux.HandleFunc("GET /w/{ws}/issues/{id}/markdown", h.scopedIssues(h.issueMarkdown))
+	mux.HandleFunc("GET /w/{ws}/issues/{id}/edit", h.scopedIssues(h.editIssue))
+	mux.HandleFunc("POST /w/{ws}/issues/{id}/edit", h.scopedIssues(h.updateIssue))
+	mux.HandleFunc("POST /w/{ws}/issues/{id}/status", h.scopedIssues(h.setStatus))
+	mux.HandleFunc("GET /w/{ws}/issues/{id}/delete", h.scopedIssues(h.confirmDelete))
+	mux.HandleFunc("POST /w/{ws}/issues/{id}/delete", h.scopedIssues(h.deleteIssue))
+	mux.HandleFunc("POST /w/{ws}/issues/{id}/comments", h.scopedIssueComments(h.createComment))
 }

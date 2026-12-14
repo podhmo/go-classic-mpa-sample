@@ -147,7 +147,7 @@ func main() {
 
 	srv := &http.Server{
 		Addr:              *addr,
-		Handler:           web.New(st, webWorkspaceStore, web.WithAPIHandler(apiHandler), web.WithHub(hub), web.WithRepo(repo)),
+		Handler:           web.New(web.Dependencies{Workspaces: st, Auth: st, Resources: st, Categories: st, PullRequest: st}, webWorkspaceStore, web.WithAPIHandler(apiHandler), web.WithHub(hub), web.WithRepo(repo)),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		// WriteTimeout covers SSE too, but each events handler lifts its
