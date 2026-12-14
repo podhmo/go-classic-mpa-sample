@@ -57,13 +57,14 @@ func workspaceList(ctx context.Context, o Options, args []string) error {
 		return err
 	}
 	_ = pos
-	b, closer, err := o.backendIn(ctx, bf, "")
+	bs, closer, err := o.backendIn(ctx, bf, "")
 	if err != nil {
 		return err
 	}
 	if closer != nil {
 		defer closer.Close()
 	}
+	b := bs.workspaces
 	wss, err := b.ListWorkspaces(ctx)
 	if err != nil {
 		return err
@@ -103,13 +104,14 @@ func workspaceCreate(ctx context.Context, o Options, args []string) error {
 		}
 		return usageError{msg: "invalid workspace input"}
 	}
-	b, closer, err := o.backendIn(ctx, bf, "")
+	bs, closer, err := o.backendIn(ctx, bf, "")
 	if err != nil {
 		return err
 	}
 	if closer != nil {
 		defer closer.Close()
 	}
+	b := bs.workspaces
 	if _, err := b.CreateWorkspace(ctx, input); err != nil {
 		return err
 	}
@@ -128,13 +130,14 @@ func workspaceDelete(ctx context.Context, o Options, args []string) error {
 		return usageError{msg: "missing workspace slug"}
 	}
 	slug := pos[0]
-	b, closer, err := o.backendIn(ctx, bf, "")
+	bs, closer, err := o.backendIn(ctx, bf, "")
 	if err != nil {
 		return err
 	}
 	if closer != nil {
 		defer closer.Close()
 	}
+	b := bs.workspaces
 	if err := b.DeleteWorkspace(ctx, slug); err != nil {
 		return err
 	}

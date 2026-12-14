@@ -1037,3 +1037,10 @@ go-spa-sample#23 で修正された SPA 側の comment mutation regression を M
 - **scoped workspace backend も resource/role 単位に分ける**: issue、issue comment、label、discussion、discussion thread を基本単位とし、route handler には issue pages、comment moderation、live fragment などの利用文脈に応じた小さな composite を渡す。親 resource は canonical redirect/render state のための getter だけを要求し、moderation contract から issue/discussion 全体の CRUD は外す。
 - **factory の complete product と handler dependency を分ける**: `WorkspaceStore` は factory が scoped backend 1 個を route へ運ぶための composition 用 interface に留め、個別 handler が直接依存する巨大 contract にはしない。fake/storybook 側も `Store` embedding をやめ、contract に残った method だけを明示実装する。
 - **role ごとの scoped wrapper は generic method に寄せる**: API と同じく Go 1.27 の generic method で `scoped[S]` とし、handler の最終引数に書かれた narrow interface から `S` を推論する。narrowing の type assertion に対しては、各 role が `WorkspaceStore` の subset であることを compile-time assignment で固定する。
+
+## CLI backend を resource/role 単位へ分割する（2026-12-14、interface 境界の再設計）
+
+- **巨大な `cli.backend` は廃止する**: backend factory は `backendSet` を返し、issue、issue comment、label、discussion、discussion thread、category、pull request、workspace を別々の role として保持する。各 leaf command は必要な role だけを取り出す。`zatu comment` / thread moderation では親 resource の getter を含む narrower contract にし、親 resource 全体の CRUD には依存しない。
+- **local/remote の統一は role 単位で行う**: production では `store.ScopedStore` と scoped 済み `client.Client` が同じ role contract を満たす。`backendSet` への展開は factory だけが行い、command implementation は complete product の union interface を受け取らない。
+- **CLI の non-versioned update は残す**: CLI は interactive な service contract として `UpdateComment` / `UpdatePRComment` を使い、remote client が API の versioned endpoint へ precondition なしで写像する。HTML/API から non-versioned update を外す判断とは別であり、optimistic concurrency を CLI へ導入するかは今後の論点とする。
+- **remote PR service は persistence backend と分ける**: server-side diff/markdown、merge、pin repair は `pullRequestRemote` に分け、local git 操作と remote HTTP 操作の分岐を `backendSet.remote` の有無で表す。`*client.Client` への type assertion は廃止する。

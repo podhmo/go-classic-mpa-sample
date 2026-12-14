@@ -77,14 +77,14 @@ func (b *backendFlags) dbPath() string {
 // backend opens the backend for the given flags: --server/ZATUDAN_SERVER
 // selects remote mode, anything else opens the local database. The
 // returned io.Closer is nil for remote backends.
-func (o Options) backend(ctx context.Context, b *backendFlags) (backend, io.Closer, error) {
+func (o Options) backend(ctx context.Context, b *backendFlags) (backendSet, io.Closer, error) {
 	return o.backendIn(ctx, b, b.wsSlug())
 }
 
 // backendIn opens the backend scoped to an explicit workspace slug; ws==""
 // means unscoped (workspace management verbs must work even when no
 // workspace exists — e.g. after deleting default).
-func (o Options) backendIn(ctx context.Context, b *backendFlags, ws string) (backend, io.Closer, error) {
+func (o Options) backendIn(ctx context.Context, b *backendFlags, ws string) (backendSet, io.Closer, error) {
 	if b.server != "" {
 		warnPlaintext(o.stderr, b.server, b.token)
 		be, err := o.openRemote(b.server, b.token, ws)
@@ -193,7 +193,7 @@ func (o Options) readBody(body, bodyFile string) (string, error) {
 
 // resolveLabelIDs maps label names to ids through the backend's label list
 // (the CLI takes names like gh's --label, the store takes ids).
-func resolveLabelIDs(ctx context.Context, b backend, kind string, names []string) ([]int64, error) {
+func resolveLabelIDs(ctx context.Context, b labelCatalogBackend, kind string, names []string) ([]int64, error) {
 	if len(names) == 0 {
 		return nil, nil
 	}

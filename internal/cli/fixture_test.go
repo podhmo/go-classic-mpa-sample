@@ -32,24 +32,24 @@ func run(t *testing.T, o Options, args ...string) (code int, stdout, stderr stri
 func localOptions(t *testing.T, dbPath string) Options {
 	t.Helper()
 	return Options{
-		openLocal: func(ctx context.Context, _ string, ws string) (backend, io.Closer, error) {
+		openLocal: func(ctx context.Context, _ string, ws string) (backendSet, io.Closer, error) {
 			st, err := store.Open(dbPath)
 			if err != nil {
-				return nil, nil, err
+				return backendSet{}, nil, err
 			}
 			be, err := st.In(ctx, ws)
 			if err != nil {
 				st.Close()
-				return nil, nil, err
+				return backendSet{}, nil, err
 			}
-			return be, st, nil
+			return newBackendSet(be), st, nil
 		},
 		openTokenStoreFunc: func(string) (tokenStore, error) {
 			return store.Open(dbPath)
 		},
-		openRemote: func(string, string, string) (backend, error) {
+		openRemote: func(string, string, string) (backendSet, error) {
 			t.Fatal("remote backend used in local-mode test")
-			return nil, nil
+			return backendSet{}, nil
 		},
 		openBrowser: func(string) error {
 			t.Fatal("browser used without -w")

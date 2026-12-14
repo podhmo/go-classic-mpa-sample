@@ -98,11 +98,12 @@ func issueList(ctx context.Context, o Options, args []string) error {
 		}
 	})
 
-	b, closer, err := o.backend(ctx, bf)
+	bs, closer, err := o.backend(ctx, bf)
 	if err != nil {
 		return err
 	}
 	defer closeQuietly(closer)
+	b := bs.issues
 
 	status := ""
 	if stateSet {
@@ -113,7 +114,7 @@ func issueList(ctx context.Context, o Options, args []string) error {
 		Sort: *sort, Page: *page, PerPage: *limit,
 	}
 	if *label != "" {
-		ids, err := resolveLabelIDs(ctx, b, store.KindLabelIssue, []string{*label})
+		ids, err := resolveLabelIDs(ctx, bs.labels, store.KindLabelIssue, []string{*label})
 		if err != nil {
 			return err
 		}
@@ -167,11 +168,12 @@ func issueView(ctx context.Context, o Options, args []string) error {
 	if *web {
 		return o.openPage(bf, "/issues/", id)
 	}
-	b, closer, err := o.backend(ctx, bf)
+	bs, closer, err := o.backend(ctx, bf)
 	if err != nil {
 		return err
 	}
 	defer closeQuietly(closer)
+	b := bs.issues
 
 	issue, err := b.GetIssue(ctx, id)
 	if err != nil {
@@ -253,13 +255,14 @@ func issueCreate(ctx context.Context, o Options, args []string) error {
 		return err
 	}
 
-	b, closer, err := o.backend(ctx, bf)
+	bs, closer, err := o.backend(ctx, bf)
 	if err != nil {
 		return err
 	}
 	defer closeQuietly(closer)
+	b := bs.issues
 
-	labelIDs, err := resolveLabelIDs(ctx, b, store.KindLabelIssue, labels)
+	labelIDs, err := resolveLabelIDs(ctx, bs.labels, store.KindLabelIssue, labels)
 	if err != nil {
 		return err
 	}
@@ -300,11 +303,12 @@ func issueEdit(ctx context.Context, o Options, args []string) error {
 	if err != nil {
 		return err
 	}
-	b, closer, err := o.backend(ctx, bf)
+	bs, closer, err := o.backend(ctx, bf)
 	if err != nil {
 		return err
 	}
 	defer closeQuietly(closer)
+	b := bs.issues
 
 	issue, err := b.GetIssue(ctx, id)
 	if err != nil {
@@ -326,7 +330,7 @@ func issueEdit(ctx context.Context, o Options, args []string) error {
 		}
 	})
 	if len(labels) > 0 {
-		in.LabelIDs, err = resolveLabelIDs(ctx, b, store.KindLabelIssue, labels)
+		in.LabelIDs, err = resolveLabelIDs(ctx, bs.labels, store.KindLabelIssue, labels)
 		if err != nil {
 			return err
 		}
@@ -357,11 +361,12 @@ func issueStateChange(ctx context.Context, o Options, action string, args []stri
 	if err != nil {
 		return err
 	}
-	b, closer, err := o.backend(ctx, bf)
+	bs, closer, err := o.backend(ctx, bf)
 	if err != nil {
 		return err
 	}
 	defer closeQuietly(closer)
+	b := bs.issues
 
 	switch action {
 	case "close", "reopen":
@@ -459,11 +464,12 @@ func commentCreate(ctx context.Context, o Options, args []string) error {
 	if err != nil {
 		return err
 	}
-	b, closer, err := o.backend(ctx, bf)
+	bs, closer, err := o.backend(ctx, bf)
 	if err != nil {
 		return err
 	}
 	defer closeQuietly(closer)
+	b := bs.issueComments
 
 	cid, err := b.CreateComment(ctx, id, bodyText, 0)
 	if err != nil {
@@ -491,11 +497,12 @@ func commentEdit(ctx context.Context, o Options, args []string) error {
 	if err != nil {
 		return err
 	}
-	b, closer, err := o.backend(ctx, bf)
+	bs, closer, err := o.backend(ctx, bf)
 	if err != nil {
 		return err
 	}
 	defer closeQuietly(closer)
+	b := bs.issueComments
 
 	if err := b.UpdateComment(ctx, id, cid, bodyText); err != nil {
 		return err
@@ -516,11 +523,12 @@ func commentDelete(ctx context.Context, o Options, args []string) error {
 	if err != nil {
 		return err
 	}
-	b, closer, err := o.backend(ctx, bf)
+	bs, closer, err := o.backend(ctx, bf)
 	if err != nil {
 		return err
 	}
 	defer closeQuietly(closer)
+	b := bs.issueComments
 
 	if err := b.DeleteComment(ctx, id, cid); err != nil {
 		return err
@@ -554,11 +562,12 @@ func commentHide(ctx context.Context, o Options, args []string, hide bool) error
 	if err != nil {
 		return err
 	}
-	b, closer, err := o.backend(ctx, bf)
+	bs, closer, err := o.backend(ctx, bf)
 	if err != nil {
 		return err
 	}
 	defer closeQuietly(closer)
+	b := bs.issueComments
 
 	if err := b.SetCommentHidden(ctx, id, cid, reason); err != nil {
 		return err
@@ -635,11 +644,12 @@ func labelList(ctx context.Context, o Options, args []string) error {
 	if err := checkKind(*kind); err != nil {
 		return err
 	}
-	b, closer, err := o.backend(ctx, bf)
+	bs, closer, err := o.backend(ctx, bf)
 	if err != nil {
 		return err
 	}
 	defer closeQuietly(closer)
+	b := bs.labels
 
 	labels, err := b.ListLabels(ctx, *kind)
 	if err != nil {
@@ -696,11 +706,12 @@ func labelCreate(ctx context.Context, o Options, args []string) error {
 		}
 		return fmt.Errorf("invalid input: %s", strings.Join(parts, "; "))
 	}
-	b, closer, err := o.backend(ctx, bf)
+	bs, closer, err := o.backend(ctx, bf)
 	if err != nil {
 		return err
 	}
 	defer closeQuietly(closer)
+	b := bs.labels
 	id, err := b.CreateLabel(ctx, *kind, in, *shared)
 	if err != nil {
 		return err
@@ -730,11 +741,12 @@ func labelDelete(ctx context.Context, o Options, args []string) error {
 	if err := checkKind(*kind); err != nil {
 		return err
 	}
-	b, closer, err := o.backend(ctx, bf)
+	bs, closer, err := o.backend(ctx, bf)
 	if err != nil {
 		return err
 	}
 	defer closeQuietly(closer)
+	b := bs.labels
 	labels, err := b.ListLabels(ctx, *kind)
 	if err != nil {
 		return err

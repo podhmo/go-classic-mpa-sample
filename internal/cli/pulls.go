@@ -18,7 +18,6 @@ import (
 
 	"github.com/podhmo/go-classic-mpa-sample/internal/api"
 
-	"github.com/podhmo/go-classic-mpa-sample/internal/client"
 	"github.com/podhmo/go-classic-mpa-sample/internal/export"
 	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
@@ -92,8 +91,8 @@ func (o Options) addPRFlags(fs *flag.FlagSet) (*backendFlags, *string) {
 
 // prEnv opens the backend and, in local mode, resolves the git repo.
 // Remote mode needs no repo and ignores --repo with a warning.
-func (o Options) prEnv(ctx context.Context, bf *backendFlags, repoFlag string) (backend, io.Closer, *gitrepo.Repo, *client.Client, error) {
-	b, closer, err := o.backend(ctx, bf)
+func (o Options) prEnv(ctx context.Context, bf *backendFlags, repoFlag string) (pullRequestBackend, io.Closer, *gitrepo.Repo, pullRequestRemote, error) {
+	bs, closer, err := o.backend(ctx, bf)
 	if err != nil {
 		return nil, nil, nil, nil, err
 	}
@@ -101,12 +100,12 @@ func (o Options) prEnv(ctx context.Context, bf *backendFlags, repoFlag string) (
 		if repoFlag != "" {
 			fmt.Fprintln(o.stderr, "warning: --repo is ignored in remote mode")
 		}
-		rc, ok := b.(*client.Client)
-		if !ok {
+		rc := bs.remote
+		if rc == nil {
 			closeQuietly(closer)
 			return nil, nil, nil, nil, errors.New("cli: remote pr commands need the HTTP client backend")
 		}
-		return b, closer, nil, rc, nil
+		return bs.pullRequests, closer, nil, rc, nil
 	}
 	repo, err := o.resolveRepo(ctx, bf.dbPath(), repoFlag)
 	if err != nil {
@@ -117,7 +116,7 @@ func (o Options) prEnv(ctx context.Context, bf *backendFlags, repoFlag string) (
 		closeQuietly(closer)
 		return nil, nil, nil, nil, errors.New("cli: not a git repository — pass --repo or run where a repo resolves from --db")
 	}
-	return b, closer, repo, nil, nil
+	return bs.pullRequests, closer, repo, nil, nil
 }
 
 // prViewBundle is the assembled detail for view/markdown — the store row
@@ -132,7 +131,7 @@ type prViewBundle struct {
 	Conflicts []string
 }
 
-func (o Options) prViewData(ctx context.Context, b backend, repo *gitrepo.Repo, rc *client.Client, id int64) (*prViewBundle, error) {
+func (o Options) prViewData(ctx context.Context, b pullRequestBackend, repo *gitrepo.Repo, rc pullRequestRemote, id int64) (*prViewBundle, error) {
 	out := &prViewBundle{}
 	if rc != nil {
 		v, err := rc.PullView(ctx, id)

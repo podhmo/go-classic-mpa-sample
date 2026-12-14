@@ -100,11 +100,12 @@ func discussionList(ctx context.Context, o Options, args []string) error {
 		return usageError{msg: fmt.Sprintf("--sort must be newest|oldest, got %q", *sortFlag)}
 	}
 
-	b, closer, err := o.backend(ctx, bf)
+	bs, closer, err := o.backend(ctx, bf)
 	if err != nil {
 		return err
 	}
 	defer closeQuietly(closer)
+	b := bs.discussions
 
 	f := store.DiscussionListFilter{
 		CategorySlug: *category, Answered: *answered,
@@ -159,11 +160,12 @@ func discussionView(ctx context.Context, o Options, args []string) error {
 	if *web {
 		return o.openPage(bf, "/discussions/", id)
 	}
-	b, closer, err := o.backend(ctx, bf)
+	bs, closer, err := o.backend(ctx, bf)
 	if err != nil {
 		return err
 	}
 	defer closeQuietly(closer)
+	b := bs.discussions
 
 	d, err := b.GetDiscussion(ctx, id)
 	if err != nil {
@@ -263,17 +265,18 @@ func discussionCreate(ctx context.Context, o Options, args []string) error {
 		return err
 	}
 
-	b, closer, err := o.backend(ctx, bf)
+	bs, closer, err := o.backend(ctx, bf)
 	if err != nil {
 		return err
 	}
 	defer closeQuietly(closer)
+	b := bs.discussions
 
-	categoryID, err := resolveCategoryID(ctx, b, *category)
+	categoryID, err := resolveCategoryID(ctx, bs.categories, *category)
 	if err != nil {
 		return err
 	}
-	labelIDs, err := resolveLabelIDs(ctx, b, store.KindLabelDiscussion, labels)
+	labelIDs, err := resolveLabelIDs(ctx, bs.labels, store.KindLabelDiscussion, labels)
 	if err != nil {
 		return err
 	}
@@ -312,11 +315,12 @@ func discussionEdit(ctx context.Context, o Options, args []string) error {
 	if err != nil {
 		return err
 	}
-	b, closer, err := o.backend(ctx, bf)
+	bs, closer, err := o.backend(ctx, bf)
 	if err != nil {
 		return err
 	}
 	defer closeQuietly(closer)
+	b := bs.discussions
 
 	d, err := b.GetDiscussion(ctx, id)
 	if err != nil {
@@ -338,14 +342,14 @@ func discussionEdit(ctx context.Context, o Options, args []string) error {
 		}
 	})
 	if *category != "" {
-		in.CategoryID, err = resolveCategoryID(ctx, b, *category)
+		in.CategoryID, err = resolveCategoryID(ctx, bs.categories, *category)
 		if err != nil {
 			return err
 		}
 		changed = true
 	}
 	if len(labels) > 0 {
-		in.LabelIDs, err = resolveLabelIDs(ctx, b, store.KindLabelDiscussion, labels)
+		in.LabelIDs, err = resolveLabelIDs(ctx, bs.labels, store.KindLabelDiscussion, labels)
 		if err != nil {
 			return err
 		}
@@ -376,11 +380,12 @@ func discussionDelete(ctx context.Context, o Options, args []string) error {
 	if err != nil {
 		return err
 	}
-	b, closer, err := o.backend(ctx, bf)
+	bs, closer, err := o.backend(ctx, bf)
 	if err != nil {
 		return err
 	}
 	defer closeQuietly(closer)
+	b := bs.discussions
 
 	if err := b.DeleteDiscussion(ctx, id); err != nil {
 		return err
@@ -455,11 +460,12 @@ func discussionCommentCreate(ctx context.Context, o Options, args []string) erro
 	if err != nil {
 		return err
 	}
-	b, closer, err := o.backend(ctx, bf)
+	bs, closer, err := o.backend(ctx, bf)
 	if err != nil {
 		return err
 	}
 	defer closeQuietly(closer)
+	b := bs.discussionThreads
 
 	var cid int64
 	if *thread != 0 {
@@ -515,11 +521,12 @@ func discussionCommentEdit(ctx context.Context, o Options, args []string) error 
 	if err != nil {
 		return err
 	}
-	b, closer, err := o.backend(ctx, bf)
+	bs, closer, err := o.backend(ctx, bf)
 	if err != nil {
 		return err
 	}
 	defer closeQuietly(closer)
+	b := bs.discussionThreads
 
 	if cid != 0 {
 		if err := b.UpdateDiscussionComment(ctx, id, tid, cid, bodyText); err != nil {
@@ -542,11 +549,12 @@ func discussionCommentDelete(ctx context.Context, o Options, args []string) erro
 	if err != nil {
 		return err
 	}
-	b, closer, err := o.backend(ctx, bf)
+	bs, closer, err := o.backend(ctx, bf)
 	if err != nil {
 		return err
 	}
 	defer closeQuietly(closer)
+	b := bs.discussionThreads
 
 	if cid != 0 {
 		if err := b.DeleteDiscussionComment(ctx, id, tid, cid); err != nil {
@@ -582,11 +590,12 @@ func discussionCommentHide(ctx context.Context, o Options, args []string, hide b
 	if hide && !store.ValidHideReason(reason) {
 		return usageError{msg: "--reason is required: " + strings.Join(store.HideReasons, ", ")}
 	}
-	b, closer, err := o.backend(ctx, bf)
+	bs, closer, err := o.backend(ctx, bf)
 	if err != nil {
 		return err
 	}
 	defer closeQuietly(closer)
+	b := bs.discussionThreads
 
 	if cid != 0 {
 		if err := b.SetDiscussionCommentHidden(ctx, id, tid, cid, reason); err != nil {
@@ -627,11 +636,12 @@ func discussionAnswer(ctx context.Context, o Options, args []string) error {
 	if *thread < 1 {
 		return usageError{msg: "--thread is required"}
 	}
-	b, closer, err := o.backend(ctx, bf)
+	bs, closer, err := o.backend(ctx, bf)
 	if err != nil {
 		return err
 	}
 	defer closeQuietly(closer)
+	b := bs.discussionThreads
 
 	if err := b.SetThreadAnswer(ctx, id, *thread, !*unmark); err != nil {
 		return err
@@ -659,11 +669,12 @@ func discussionCategories(ctx context.Context, o Options, args []string) error {
 	if *jsonFields != "" && *tmpl != "" {
 		return usageError{msg: "--json and --template are mutually exclusive"}
 	}
-	b, closer, err := o.backendIn(ctx, bf, "")
+	bs, closer, err := o.backendIn(ctx, bf, "")
 	if err != nil {
 		return err
 	}
 	defer closeQuietly(closer)
+	b := bs.categories
 
 	cats, err := b.ListDiscussionCategories(ctx)
 	if err != nil {
@@ -683,7 +694,7 @@ func discussionCategories(ctx context.Context, o Options, args []string) error {
 
 // resolveCategoryID maps a category slug to its id through the backend's
 // category list — the CLI takes slugs like the ?category= URL filter.
-func resolveCategoryID(ctx context.Context, b backend, slug string) (int64, error) {
+func resolveCategoryID(ctx context.Context, b discussionCategoryBackend, slug string) (int64, error) {
 	cats, err := b.ListDiscussionCategories(ctx)
 	if err != nil {
 		return 0, err

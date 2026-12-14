@@ -1,7 +1,8 @@
 // Package cli implements the gh-like command surface of the cmd/zatu
 // binary (docs/sketch/ja/cli-and-web-api.md, Phase 1 and 3). The commands
-// only know the backend interface: locally it is *store.Store over -db,
-// remotely it is *client.Client over /api/v1 (--server/--token).
+// only know resource/role backend contracts: locally they are satisfied by
+// *store.ScopedStore over -db, remotely by *client.Client over /api/v1
+// (--server/--token).
 //
 // Command grammar (gh-style):
 //
@@ -35,13 +36,15 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 )
 
-// backend is the persistence contract the CLI needs — the same "service
-// contract" web.Store and api.Store already are (the design memo's 同一契約
-// の 2 実装). *store.Store satisfies it directly; *client.Client satisfies
-// it over HTTP. Commands never learn which one they are talking to.
-//
-//declscope:shared
-type backend interface {
+// The CLI's persistence contracts are split by resource/role. The same
+// scoped implementation usually satisfies several of them — locally
+// *store.ScopedStore, remotely *client.Client — but a command only depends
+// on the role it uses. Non-versioned comment updates are intentional here:
+// they are the CLI's service-level write contract, and the remote client
+// maps them onto the API's versioned endpoints without an If-Match
+// precondition.
+
+type issueBackend interface {
 	ListIssues(ctx context.Context, f store.ListFilter) ([]*store.Issue, int, error)
 	GetIssue(ctx context.Context, id int64) (*store.Issue, error)
 	CreateIssue(ctx context.Context, in store.IssueInput, authorID int64) (int64, error)
@@ -49,19 +52,45 @@ type backend interface {
 	SetIssueStatus(ctx context.Context, id int64, status string) error
 	DeleteIssue(ctx context.Context, id int64) error
 	ListComments(ctx context.Context, issueID int64) ([]*store.Comment, error)
+}
+
+// issueCommentBackend is the narrower contract used by `zatu comment`:
+// the parent issue is needed for validation/rendering, while writes stay
+// confined to comments.
+type issueCommentBackend interface {
+	GetIssue(ctx context.Context, id int64) (*store.Issue, error)
+	ListComments(ctx context.Context, issueID int64) ([]*store.Comment, error)
 	CreateComment(ctx context.Context, issueID int64, body string, authorID int64) (int64, error)
 	UpdateComment(ctx context.Context, issueID, commentID int64, body string) error
 	DeleteComment(ctx context.Context, issueID, commentID int64) error
 	SetCommentHidden(ctx context.Context, issueID, commentID int64, reason string) error
+}
+
+//declscope:shared
+type labelCatalogBackend interface {
 	ListLabels(ctx context.Context, kind string) ([]*store.Label, error)
+}
+
+type labelBackend interface {
+	labelCatalogBackend
 	CreateLabel(ctx context.Context, kind string, in store.LabelInput, master bool) (int64, error)
 	ArchiveLabel(ctx context.Context, id int64, archived bool) error
+}
 
+type discussionBackend interface {
 	ListDiscussions(ctx context.Context, f store.DiscussionListFilter) ([]*store.Discussion, int, error)
 	GetDiscussion(ctx context.Context, id int64) (*store.Discussion, error)
 	CreateDiscussion(ctx context.Context, in store.DiscussionInput, authorID int64) (int64, error)
 	UpdateDiscussion(ctx context.Context, id int64, in store.DiscussionInput) error
 	DeleteDiscussion(ctx context.Context, id int64) error
+	ListDiscussionThreads(ctx context.Context, discussionID int64) ([]*store.DiscussionThread, error)
+}
+
+// discussionThreadBackend is the narrower contract used by thread/reply and
+// answer commands: the parent discussion is needed for validation/rendering,
+// while writes stay confined to the thread/reply resource.
+type discussionThreadBackend interface {
+	GetDiscussion(ctx context.Context, id int64) (*store.Discussion, error)
 	ListDiscussionThreads(ctx context.Context, discussionID int64) ([]*store.DiscussionThread, error)
 	CreateDiscussionThread(ctx context.Context, discussionID int64, body string, authorID int64) (int64, error)
 	CreateDiscussionComment(ctx context.Context, discussionID, threadID int64, body string, authorID int64) (int64, error)
@@ -72,12 +101,15 @@ type backend interface {
 	UpdateDiscussionComment(ctx context.Context, discussionID, threadID, commentID int64, body string) error
 	DeleteDiscussionComment(ctx context.Context, discussionID, threadID, commentID int64) error
 	SetDiscussionCommentHidden(ctx context.Context, discussionID, threadID, commentID int64, reason string) error
-	ListDiscussionCategories(ctx context.Context) ([]*store.DiscussionCategory, error)
+}
 
-	// Pull requests — workspace-independent (docs/sketch/ja/
-	// pull-requests.md §7). `zatu pr` drives these; local mode does the
-	// git work itself and calls the store-level verbs, remote mode maps
-	// them onto /api/v1/pulls*.
+//declscope:shared
+type discussionCategoryBackend interface {
+	ListDiscussionCategories(ctx context.Context) ([]*store.DiscussionCategory, error)
+}
+
+//declscope:shared
+type pullRequestBackend interface {
 	ListPullRequests(ctx context.Context, f store.PRListFilter) ([]*store.PullRequest, int, error)
 	GetPullRequest(ctx context.Context, id int64) (*store.PullRequest, error)
 	CreatePullRequest(ctx context.Context, in store.PRInput, authorID int64, pin func(int64) error) (int64, error)
@@ -91,18 +123,85 @@ type backend interface {
 	UpdatePRComment(ctx context.Context, prID, commentID int64, body string) error
 	DeletePRComment(ctx context.Context, prID, commentID int64) error
 	SetPRCommentHidden(ctx context.Context, prID, commentID int64, reason string) error
+}
 
-	// Workspace management is unscoped — the same backend serves them
-	// regardless of which workspace it was opened for.
+type workspaceBackend interface {
 	ListWorkspaces(ctx context.Context) ([]*store.Workspace, error)
 	CreateWorkspace(ctx context.Context, in store.WorkspaceInput) (int64, error)
 	DeleteWorkspace(ctx context.Context, slug string) error
 }
 
+// pullRequestRemote is the remote service surface used by `zatu pr` for
+// operations that are not plain persistence: server-side diff/markdown
+// rendering, merge execution and pin repair. *client.Client satisfies it;
+// local mode does not.
+//
+//declscope:shared
+type pullRequestRemote interface {
+	PullView(ctx context.Context, id int64) (*client.PullView, error)
+	PullMarkdown(ctx context.Context, id int64) (string, error)
+	PullDiffWithTruncation(ctx context.Context, id int64) (string, bool, error)
+	CreatePullRequest(ctx context.Context, in store.PRInput, authorID int64, pin func(int64) error) (int64, error)
+	SetPullStatus(ctx context.Context, id int64, status string) error
+	MergePullRequest(ctx context.Context, id int64, method, message string) (*store.PullRequest, error)
+	RepairPullRequestPin(ctx context.Context, id int64) (*store.PullRequest, error)
+	CreatePRComment(ctx context.Context, prID int64, in store.PRCommentInput, authorID int64) (int64, error)
+}
+
+// backendSet is the composition product returned by backend factories. It is
+// a struct of narrow roles rather than one provider-shaped interface, so a
+// test or alternate implementation can supply only the resource a command
+// uses.
+//
+//declscope:shared
+type backendSet struct {
+	issues            issueBackend
+	issueComments     issueCommentBackend
+	labels            labelBackend
+	discussions       discussionBackend
+	discussionThreads discussionThreadBackend
+	categories        discussionCategoryBackend
+	pullRequests      pullRequestBackend
+	workspaces        workspaceBackend
+
+	// Remote is the remote service client for PR operations that are not
+	// plain backend persistence (diff, merge, repair).
+	// It is nil in local mode.
+	remote pullRequestRemote
+}
+
+// backendUnion expands one scoped implementation into the composition
+// product. The parameter is intentionally the union of the role interfaces:
+// it is used only by factories, never by command implementations.
+type backendUnion interface {
+	issueBackend
+	issueCommentBackend
+	labelBackend
+	discussionBackend
+	discussionThreadBackend
+	discussionCategoryBackend
+	pullRequestBackend
+	workspaceBackend
+}
+
+//declscope:shared
+func newBackendSet(be backendUnion) backendSet {
+	return backendSet{
+		issues:            be,
+		issueComments:     be,
+		labels:            be,
+		discussions:       be,
+		discussionThreads: be,
+		categories:        be,
+		pullRequests:      be,
+		workspaces:        be,
+	}
+}
+
 // tokenStore is the extra contract "auth token" needs. Token management
 // is a local-mode operation: it reads and writes the api_tokens table
 // directly instead of going through HTTP, so it needs the concrete
-// store, not just backend.
+// store, not just the resource backends.
 //
 //declscope:shared
 type tokenStore interface {
@@ -132,8 +231,8 @@ type Options struct {
 	// undetected) is the "not a git repository" exit path, an error only
 	// for an explicit --repo. Unused in remote mode.
 	resolveRepo        func(ctx context.Context, dbPath, repoPath string) (*gitrepo.Repo, error)
-	openLocal          func(ctx context.Context, dbPath, ws string) (backend, io.Closer, error)
-	openRemote         func(server, token, ws string) (backend, error)
+	openLocal          func(ctx context.Context, dbPath, ws string) (backendSet, io.Closer, error)
+	openRemote         func(server, token, ws string) (backendSet, error)
 	openTokenStoreFunc func(dbPath string) (tokenStore, error)
 	openBrowser        func(url string) error
 }
@@ -211,17 +310,17 @@ func (o Options) withDefaults() Options {
 		o.getenv = os.Getenv
 	}
 	if o.openLocal == nil {
-		o.openLocal = func(ctx context.Context, dbPath, ws string) (backend, io.Closer, error) {
+		o.openLocal = func(ctx context.Context, dbPath, ws string) (backendSet, io.Closer, error) {
 			st, err := store.Open(dbPath)
 			if err != nil {
-				return nil, nil, err
+				return backendSet{}, nil, err
 			}
 			be, err := st.In(ctx, ws)
 			if err != nil {
 				st.Close()
-				return nil, nil, err
+				return backendSet{}, nil, err
 			}
-			return be, st, nil
+			return newBackendSet(be), st, nil
 		}
 	}
 	if o.resolveRepo == nil {
@@ -234,8 +333,11 @@ func (o Options) withDefaults() Options {
 		}
 	}
 	if o.openRemote == nil {
-		o.openRemote = func(server, token, ws string) (backend, error) {
-			return client.New(server, token).In(ws), nil
+		o.openRemote = func(server, token, ws string) (backendSet, error) {
+			c := client.New(server, token).In(ws)
+			be := newBackendSet(c)
+			be.remote = c
+			return be, nil
 		}
 	}
 	if o.openTokenStoreFunc == nil {
