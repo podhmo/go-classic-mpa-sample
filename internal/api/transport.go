@@ -74,7 +74,7 @@ func methodDispatch(methods map[string]http.HandlerFunc) http.HandlerFunc {
 // authenticates as anonymous (actor id 0); anything else is looked up in
 // api_tokens, where the row's user becomes the request's actor. The header
 // check is case-insensitive per RFC 9110 field-name and auth-scheme rules.
-func bearerAuth(envToken string, st Store, next http.Handler) http.Handler {
+func bearerAuth(envToken string, st AuthStore, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		got, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 		if !ok || got == "" {
@@ -114,7 +114,9 @@ func actorID(r *http.Request) int64 {
 }
 
 type handler struct {
-	store          Store
+	workspaces     WorkspaceAdminStore
+	categories     DiscussionCategoryStore
+	pullRequest    PullRequestStore
 	workspaceStore WorkspaceStoreFactory
 	repo           *gitrepo.Repo // nil → /api/v1/pulls* unmounted
 }

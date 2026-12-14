@@ -19,7 +19,7 @@ func newFixture(t *testing.T, token string) (*Client, *store.Store) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { st.Close() })
-	srv := httptest.NewServer(api.New(st, token, nil, func(ws *store.Workspace) api.WorkspaceStore { return st.InID(ws.ID) }))
+	srv := httptest.NewServer(api.New(api.Dependencies{Auth: st, Workspaces: st, Categories: st, PullRequest: st}, token, nil, func(ws *store.Workspace) api.WorkspaceStore { return st.InID(ws.ID) }))
 	t.Cleanup(srv.Close)
 	return New(srv.URL, token).In("default"), st
 }

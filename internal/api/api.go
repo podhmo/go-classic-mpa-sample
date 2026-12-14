@@ -15,19 +15,30 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 )
 
-// Store is the consumer-side persistence contract the API needs.
-// *store.Store satisfies it automatically; tests may substitute a fake.
-type Store interface {
+// AuthStore resolves Bearer tokens into users.
+type AuthStore interface {
+	APITokenUser(ctx context.Context, token string) (*store.User, error)
+}
+
+// WorkspaceAdminStore is the global workspace registry used by /api/v1/workspaces
+// and by scoped routing.
+type WorkspaceAdminStore interface {
 	ListWorkspaces(ctx context.Context) ([]*store.Workspace, error)
 	WorkspaceRefBySlug(ctx context.Context, slug string) (*store.Workspace, error)
 	WorkspaceBySlug(ctx context.Context, slug string) (*store.Workspace, error)
 	CreateWorkspace(ctx context.Context, in store.WorkspaceInput) (int64, error)
 	DeleteWorkspace(ctx context.Context, slug string) error
-	ListDiscussionCategories(ctx context.Context) ([]*store.DiscussionCategory, error)
-	APITokenUser(ctx context.Context, token string) (*store.User, error)
+}
 
-	// Pull requests — workspace-independent (docs/sketch/ja/
-	// pull-requests.md §6). These mount only with a *gitrepo.Repo.
+// DiscussionCategoryStore reads the global discussion category master data.
+type DiscussionCategoryStore interface {
+	ListDiscussionCategories(ctx context.Context) ([]*store.DiscussionCategory, error)
+}
+
+// PullRequestStore is the workspace-independent pull-request contract used by
+// /api/v1/pulls. It intentionally omits local-only store verbs (MarkMerged)
+// and non-versioned comment updates the API never exposes.
+type PullRequestStore interface {
 	ListPullRequests(ctx context.Context, f store.PRListFilter) ([]*store.PullRequest, int, error)
 	GetPullRequest(ctx context.Context, id int64) (*store.PullRequest, error)
 	CreatePullRequest(ctx context.Context, in store.PRInput, authorID int64, pin func(prID int64) error) (int64, error)
@@ -35,17 +46,26 @@ type Store interface {
 	DeletePullRequest(ctx context.Context, id int64) error
 	ClosePullRequest(ctx context.Context, id int64, headSHA, mergeBaseSHA string) error
 	ReopenPullRequest(ctx context.Context, id int64) error
-	MarkMerged(ctx context.Context, id int64, mi store.PRMergeInfo) error
 	ReserveMerge(ctx context.Context, id int64) (int64, error)
 	ReleaseMerge(ctx context.Context, id int64, token int64) error
 	MarkMergedWithReservation(ctx context.Context, id int64, mi store.PRMergeInfo, token int64) error
 	ListPRComments(ctx context.Context, prID int64) ([]*store.PRComment, error)
 	GetPRComment(ctx context.Context, prID, commentID int64) (*store.PRComment, error)
 	CreatePRComment(ctx context.Context, prID int64, in store.PRCommentInput, authorID int64) (int64, error)
-	UpdatePRComment(ctx context.Context, prID, commentID int64, body string) error
 	UpdatePRCommentVersion(ctx context.Context, prID, commentID int64, body string, expectedVersion int64) error
 	DeletePRComment(ctx context.Context, prID, commentID int64) error
 	SetPRCommentHidden(ctx context.Context, prID, commentID int64, reason string) error
+}
+
+// Dependencies are the API's global persistence capabilities, split by the
+// role that consumes them. Production normally assigns the same *store.Store
+// to every field; keeping the fields separate is what prevents one route
+// group from depending on another group's contract.
+type Dependencies struct {
+	Auth        AuthStore
+	Workspaces  WorkspaceAdminStore
+	Categories  DiscussionCategoryStore
+	PullRequest PullRequestStore
 }
 
 // New returns the /api/v1 handler; every request must carry
@@ -53,8 +73,14 @@ type Store interface {
 // credential (constant-time compared; its requests are anonymous); any
 // other token is resolved through the store's api_tokens table and its
 // requests run as that user.
-func New(st Store, envToken string, repo *gitrepo.Repo, workspaceStore WorkspaceStoreFactory) http.Handler {
-	h := &handler{store: st, repo: repo, workspaceStore: workspaceStore}
+func New(deps Dependencies, envToken string, repo *gitrepo.Repo, workspaceStore WorkspaceStoreFactory) http.Handler {
+	h := &handler{
+		workspaces:     deps.Workspaces,
+		categories:     deps.Categories,
+		pullRequest:    deps.PullRequest,
+		repo:           repo,
+		workspaceStore: workspaceStore,
+	}
 	mux := http.NewServeMux()
 
 	// Routes are registered methodless per path and dispatched on
@@ -90,5 +116,5 @@ func New(st Store, envToken string, repo *gitrepo.Repo, workspaceStore Workspace
 		writeError(w, http.StatusNotFound, "Not found.", nil)
 	})
 
-	return bearerAuth(envToken, st, mux)
+	return bearerAuth(envToken, deps.Auth, mux)
 }

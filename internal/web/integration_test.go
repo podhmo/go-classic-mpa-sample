@@ -598,7 +598,7 @@ func TestAPIMountedWithToken(t *testing.T) {
 		t.Fatalf("store.Open: %v", err)
 	}
 	t.Cleanup(func() { st.Close() })
-	srv := httptest.NewServer(New(st, func(ws *store.Workspace) WorkspaceStore { return st.InID(ws.ID) }, WithAPIHandler(api.New(st, "secret-token", nil, func(ws *store.Workspace) api.WorkspaceStore { return st.InID(ws.ID) }))))
+	srv := httptest.NewServer(New(st, func(ws *store.Workspace) WorkspaceStore { return st.InID(ws.ID) }, WithAPIHandler(api.New(api.Dependencies{Auth: st, Workspaces: st, Categories: st, PullRequest: st}, "secret-token", nil, func(ws *store.Workspace) api.WorkspaceStore { return st.InID(ws.ID) }))))
 	t.Cleanup(srv.Close)
 
 	resp, err := srv.Client().Get(srv.URL + "/api/v1/w/default/issues")
@@ -660,7 +660,7 @@ func TestAPIMountedWithUserTokensOnly(t *testing.T) {
 		t.Fatalf("GET /api/v1/labels unmounted = %d, want 404", status)
 	}
 
-	srv2 := httptest.NewServer(New(st, func(ws *store.Workspace) WorkspaceStore { return st.InID(ws.ID) }, WithAPIHandler(api.New(st, "", nil, func(ws *store.Workspace) api.WorkspaceStore { return st.InID(ws.ID) }))))
+	srv2 := httptest.NewServer(New(st, func(ws *store.Workspace) WorkspaceStore { return st.InID(ws.ID) }, WithAPIHandler(api.New(api.Dependencies{Auth: st, Workspaces: st, Categories: st, PullRequest: st}, "", nil, func(ws *store.Workspace) api.WorkspaceStore { return st.InID(ws.ID) }))))
 	t.Cleanup(srv2.Close)
 	req, _ := http.NewRequest("GET", srv2.URL+"/api/v1/w/default/labels", nil)
 	req.Header.Set("Authorization", "Bearer "+token)

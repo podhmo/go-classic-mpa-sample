@@ -1022,3 +1022,10 @@ go-spa-sample#23 で修正された SPA 側の comment mutation regression を M
 - **`/w/{slug}` の HTML handler も workspace-bound な `WorkspaceStore` を受け取る**: `web.New` は `WorkspaceStoreFactory` を constructor 依存として受け取り、`scoped` middleware が workspace 解決後に handler へ渡す。production では `store.ScopedStore`、storybook/fake では legacy unscoped store を包む test adapter を使う。
 - **canonical redirect のために scoped miss を識別する**: `store.ScopedStore` は cross-workspace の resource を単なる `ErrNotFound` ではなく `WorkspaceMismatchError`（`errors.Is(err, ErrNotFound)` は true）で返す。HTML だけが real workspace を引いて GET/HEAD を canonical URL へ redirect し、API/CLI は従来どおり 404 として扱う。
 - **手書き `requireScope` は廃止する**: issue/discussion/comment/thread の workspace 判定は scoped backend が行い、handler 側に残るのは mismatch error から canonical redirect へ写像する transport 処理だけにする。label の master-or-own 判定も `ScopedStore.GetLabel` に揃える。
+
+
+## API の persistence contract を role 単位へ分割する（2026-12-14、interface 境界の再設計）
+
+- **巨大な `api.Store` は廃止する**: global な依存は `Dependencies` の `Auth` / `Workspaces` / `Categories` / `PullRequest` に分け、production では同じ `*store.Store` を各 role に代入する。API が公開しない `MarkMerged` や non-versioned `UpdatePRComment` は contract から外す。
+- **scoped workspace backend も resource/role 単位に分ける**: `IssueStore` / `IssueCommentStore` / `LabelStore` / `DiscussionStore` / `DiscussionThreadStore` を基本単位とし、route handler には `IssueWorkspaceStore`、`DiscussionWorkspaceStore`、または単独の comment/thread contract を渡す。`WorkspaceStore` は factory が返す complete product を表す composition 用 interface に留め、個別 handler が直接依存する巨大 contract にはしない。
+- **handler/usecase 単位のさらに細かい interface は採らない**: issue 詳細が comment read を必要とするように、role 内で自然に一緒に使う capability は小さな composite にまとめる。1 メソッド interface の量産による結線の複雑化は避ける。

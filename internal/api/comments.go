@@ -18,22 +18,22 @@ import (
 //declscope:shared
 func (h *handler) commentRoutes() routeTable {
 	return routeTable{
-		"/api/v1/w/{ws}/issues/{id}/comments/{cid}":        {"PATCH": h.scoped(h.updateComment), "DELETE": h.scoped(h.deleteComment)},
-		"/api/v1/w/{ws}/issues/{id}/comments/{cid}/hide":   {"POST": h.scoped(h.hideComment)},
-		"/api/v1/w/{ws}/issues/{id}/comments/{cid}/unhide": {"POST": h.scoped(h.unhideComment)},
+		"/api/v1/w/{ws}/issues/{id}/comments/{cid}":        {"PATCH": h.scopedIssueComments(h.updateComment), "DELETE": h.scopedIssueComments(h.deleteComment)},
+		"/api/v1/w/{ws}/issues/{id}/comments/{cid}/hide":   {"POST": h.scopedIssueComments(h.hideComment)},
+		"/api/v1/w/{ws}/issues/{id}/comments/{cid}/unhide": {"POST": h.scopedIssueComments(h.unhideComment)},
 
-		"/api/v1/w/{ws}/discussions/{id}/threads/{tid}":                       {"PATCH": h.scoped(h.updateThread), "DELETE": h.scoped(h.deleteThread)},
-		"/api/v1/w/{ws}/discussions/{id}/threads/{tid}/hide":                  {"POST": h.scoped(h.hideThread)},
-		"/api/v1/w/{ws}/discussions/{id}/threads/{tid}/unhide":                {"POST": h.scoped(h.unhideThread)},
-		"/api/v1/w/{ws}/discussions/{id}/threads/{tid}/comments/{cid}":        {"PATCH": h.scoped(h.updateReply), "DELETE": h.scoped(h.deleteReply)},
-		"/api/v1/w/{ws}/discussions/{id}/threads/{tid}/comments/{cid}/hide":   {"POST": h.scoped(h.hideReply)},
-		"/api/v1/w/{ws}/discussions/{id}/threads/{tid}/comments/{cid}/unhide": {"POST": h.scoped(h.unhideReply)},
+		"/api/v1/w/{ws}/discussions/{id}/threads/{tid}":                       {"PATCH": h.scopedDiscussionThreads(h.updateThread), "DELETE": h.scopedDiscussionThreads(h.deleteThread)},
+		"/api/v1/w/{ws}/discussions/{id}/threads/{tid}/hide":                  {"POST": h.scopedDiscussionThreads(h.hideThread)},
+		"/api/v1/w/{ws}/discussions/{id}/threads/{tid}/unhide":                {"POST": h.scopedDiscussionThreads(h.unhideThread)},
+		"/api/v1/w/{ws}/discussions/{id}/threads/{tid}/comments/{cid}":        {"PATCH": h.scopedDiscussionThreads(h.updateReply), "DELETE": h.scopedDiscussionThreads(h.deleteReply)},
+		"/api/v1/w/{ws}/discussions/{id}/threads/{tid}/comments/{cid}/hide":   {"POST": h.scopedDiscussionThreads(h.hideReply)},
+		"/api/v1/w/{ws}/discussions/{id}/threads/{tid}/comments/{cid}/unhide": {"POST": h.scopedDiscussionThreads(h.unhideReply)},
 	}
 }
 
 // findIssueComment re-reads one comment after a mutation (the DTO the
 // response carries); nil when the list cannot be read or the id is gone.
-func (h *handler) findIssueComment(st WorkspaceStore, r *http.Request, issueID, commentID int64) *store.Comment {
+func (h *handler) findIssueComment(st issueCommentStore, r *http.Request, issueID, commentID int64) *store.Comment {
 	c, err := st.GetComment(r.Context(), issueID, commentID)
 	if err != nil {
 		return nil
@@ -44,7 +44,7 @@ func (h *handler) findIssueComment(st WorkspaceStore, r *http.Request, issueID, 
 // requireIssueComment resolves /issues/{id}/comments/{cid}: parent
 // issue, workspace scope, and the comment itself. Any failure already
 // wrote its response.
-func (h *handler) requireIssueComment(w http.ResponseWriter, r *http.Request, st WorkspaceStore) (*store.Comment, bool) {
+func (h *handler) requireIssueComment(w http.ResponseWriter, r *http.Request, st issueCommentStore) (*store.Comment, bool) {
 	id, ok := h.pathID(w, r, "id")
 	if !ok {
 		return nil, false
@@ -63,7 +63,7 @@ func (h *handler) requireIssueComment(w http.ResponseWriter, r *http.Request, st
 
 // requireThread resolves /discussions/{id}/threads/{tid} the same way
 // and returns the discussion id for the follow-up store call.
-func (h *handler) requireThread(w http.ResponseWriter, r *http.Request, st WorkspaceStore) (int64, *store.DiscussionThread, bool) {
+func (h *handler) requireThread(w http.ResponseWriter, r *http.Request, st discussionThreadStore) (int64, *store.DiscussionThread, bool) {
 	id, ok := h.pathID(w, r, "id")
 	if !ok {
 		return 0, nil, false
@@ -81,7 +81,7 @@ func (h *handler) requireThread(w http.ResponseWriter, r *http.Request, st Works
 }
 
 // requireReply resolves /discussions/{id}/threads/{tid}/comments/{cid}.
-func (h *handler) requireReply(w http.ResponseWriter, r *http.Request, st WorkspaceStore) (int64, *store.DiscussionComment, bool) {
+func (h *handler) requireReply(w http.ResponseWriter, r *http.Request, st discussionThreadStore) (int64, *store.DiscussionComment, bool) {
 	id, t, ok := h.requireThread(w, r, st)
 	if !ok {
 		return 0, nil, false
@@ -117,7 +117,7 @@ func decodeEditBody(w http.ResponseWriter, r *http.Request) (string, bool) {
 // PATCH /api/v1/w/{ws}/issues/{id}/comments/{cid} {"body"} → 200 {"comment"}
 // Like updateIssue the body decodes before the resource chain resolves:
 // a malformed payload is a 400/422, not a 404.
-func (h *handler) updateComment(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
+func (h *handler) updateComment(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st issueCommentStore) {
 	body, ok := decodeEditBody(w, r)
 	if !ok {
 		return
@@ -142,7 +142,7 @@ func (h *handler) updateComment(w http.ResponseWriter, r *http.Request, ws *stor
 }
 
 // DELETE /api/v1/w/{ws}/issues/{id}/comments/{cid} → 204
-func (h *handler) deleteComment(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
+func (h *handler) deleteComment(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st issueCommentStore) {
 	c, ok := h.requireIssueComment(w, r, st)
 	if !ok {
 		return
@@ -155,16 +155,16 @@ func (h *handler) deleteComment(w http.ResponseWriter, r *http.Request, ws *stor
 }
 
 // POST .../comments/{cid}/hide {"reason"} → 200 {"comment"}
-func (h *handler) hideComment(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
+func (h *handler) hideComment(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st issueCommentStore) {
 	h.setCommentHidden(w, r, st, true)
 }
 
 // POST .../comments/{cid}/unhide → 200 {"comment"}
-func (h *handler) unhideComment(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
+func (h *handler) unhideComment(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st issueCommentStore) {
 	h.setCommentHidden(w, r, st, false)
 }
 
-func (h *handler) setCommentHidden(w http.ResponseWriter, r *http.Request, st WorkspaceStore, hide bool) {
+func (h *handler) setCommentHidden(w http.ResponseWriter, r *http.Request, st issueCommentStore, hide bool) {
 	reason := ""
 	if hide {
 		var ok bool
@@ -188,7 +188,7 @@ func (h *handler) setCommentHidden(w http.ResponseWriter, r *http.Request, st Wo
 }
 
 // PATCH /api/v1/w/{ws}/discussions/{id}/threads/{tid} {"body"} → 200 {"thread"}
-func (h *handler) updateThread(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
+func (h *handler) updateThread(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st discussionThreadStore) {
 	body, ok := decodeEditBody(w, r)
 	if !ok {
 		return
@@ -214,7 +214,7 @@ func (h *handler) updateThread(w http.ResponseWriter, r *http.Request, ws *store
 
 // DELETE /api/v1/w/{ws}/discussions/{id}/threads/{tid} → 204 — the
 // thread's replies go with it (ON DELETE CASCADE).
-func (h *handler) deleteThread(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
+func (h *handler) deleteThread(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st discussionThreadStore) {
 	id, t, ok := h.requireThread(w, r, st)
 	if !ok {
 		return
@@ -227,16 +227,16 @@ func (h *handler) deleteThread(w http.ResponseWriter, r *http.Request, ws *store
 }
 
 // POST .../threads/{tid}/hide {"reason"} → 200 {"thread"}
-func (h *handler) hideThread(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
+func (h *handler) hideThread(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st discussionThreadStore) {
 	h.setThreadHidden(w, r, st, true)
 }
 
 // POST .../threads/{tid}/unhide → 200 {"thread"}
-func (h *handler) unhideThread(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
+func (h *handler) unhideThread(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st discussionThreadStore) {
 	h.setThreadHidden(w, r, st, false)
 }
 
-func (h *handler) setThreadHidden(w http.ResponseWriter, r *http.Request, st WorkspaceStore, hide bool) {
+func (h *handler) setThreadHidden(w http.ResponseWriter, r *http.Request, st discussionThreadStore, hide bool) {
 	reason := ""
 	if hide {
 		var ok bool
@@ -260,7 +260,7 @@ func (h *handler) setThreadHidden(w http.ResponseWriter, r *http.Request, st Wor
 }
 
 // PATCH .../threads/{tid}/comments/{cid} {"body"} → 200 {"comment"}
-func (h *handler) updateReply(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
+func (h *handler) updateReply(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st discussionThreadStore) {
 	body, ok := decodeEditBody(w, r)
 	if !ok {
 		return
@@ -287,7 +287,7 @@ func (h *handler) updateReply(w http.ResponseWriter, r *http.Request, ws *store.
 }
 
 // DELETE .../threads/{tid}/comments/{cid} → 204
-func (h *handler) deleteReply(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
+func (h *handler) deleteReply(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st discussionThreadStore) {
 	id, c, ok := h.requireReply(w, r, st)
 	if !ok {
 		return
@@ -300,16 +300,16 @@ func (h *handler) deleteReply(w http.ResponseWriter, r *http.Request, ws *store.
 }
 
 // POST .../threads/{tid}/comments/{cid}/hide {"reason"} → 200 {"comment"}
-func (h *handler) hideReply(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
+func (h *handler) hideReply(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st discussionThreadStore) {
 	h.setReplyHidden(w, r, st, true)
 }
 
 // POST .../threads/{tid}/comments/{cid}/unhide → 200 {"comment"}
-func (h *handler) unhideReply(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
+func (h *handler) unhideReply(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st discussionThreadStore) {
 	h.setReplyHidden(w, r, st, false)
 }
 
-func (h *handler) setReplyHidden(w http.ResponseWriter, r *http.Request, st WorkspaceStore, hide bool) {
+func (h *handler) setReplyHidden(w http.ResponseWriter, r *http.Request, st discussionThreadStore, hide bool) {
 	reason := ""
 	if hide {
 		var ok bool

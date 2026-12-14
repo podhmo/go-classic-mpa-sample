@@ -142,7 +142,7 @@ func main() {
 
 	var apiHandler http.Handler
 	if *apiToken != "" || hasAPITokens {
-		apiHandler = api.New(st, *apiToken, repo, apiWorkspaceStore)
+		apiHandler = api.New(api.Dependencies{Auth: st, Workspaces: st, Categories: st, PullRequest: st}, *apiToken, repo, apiWorkspaceStore)
 	}
 
 	srv := &http.Server{

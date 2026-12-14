@@ -20,18 +20,18 @@ func (h *handler) discussionRoutes() routeTable {
 	return routeTable{
 		"/api/v1/discussion-categories": {"GET": h.listDiscussionCategories},
 
-		"/api/v1/w/{ws}/discussions":                             {"GET": h.scoped(h.listDiscussions), "POST": h.scoped(h.createDiscussion)},
-		"/api/v1/w/{ws}/discussions/{id}":                        {"GET": h.scoped(h.getDiscussion), "PATCH": h.scoped(h.updateDiscussion), "DELETE": h.scoped(h.deleteDiscussion)},
-		"/api/v1/w/{ws}/discussions/{id}/markdown":               {"GET": h.scoped(h.discussionMarkdown)},
-		"/api/v1/w/{ws}/discussions/{id}/threads":                {"POST": h.scoped(h.createDiscussionThread)},
-		"/api/v1/w/{ws}/discussions/{id}/threads/{tid}/comments": {"POST": h.scoped(h.createDiscussionComment)},
-		"/api/v1/w/{ws}/discussions/{id}/threads/{tid}/answer":   {"POST": h.scoped(h.setThreadAnswer)},
+		"/api/v1/w/{ws}/discussions":                             {"GET": h.scopedDiscussions(h.listDiscussions), "POST": h.scopedDiscussions(h.createDiscussion)},
+		"/api/v1/w/{ws}/discussions/{id}":                        {"GET": h.scopedDiscussions(h.getDiscussion), "PATCH": h.scopedDiscussions(h.updateDiscussion), "DELETE": h.scopedDiscussions(h.deleteDiscussion)},
+		"/api/v1/w/{ws}/discussions/{id}/markdown":               {"GET": h.scopedDiscussions(h.discussionMarkdown)},
+		"/api/v1/w/{ws}/discussions/{id}/threads":                {"POST": h.scopedDiscussions(h.createDiscussionThread)},
+		"/api/v1/w/{ws}/discussions/{id}/threads/{tid}/comments": {"POST": h.scopedDiscussions(h.createDiscussionComment)},
+		"/api/v1/w/{ws}/discussions/{id}/threads/{tid}/answer":   {"POST": h.scopedDiscussions(h.setThreadAnswer)},
 	}
 }
 
 // GET /api/v1/discussions?category=&answered=&q=&sort=&page=&per_page=
 // Response: {"discussions": [...], "total": N, "page": P, "per_page": PP}
-func (h *handler) listDiscussions(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
+func (h *handler) listDiscussions(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st discussionWorkspaceStore) {
 	q := r.URL.Query()
 	f := store.DiscussionListFilter{
 		CategorySlug: q.Get("category"),
@@ -58,7 +58,7 @@ func (h *handler) listDiscussions(w http.ResponseWriter, r *http.Request, ws *st
 // GET /api/v1/discussions/{id} → {"discussion": {...}, "threads": [...]}
 // Each thread — itself the opening post — nests its replies under
 // "comments".
-func (h *handler) getDiscussion(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
+func (h *handler) getDiscussion(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st discussionWorkspaceStore) {
 	id, ok := h.pathID(w, r, "id")
 	if !ok {
 		return
@@ -82,7 +82,7 @@ func (h *handler) getDiscussion(w http.ResponseWriter, r *http.Request, ws *stor
 
 // GET /api/v1/w/{ws}/discussions/{id}/markdown → text/markdown — the
 // discussion with threads and replies rendered by internal/export.
-func (h *handler) discussionMarkdown(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
+func (h *handler) discussionMarkdown(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st discussionWorkspaceStore) {
 	id, ok := h.pathID(w, r, "id")
 	if !ok {
 		return
@@ -110,7 +110,7 @@ type discussionBody struct {
 }
 
 // POST /api/v1/discussions {"title","body","category_id"|"category"} → 201
-func (h *handler) createDiscussion(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
+func (h *handler) createDiscussion(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st discussionWorkspaceStore) {
 	var in discussionBody
 	if !decodeBody(w, r, &in) {
 		return
@@ -157,7 +157,7 @@ func (h *handler) createDiscussion(w http.ResponseWriter, r *http.Request, ws *s
 
 // PATCH /api/v1/discussions/{id} — partial update, same semantics as the
 // issue PATCH.
-func (h *handler) updateDiscussion(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
+func (h *handler) updateDiscussion(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st discussionWorkspaceStore) {
 	id, ok := h.pathID(w, r, "id")
 	if !ok {
 		return
@@ -226,7 +226,7 @@ func (h *handler) updateDiscussion(w http.ResponseWriter, r *http.Request, ws *s
 }
 
 // DELETE /api/v1/discussions/{id} → 204
-func (h *handler) deleteDiscussion(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
+func (h *handler) deleteDiscussion(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st discussionWorkspaceStore) {
 	id, ok := h.pathID(w, r, "id")
 	if !ok {
 		return
@@ -240,7 +240,7 @@ func (h *handler) deleteDiscussion(w http.ResponseWriter, r *http.Request, ws *s
 
 // POST /api/v1/discussions/{id}/threads {"body"} → 201 — opens a thread
 // on the discussion (the post a "comment" form submits).
-func (h *handler) createDiscussionThread(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
+func (h *handler) createDiscussionThread(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st discussionWorkspaceStore) {
 	id, ok := h.pathID(w, r, "id")
 	if !ok {
 		return
@@ -271,7 +271,7 @@ func (h *handler) createDiscussionThread(w http.ResponseWriter, r *http.Request,
 
 // POST /api/v1/discussions/{id}/threads/{tid}/comments {"body"} → 201 —
 // appends a reply to the thread.
-func (h *handler) createDiscussionComment(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
+func (h *handler) createDiscussionComment(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st discussionWorkspaceStore) {
 	id, ok := h.pathID(w, r, "id")
 	if !ok {
 		return
@@ -336,7 +336,7 @@ func findDiscussionComment(t *store.DiscussionThread, id int64) *store.Discussio
 // POST /api/v1/discussions/{id}/threads/{tid}/answer {"answer": bool} → 204.
 // answer is required: an omitted field would decode as false and silently
 // clear the mark.
-func (h *handler) setThreadAnswer(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
+func (h *handler) setThreadAnswer(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st discussionWorkspaceStore) {
 	id, ok := h.pathID(w, r, "id")
 	if !ok {
 		return
@@ -364,7 +364,7 @@ func (h *handler) setThreadAnswer(w http.ResponseWriter, r *http.Request, ws *st
 
 // GET /api/v1/discussion-categories → {"categories": [...]}
 func (h *handler) listDiscussionCategories(w http.ResponseWriter, r *http.Request) {
-	cats, err := h.store.ListDiscussionCategories(r.Context())
+	cats, err := h.categories.ListDiscussionCategories(r.Context())
 	if err != nil {
 		h.storeError(w, err)
 		return
@@ -447,7 +447,7 @@ func (h *handler) resolveCategoryID(r *http.Request, id int64, slug string) (int
 	if slug == "" {
 		return id, nil, nil
 	}
-	cats, err := h.store.ListDiscussionCategories(r.Context())
+	cats, err := h.categories.ListDiscussionCategories(r.Context())
 	if err != nil {
 		return 0, nil, err
 	}

@@ -15,11 +15,11 @@ import (
 //declscope:shared
 func (h *handler) issueRoutes() routeTable {
 	return routeTable{
-		"/api/v1/w/{ws}/issues":               {"GET": h.scoped(h.listIssues), "POST": h.scoped(h.createIssue)},
-		"/api/v1/w/{ws}/issues/{id}":          {"GET": h.scoped(h.getIssue), "PATCH": h.scoped(h.updateIssue), "DELETE": h.scoped(h.deleteIssue)},
-		"/api/v1/w/{ws}/issues/{id}/status":   {"POST": h.scoped(h.setIssueStatus)},
-		"/api/v1/w/{ws}/issues/{id}/comments": {"POST": h.scoped(h.createComment)},
-		"/api/v1/w/{ws}/issues/{id}/markdown": {"GET": h.scoped(h.issueMarkdown)},
+		"/api/v1/w/{ws}/issues":               {"GET": h.scopedIssues(h.listIssues), "POST": h.scopedIssues(h.createIssue)},
+		"/api/v1/w/{ws}/issues/{id}":          {"GET": h.scopedIssues(h.getIssue), "PATCH": h.scopedIssues(h.updateIssue), "DELETE": h.scopedIssues(h.deleteIssue)},
+		"/api/v1/w/{ws}/issues/{id}/status":   {"POST": h.scopedIssues(h.setIssueStatus)},
+		"/api/v1/w/{ws}/issues/{id}/comments": {"POST": h.scopedIssueComments(h.createComment)},
+		"/api/v1/w/{ws}/issues/{id}/markdown": {"GET": h.scopedIssues(h.issueMarkdown)},
 	}
 }
 
@@ -29,7 +29,7 @@ func (h *handler) issueRoutes() routeTable {
 // and is ambiguous when shared and workspace labels share a name. q supports
 // the shared issue syntax: is:open|is:closed, label:NAME, author:NAME,
 // and space-separated text terms, all ANDed.
-func (h *handler) listIssues(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
+func (h *handler) listIssues(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st issueWorkspaceStore) {
 	q := r.URL.Query()
 	f := store.ListFilter{
 		Status:  q.Get("status"),
@@ -68,7 +68,7 @@ func (h *handler) listIssues(w http.ResponseWriter, r *http.Request, ws *store.W
 
 // GET /api/v1/issues/{id} — one call returns the issue with labels plus
 // its comments, matching the HTML detail page's shape.
-func (h *handler) getIssue(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
+func (h *handler) getIssue(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st issueWorkspaceStore) {
 	id, ok := h.pathID(w, r, "id")
 	if !ok {
 		return
@@ -94,7 +94,7 @@ func (h *handler) getIssue(w http.ResponseWriter, r *http.Request, ws *store.Wor
 // with all comments rendered by internal/export. The HTML app's "Copy as
 // markdown" cannot use this endpoint (Bearer only), so /w/{ws}/issues/
 // {id}/markdown serves the same document on the cookie session.
-func (h *handler) issueMarkdown(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
+func (h *handler) issueMarkdown(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st issueWorkspaceStore) {
 	id, ok := h.pathID(w, r, "id")
 	if !ok {
 		return
@@ -120,7 +120,7 @@ type issueBody struct {
 }
 
 // POST /api/v1/issues {"title", "body", "label_ids"|"labels"} → 201
-func (h *handler) createIssue(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
+func (h *handler) createIssue(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st issueWorkspaceStore) {
 	var in issueBody
 	if !decodeBody(w, r, &in) {
 		return
@@ -157,7 +157,7 @@ func (h *handler) createIssue(w http.ResponseWriter, r *http.Request, ws *store.
 // PATCH /api/v1/issues/{id} — only fields present in the body are updated;
 // absent fields keep their current values. Validation happens before the
 // scoped update, so an invalid body can be a 422 even when the id is missing.
-func (h *handler) updateIssue(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
+func (h *handler) updateIssue(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st issueWorkspaceStore) {
 	id, ok := h.pathID(w, r, "id")
 	if !ok {
 		return
@@ -214,7 +214,7 @@ func (h *handler) updateIssue(w http.ResponseWriter, r *http.Request, ws *store.
 // POST /api/v1/issues/{id}/status {"status": "open"|"closed"} → 200.
 // Status change stays a POST (not PATCH) so the wire mirrors the HTML app's
 // explicit action endpoint.
-func (h *handler) setIssueStatus(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
+func (h *handler) setIssueStatus(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st issueWorkspaceStore) {
 	id, ok := h.pathID(w, r, "id")
 	if !ok {
 		return
@@ -242,7 +242,7 @@ func (h *handler) setIssueStatus(w http.ResponseWriter, r *http.Request, ws *sto
 }
 
 // DELETE /api/v1/issues/{id} → 204
-func (h *handler) deleteIssue(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
+func (h *handler) deleteIssue(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st issueWorkspaceStore) {
 	id, ok := h.pathID(w, r, "id")
 	if !ok {
 		return
@@ -255,7 +255,7 @@ func (h *handler) deleteIssue(w http.ResponseWriter, r *http.Request, ws *store.
 }
 
 // POST /api/v1/issues/{id}/comments {"body"} → 201
-func (h *handler) createComment(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
+func (h *handler) createComment(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st issueCommentStore) {
 	id, ok := h.pathID(w, r, "id")
 	if !ok {
 		return

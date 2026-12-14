@@ -27,7 +27,7 @@ func newServer(t *testing.T) (*httptest.Server, *store.Store) {
 		t.Fatalf("store.Open: %v", err)
 	}
 	t.Cleanup(func() { st.Close() })
-	srv := httptest.NewServer(New(st, testToken, nil, func(ws *store.Workspace) WorkspaceStore { return st.InID(ws.ID) }))
+	srv := httptest.NewServer(New(Dependencies{Auth: st, Workspaces: st, Categories: st, PullRequest: st}, testToken, nil, func(ws *store.Workspace) WorkspaceStore { return st.InID(ws.ID) }))
 	t.Cleanup(srv.Close)
 	return srv, st
 }
