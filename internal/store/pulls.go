@@ -133,7 +133,7 @@ type PRListFilter struct {
 const prColumns = `p.id, p.base_ref, p.head_ref, p.title, p.body, p.status,
 	p.base_sha, p.head_sha, p.merge_base_sha, p.merge_sha, p.merge_method,
 	p.created_at, p.updated_at, p.closed_at, p.version,
-	u.id, u.name, u.created_at`
+	u.id, u.name, u.created_at, u.created_via`
 
 // ListPullRequests returns the page matching f plus the total before
 // pagination. PRs are a top-level resource — no workspace filter.
@@ -533,7 +533,7 @@ func (s *Store) MarkMergedWithReservation(ctx context.Context, id int64, info PR
 // (moderation triple sits before the author columns like everywhere).
 const prCommentColumns = `c.id, c.pr_id, c.path, c.line, c.side, c.anchor_sha, c.diff_snippet, c.body,
 	c.edited_at, c.hidden_at, c.hidden_reason, c.created_at, c.version,
-	u.id, u.name, u.created_at`
+	u.id, u.name, u.created_at, u.created_via`
 
 // ListPRComments returns the PR's conversation in chronological order —
 // plain comments and anchored review comments share one timeline.
@@ -718,10 +718,11 @@ func scanPullRequest(s rowScanner) (*PullRequest, error) {
 	var aid sql.NullInt64
 	var aname sql.NullString
 	var acreated sql.NullInt64
+	var acreatedVia sql.NullString
 	if err := s.Scan(&p.ID, &p.BaseRef, &p.HeadRef, &p.Title, &p.Body, &p.Status,
 		&baseSHA, &headSHA, &mbaseSHA, &mergeSHA, &method,
 		&created, &updated, &closed, &p.Version,
-		&aid, &aname, &acreated); err != nil {
+		&aid, &aname, &acreated, &acreatedVia); err != nil {
 		return nil, err
 	}
 	p.BaseSHA, p.HeadSHA = baseSHA.String, headSHA.String
@@ -731,7 +732,7 @@ func scanPullRequest(s rowScanner) (*PullRequest, error) {
 		t := time.Unix(closed.Int64, 0).UTC()
 		p.ClosedAt = &t
 	}
-	p.Author = scanAuthor(aid, aname, acreated)
+	p.Author = scanAuthor(aid, aname, acreated, acreatedVia)
 	return &p, nil
 }
 
@@ -746,9 +747,10 @@ func scanPRComment(s rowScanner) (*PRComment, error) {
 	var aid sql.NullInt64
 	var aname sql.NullString
 	var acreated sql.NullInt64
+	var acreatedVia sql.NullString
 	if err := s.Scan(&c.ID, &c.PRID, &path, &line, &c.Side, &anchorSHA, &snippet, &c.Body,
 		&ed, &hid, &reason, &ts, &c.Version,
-		&aid, &aname, &acreated); err != nil {
+		&aid, &aname, &acreated, &acreatedVia); err != nil {
 		return nil, err
 	}
 	c.Path = path.String
@@ -757,6 +759,6 @@ func scanPRComment(s rowScanner) (*PRComment, error) {
 	c.DiffSnippet = snippet.String
 	c.CreatedAt = time.Unix(ts, 0).UTC()
 	c.Moderation = scanModeration(ed, hid, reason)
-	c.Author = scanAuthor(aid, aname, acreated)
+	c.Author = scanAuthor(aid, aname, acreated, acreatedVia)
 	return &c, nil
 }

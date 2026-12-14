@@ -26,7 +26,8 @@ Facts not covered by `--help`:
 - `--server`/`--token` switch to remote mode over `/api/v1`, where every
   write is attributed to the token's authenticated user. In local mode,
   `--as` or env `ZATUDAN_AS` records an unauthenticated display name in the
-  author field instead of `anonymous`.
+  author field instead of `anonymous`; a user first provisioned this way has
+  `created_via = "local-as"` in JSON author objects.
 - A brand-new DB has no discussion categories until
   `go run ./cmd/zatudan -db PATH init` runs once (labels and the default
   workspace come with the schema itself).

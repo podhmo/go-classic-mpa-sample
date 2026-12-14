@@ -188,7 +188,7 @@ func userView(u *store.User) *api.User {
 	if u == nil {
 		return nil
 	}
-	return &api.User{ID: u.ID, Name: u.Name}
+	return &api.User{ID: u.ID, Name: u.Name, CreatedVia: u.CreatedVia}
 }
 
 // apiTokenViews is the --json shape of `auth token list`. The id is the

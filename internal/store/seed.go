@@ -162,10 +162,10 @@ func (s *Store) SeedDemoData(ctx context.Context) error {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx,
-		`INSERT INTO users(name, password_hash, created_at)
-			SELECT 'demo', ?, ?
+		`INSERT INTO users(name, password_hash, created_at, created_via)
+			SELECT 'demo', ?, ?, ?
 			WHERE NOT EXISTS (SELECT 1 FROM users WHERE name = 'demo')`,
-		demoHash, time.Now().UTC().Unix()); err != nil {
+		demoHash, time.Now().UTC().Unix(), userCreatedViaSeed); err != nil {
 		return err
 	}
 

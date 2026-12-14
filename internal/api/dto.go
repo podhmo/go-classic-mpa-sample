@@ -9,15 +9,16 @@ import (
 )
 
 type User struct {
-	ID   int64  `json:"id"`
-	Name string `json:"name"`
+	ID         int64  `json:"id"`
+	Name       string `json:"name"`
+	CreatedVia string `json:"created_via"`
 }
 
 func userDTO(u *store.User) *User {
 	if u == nil {
 		return nil
 	}
-	return &User{ID: u.ID, Name: u.Name}
+	return &User{ID: u.ID, Name: u.Name, CreatedVia: u.CreatedVia}
 }
 
 func fmtTime(t time.Time) string { return t.Format(time.RFC3339) }

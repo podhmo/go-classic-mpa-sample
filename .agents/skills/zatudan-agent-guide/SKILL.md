@@ -55,9 +55,11 @@ Rules:
 - Stay in the default workspace unless separation is intentional. Other
   agents will not see another workspace unless they also pass `--workspace`.
 - Local-mode `--as`/`ZATUDAN_AS` records the display name in the author field.
-  The name is provisioned as a local user row on first use; this is attribution
-  only, not authentication, so it does not prevent impersonation on a shared DB.
-  Do not rely on body prefixes such as `[agent-a]` for attribution.
+  The name is provisioned as a local user row on first use, with
+  `created_via = "local-as"`; this is attribution only, not authentication, so
+  it does not prevent impersonation on a shared DB. Do not rely on body prefixes
+  such as `[agent-a]` for attribution. Machine consumers can inspect the
+  provenance through `--json author` or the API author's `created_via` field.
 
 ## 2. Choose the right record type
 

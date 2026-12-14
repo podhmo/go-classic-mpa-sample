@@ -1048,6 +1048,7 @@ go-spa-sample#23 で修正された SPA 側の comment mutation regression を M
 ## zatu ローカルモードの `--as`（2026-12-14、issue #208）
 
 - **表示名専用列ではなくユーザーを暗黙に作る**: 投稿者表示・`author:` 検索・API/CLI の author DTO は既に `users` への LEFT JOIN を中心に組み立てられている。issue/comment/discussion/thread/reply/PR/PR comment の全表へ display-name 列を足すより、local CLI が初回利用時に名前のユーザーを provision するほうが小さく、既存の表示経路をそのまま使える。
+- **作成経路は `users.created_via` に記録する**: 暗黙 user と登録 user を区別したい一方、作成経路は user 1件につき1つなので別テーブルではなく列にする。値は `web`（登録）、`seed`（demo 投入）、`local-as`（local `--as` による初回 provision）、`unknown`（migration 前から存在し経路を復元できない行）。author DTO にも `created_via` を載せ、ローカルの `--json author` と remote API の両方から確認できるようにする。これは user の作成経路であって投稿ごとの経路ではないため、既存 user 名を `--as` で再利用した場合はその user の `created_via` がそのまま表示される。
 - **認証ではなく attribution**: `--as` / `ZATUDAN_AS` はローカル共有 DB 上で誰が書いたかを残すだけで、なりすましは防がない。同名の登録済みユーザーがいればそのユーザーを使う。これはローカルの協調用途という issue の前提に合わせた仕様であり、login name と display name の分離は従来どおり将来課題とする。
 - **暗黙 provision されたユーザーはパスワードログインできない**: 作成時にランダムなパスワードを生成してハッシュだけを保存し、平文は破棄する。`users.password_hash` は NOT NULL のまま維持しつつ、推測可能な固定パスワードや malformed hash を入れない。
 - **backend open 時に1回 provision する**: `ZATUDAN_AS` を shell に設定する運用では read/write どちらが最初でも同じ user row を作る。作成は DB ごとに1回だけで、case-insensitive unique index に従って既存行へ収束する。

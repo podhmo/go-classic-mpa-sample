@@ -2,7 +2,9 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"errors"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -28,6 +30,9 @@ func TestCreateUserAndAuthenticate(t *testing.T) {
 	}
 	if u.Name != "alice" {
 		t.Errorf("name = %q, want alice", u.Name)
+	}
+	if u.CreatedVia != userCreatedViaWeb {
+		t.Errorf("created_via = %q, want %q", u.CreatedVia, userCreatedViaWeb)
 	}
 	if _, err := s.UserByID(ctx, 999); !errors.Is(err, ErrNotFound) {
 		t.Errorf("missing user: err = %v, want ErrNotFound", err)
@@ -64,6 +69,9 @@ func TestEnsureDisplayUser(t *testing.T) {
 	if u.ID == 0 || u.Name != "agent-a" {
 		t.Fatalf("provisioned user = %+v, want id and name agent-a", u)
 	}
+	if u.CreatedVia != userCreatedViaLocalAs {
+		t.Fatalf("created_via = %q, want %q", u.CreatedVia, userCreatedViaLocalAs)
+	}
 
 	again, err := s.EnsureDisplayUser(ctx, "AGENT-A")
 	if err != nil {
@@ -82,6 +90,49 @@ func TestEnsureDisplayUser(t *testing.T) {
 	}
 	if _, err := s.AuthenticateUser(ctx, "agent-a", ""); !errors.Is(err, ErrInvalidCredentials) {
 		t.Errorf("empty password login: err = %v, want ErrInvalidCredentials", err)
+	}
+}
+
+// TestMigrateV8AddsCreatedVia upgrades a users table shaped before the
+// provenance column existed: pre-existing rows cannot be classified, so
+// they become "unknown" rather than being guessed as web registrations.
+func TestMigrateV8AddsCreatedVia(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "v7.db")
+
+	db, err := sql.Open("sqlite", "file:"+path+"?_pragma=foreign_keys(1)")
+	if err != nil {
+		t.Fatalf("sql.Open: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `
+		CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE, password_hash TEXT NOT NULL, created_at INTEGER NOT NULL);
+		INSERT INTO users(name, password_hash, created_at) VALUES('legacy', 'hash', 0);
+		PRAGMA user_version = 7`); err != nil {
+		t.Fatalf("build v7 db: %v", err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatalf("close: %v", err)
+	}
+
+	raw, err := sql.Open("sqlite", "file:"+path+"?_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)")
+	if err != nil {
+		t.Fatalf("reopen: %v", err)
+	}
+	defer raw.Close()
+	if err := migrate(ctx, raw); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+
+	var via string
+	if err := raw.QueryRowContext(ctx, "SELECT created_via FROM users WHERE name = 'legacy'").Scan(&via); err != nil {
+		t.Fatalf("select created_via: %v", err)
+	}
+	if via != userCreatedViaUnknown {
+		t.Fatalf("legacy created_via = %q, want %q", via, userCreatedViaUnknown)
+	}
+	if _, err := raw.ExecContext(ctx,
+		"INSERT INTO users(name, password_hash, created_at, created_via) VALUES('bad', 'hash', 0, 'bogus')"); err == nil {
+		t.Fatal("CHECK constraint missing on migrated created_via")
 	}
 }
 

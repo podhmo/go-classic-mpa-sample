@@ -104,7 +104,8 @@ Two backends, selected automatically:
 - **local** (default): opens `zatudan.db` in the current working directory,
   or another SQLite file selected by `--db`/`ZATUDAN_DB`
   — no server needed. Writes are anonymous unless `--as`/`ZATUDAN_AS`
-  supplies a display name (provisioned as a local user row on first use).
+  supplies a display name (provisioned as a local user row on first use,
+  with `created_via = "local-as"`).
   `auth token …` is local-only. The `pr` verbs
   additionally need a git repository: pass `--repo`/`ZATUDAN_REPO` or let
   it auto-detect the `.git` enclosing `-db` (no repo → `not a git

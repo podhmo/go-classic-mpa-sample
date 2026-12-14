@@ -80,8 +80,6 @@ func (b *backendFlags) dbPath() string {
 
 // authorName normalizes the local display name. Empty means anonymous;
 // the length rule matches the web registration form's account-name limit.
-//
-//declscope:private
 func (b *backendFlags) authorName() (string, error) {
 	name := strings.TrimSpace(b.as)
 	if name == "" {

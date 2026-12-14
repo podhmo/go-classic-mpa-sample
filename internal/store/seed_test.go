@@ -65,8 +65,12 @@ func TestSeedDemoData(t *testing.T) {
 		t.Fatal("no seeded comments")
 	}
 
-	if _, err := s.AuthenticateUser(ctx, "demo", "demo"); err != nil {
+	demo, err := s.AuthenticateUser(ctx, "demo", "demo")
+	if err != nil {
 		t.Fatalf("demo login after seed: %v", err)
+	}
+	if demo.CreatedVia != userCreatedViaSeed {
+		t.Fatalf("demo created_via = %q, want %q", demo.CreatedVia, userCreatedViaSeed)
 	}
 
 	cats, err := s.ListDiscussionCategories(ctx)

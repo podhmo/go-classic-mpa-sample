@@ -61,6 +61,10 @@ Notes:
   per-field 422s).
 - Timestamps are RFC 3339 strings. Status changes stay a `POST` action
   endpoint, mirroring the HTML app's action routes.
+- Post `author` objects carry `id`, `name`, and `created_via`. The provenance
+  is `web` for registration, `seed` for the demo account, `local-as` for a
+  user first provisioned by local-mode `--as`, or `unknown` for rows migrated
+  from before the column existed.
 - The `/markdown` endpoints answer `text/markdown; charset=utf-8` with
   `Content-Disposition: inline` — the same document the web twins serve,
   rendered by `internal/export`.

@@ -16,11 +16,11 @@ type rowScanner interface{ Scan(...any) error }
 
 // scanAuthor builds the author from a LEFT JOIN's nullable user columns; a
 // NULL id means an anonymous post.
-func scanAuthor(id sql.NullInt64, name sql.NullString, created sql.NullInt64) *User {
+func scanAuthor(id sql.NullInt64, name sql.NullString, created sql.NullInt64, createdVia sql.NullString) *User {
 	if !id.Valid {
 		return nil
 	}
-	return &User{ID: id.Int64, Name: name.String, CreatedAt: time.Unix(created.Int64, 0).UTC()}
+	return &User{ID: id.Int64, Name: name.String, CreatedAt: time.Unix(created.Int64, 0).UTC(), CreatedVia: createdVia.String}
 }
 
 // nullZeroID maps a zero ID to SQL NULL; nonzero IDs pass through unchanged.

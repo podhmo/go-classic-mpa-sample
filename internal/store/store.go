@@ -50,7 +50,8 @@ CREATE TABLE IF NOT EXISTS users (
 	id INTEGER PRIMARY KEY AUTOINCREMENT,
 	name TEXT NOT NULL UNIQUE COLLATE NOCASE,
 	password_hash TEXT NOT NULL,
-	created_at INTEGER NOT NULL
+	created_at INTEGER NOT NULL,
+	created_via TEXT NOT NULL DEFAULT 'unknown' CHECK(created_via IN ('unknown', 'web', 'seed', 'local-as'))
 );
 CREATE TABLE IF NOT EXISTS sessions (
 	id TEXT PRIMARY KEY,
@@ -213,6 +214,7 @@ var migrations = []func(ctx context.Context, tx *sql.Tx) error{
 	migrateV5, // pull_requests + pr_comments
 	migrateV6, // optimistic-concurrency version columns
 	migrateV7, // pull-request merge reservations
+	migrateV8, // user creation pathways
 }
 
 // schemaVersion is the user_version a fully migrated database reports.
@@ -482,6 +484,31 @@ func migrateV7(ctx context.Context, tx *sql.Tx) error {
 		return nil
 	}
 	_, err := tx.ExecContext(ctx, "ALTER TABLE pull_requests ADD COLUMN merging_at INTEGER")
+	return err
+}
+
+// migrateV8 records how each user row came into existence. Existing rows
+// predate the distinction, so they become "unknown"; new rows are written
+// explicitly by registration, demo seeding, or local --as provisioning.
+func migrateV8(ctx context.Context, tx *sql.Tx) error {
+	var exists int
+	if err := tx.QueryRowContext(ctx,
+		"SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'users'").Scan(&exists); err != nil {
+		return err
+	}
+	if exists == 0 {
+		return nil
+	}
+	var n int
+	if err := tx.QueryRowContext(ctx,
+		"SELECT COUNT(*) FROM pragma_table_info('users') WHERE name = 'created_via'").Scan(&n); err != nil {
+		return err
+	}
+	if n > 0 {
+		return nil
+	}
+	_, err := tx.ExecContext(ctx,
+		"ALTER TABLE users ADD COLUMN created_via TEXT NOT NULL DEFAULT 'unknown' CHECK(created_via IN ('unknown', 'web', 'seed', 'local-as'))")
 	return err
 }
 

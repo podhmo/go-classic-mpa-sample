@@ -152,8 +152,8 @@ func TestPerUserTokenActor(t *testing.T) {
 	out = post(userToken)
 	issue, _ := out["issue"].(map[string]any)
 	author, _ := issue["author"].(map[string]any)
-	if author["name"] != "erin" {
-		t.Errorf("user-token issue author = %v, want erin", author)
+	if author["name"] != "erin" || author["created_via"] != "web" {
+		t.Errorf("user-token issue author = %v, want erin/web", author)
 	}
 
 	// Unknown and revoked tokens are 401, and revoking takes effect at
