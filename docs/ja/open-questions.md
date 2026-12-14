@@ -1,6 +1,6 @@
 # Open questions
 
-`docs/sketch/ja/owner-improvements.md`（PR #113）から派生した、実装前に判断が必要な論点を記録する。
+`docs/sketch/ja/owner-improvements.md`（PR #113）や `docs/sketch/ja/interface-consumer-review.md` から派生した、実装前に判断が必要な論点を記録する。
 1項目につき、止まっている作業・選択肢・決める人を書く。回答が得られたら TODO.md に移し、ここでは解決済みとして残すか整理する。
 
 ## PR pin の git subprocess を書き込み transaction の外へ出せるか
@@ -132,15 +132,37 @@
 
 ## 大規模リファクタの境界と順序
 
+状態: 一部回答済み（2026-12-14、podhmo）— interface 境界の再設計（composition root、workspace scoped backend、resource/role 単位への分割）は TODO.md へ移した。`store.write` helper、モデレーション controller 化、巨大ファイル分割、テンプレート共通化の順序は未回答。
+
 止まっている作業: `owner-improvements.md` §3.2〜§3.6。
 
 論点:
 
-- `store.write` helper、ScopedStore への移行、interface 分割、モデレーション controller 化のどれを先に行うか。
+- `store.write` helper、モデレーション controller 化のどちらを先に行うか。
 - 巨大ファイル分割（i18n/web pulls/story_pages）をリファクタと同じ PR に入れるか、機械的移動だけ別 PR にするか。
 - 重複テンプレート共通化で markup の細かい差分をどこまで許容するか。
 
-判断: podhmo。レビューしやすさ優先なら、機械的移動→小さな helper→interface 変更の順がよい。
+判断: podhmo。レビューしやすさ優先なら、機械的移動→小さな helper→大きな挙動変更の順がよい。interface 境界の作業自体は TODO.md を参照する。
+
+## interface 再設計の厳密化をどこまで進めるか
+
+状態: 未回答。
+
+止まっている作業: `docs/sketch/ja/interface-consumer-review.md`、TODO.md の「interface 境界の再設計」。
+
+選択肢:
+
+- A: 確定タスク（composition root、workspace scoped backend、resource/role 単位への分割）に留める。CLI backend は store-like でも、小さな contract に分かれば十分と判断する。
+- B: A に加え、CLI backend を application service 化する。`authorID`、pin callback、SHA 解決、merge reservation など local/remote で意味の違う引数を contract から外し、`internal/prservice` 側へ寄せる。
+- C: B に加え、entity/input/filter を `internal/model` 的な依存の薄い package へ分離する。依存方向は厳密になるが、monolith 内の語彙移動としては大きい。
+
+論点:
+
+- interface の粒度を resource/role 単位に留めるか、handler/usecase 単位まで下げるか。後者は consumer-defined としては厳密だが、結線と命名が増える。
+- workspace scoped access は `store.ScopedStore` concrete の再利用で十分か、consumer 側の scoped factory interface まで設けるか。
+- `tokenStore.Close` の lifecycle 分離や merge reservation capability の命名など、小さな修正を大きな再設計へ混ぜるか、触った箇所で随時行うか。
+
+判断: podhmo。B/C はやらない選択肢もありうる。特に C は interface の利用側定義とは独立した語彙整理なので、単体 monolith の間は見送ってもよい。
 
 ## 一覧のライブ化は passive banner に限定するか
 
