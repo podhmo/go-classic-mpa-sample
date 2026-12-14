@@ -54,7 +54,7 @@ func (o Options) addBackendFlags(fs *flag.FlagSet) *backendFlags {
 	fs.StringVar(&b.db, "db", o.getenv("ZATUDAN_DB"), "SQLite database file for local mode (env ZATUDAN_DB, default zatudan.db)")
 	fs.StringVar(&b.server, "server", o.getenv("ZATUDAN_SERVER"), "server base URL for remote mode (env ZATUDAN_SERVER)")
 	fs.StringVar(&b.token, "token", o.getenv("ZATUDAN_TOKEN"), "Bearer token for remote mode (env ZATUDAN_TOKEN)")
-	fs.StringVar(&b.as, "as", o.getenv("ZATUDAN_AS"), "display name for local-mode writes (env ZATUDAN_AS); creates the user if needed")
+	fs.StringVar(&b.as, "as", o.getenv("ZATUDAN_AS"), "display name for local-mode writes (env ZATUDAN_AS); creates a local-as user if needed")
 	fs.StringVar(&b.ws, "workspace", o.getenv("ZATUDAN_WORKSPACE"), `workspace slug for issue/discussion commands (env ZATUDAN_WORKSPACE, default "default")`)
 	return b
 }

@@ -110,7 +110,7 @@ var leafHelpExtras = map[string]leafHelpExtra{
 		summary: "Issue a per-user API token for remote mode, where writes are attributed to that user.",
 		examples: `  zatu auth token --user alice
   export ZATUDAN_TOKEN="$(zatu auth token --user alice)"`,
-		notes: "The plaintext token is printed once on stdout. Token management is local-only, so create it before exporting ZATUDAN_SERVER. Local-mode writes remain anonymous; use remote mode when authorship matters.",
+		notes: "The plaintext token is printed once on stdout. Token management is local-only, so create it before exporting ZATUDAN_SERVER. Local-mode writes can use --as for unauthenticated attribution; use remote mode when authenticated authorship matters.",
 	},
 	"auth token list": {
 		summary: "List issued token ids and owners without exposing plaintext tokens.",
