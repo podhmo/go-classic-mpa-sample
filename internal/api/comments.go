@@ -18,16 +18,16 @@ import (
 //declscope:shared
 func (h *handler) commentRoutes() routeTable {
 	return routeTable{
-		"/api/v1/w/{ws}/issues/{id}/comments/{cid}":        {"PATCH": h.scopedIssueComments(h.updateComment), "DELETE": h.scopedIssueComments(h.deleteComment)},
-		"/api/v1/w/{ws}/issues/{id}/comments/{cid}/hide":   {"POST": h.scopedIssueComments(h.hideComment)},
-		"/api/v1/w/{ws}/issues/{id}/comments/{cid}/unhide": {"POST": h.scopedIssueComments(h.unhideComment)},
+		"/api/v1/w/{ws}/issues/{id}/comments/{cid}":        {"PATCH": h.scoped(h.updateComment), "DELETE": h.scoped(h.deleteComment)},
+		"/api/v1/w/{ws}/issues/{id}/comments/{cid}/hide":   {"POST": h.scoped(h.hideComment)},
+		"/api/v1/w/{ws}/issues/{id}/comments/{cid}/unhide": {"POST": h.scoped(h.unhideComment)},
 
-		"/api/v1/w/{ws}/discussions/{id}/threads/{tid}":                       {"PATCH": h.scopedDiscussionThreads(h.updateThread), "DELETE": h.scopedDiscussionThreads(h.deleteThread)},
-		"/api/v1/w/{ws}/discussions/{id}/threads/{tid}/hide":                  {"POST": h.scopedDiscussionThreads(h.hideThread)},
-		"/api/v1/w/{ws}/discussions/{id}/threads/{tid}/unhide":                {"POST": h.scopedDiscussionThreads(h.unhideThread)},
-		"/api/v1/w/{ws}/discussions/{id}/threads/{tid}/comments/{cid}":        {"PATCH": h.scopedDiscussionThreads(h.updateReply), "DELETE": h.scopedDiscussionThreads(h.deleteReply)},
-		"/api/v1/w/{ws}/discussions/{id}/threads/{tid}/comments/{cid}/hide":   {"POST": h.scopedDiscussionThreads(h.hideReply)},
-		"/api/v1/w/{ws}/discussions/{id}/threads/{tid}/comments/{cid}/unhide": {"POST": h.scopedDiscussionThreads(h.unhideReply)},
+		"/api/v1/w/{ws}/discussions/{id}/threads/{tid}":                       {"PATCH": h.scoped(h.updateThread), "DELETE": h.scoped(h.deleteThread)},
+		"/api/v1/w/{ws}/discussions/{id}/threads/{tid}/hide":                  {"POST": h.scoped(h.hideThread)},
+		"/api/v1/w/{ws}/discussions/{id}/threads/{tid}/unhide":                {"POST": h.scoped(h.unhideThread)},
+		"/api/v1/w/{ws}/discussions/{id}/threads/{tid}/comments/{cid}":        {"PATCH": h.scoped(h.updateReply), "DELETE": h.scoped(h.deleteReply)},
+		"/api/v1/w/{ws}/discussions/{id}/threads/{tid}/comments/{cid}/hide":   {"POST": h.scoped(h.hideReply)},
+		"/api/v1/w/{ws}/discussions/{id}/threads/{tid}/comments/{cid}/unhide": {"POST": h.scoped(h.unhideReply)},
 	}
 }
 

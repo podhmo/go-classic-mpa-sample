@@ -20,12 +20,12 @@ func (h *handler) discussionRoutes() routeTable {
 	return routeTable{
 		"/api/v1/discussion-categories": {"GET": h.listDiscussionCategories},
 
-		"/api/v1/w/{ws}/discussions":                             {"GET": h.scopedDiscussions(h.listDiscussions), "POST": h.scopedDiscussions(h.createDiscussion)},
-		"/api/v1/w/{ws}/discussions/{id}":                        {"GET": h.scopedDiscussions(h.getDiscussion), "PATCH": h.scopedDiscussions(h.updateDiscussion), "DELETE": h.scopedDiscussions(h.deleteDiscussion)},
-		"/api/v1/w/{ws}/discussions/{id}/markdown":               {"GET": h.scopedDiscussions(h.discussionMarkdown)},
-		"/api/v1/w/{ws}/discussions/{id}/threads":                {"POST": h.scopedDiscussions(h.createDiscussionThread)},
-		"/api/v1/w/{ws}/discussions/{id}/threads/{tid}/comments": {"POST": h.scopedDiscussions(h.createDiscussionComment)},
-		"/api/v1/w/{ws}/discussions/{id}/threads/{tid}/answer":   {"POST": h.scopedDiscussions(h.setThreadAnswer)},
+		"/api/v1/w/{ws}/discussions":                             {"GET": h.scoped(h.listDiscussions), "POST": h.scoped(h.createDiscussion)},
+		"/api/v1/w/{ws}/discussions/{id}":                        {"GET": h.scoped(h.getDiscussion), "PATCH": h.scoped(h.updateDiscussion), "DELETE": h.scoped(h.deleteDiscussion)},
+		"/api/v1/w/{ws}/discussions/{id}/markdown":               {"GET": h.scoped(h.discussionMarkdown)},
+		"/api/v1/w/{ws}/discussions/{id}/threads":                {"POST": h.scoped(h.createDiscussionThread)},
+		"/api/v1/w/{ws}/discussions/{id}/threads/{tid}/comments": {"POST": h.scoped(h.createDiscussionComment)},
+		"/api/v1/w/{ws}/discussions/{id}/threads/{tid}/answer":   {"POST": h.scoped(h.setThreadAnswer)},
 	}
 }
 

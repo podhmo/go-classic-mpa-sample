@@ -95,55 +95,30 @@ type WorkspaceStore interface {
 	discussionThreadStore
 }
 
+// Route role contracts must remain structural subsets of WorkspaceStore:
+// scoped narrows the complete product with a type assertion after inference.
+var (
+	_ issueWorkspaceStore      = WorkspaceStore(nil)
+	_ issueCommentStore        = WorkspaceStore(nil)
+	_ labelStore               = WorkspaceStore(nil)
+	_ discussionWorkspaceStore = WorkspaceStore(nil)
+	_ discussionThreadStore    = WorkspaceStore(nil)
+)
+
 // WorkspaceStoreFactory builds the workspace-bound store for an already
 // resolved workspace. The composition root owns the binding; handlers only
 // see the scoped contract.
 type WorkspaceStoreFactory func(ws *store.Workspace) WorkspaceStore
 
-//declscope:private
-type scopedWorkspaceHandler func(http.ResponseWriter, *http.Request, *store.Workspace, WorkspaceStore)
-
 // scoped resolves the {ws} path segment into its workspace (a JSON 404 on
 // a miss), binds the store to that workspace, and calls fn.
-//
-//declscope:private
-func (h *handler) scoped(fn scopedWorkspaceHandler) http.HandlerFunc {
+func (h *handler) scoped[S any](fn func(http.ResponseWriter, *http.Request, *store.Workspace, S)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		ws, err := h.workspaces.WorkspaceRefBySlug(r.Context(), r.PathValue("ws"))
 		if err != nil {
 			h.storeError(w, err)
 			return
 		}
-		fn(w, r, ws, h.workspaceStore(ws))
+		fn(w, r, ws, h.workspaceStore(ws).(S))
 	}
-}
-
-func (h *handler) scopedIssues(fn func(http.ResponseWriter, *http.Request, *store.Workspace, issueWorkspaceStore)) http.HandlerFunc {
-	return h.scoped(func(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
-		fn(w, r, ws, st)
-	})
-}
-
-func (h *handler) scopedIssueComments(fn func(http.ResponseWriter, *http.Request, *store.Workspace, issueCommentStore)) http.HandlerFunc {
-	return h.scoped(func(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
-		fn(w, r, ws, st)
-	})
-}
-
-func (h *handler) scopedLabels(fn func(http.ResponseWriter, *http.Request, *store.Workspace, labelStore)) http.HandlerFunc {
-	return h.scoped(func(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
-		fn(w, r, ws, st)
-	})
-}
-
-func (h *handler) scopedDiscussions(fn func(http.ResponseWriter, *http.Request, *store.Workspace, discussionWorkspaceStore)) http.HandlerFunc {
-	return h.scoped(func(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
-		fn(w, r, ws, st)
-	})
-}
-
-func (h *handler) scopedDiscussionThreads(fn func(http.ResponseWriter, *http.Request, *store.Workspace, discussionThreadStore)) http.HandlerFunc {
-	return h.scoped(func(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st WorkspaceStore) {
-		fn(w, r, ws, st)
-	})
 }

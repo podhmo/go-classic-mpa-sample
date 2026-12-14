@@ -18,8 +18,8 @@ import (
 //declscope:shared
 func (h *handler) labelRoutes() routeTable {
 	return routeTable{
-		"/api/v1/w/{ws}/labels":      {"GET": h.scopedLabels(h.listLabels), "POST": h.scopedLabels(h.createLabel)},
-		"/api/v1/w/{ws}/labels/{id}": {"PATCH": h.scopedLabels(h.updateLabel), "DELETE": h.scopedLabels(h.deleteLabel)},
+		"/api/v1/w/{ws}/labels":      {"GET": h.scoped(h.listLabels), "POST": h.scoped(h.createLabel)},
+		"/api/v1/w/{ws}/labels/{id}": {"PATCH": h.scoped(h.updateLabel), "DELETE": h.scoped(h.deleteLabel)},
 	}
 }
 

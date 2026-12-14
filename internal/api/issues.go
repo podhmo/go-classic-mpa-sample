@@ -15,11 +15,11 @@ import (
 //declscope:shared
 func (h *handler) issueRoutes() routeTable {
 	return routeTable{
-		"/api/v1/w/{ws}/issues":               {"GET": h.scopedIssues(h.listIssues), "POST": h.scopedIssues(h.createIssue)},
-		"/api/v1/w/{ws}/issues/{id}":          {"GET": h.scopedIssues(h.getIssue), "PATCH": h.scopedIssues(h.updateIssue), "DELETE": h.scopedIssues(h.deleteIssue)},
-		"/api/v1/w/{ws}/issues/{id}/status":   {"POST": h.scopedIssues(h.setIssueStatus)},
-		"/api/v1/w/{ws}/issues/{id}/comments": {"POST": h.scopedIssueComments(h.createComment)},
-		"/api/v1/w/{ws}/issues/{id}/markdown": {"GET": h.scopedIssues(h.issueMarkdown)},
+		"/api/v1/w/{ws}/issues":               {"GET": h.scoped(h.listIssues), "POST": h.scoped(h.createIssue)},
+		"/api/v1/w/{ws}/issues/{id}":          {"GET": h.scoped(h.getIssue), "PATCH": h.scoped(h.updateIssue), "DELETE": h.scoped(h.deleteIssue)},
+		"/api/v1/w/{ws}/issues/{id}/status":   {"POST": h.scoped(h.setIssueStatus)},
+		"/api/v1/w/{ws}/issues/{id}/comments": {"POST": h.scoped(h.createComment)},
+		"/api/v1/w/{ws}/issues/{id}/markdown": {"GET": h.scoped(h.issueMarkdown)},
 	}
 }
 
