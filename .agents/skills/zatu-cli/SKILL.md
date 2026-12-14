@@ -24,8 +24,9 @@ Facts not covered by `--help`:
   `--db` or env `ZATUDAN_DB` selects another file. Multi-agent coordination
   should opt into a shared path explicitly — use the [`zatudan-agent-guide` skill](https://github.com/podhmo/go-classic-mpa-sample/blob/main/.agents/skills/zatudan-agent-guide/SKILL.md) for that protocol.
 - `--server`/`--token` switch to remote mode over `/api/v1`, where every
-  write is attributed to the token's user (local mode writes are
-  anonymous — use remote mode when the author name matters).
+  write is attributed to the token's authenticated user. In local mode,
+  `--as` or env `ZATUDAN_AS` records an unauthenticated display name in the
+  author field instead of `anonymous`.
 - A brand-new DB has no discussion categories until
   `go run ./cmd/zatudan -db PATH init` runs once (labels and the default
   workspace come with the schema itself).

@@ -57,6 +57,12 @@ func TestDiscussionLifecycleLocal(t *testing.T) {
 	db := t.TempDir() + "/test.db"
 	seedCategories(t, db)
 	o := localOptions(t, db)
+	o.getenv = func(key string) string {
+		if key == "ZATUDAN_AS" {
+			return "agent-a"
+		}
+		return ""
+	}
 
 	id := createDiscussion(t, o, "cli question", "qa")
 
@@ -68,6 +74,7 @@ func TestDiscussionLifecycleLocal(t *testing.T) {
 	code, out, _ = run(t, o, "discussion", "view", itoa(id))
 	if code != exitOK || !strings.Contains(out, "title:\tcli question") ||
 		!strings.Contains(out, "category:\tQ&A (qa)") ||
+		!strings.Contains(out, "author:\tagent-a") ||
 		!strings.Contains(out, "answered:\tno") {
 		t.Fatalf("view: exit %d\n%s", code, out)
 	}
@@ -80,7 +87,7 @@ func TestDiscussionLifecycleLocal(t *testing.T) {
 	}
 
 	code, out, _ = run(t, o, "discussion", "view", itoa(id), "--comments")
-	if code != exitOK || !strings.Contains(out, "the answer") || !strings.Contains(out, "a reply") {
+	if code != exitOK || !strings.Contains(out, "the answer") || !strings.Contains(out, "a reply") || !strings.Contains(out, "agent-a") {
 		t.Fatalf("view --comments: exit %d\n%s", code, out)
 	}
 

@@ -13,6 +13,9 @@ import (
 const (
 	// MaxTitleRunes is the title length limit for issues and discussions.
 	MaxTitleRunes = 200
+	// MaxUserNameRunes is the account/display name length limit shared by
+	// web registration and local CLI attribution.
+	MaxUserNameRunes = 100
 	// maxBodyRunes is the length limit for bodies and comments.
 	maxBodyRunes = 10000
 )

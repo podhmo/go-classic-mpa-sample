@@ -1044,3 +1044,11 @@ go-spa-sample#23 で修正された SPA 側の comment mutation regression を M
 - **local/remote の統一は role 単位で行う**: production では `store.ScopedStore` と scoped 済み `client.Client` が同じ role contract を満たす。`backendSet` への展開は factory だけが行い、command implementation は complete product の union interface を受け取らない。
 - **CLI の non-versioned update は残す**: CLI は interactive な service contract として `UpdateComment` / `UpdatePRComment` を使い、remote client が API の versioned endpoint へ precondition なしで写像する。HTML/API から non-versioned update を外す判断とは別であり、optimistic concurrency を CLI へ導入するかは今後の論点とする。
 - **remote PR service は persistence backend と分ける**: server-side diff/markdown、merge、pin repair は `pullRequestRemote` に分け、local git 操作と remote HTTP 操作の分岐を `backendSet.remote` の有無で表す。`*client.Client` への type assertion は廃止する。
+
+## zatu ローカルモードの `--as`（2026-12-14、issue #208）
+
+- **表示名専用列ではなくユーザーを暗黙に作る**: 投稿者表示・`author:` 検索・API/CLI の author DTO は既に `users` への LEFT JOIN を中心に組み立てられている。issue/comment/discussion/thread/reply/PR/PR comment の全表へ display-name 列を足すより、local CLI が初回利用時に名前のユーザーを provision するほうが小さく、既存の表示経路をそのまま使える。
+- **認証ではなく attribution**: `--as` / `ZATUDAN_AS` はローカル共有 DB 上で誰が書いたかを残すだけで、なりすましは防がない。同名の登録済みユーザーがいればそのユーザーを使う。これはローカルの協調用途という issue の前提に合わせた仕様であり、login name と display name の分離は従来どおり将来課題とする。
+- **暗黙 provision されたユーザーはパスワードログインできない**: 作成時にランダムなパスワードを生成してハッシュだけを保存し、平文は破棄する。`users.password_hash` は NOT NULL のまま維持しつつ、推測可能な固定パスワードや malformed hash を入れない。
+- **backend open 時に1回 provision する**: `ZATUDAN_AS` を shell に設定する運用では read/write どちらが最初でも同じ user row を作る。作成は DB ごとに1回だけで、case-insensitive unique index に従って既存行へ収束する。
+- **remote mode とは併用しない**: remote では Bearer token のユーザーが author になるため、`--as` との組み合わせは usage error にする。local write 側は command が従来渡していた anonymous の authorID を、backend factory が返す narrow interface decorator で置き換える。個々の create command へ同じ分岐を散らさないため。

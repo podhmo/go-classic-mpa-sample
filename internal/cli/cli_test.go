@@ -132,6 +132,57 @@ func TestIssueCreateJSONAndLifecycle(t *testing.T) {
 	}
 }
 
+func TestLocalAsAttributesWrites(t *testing.T) {
+	db := t.TempDir() + "/test.db"
+	o := localOptions(t, db)
+
+	code, out, errOut := run(t, o, "issue", "create", "--title", "attributed", "--body", "body", "--as", "agent-a")
+	if code != exitOK {
+		t.Fatalf("issue create --as: exit %d\n%s", code, errOut)
+	}
+	if !strings.Contains(out, "created issue #1") {
+		t.Fatalf("issue create output: %q", out)
+	}
+	code, out, _ = run(t, o, "issue", "view", "1")
+	if code != exitOK || !strings.Contains(out, "author:\tagent-a") {
+		t.Fatalf("issue view missing agent-a author: exit %d\n%s", code, out)
+	}
+
+	code, _, errOut = run(t, o, "comment", "create", "1", "--body", "from another agent", "--as", "agent-b")
+	if code != exitOK {
+		t.Fatalf("comment create --as: exit %d\n%s", code, errOut)
+	}
+	code, out, _ = run(t, o, "issue", "view", "1", "--comments")
+	if code != exitOK || !strings.Contains(out, "agent-b") {
+		t.Fatalf("issue comments missing agent-b author: exit %d\n%s", code, out)
+	}
+
+	// ZATUDAN_AS supplies the default when the flag is absent.
+	o.getenv = func(key string) string {
+		if key == "ZATUDAN_AS" {
+			return "agent-env"
+		}
+		return ""
+	}
+	code, _, errOut = run(t, o, "comment", "create", "1", "--body", "from env")
+	if code != exitOK {
+		t.Fatalf("comment create ZATUDAN_AS: exit %d\n%s", code, errOut)
+	}
+	code, out, _ = run(t, o, "issue", "view", "1", "--comments")
+	if code != exitOK || !strings.Contains(out, "agent-env") {
+		t.Fatalf("issue comments missing env author: exit %d\n%s", code, out)
+	}
+}
+
+func TestLocalAsRejectsRemoteMode(t *testing.T) {
+	db := t.TempDir() + "/test.db"
+	o := localOptions(t, db)
+	code, _, errOut := run(t, o, "issue", "list", "--server", "http://localhost:8080", "--as", "agent-a")
+	if code != exitUsage || !strings.Contains(errOut, "--as is local-mode only") {
+		t.Fatalf("remote --as: exit %d, want usage error; stderr:\n%s", code, errOut)
+	}
+}
+
 func TestIssueEditAndComment(t *testing.T) {
 	db := t.TempDir() + "/test.db"
 	id := seedIssue(t, db, "edit me")

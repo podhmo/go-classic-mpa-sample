@@ -184,7 +184,6 @@ type backendUnion interface {
 	workspaceBackend
 }
 
-//declscope:shared
 func newBackendSet(be backendUnion) backendSet {
 	return backendSet{
 		issues:            be,
@@ -196,6 +195,93 @@ func newBackendSet(be backendUnion) backendSet {
 		pullRequests:      be,
 		workspaces:        be,
 	}
+}
+
+// localBackendSet opens the workspace-scoped local backend and, when as is
+// non-empty, provisions that display user eagerly. Provisioning on backend
+// open keeps every write path uniform; the user row is created at most once
+// per shared database.
+//
+//declscope:shared
+func localBackendSet(ctx context.Context, st *store.Store, ws, as string) (backendSet, error) {
+	scoped, err := st.In(ctx, ws)
+	if err != nil {
+		return backendSet{}, err
+	}
+	bs := newBackendSet(scoped)
+	if as == "" {
+		return bs, nil
+	}
+	u, err := st.EnsureDisplayUser(ctx, as)
+	if err != nil {
+		return backendSet{}, err
+	}
+	return bs.withAuthor(u.ID), nil
+}
+
+// withAuthor replaces the create-side roles with thin decorators that use
+// the local display user instead of the anonymous zero author passed by the
+// commands. Reads and moderation updates pass through unchanged.
+func (bs backendSet) withAuthor(authorID int64) backendSet {
+	bs.issues = issueBackendWithAuthor{bs.issues, authorID}
+	bs.issueComments = issueCommentBackendWithAuthor{bs.issueComments, authorID}
+	bs.discussions = discussionBackendWithAuthor{bs.discussions, authorID}
+	bs.discussionThreads = discussionThreadBackendWithAuthor{bs.discussionThreads, authorID}
+	bs.pullRequests = pullRequestBackendWithAuthor{bs.pullRequests, authorID}
+	return bs
+}
+
+type issueBackendWithAuthor struct {
+	issueBackend
+	authorID int64
+}
+
+func (b issueBackendWithAuthor) CreateIssue(ctx context.Context, in store.IssueInput, _ int64) (int64, error) {
+	return b.issueBackend.CreateIssue(ctx, in, b.authorID)
+}
+
+type issueCommentBackendWithAuthor struct {
+	issueCommentBackend
+	authorID int64
+}
+
+func (b issueCommentBackendWithAuthor) CreateComment(ctx context.Context, issueID int64, body string, _ int64) (int64, error) {
+	return b.issueCommentBackend.CreateComment(ctx, issueID, body, b.authorID)
+}
+
+type discussionBackendWithAuthor struct {
+	discussionBackend
+	authorID int64
+}
+
+func (b discussionBackendWithAuthor) CreateDiscussion(ctx context.Context, in store.DiscussionInput, _ int64) (int64, error) {
+	return b.discussionBackend.CreateDiscussion(ctx, in, b.authorID)
+}
+
+type discussionThreadBackendWithAuthor struct {
+	discussionThreadBackend
+	authorID int64
+}
+
+func (b discussionThreadBackendWithAuthor) CreateDiscussionThread(ctx context.Context, discussionID int64, body string, _ int64) (int64, error) {
+	return b.discussionThreadBackend.CreateDiscussionThread(ctx, discussionID, body, b.authorID)
+}
+
+func (b discussionThreadBackendWithAuthor) CreateDiscussionComment(ctx context.Context, discussionID, threadID int64, body string, _ int64) (int64, error) {
+	return b.discussionThreadBackend.CreateDiscussionComment(ctx, discussionID, threadID, body, b.authorID)
+}
+
+type pullRequestBackendWithAuthor struct {
+	pullRequestBackend
+	authorID int64
+}
+
+func (b pullRequestBackendWithAuthor) CreatePullRequest(ctx context.Context, in store.PRInput, _ int64, pin func(int64) error) (int64, error) {
+	return b.pullRequestBackend.CreatePullRequest(ctx, in, b.authorID, pin)
+}
+
+func (b pullRequestBackendWithAuthor) CreatePRComment(ctx context.Context, prID int64, in store.PRCommentInput, _ int64) (int64, error) {
+	return b.pullRequestBackend.CreatePRComment(ctx, prID, in, b.authorID)
 }
 
 // tokenStore is the extra contract "auth token" needs. Token management
@@ -231,7 +317,7 @@ type Options struct {
 	// undetected) is the "not a git repository" exit path, an error only
 	// for an explicit --repo. Unused in remote mode.
 	resolveRepo        func(ctx context.Context, dbPath, repoPath string) (*gitrepo.Repo, error)
-	openLocal          func(ctx context.Context, dbPath, ws string) (backendSet, io.Closer, error)
+	openLocal          func(ctx context.Context, dbPath, ws, as string) (backendSet, io.Closer, error)
 	openRemote         func(server, token, ws string) (backendSet, error)
 	openTokenStoreFunc func(dbPath string) (tokenStore, error)
 	openBrowser        func(url string) error
@@ -310,17 +396,17 @@ func (o Options) withDefaults() Options {
 		o.getenv = os.Getenv
 	}
 	if o.openLocal == nil {
-		o.openLocal = func(ctx context.Context, dbPath, ws string) (backendSet, io.Closer, error) {
+		o.openLocal = func(ctx context.Context, dbPath, ws, as string) (backendSet, io.Closer, error) {
 			st, err := store.Open(dbPath)
 			if err != nil {
 				return backendSet{}, nil, err
 			}
-			be, err := st.In(ctx, ws)
+			be, err := localBackendSet(ctx, st, ws, as)
 			if err != nil {
 				st.Close()
 				return backendSet{}, nil, err
 			}
-			return newBackendSet(be), st, nil
+			return be, st, nil
 		}
 	}
 	if o.resolveRepo == nil {
@@ -389,12 +475,14 @@ Agent coordination:
     export ZATUDAN_DB="$HOME/.config/zatudan/zatudan.db"
     zatudan -db "$ZATUDAN_DB" init   # once; creates schema/master data
   Pass --db or ZATUDAN_DB to choose another database; pass --workspace for
-  an isolated workspace.
+  an isolated workspace. In local mode, pass --as or set ZATUDAN_AS to record
+  writes under a display name instead of anonymous.
 
 Backend selection:
   --server URL   remote mode via /api/v1 (env ZATUDAN_SERVER); requires --token
   --token T      Bearer token for remote mode (env ZATUDAN_TOKEN)
   --db PATH      local mode, direct SQLite access (env ZATUDAN_DB)
+  --as NAME      display name for local-mode writes (env ZATUDAN_AS)
   --workspace S  workspace for issue/discussion commands (env ZATUDAN_WORKSPACE, default "default")
 
 Help is hierarchical:

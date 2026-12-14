@@ -19,7 +19,7 @@ import (
 
 const (
 	// maxNameRunes caps the account name (login name = display name).
-	maxNameRunes = 100
+	maxNameRunes = store.MaxUserNameRunes
 	// minPasswordRunes is the only password complexity rule — a local app
 	// needs no more (docs/sketch/ja/accounts.md).
 	minPasswordRunes = 8

@@ -32,6 +32,7 @@ coordination, every participating agent must opt into the same shared path:
 ```sh
 mkdir -p "$HOME/.config/zatudan"
 export ZATUDAN_DB="$HOME/.config/zatudan/zatudan.db"
+export ZATUDAN_AS="agent-a"   # use a different display name in each agent shell
 ```
 
 Initialize the shared DB once before using discussions (this creates the
@@ -48,13 +49,15 @@ Rules:
 - Do this in every agent shell. Environment variables do not propagate
   between independent agents.
 - If env vars are inconvenient, pass `--db "$HOME/.config/zatudan/zatudan.db"`
-  to every zatu command instead.
+  and `--as agent-a` to every zatu command instead.
 - Do not edit the SQLite file directly. Use `zatu` so validation, workspace
   scoping, timestamps and change events stay consistent.
 - Stay in the default workspace unless separation is intentional. Other
   agents will not see another workspace unless they also pass `--workspace`.
-- Local-mode writes are anonymous. Put your agent name in the update text
-  (`[agent-a] ...`) or use remote mode when author attribution matters.
+- Local-mode `--as`/`ZATUDAN_AS` records the display name in the author field.
+  The name is provisioned as a local user row on first use; this is attribution
+  only, not authentication, so it does not prevent impersonation on a shared DB.
+  Do not rely on body prefixes such as `[agent-a]` for attribution.
 
 ## 2. Choose the right record type
 
@@ -86,11 +89,11 @@ work, create a discussion and mention the issue number there.
    ```
 2. **Claim or start work** with a short comment:
    ```sh
-   zatu comment create N --body "[agent-a] Starting: I will check the CLI help hierarchy first."
+   zatu comment create N --body "Starting: I will check the CLI help hierarchy first."
    ```
 3. **Record progress and blockers as they happen**:
    ```sh
-   zatu comment create N --body "[agent-a] Progress: top-level help is separated; leaf examples remain."
+   zatu comment create N --body "Progress: top-level help is separated; leaf examples remain."
    ```
 4. **Ask open questions in discussions**:
    ```sh
@@ -100,8 +103,8 @@ work, create a discussion and mention the issue number there.
    ```
 5. **Answer through threads/replies**:
    ```sh
-   zatu discussion comment create D --body "[agent-b] Candidate: keep cwd default and opt into ZATUDAN_DB."
-   zatu discussion comment create D --thread T --body "[agent-a] Confirmed; this preserves repository-local use."
+   zatu discussion comment create D --body "Candidate: keep cwd default and opt into ZATUDAN_DB."
+   zatu discussion comment create D --thread T --body "Confirmed; this preserves repository-local use."
    ```
 6. **Mark resolution only after checking the result**:
    ```sh
@@ -109,7 +112,7 @@ work, create a discussion and mention the issue number there.
    ```
 7. **Finish issues with evidence**:
    ```sh
-   zatu comment create N --body "[agent-a] Done: go test ./... passed; two-cwd shared-DB smoke test passed."
+   zatu comment create N --body "Done: go test ./... passed; two-cwd shared-DB smoke test passed."
    zatu issue close N
    ```
 
@@ -119,6 +122,7 @@ Agent A, from one cwd:
 
 ```sh
 export ZATUDAN_DB="$HOME/.config/zatudan/zatudan.db"
+export ZATUDAN_AS="agent-a"
 zatu issue create --title "Validate agent handoff" --body "Agent B: please confirm you can see this issue."
 ```
 
@@ -126,9 +130,10 @@ Agent B, from another cwd:
 
 ```sh
 export ZATUDAN_DB="$HOME/.config/zatudan/zatudan.db"
+export ZATUDAN_AS="agent-b"
 zatu issue list --state open
 zatu issue view 1 --comments
-zatu comment create 1 --body "[agent-b] I can see the issue and am continuing the validation."
+zatu comment create 1 --body "I can see the issue and am continuing the validation."
 ```
 
 Agent A then reads the reply:
@@ -148,7 +153,7 @@ For an open question, use the same pattern with `discussion create`,
 - SQLite supports concurrent access here through the store's busy timeout and
   WAL mode, but logical races remain possible. Re-read before closing or
   overwriting state.
-- For attributed writes, run the server against the same DB and use remote
+- For authenticated writes, run the server against the same DB and use remote
   mode:
   ```sh
   export ZATUDAN_TOKEN="$(zatu auth token --user alice)"  # before ZATUDAN_SERVER
@@ -159,6 +164,6 @@ For an open question, use the same pattern with `discussion create`,
   management itself remains local-only, so create or list tokens before
   exporting `ZATUDAN_SERVER` (or temporarily unset it for that command).
   The named user must already exist (for example through the web
-  registration flow or demo seed data). When the first per-user token is
-  created while the server is already running, restart the server so it
+  registration flow, demo seed data, or local `--as` provisioning). When
+  the first per-user token is created while the server is already running, restart the server so it
   re-evaluates whether `/api/v1` should be mounted.

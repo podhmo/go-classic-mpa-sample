@@ -53,6 +53,38 @@ func TestCreateUserAndAuthenticate(t *testing.T) {
 	}
 }
 
+func TestEnsureDisplayUser(t *testing.T) {
+	s := newTestStore(t)
+	ctx := context.Background()
+
+	u, err := s.EnsureDisplayUser(ctx, "agent-a")
+	if err != nil {
+		t.Fatalf("EnsureDisplayUser: %v", err)
+	}
+	if u.ID == 0 || u.Name != "agent-a" {
+		t.Fatalf("provisioned user = %+v, want id and name agent-a", u)
+	}
+
+	again, err := s.EnsureDisplayUser(ctx, "AGENT-A")
+	if err != nil {
+		t.Fatalf("EnsureDisplayUser case variant: %v", err)
+	}
+	if again.ID != u.ID || again.Name != "agent-a" {
+		t.Errorf("case variant = %+v, want same canonical user %+v", again, u)
+	}
+
+	var count int
+	if err := s.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM users WHERE name = ?", "agent-a").Scan(&count); err != nil {
+		t.Fatalf("count users: %v", err)
+	}
+	if count != 1 {
+		t.Errorf("users count = %d, want 1", count)
+	}
+	if _, err := s.AuthenticateUser(ctx, "agent-a", ""); !errors.Is(err, ErrInvalidCredentials) {
+		t.Errorf("empty password login: err = %v, want ErrInvalidCredentials", err)
+	}
+}
+
 func TestCreateUserDuplicateName(t *testing.T) {
 	s := newTestStore(t)
 	ctx := context.Background()

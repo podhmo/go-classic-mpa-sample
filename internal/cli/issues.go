@@ -266,8 +266,8 @@ func issueCreate(ctx context.Context, o Options, args []string) error {
 	if err != nil {
 		return err
 	}
-	// The actor is anonymous locally; remotely it is whoever the API
-	// token resolves to — the authorID arg is ignored over HTTP.
+	// Locally the backend supplies anonymous or the --as user; remotely the
+	// API token resolves the actor — the authorID arg is ignored over HTTP.
 	in := store.IssueInput{
 		Title: strings.TrimSpace(*title), Body: strings.TrimSpace(bodyText), LabelIDs: labelIDs,
 	}

@@ -12,6 +12,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 )
@@ -43,6 +44,8 @@ type backendFlags struct {
 	server string
 	token  string
 	//declscope:private
+	as string
+	//declscope:private
 	ws string
 }
 
@@ -51,6 +54,7 @@ func (o Options) addBackendFlags(fs *flag.FlagSet) *backendFlags {
 	fs.StringVar(&b.db, "db", o.getenv("ZATUDAN_DB"), "SQLite database file for local mode (env ZATUDAN_DB, default zatudan.db)")
 	fs.StringVar(&b.server, "server", o.getenv("ZATUDAN_SERVER"), "server base URL for remote mode (env ZATUDAN_SERVER)")
 	fs.StringVar(&b.token, "token", o.getenv("ZATUDAN_TOKEN"), "Bearer token for remote mode (env ZATUDAN_TOKEN)")
+	fs.StringVar(&b.as, "as", o.getenv("ZATUDAN_AS"), "display name for local-mode writes (env ZATUDAN_AS); creates the user if needed")
 	fs.StringVar(&b.ws, "workspace", o.getenv("ZATUDAN_WORKSPACE"), `workspace slug for issue/discussion commands (env ZATUDAN_WORKSPACE, default "default")`)
 	return b
 }
@@ -74,6 +78,21 @@ func (b *backendFlags) dbPath() string {
 	return b.db
 }
 
+// authorName normalizes the local display name. Empty means anonymous;
+// the length rule matches the web registration form's account-name limit.
+//
+//declscope:private
+func (b *backendFlags) authorName() (string, error) {
+	name := strings.TrimSpace(b.as)
+	if name == "" {
+		return "", nil
+	}
+	if utf8.RuneCountInString(name) > store.MaxUserNameRunes {
+		return "", usageError{msg: fmt.Sprintf("--as must be %d characters or fewer", store.MaxUserNameRunes)}
+	}
+	return name, nil
+}
+
 // backend opens the backend for the given flags: --server/ZATUDAN_SERVER
 // selects remote mode, anything else opens the local database. The
 // returned io.Closer is nil for remote backends.
@@ -85,12 +104,19 @@ func (o Options) backend(ctx context.Context, b *backendFlags) (backendSet, io.C
 // means unscoped (workspace management verbs must work even when no
 // workspace exists — e.g. after deleting default).
 func (o Options) backendIn(ctx context.Context, b *backendFlags, ws string) (backendSet, io.Closer, error) {
+	as, err := b.authorName()
+	if err != nil {
+		return backendSet{}, nil, err
+	}
 	if b.server != "" {
+		if as != "" {
+			return backendSet{}, nil, usageError{msg: "--as is local-mode only; remote writes use the --token user's name"}
+		}
 		warnPlaintext(o.stderr, b.server, b.token)
 		be, err := o.openRemote(b.server, b.token, ws)
 		return be, nil, err
 	}
-	return o.openLocal(ctx, b.dbPath(), ws)
+	return o.openLocal(ctx, b.dbPath(), ws, as)
 }
 
 // warnPlaintext warns when an API token is about to travel over

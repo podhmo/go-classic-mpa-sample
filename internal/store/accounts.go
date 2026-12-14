@@ -48,6 +48,37 @@ func (s *Store) CreateUser(ctx context.Context, name, passwordHash string) (int6
 	return res.LastInsertId()
 }
 
+// EnsureDisplayUser returns the user of that display name, creating one
+// when it does not exist yet. It is for local CLI attribution: the generated
+// password is discarded, so the provisioned user cannot log in through the
+// password form, but posts can reference the shared users table like any
+// registered account. Concurrent creation races collapse onto the existing
+// case-insensitive name.
+func (s *Store) EnsureDisplayUser(ctx context.Context, name string) (*User, error) {
+	if u, err := s.UserByName(ctx, name); err == nil {
+		return u, nil
+	} else if !errors.Is(err, ErrNotFound) {
+		return nil, err
+	}
+
+	password, err := auth.NewToken()
+	if err != nil {
+		return nil, err
+	}
+	hash, err := auth.HashPassword(password)
+	if err != nil {
+		return nil, err
+	}
+	id, err := s.CreateUser(ctx, name, hash)
+	if errors.Is(err, ErrDuplicateName) {
+		return s.UserByName(ctx, name)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return s.UserByID(ctx, id)
+}
+
 // UserByName returns one user by login name, or ErrNotFound. Name lookup
 // is case-insensitive via the users.name COLLATE NOCASE unique index.
 func (s *Store) UserByName(ctx context.Context, name string) (*User, error) {

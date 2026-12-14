@@ -17,8 +17,8 @@ import (
 
 const authUsage = `usage: zatu auth token [<action>] [flags]   (local mode only)
 
-API tokens give remote-mode writes an author. Local mode writes are
-anonymous; use --server plus ZATUDAN_TOKEN when the author's name matters.
+API tokens give remote-mode writes an authenticated author. For local-mode
+writes, --as or ZATUDAN_AS records a display name without authentication.
 
 actions:
   token --user NAME     issue a per-user API token (plaintext shown once)

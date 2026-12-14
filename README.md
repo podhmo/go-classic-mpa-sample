@@ -103,7 +103,9 @@ Two backends, selected automatically:
 
 - **local** (default): opens `zatudan.db` in the current working directory,
   or another SQLite file selected by `--db`/`ZATUDAN_DB`
-  — no server needed. `auth token …` is local-only. The `pr` verbs
+  — no server needed. Writes are anonymous unless `--as`/`ZATUDAN_AS`
+  supplies a display name (provisioned as a local user row on first use).
+  `auth token …` is local-only. The `pr` verbs
   additionally need a git repository: pass `--repo`/`ZATUDAN_REPO` or let
   it auto-detect the `.git` enclosing `-db` (no repo → `not a git
   repository`, exit 1).
@@ -150,8 +152,8 @@ Use `-db :memory:` for a throwaway database. `go run ./cmd/zatudan -db PATH init
 above; flags must precede the `init` argument.
 
 The CLI reads its own variables: `ZATUDAN_DB` for local mode,
-`ZATUDAN_SERVER` + `ZATUDAN_TOKEN` for remote mode, `ZATUDAN_REPO` for the
-`zatu pr` git backend.
+`ZATUDAN_AS` for the local-mode author display name, `ZATUDAN_SERVER` +
+`ZATUDAN_TOKEN` for remote mode, `ZATUDAN_REPO` for the `zatu pr` git backend.
 
 ## Routes
 

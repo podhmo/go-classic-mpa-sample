@@ -32,17 +32,17 @@ func run(t *testing.T, o Options, args ...string) (code int, stdout, stderr stri
 func localOptions(t *testing.T, dbPath string) Options {
 	t.Helper()
 	return Options{
-		openLocal: func(ctx context.Context, _ string, ws string) (backendSet, io.Closer, error) {
+		openLocal: func(ctx context.Context, _ string, ws, as string) (backendSet, io.Closer, error) {
 			st, err := store.Open(dbPath)
 			if err != nil {
 				return backendSet{}, nil, err
 			}
-			be, err := st.In(ctx, ws)
+			be, err := localBackendSet(ctx, st, ws, as)
 			if err != nil {
 				st.Close()
 				return backendSet{}, nil, err
 			}
-			return newBackendSet(be), st, nil
+			return be, st, nil
 		},
 		openTokenStoreFunc: func(string) (tokenStore, error) {
 			return store.Open(dbPath)
