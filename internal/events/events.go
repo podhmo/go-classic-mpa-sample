@@ -90,18 +90,23 @@ func (h *Hub) Publish(c Change) {
 		select {
 		case ch <- c:
 		default:
-			// The subscriber fell behind: drain its backlog and leave a
-			// single resync marker — losing individual events is fine
+			// The subscriber fell behind: losing individual events is fine
 			// because resync refetches the whole list anyway.
-			for {
-				select {
-				case <-ch:
-				default:
-					ch <- Change{Seq: h.seq, Topic: c.Topic, Kind: KindResync}
-					goto next
-				}
-			}
-		next:
+			collapseBacklog(ch, Change{Seq: h.seq, Topic: c.Topic, Kind: KindResync})
+		}
+	}
+}
+
+// collapseBacklog drains a slow subscriber's pending changes and replaces
+// them with one resync marker. Publish holds the hub lock, so no writer can
+// refill ch while this drains it; the final send therefore never blocks.
+func collapseBacklog(ch chan Change, marker Change) {
+	for {
+		select {
+		case <-ch:
+		default:
+			ch <- marker
+			return
 		}
 	}
 }
