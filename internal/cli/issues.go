@@ -1,3 +1,5 @@
+//declscope:namespace issue
+
 package cli
 
 import (

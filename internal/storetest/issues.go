@@ -1,6 +1,9 @@
 // Package storetest contains the shared behavioral contract exercised by
 // the real SQLite store and its web/storybook fakes. It deliberately keeps
 // implementation-specific seed and clock hooks outside the suite.
+//
+//declscope:namespace issue
+
 package storetest
 
 import (

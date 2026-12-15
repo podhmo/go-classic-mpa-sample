@@ -1,4 +1,4 @@
-//declscope:shared
+//declscope:core
 
 package gitrepo
 
@@ -12,13 +12,19 @@ var (
 	ErrBadRef = errors.New("gitrepo: bad or unknown ref")
 	// errBadPath reports a repository-relative path that would be read as
 	// a flag or pathspec magic by git (leading '-', '/', ':', or '..').
+	//
+	//declscope:shared
 	errBadPath = errors.New("gitrepo: bad path")
 	// errNotMergeable reports a merge that cannot happen by policy: the
 	// base is not a local branch, or the range is already empty.
+	//
+	//declscope:shared
 	errNotMergeable = errors.New("gitrepo: not mergeable")
 	// errUnsupported reports an operation the detected git is too old
 	// for (merge-tree --write-tree and the plumbing merge path need
 	// git >= 2.38).
+	//
+	//declscope:shared
 	errUnsupported = errors.New("gitrepo: operation needs git >= 2.38")
 	// ErrConcurrentUpdate reports a lost compare-and-swap race on a ref:
 	// another process moved it between our resolve and our update-ref.

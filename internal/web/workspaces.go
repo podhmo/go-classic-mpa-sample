@@ -2,6 +2,9 @@
 // /w/{slug}/..., plus the workspace management pages (/workspaces, new,
 // delete) and the redirects that keep pre-workspace /issues and
 // /discussions URLs working. Design: docs/sketch/ja/workspaces.md.
+//
+//declscope:namespace workspace
+
 package web
 
 import (

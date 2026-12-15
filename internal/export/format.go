@@ -1,3 +1,4 @@
+//declscope:namespace markdown
 //declscope:shared
 
 package export

@@ -6,6 +6,9 @@
 // in-process writes do. Hints stay volatile: a restarted watcher begins
 // at the high-water mark and misses are healed by client resync
 // (docs/sketch/ja/live-updates.md, 案(a)).
+//
+//declscope:namespace change
+
 package store
 
 import (

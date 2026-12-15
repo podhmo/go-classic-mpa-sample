@@ -1,5 +1,8 @@
 // Discussion subcommands — the same shapes as the issue commands, plus
 // category and answer-mark handling (docs/sketch/ja/cli-and-web-api.md).
+//
+//declscope:namespace discussion
+
 package cli
 
 import (

@@ -2,6 +2,9 @@
 // like issues and discussions: the union of shared master rows and the
 // workspace's own. Deleting archives the row rather than removing it —
 // the label stays attached to the issues/discussions that carry it.
+//
+//declscope:namespace label
+
 package api
 
 import (

@@ -3,6 +3,9 @@
 // differences the design memo (docs/sketch/ja/discussions.md) calls out are
 // a required single category, one-level comment threads, and the qa-only
 // answer mark.
+//
+//declscope:namespace discussion
+
 package web
 
 import (

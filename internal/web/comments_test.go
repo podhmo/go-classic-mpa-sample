@@ -1,3 +1,5 @@
+//declscope:namespace comment
+
 package web
 
 import (

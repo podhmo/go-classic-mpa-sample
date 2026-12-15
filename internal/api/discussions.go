@@ -1,5 +1,8 @@
 // Discussion endpoints — same shapes as the issue endpoints, plus
 // category and answer-mark handling.
+//
+//declscope:namespace discussion
+
 package api
 
 import (

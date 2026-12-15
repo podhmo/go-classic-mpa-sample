@@ -5,6 +5,9 @@
 // workspace rows — same-named labels from both scopes coexist rather than
 // overriding each other. Deleting archives the row: it stays attached to
 // existing issues/discussions but leaves pickers and filters.
+//
+//declscope:namespace label
+
 package store
 
 import (

@@ -354,6 +354,7 @@
 - **store パッケージ**: `store.go` = `Store`・スキーマ/migration・`Open` 等の DB 管理のみ。`Issue`/`Comment`/`Label` 型と CRUD は `issues.go`、共有 scan/null helper は `store.go` に残す。
 - **api パッケージ**: `api.go` = ルーティング・認証・JSON helper・`User` DTO のみ。DTO は所有者のファイルへ（`Issue`/`Comment`/`Label` → `issues.go`、`Discussion*` → `discussions.go`）。
 - **テストも同規則**: `*_test.go` は対象ファイル名に合わせる（`issues_test.go`/`auth_test.go`/`seed_test.go`）。パッケージ共有の fake/harness（`fakeStore`, `newTestStore`, `newServer`）は親玉ファイル（`web_test.go`/`store_test.go`/`api_test.go`）に残す。
+- **declscope の namespace は論理単位で補正する（2026-12-15 改訂）**: `issues.go` のような複数形ファイル名が作る `issues` namespace より、識別子が実際に使う単数形（`issue`）を `//declscope:namespace` で明示する。対応する `*_test.go` にも同じ directive を書く。ファイル名の一括 rename は避け、package 中心の contract file は `//declscope:core` にする。詳細と `qualify` 再評価は `docs/sketch/ja/declscope-rearchitecture.md` の「記事再読後の見直し」を参照。
 
 ## ユーザー別 API トークン（api_tokens）の実装決定（2026-11-16、`devin/1794767572-api-tokens` ブランチ）
 

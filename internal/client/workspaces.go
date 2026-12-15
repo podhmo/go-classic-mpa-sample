@@ -1,5 +1,8 @@
 // Workspace management — unscoped like labels; the returned Workspace's
 // Slug is what In() scopes a client to.
+//
+//declscope:namespace workspace
+
 package client
 
 import (

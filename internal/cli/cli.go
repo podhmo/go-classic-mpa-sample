@@ -22,6 +22,9 @@
 // and exits 0 (a leaf's flag list comes from flag.PrintDefaults).
 //
 // Exit codes: 0 success / 1 runtime error / 2 usage error.
+//
+//declscope:core
+
 package cli
 
 import (

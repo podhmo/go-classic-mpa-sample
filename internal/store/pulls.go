@@ -4,6 +4,9 @@
 // records the final SHAs so the diff stays reproducible; the git side
 // pins refs/zatudan/pr/<id>/head to keep the commits reachable, and that
 // pin is applied through the create/close/merge calls below.
+//
+//declscope:namespace pull
+
 package store
 
 import (

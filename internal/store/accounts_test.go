@@ -1,3 +1,5 @@
+//declscope:namespace account
+
 package store
 
 import (

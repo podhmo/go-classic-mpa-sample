@@ -8,6 +8,9 @@
 // as argv elements, never through a shell.
 //
 // Design: docs/sketch/ja/pull-requests.md.
+//
+//declscope:core
+
 package gitrepo
 
 import (
@@ -83,7 +86,6 @@ type Repo struct {
 	// fail and the UI degrades to a "shallow repository" note.
 	Shallow bool
 
-	//declscope:shared
 	pairCache pullPairCache
 }
 

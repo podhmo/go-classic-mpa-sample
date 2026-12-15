@@ -3,6 +3,9 @@
 // mergeability) is computed live from the git repo while they are open.
 // These routes mount only when web.New got a *gitrepo.Repo — repo-less
 // deployments answer 404 via the catch-all and the nav link stays hidden.
+//
+//declscope:namespace pull
+
 package web
 
 import (
