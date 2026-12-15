@@ -49,30 +49,37 @@ func issueViewJSON(i *store.Issue) api.Issue {
 		CreatedAt: i.CreatedAt.Format(time.RFC3339), UpdatedAt: i.UpdatedAt.Format(time.RFC3339),
 		Labels: []api.Label{},
 	}
-	for _, l := range i.Labels {
-		out.Labels = append(out.Labels, labelView(l))
+	for idx := range i.Labels {
+		out.Labels = append(out.Labels, labelView(&i.Labels[idx]))
 	}
 	return out
 }
 
 func issueViews(issues []*store.Issue) []api.Issue {
-	out := make([]api.Issue, 0, len(issues))
-	for _, i := range issues {
-		out = append(out, issueViewJSON(i))
+	return mapViews(issues, issueViewJSON)
+}
+
+// mapViews applies one wire-shape conversion to every item. Keeping the
+// loop here leaves the resource-specific helpers with only their mapping.
+func mapViews[T any, U any](items []T, view func(T) U) []U {
+	out := make([]U, 0, len(items))
+	for _, item := range items {
+		out = append(out, view(item))
 	}
 	return out
 }
 
-func commentViews(cs []*store.Comment) []api.Comment {
-	out := make([]api.Comment, 0, len(cs))
-	for _, c := range cs {
-		out = append(out, api.Comment{
-			ID: c.ID, Version: c.Version, Body: c.Body, Author: userView(c.Author),
-			CreatedAt:  c.CreatedAt.Format(time.RFC3339),
-			Moderation: moderationView(c.Moderation),
-		})
+//declscope:private
+func commentView(c *store.Comment) api.Comment {
+	return api.Comment{
+		ID: c.ID, Version: c.Version, Body: c.Body, Author: userView(c.Author),
+		CreatedAt:  c.CreatedAt.Format(time.RFC3339),
+		Moderation: moderationView(c.Moderation),
 	}
-	return out
+}
+
+func commentViews(cs []*store.Comment) []api.Comment {
+	return mapViews(cs, commentView)
 }
 
 // moderationView maps a store moderation triple onto the api wire
@@ -100,7 +107,7 @@ func moderationMarks(m store.Moderation) string {
 }
 
 //declscope:private
-func labelView(l store.Label) api.Label {
+func labelView(l *store.Label) api.Label {
 	out := api.Label{ID: l.ID, Version: l.Version, Name: l.Name, Color: l.Color, Kind: l.Kind, Archived: l.Archived}
 	if l.WorkspaceID != 0 {
 		wsID := l.WorkspaceID
@@ -110,15 +117,11 @@ func labelView(l store.Label) api.Label {
 }
 
 func labelViews(labels []*store.Label) []api.Label {
-	out := make([]api.Label, 0, len(labels))
-	for _, l := range labels {
-		out = append(out, labelView(*l))
-	}
-	return out
+	return mapViews(labels, labelView)
 }
 
 //declscope:private
-func categoryView(c store.DiscussionCategory) api.DiscussionCategory {
+func categoryView(c *store.DiscussionCategory) api.DiscussionCategory {
 	return api.DiscussionCategory{
 		ID: c.ID, Name: c.Name, Slug: c.Slug,
 		Description: c.Description, Format: c.Format,
@@ -126,42 +129,30 @@ func categoryView(c store.DiscussionCategory) api.DiscussionCategory {
 }
 
 func categoryViews(cats []*store.DiscussionCategory) []api.DiscussionCategory {
-	out := make([]api.DiscussionCategory, 0, len(cats))
-	for _, c := range cats {
-		out = append(out, categoryView(*c))
-	}
-	return out
+	return mapViews(cats, categoryView)
 }
 
 func discussionViewJSON(d *store.Discussion) api.Discussion {
 	out := api.Discussion{
 		ID: d.ID, Version: d.Version, Title: d.Title, Body: d.Body,
-		Category:  categoryView(d.Category),
+		Category:  categoryView(&d.Category),
 		Labels:    []api.Label{},
 		Author:    userView(d.Author),
 		Answered:  d.Answered,
 		CreatedAt: d.CreatedAt.Format(time.RFC3339), UpdatedAt: d.UpdatedAt.Format(time.RFC3339),
 	}
-	for _, l := range d.Labels {
-		out.Labels = append(out.Labels, labelView(l))
+	for idx := range d.Labels {
+		out.Labels = append(out.Labels, labelView(&d.Labels[idx]))
 	}
 	return out
 }
 
 func discussionViews(ds []*store.Discussion) []api.Discussion {
-	out := make([]api.Discussion, 0, len(ds))
-	for _, d := range ds {
-		out = append(out, discussionViewJSON(d))
-	}
-	return out
+	return mapViews(ds, discussionViewJSON)
 }
 
 func discussionThreadViews(ts []*store.DiscussionThread) []api.DiscussionThread {
-	out := make([]api.DiscussionThread, 0, len(ts))
-	for _, t := range ts {
-		out = append(out, discussionThreadView(t))
-	}
-	return out
+	return mapViews(ts, discussionThreadView)
 }
 
 //declscope:private
