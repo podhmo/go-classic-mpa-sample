@@ -213,6 +213,30 @@ GOFLAGS=-tags=story go run github.com/mpyw/declscope/cmd/declscope@v0.26.0 ./...
 
 これらは通常/story の両 configuration で shrink/boundary とも 0 件になった。`go test ./...`、`go vet ./...`、`go vet -tags story ./...`、gofmt、`make test-storybook` も通した。baseline は導入していない。
 
+## 記事再読後の見直し（2026-12-15）
+
+[declscope 記事](https://zenn.dev/yumemi_inc/articles/go-declscope-file-scoped-private)と v0.26.0 同梱 skill を読み直すと、当初の `qualify` 却下理由は作者の意図を一部取り違えていた。`qualify` は全メソッドに機械的な prefix を要求するルールではない。型と同じ namespace のメソッドは対象外で、型と別 namespace に置かれた外部メソッドだけを見る。また診断は「リネームしろ」ではなく「宣言名・ファイル名・namespace が同じ関心範囲を指しているか」を問うもので、答えは rename だけでなく file move、file rename、`//declscope:namespace`、`//declscope:core`、vocabulary のどれでもよい。
+
+この観点で見ると、従来の配置には 2 つの不整合があった。
+
+1. **複数形ファイル名と単数形ドメイン語のずれ**: `issues.go` / `pulls.go` / `discussions.go` などの既定 namespace は `issues` / `pulls` / `discussions` だが、識別子は `Issue` / `PullRequest` / `Discussion` のように単数形を使う。ファイルを大量 rename するより、production file と対応する `*_test.go` の両方に `//declscope:namespace issue` / `pull` / `discussion` のような論理名を書くほうがこのリポジトリには合う。`events.go` は `event`、`changes.go` は `change` として同じ方針にした。
+2. **中心 contract と外部メソッドの関係が書かれていない**: `api.go` / `web.go` / `cli.go` / `client.go` / `store.go` は package の中心 contract なので `//declscope:core` にした。`internal/gitrepo` では `gitrepo.go` の `Repo`、その操作を持つ `ops.go`、sentinel error を持つ `errors.go` が 1 つの package 主題なので 3 ファイルとも core にした。
+
+gitrepo の core 化は boundary 上も意味を持った。`Repo.pairCache` は cache file ではなく同じ core の `ops.go` から触るものなので `//declscope:shared` は不要になり、race seam の `//declscope:ignore boundary` も core test file からの直接到達として自然に解消した。一方 `errors.go` の file-level shared は広すぎ、`errUnrelated` だけには必要がなかった。実際に `validate` / `merge` から使われる `errBadPath` / `errNotMergeable` / `errUnsupported` だけを個別 shared に narrow した。
+
+`export/format.go` は独立した `format` namespace ではなく、markdown export 表現を `markdown.go` と分けて持つだけなので `//declscope:namespace markdown` にした。これは「1 つの論理単位が複数ファイルにまたがるときだけ explicit namespace で束ねる」という当初の規則を、実際の file split へ適用したものである。
+
+### `qualify` の再測定
+
+throwaway config で `rules.naming.qualify: ondemand` / `rules.naming.exported: true` を測定すると、変更前は 998 件、上記の namespace/core 修正後は 539 件だった。config file はリポジトリオーナーの運用決定なので、この見直しでは `.declscope.yaml` を追加していない。残件は機械的な rename 対象ではなく、次のような設計論点を示している。
+
+- `pull` namespace に対する `PR` 略称: `pull: [pr]` のような vocabulary が自然かどうか
+- `moderation` namespace に対する `HideReason*`: `hide` を vocabulary にするか、file split するか
+- `transport` / `output` / `runtime` のような大きな共有基盤 file: package 全体の utility として core にするほど中心なのか、もっと小さい概念 file に分けるべきか
+- `account` に user/session/API token が混在している点、および `comment` に thread/reply が混在している点: 従来どおり親概念の一部と見なして vocabulary を使うか、file split するか
+
+したがって現時点の結論は「boundary/shrink は引き続き全件有効、`qualify` は残件の意味を owner が選べる状態にして保留」である。仮に `qualify` を有効化する場合でも、998 件すべてを直すのではなく、まず上記の vocabulary/core/file split 判断を行い、その後に残った個別名だけを直す。
+
 ## 実施後に計画へフィードバックできたこと
 
 ### 計画どおりだったもの

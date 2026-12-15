@@ -1,6 +1,9 @@
 // /api/v1/pulls* tests: the same store+repo plumbing as the web tests,
 // checking the JSON wire contract — 404 when no repo is mounted,
 // create/list/get, comments, status transitions, and merge.
+//
+//declscope:namespace pull
+
 package api
 
 import (

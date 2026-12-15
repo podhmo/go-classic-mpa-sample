@@ -2,6 +2,9 @@
 // multi-page application rendered server-side with html/template and no
 // JavaScript. All state changes happen through HTML forms following the
 // POST → Redirect → GET (PRG) pattern.
+//
+//declscope:core
+
 package web
 
 import (

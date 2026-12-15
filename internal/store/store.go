@@ -2,6 +2,9 @@
 //
 // This file defines the API contract shared by the data layer and the web
 // layer.
+//
+//declscope:core
+
 package store
 
 import (

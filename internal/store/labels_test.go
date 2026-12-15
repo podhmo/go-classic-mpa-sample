@@ -1,3 +1,5 @@
+//declscope:namespace label
+
 package store
 
 import (

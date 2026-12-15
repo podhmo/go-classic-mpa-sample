@@ -1,4 +1,7 @@
 // Issue/comment/label endpoints → store domain types.
+//
+//declscope:namespace issue
+
 package client
 
 import (

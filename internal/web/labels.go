@@ -3,6 +3,9 @@
 // and two kinds (issue/discussion); this page administers both. Deleting
 // archives the row: it disappears from pickers and filters but stays
 // attached to the issues/discussions that already carry it.
+//
+//declscope:namespace label
+
 package web
 
 import (

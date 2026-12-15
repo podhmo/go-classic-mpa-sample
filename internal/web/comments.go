@@ -5,6 +5,9 @@
 // threads, replies) share one implementation; each handler resolves
 // its (resource, id) chain first, so an id that does not line up
 // answers 404 like any other missing resource.
+//
+//declscope:namespace comment
+
 package web
 
 import (

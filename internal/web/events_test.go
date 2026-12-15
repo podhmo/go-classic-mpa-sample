@@ -1,3 +1,5 @@
+//declscope:namespace event
+
 package web
 
 import (

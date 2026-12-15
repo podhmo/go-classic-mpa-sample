@@ -2,6 +2,9 @@
 // always compute against live refs — "git is the truth" for anything
 // code-derived — while closed/merged PRs read the SHAs recorded at close
 // time (the pinned ref keeps them reachable).
+//
+//declscope:core
+
 package gitrepo
 
 import (
@@ -447,8 +450,6 @@ func (r *Repo) UpdatePin(ctx context.Context, id int64, sha string) error {
 // only provisional, so close/merge retries as a compare-and-swap against
 // the value that appeared instead of leaving the provisional pin behind.
 // The concurrency seam is exercised directly by the white-box pin race test.
-//
-//declscope:ignore boundary // gitrepo_test.go invokes this race seam directly
 func (r *Repo) createPinThenCAS(ctx context.Context, id int64, sha string) error {
 	err := r.PinHead(ctx, id, sha)
 	if err == nil {

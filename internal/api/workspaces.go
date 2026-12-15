@@ -1,5 +1,8 @@
 // Workspace endpoints: /api/v1/workspaces plus /api/v1/workspaces/{slug}.
 // Resources inside a workspace live under /api/v1/w/{slug}/...
+//
+//declscope:namespace workspace
+
 package api
 
 import (

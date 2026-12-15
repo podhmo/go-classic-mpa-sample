@@ -5,6 +5,9 @@
 // tokens mounted fail-closed (no usable token, no /api/v1). Two credential
 // kinds are accepted: a single shared env token (writes stay anonymous)
 // and per-user api_tokens rows (writes carry the user's author_id).
+//
+//declscope:core
+
 package api
 
 import (

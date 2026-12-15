@@ -19,6 +19,7 @@
 ## スキル
 
 - `.agents/skills/todo-md/` — TODO.md / TODO-archive.md の運用ルール。タスクの追記・完了・部分完了時は必ず参照する
+- `.agents/skills/go-structure-maintenance/` — declscope を使った定期構造 maintenance。namespace/core/shared/qualify の判断基準と測定手順。大きな構造変更後や `make check-declscope` 失敗時に参照する
 - `.agents/skills/modern-web-guidance/` — HTML/CSS・クライアント側UIの実装・更新前に参照する
 - `.agents/skills/iterate-ui/` — UI 変更時の storybook 中心の反復チェックリスト。UI を触る作業では必ず参照する
 - `.agents/skills/verify-ui/` — UI 変更後に実サーバ + playwright-cli で動作確認へ広げるときのスキル

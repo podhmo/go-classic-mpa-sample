@@ -3,6 +3,9 @@
 // paths never carry a slug. Local mode resolves the git repo itself
 // (--repo / ZATUDAN_REPO / auto-detect from --db); remote mode drives
 // /api/v1/pulls* — a --repo flag there is meaningless and warned about.
+//
+//declscope:namespace pull
+
 package cli
 
 import (

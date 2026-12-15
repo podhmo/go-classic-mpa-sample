@@ -1,3 +1,5 @@
+//declscope:namespace change
+
 package store
 
 import (

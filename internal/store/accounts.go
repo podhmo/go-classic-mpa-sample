@@ -1,6 +1,9 @@
 // Accounts: users and sessions (schema version 2, see migrations in
 // store.go). Authentication here means identification only — every page
 // stays usable while logged out, and a NULL author_id means "anonymous".
+//
+//declscope:namespace account
+
 package store
 
 import (

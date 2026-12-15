@@ -1,6 +1,9 @@
 // Pull request endpoints → store domain types. PRs are
 // workspace-independent, so these paths never carry the /w/{slug}
 // segment — wsPath's empty-ws behavior already covers that.
+//
+//declscope:namespace pull
+
 package client
 
 import (

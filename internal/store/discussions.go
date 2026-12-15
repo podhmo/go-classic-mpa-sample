@@ -4,6 +4,9 @@
 // instead. A discussion holds threads; a thread is its opening post plus
 // a flat list of comment replies. Design: docs/sketch/ja/discussions.md
 // (案B: 並列テーブル), restructured per docs/ja/decisions.md.
+//
+//declscope:namespace discussion
+
 package store
 
 import (

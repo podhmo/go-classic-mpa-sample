@@ -1,3 +1,5 @@
+//declscope:namespace pull
+
 package export
 
 import (

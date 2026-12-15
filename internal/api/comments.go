@@ -3,6 +3,9 @@
 // comments, discussion threads, replies). Each handler resolves the
 // (resource, id) chain and the workspace scope first, so an id that
 // does not line up is the same 404 as any missing resource.
+//
+//declscope:namespace comment
+
 package api
 
 import (

@@ -1,4 +1,7 @@
 // Label endpoints → store domain types.
+//
+//declscope:namespace label
+
 package client
 
 import (

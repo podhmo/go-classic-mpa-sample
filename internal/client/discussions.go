@@ -1,4 +1,7 @@
 // Discussion endpoints → store domain types.
+//
+//declscope:namespace discussion
+
 package client
 
 import (

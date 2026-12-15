@@ -3,6 +3,9 @@
 // It speaks the api package's DTOs — the single source for the wire
 // format — and converts them to the store package's domain types so the
 // CLI sees the same types either mode.
+//
+//declscope:core
+
 package client
 
 import (

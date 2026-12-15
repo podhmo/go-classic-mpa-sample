@@ -1,3 +1,5 @@
+//declscope:namespace discussion
+
 package cli
 
 import (

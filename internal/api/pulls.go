@@ -2,6 +2,9 @@
 // surface over the same store+gitrepo pair the HTML /pulls pages use.
 // These routes mount only when api.New got a *gitrepo.Repo — repo-less
 // deployments answer the JSON 404 via the /api/v1 catch-all.
+//
+//declscope:namespace pull
+
 package api
 
 import (
