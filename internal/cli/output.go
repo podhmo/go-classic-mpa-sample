@@ -69,6 +69,7 @@ func mapViews[T any, U any](items []T, view func(T) U) []U {
 	return out
 }
 
+//declscope:private
 func commentView(c *store.Comment) api.Comment {
 	return api.Comment{
 		ID: c.ID, Version: c.Version, Body: c.Body, Author: userView(c.Author),
