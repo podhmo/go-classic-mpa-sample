@@ -1000,24 +1000,20 @@ func prViewJSON(p *store.PullRequest) api.PullRequest {
 }
 
 func prViews(ps []*store.PullRequest) []api.PullRequest {
-	out := make([]api.PullRequest, 0, len(ps))
-	for _, p := range ps {
-		out = append(out, prViewJSON(p))
+	return mapViews(ps, prViewJSON)
+}
+
+func prCommentView(c *store.PRComment) api.PRComment {
+	return api.PRComment{
+		ID: c.ID, Version: c.Version, Body: c.Body,
+		Path: c.Path, Line: c.Line, Side: c.Side,
+		AnchorSHA: c.AnchorSHA, DiffSnippet: c.DiffSnippet,
+		Author:     userView(c.Author),
+		CreatedAt:  c.CreatedAt.UTC().Format("2006-01-02T15:04:05Z07:00"),
+		Moderation: moderationView(c.Moderation),
 	}
-	return out
 }
 
 func prCommentViews(cs []*store.PRComment) []api.PRComment {
-	out := make([]api.PRComment, 0, len(cs))
-	for _, c := range cs {
-		out = append(out, api.PRComment{
-			ID: c.ID, Version: c.Version, Body: c.Body,
-			Path: c.Path, Line: c.Line, Side: c.Side,
-			AnchorSHA: c.AnchorSHA, DiffSnippet: c.DiffSnippet,
-			Author:     userView(c.Author),
-			CreatedAt:  c.CreatedAt.UTC().Format("2006-01-02T15:04:05Z07:00"),
-			Moderation: moderationView(c.Moderation),
-		})
-	}
-	return out
+	return mapViews(cs, prCommentView)
 }
