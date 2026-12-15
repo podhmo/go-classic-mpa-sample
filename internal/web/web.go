@@ -347,6 +347,70 @@ func WithRepo(repo *gitrepo.Repo) Option {
 	return func(c *config) { c.repo = repo }
 }
 
+type staticRoute struct {
+	name        string
+	contentType string
+}
+
+// staticRoutes is the complete public static surface. The route is always
+// /static/<name>; keeping the table data-only makes additions explicit and
+// prevents a broad directory server from appearing here by accident.
+var staticRoutes = []staticRoute{
+	{name: "app.css"},
+	{name: "i18n.js"},
+	// External speculation rules for the issue list (Speculation-Rules
+	// response header). The spec requires this exact media type; .json's
+	// application/json default would make the browser ignore the file.
+	{name: "speculation-rules.json", contentType: "application/speculationrules+json"},
+	// Search-term highlighting on the list page (CSS Custom Highlight API).
+	{name: "search-highlight.js"},
+	// Comment permalink copy buttons on the detail page.
+	{name: "copy-permalink.js"},
+	// "Copy as markdown" action on the article rows (imported by
+	// page-detail.js).
+	{name: "copy-markdown.js"},
+	// Shared clipboard write + tip feedback used by the copy-* modules
+	// (imported, not loaded as a script tag).
+	{name: "clipboard.js"},
+	// Ctrl/Cmd+Enter form submission from textareas.
+	{name: "enter-submit.js"},
+	// Direction-tagging for cross-document view transitions between
+	// paginated list pages.
+	{name: "pagination-transition.js"},
+	{name: "nav-menu.js"},
+	// aria-invalid ↔ :user-invalid sync + polite error announcements on
+	// pages with forms (detail comment form, issue create/edit form).
+	{name: "form-errors.js"},
+	// Shared polite live region used by the form-error and partial-submit
+	// modules (imported, not loaded as a script tag).
+	{name: "announcer.js"},
+	// Comment forms' partial-update submission (fetch → fragment → DOM
+	// swap) on the issue/discussion detail pages.
+	{name: "partial-submit.js"},
+	// Visual toast notifications shown on partial-post success (imported
+	// by partial-submit.js, not loaded as a script tag).
+	{name: "toast.js"},
+	// Disable comment submit buttons while the textarea is empty (module;
+	// also imported by partial-submit.js to re-sync after a partial post).
+	{name: "comment-submit-disabled.js"},
+	// beforeunload guard against losing unsaved form input.
+	{name: "leave-guard.js"},
+	{name: "markdown-editor.js"},
+	// Shared element-lifecycle registry (attach/detach on DOM mutations) —
+	// a module, fetched only as an import dependency.
+	{name: "dom-hooks.js"},
+	// Fragment parsing + scoped-transition helpers shared by
+	// partial-submit.js and live-updates.js (imported, not a script tag).
+	{name: "fragments.js"},
+	// EventSource client that refetches fragments on pushed change hints
+	// (imported by page-detail.js).
+	{name: "live-updates.js"},
+	// Per-page-type module entries: the single <script type="module"> tag
+	// on the detail pages and the create/edit form pages.
+	{name: "page-detail.js"},
+	{name: "page-form.js"},
+}
+
 // New returns the root http.Handler for the application.
 func New(deps Dependencies, workspaceStore WorkspaceStoreFactory, opts ...Option) http.Handler {
 	var cfg config
@@ -394,13 +458,39 @@ func New(deps Dependencies, workspaceStore WorkspaceStoreFactory, opts ...Option
 			mux.Handle(method+" /api/v1/", cfg.apiHandler)
 		}
 	}
-	// Static files: explicit per-file routes — a bare "GET /static/" file
-	// server would expose a directory listing and unstyled plaintext 404s.
-	// Rendered pages reference them with ?v=<content hash> and those URLs
-	// are immutable. Unversioned URLs remain as compatibility fallbacks
-	// with the older one-hour cache lifetime.
-	staticMux := http.NewServeMux()
-	staticPaths := map[string]bool{}
+	staticMux, staticPaths := newStaticMux()
+	// Catch-alls: unknown GET/POST paths render the styled 404 page instead
+	// of the mux's plaintext default. They are method-scoped on purpose — a
+	// method-less "/" pattern would match PUT/DELETE too and swallow the
+	// mux's automatic 405 Method Not Allowed.
+	mux.HandleFunc("GET /locale", setLocale)
+	mux.HandleFunc("GET /", h.notFound)
+	mux.HandleFunc("POST /", h.notFound)
+
+	// Static files bypass withUser: embedded public assets must not pay a
+	// session lookup for every stylesheet/module. Dynamic requests still run
+	// under withUser, then the stdlib CrossOriginProtection middleware
+	// rejects cross-site state-changing browser requests (CSRF) via
+	// Sec-Fetch-Site / Origin headers. withLocale sits outside them so the
+	// ?lang= switcher redirect needs neither a session nor CSRF checks (it's
+	// a plain GET).
+	authedMux := withUser(h, mux)
+	root := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if _, ok := staticPaths[r.URL.Path]; ok {
+			staticMux.ServeHTTP(w, r)
+			return
+		}
+		authedMux.ServeHTTP(renderPathWriter{ResponseWriter: w, req: r}, r)
+	})
+	return securityHeaders(withLocale(http.NewCrossOriginProtection().Handler(root)))
+}
+
+// newStaticMux serves exactly the names in staticRoutes. A bare
+// "GET /static/" file server would expose a directory listing and unstyled
+// plaintext 404s. Rendered pages reference assets with ?v=<content hash>
+// and those URLs are immutable; unversioned URLs remain compatibility
+// fallbacks with the older one-hour cache lifetime.
+func newStaticMux() (*http.ServeMux, map[string]struct{}) {
 	serveStatic := func(name, contentType string) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
 			version := r.URL.Query().Get("v")
@@ -446,89 +536,13 @@ func New(deps Dependencies, workspaceStore WorkspaceStoreFactory, opts ...Option
 			http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(body))
 		}
 	}
-	registerStatic := func(route, name string, contentTypes ...string) {
-		contentType := ""
-		if len(contentTypes) > 0 {
-			contentType = contentTypes[0]
-		}
-		staticPaths[route] = true
-		staticMux.HandleFunc("GET "+route, serveStatic(name, contentType))
-	}
-	registerStatic("/static/app.css", "app.css")
-	registerStatic("/static/i18n.js", "i18n.js")
-	// External speculation rules for the issue list (Speculation-Rules
-	// response header). The spec requires this exact media type; .json's
-	// application/json default would make the browser ignore the file.
-	registerStatic("/static/speculation-rules.json", "speculation-rules.json", "application/speculationrules+json")
-	// Search-term highlighting on the list page (CSS Custom Highlight API).
-	registerStatic("/static/search-highlight.js", "search-highlight.js")
-	// Comment permalink copy buttons on the detail page.
-	registerStatic("/static/copy-permalink.js", "copy-permalink.js")
-	// "Copy as markdown" action on the article rows (imported by
-	// page-detail.js).
-	registerStatic("/static/copy-markdown.js", "copy-markdown.js")
-	// Shared clipboard write + tip feedback used by the copy-* modules
-	// (imported, not loaded as a script tag).
-	registerStatic("/static/clipboard.js", "clipboard.js")
-	// Ctrl/Cmd+Enter form submission from textareas.
-	registerStatic("/static/enter-submit.js", "enter-submit.js")
-	// Direction-tagging for cross-document view transitions between
-	// paginated list pages.
-	registerStatic("/static/pagination-transition.js", "pagination-transition.js")
-	registerStatic("/static/nav-menu.js", "nav-menu.js")
-	// aria-invalid ↔ :user-invalid sync + polite error announcements on
-	// pages with forms (detail comment form, issue create/edit form).
-	registerStatic("/static/form-errors.js", "form-errors.js")
-	// Shared polite live region used by the form-error and partial-submit
-	// modules (imported, not loaded as a script tag).
-	registerStatic("/static/announcer.js", "announcer.js")
-	// Comment forms' partial-update submission (fetch → fragment → DOM
-	// swap) on the issue/discussion detail pages.
-	registerStatic("/static/partial-submit.js", "partial-submit.js")
-	// Visual toast notifications shown on partial-post success (imported
-	// by partial-submit.js, not loaded as a script tag).
-	registerStatic("/static/toast.js", "toast.js")
-	// Disable comment submit buttons while the textarea is empty (module;
-	// also imported by partial-submit.js to re-sync after a partial post).
-	registerStatic("/static/comment-submit-disabled.js", "comment-submit-disabled.js")
-	// beforeunload guard against losing unsaved form input.
-	registerStatic("/static/leave-guard.js", "leave-guard.js")
-	registerStatic("/static/markdown-editor.js", "markdown-editor.js")
-	// Shared element-lifecycle registry (attach/detach on DOM mutations) —
-	// a module, fetched only as an import dependency.
-	registerStatic("/static/dom-hooks.js", "dom-hooks.js")
-	// Fragment parsing + scoped-transition helpers shared by
-	// partial-submit.js and live-updates.js (imported, not a script tag).
-	registerStatic("/static/fragments.js", "fragments.js")
-	// EventSource client that refetches fragments on pushed change hints
-	// (imported by page-detail.js).
-	registerStatic("/static/live-updates.js", "live-updates.js")
-	// Per-page-type module entries: the single <script type="module"> tag
-	// on the detail pages and the create/edit form pages.
-	registerStatic("/static/page-detail.js", "page-detail.js")
-	registerStatic("/static/page-form.js", "page-form.js")
-	// Catch-alls: unknown GET/POST paths render the styled 404 page instead
-	// of the mux's plaintext default. They are method-scoped on purpose — a
-	// method-less "/" pattern would match PUT/DELETE too and swallow the
-	// mux's automatic 405 Method Not Allowed.
-	mux.HandleFunc("GET /locale", setLocale)
-	mux.HandleFunc("GET /", h.notFound)
-	mux.HandleFunc("POST /", h.notFound)
 
-	// Static files bypass withUser: embedded public assets must not pay a
-	// session lookup for every stylesheet/module. Dynamic requests still run
-	// under withUser, then the stdlib CrossOriginProtection middleware
-	// rejects cross-site state-changing browser requests (CSRF) via
-	// Sec-Fetch-Site / Origin headers. withLocale sits outside them so the
-	// ?lang= switcher redirect needs neither a session nor CSRF checks (it's
-	// a plain GET).
-	authedMux := withUser(h, mux)
-	root := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if staticPaths[r.URL.Path] {
-			staticMux.ServeHTTP(w, r)
-			return
-		}
-		authedMux.ServeHTTP(renderPathWriter{ResponseWriter: w, req: r}, r)
-	})
-	return securityHeaders(withLocale(http.NewCrossOriginProtection().Handler(root)))
+	mux := http.NewServeMux()
+	paths := map[string]struct{}{}
+	for _, asset := range staticRoutes {
+		route := "/static/" + asset.name
+		paths[route] = struct{}{}
+		mux.HandleFunc("GET "+route, serveStatic(asset.name, asset.contentType))
+	}
+	return mux, paths
 }
