@@ -40,6 +40,7 @@ func isHelpArg(s string) bool {
 // defined per-leaf-command flagset because flag.Parse stops at the first
 // positional argument — `zatu issue list --db x` must parse --db itself.
 type backendFlags struct {
+	//declscope:shared(test)
 	db     string
 	server string
 	token  string
