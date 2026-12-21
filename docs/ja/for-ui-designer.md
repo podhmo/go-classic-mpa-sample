@@ -24,9 +24,6 @@
 make storybook    # http://127.0.0.1:6006 で待ち受け
 ```
 
-`podhmo/minigo` v0.1.0 は nested module である `cmd/storybook` の
-通常の Go module 依存として解決される。初回 clone や setup コマンドは不要。
-
 ## ホットリロード — 全部リロードだけで反映される
 
 storybook プロセスを立てたまま、以下の編集は **再起動不要**。
