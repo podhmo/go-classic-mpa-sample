@@ -230,7 +230,7 @@
       <a class="thread-index-link" href="#thread-{{.ID}}">
         <span class="thread-index-number">#{{.ID}}</span>
         <span class="thread-index-content">
-          <span class="thread-index-title">{{if $title}}{{$title}}{{else}}{{nounTitle "thread"}} {{.ID}}{{end}}</span>
+          <span class="thread-index-title">{{if .Hidden}}{{nounTitle "thread"}} {{.ID}}{{else if $title}}{{$title}}{{else}}{{nounTitle "thread"}} {{.ID}}{{end}}</span>
           <span class="thread-index-meta">{{authorHTML .Author}} · <time datetime="{{.CreatedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{fmtTime .CreatedAt}}</time> · {{replyCount (len .Comments)}}</span>
         </span>
       </a>
@@ -238,6 +238,14 @@
     {{end}}
   </ol>
 </nav>
+{{end}}
+
+{{define "discussion_thread_swap"}}
+{{/* Hide/unhide partial response: refresh the index alongside the whole
+   thread <li>, since a hidden opening post must not leak its extracted
+   title into the visible navigation row. */}}
+{{template "discussion_thread_index" .}}
+{{template "discussion_comment" (dict "Discussion" $.Discussion "Workspace" $.Workspace "C" .C)}}
 {{end}}
 
 {{define "discussion_comment"}}

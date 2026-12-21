@@ -445,7 +445,7 @@ func (h *handler) setThreadHidden(w http.ResponseWriter, r *http.Request, ws *st
 			h.notFound(w, r)
 			return
 		}
-		h.r.renderFragment(w, "discussion_detail", "discussion_comment", http.StatusOK, dict("Discussion", discussion, "C", nt, "Workspace", ws), localeFromContext(r.Context()))
+		h.r.renderFragment(w, "discussion_detail", "discussion_thread_swap", http.StatusOK, dict("Discussion", discussion, "Threads", threads, "C", nt, "Workspace", ws), localeFromContext(r.Context()))
 
 		return
 	}

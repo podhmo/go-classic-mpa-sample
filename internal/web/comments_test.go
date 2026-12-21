@@ -224,6 +224,9 @@ func TestThreadHidePartial(t *testing.T) {
 		"marked as duplicate", "Show thread", "Unhide",
 		// replies survive the swap
 		`id="comment-` + itoa(cid) + `"`,
+		// the index rides along and hides the opening post's excerpt
+		`id="thread-index"`,
+		`<span class="thread-index-title">Thread ` + itoa(tid) + `</span>`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("thread hide fragment missing %q", want)
@@ -232,6 +235,22 @@ func TestThreadHidePartial(t *testing.T) {
 	if strings.Contains(body, "<!DOCTYPE") {
 		t.Error("partial response must be a fragment")
 	}
+	if strings.Contains(body, `<span class="thread-index-title">opening post</span>`) {
+		t.Error("hidden thread's index row must not expose the opening-post excerpt")
+	}
+
+	// A full reload renders the same privacy-preserving index row.
+	resp2, err := srv.Client().Get(srv.URL + "/w/default/discussions/1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	full := getBody(t, resp2)
+	if !strings.Contains(full, `<span class="thread-index-title">Thread `+itoa(tid)+`</span>`) {
+		t.Error("full page should use the numbered fallback for the hidden thread")
+	}
+	if strings.Contains(full, `<span class="thread-index-title">opening post</span>`) {
+		t.Error("full page must not expose the hidden opening-post excerpt in the index")
+	}
 
 	resp = postFormWithHeaders(t,
 		srv.URL+"/w/default/discussions/1/threads/"+itoa(tid)+"/unhide",
@@ -239,6 +258,9 @@ func TestThreadHidePartial(t *testing.T) {
 	body = getBody(t, resp)
 	if strings.Contains(body, "comment-hidden") {
 		t.Error("unhide fragment should render the thread normally")
+	}
+	if !strings.Contains(body, `<span class="thread-index-title">opening post</span>`) {
+		t.Error("unhide fragment should restore the opening post's index title")
 	}
 }
 
