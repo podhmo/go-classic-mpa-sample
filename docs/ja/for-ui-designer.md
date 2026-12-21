@@ -24,10 +24,6 @@
 make storybook    # http://127.0.0.1:6006 で待ち受け
 ```
 
-初回は `make setup-minigo` が自動で走り、`podhmo/minigo` を
-`third_party/` に clone する（`cmd/storybook` は nested module で
-ローカルの minigo に `replace` している）。
-
 ## ホットリロード — 全部リロードだけで反映される
 
 storybook プロセスを立てたまま、以下の編集は **再起動不要**。
