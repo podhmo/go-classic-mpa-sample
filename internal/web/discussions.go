@@ -71,7 +71,7 @@ var (
 // display — the body itself is never rewritten. This stays deliberately
 // small instead of walking goldmark's AST: discussions are interpreted by
 // minigo in the storybook, where goldmark's host-bound AST interfaces do
-// not cross that boundary.
+// not cross that boundary (podhmo/minigo#1585).
 //
 //declscope:shared
 func threadIndexTitle(body string) string {

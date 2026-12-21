@@ -131,7 +131,9 @@ func parseIDSet(r *http.Request) (map[int64]bool, error) {
 	return set, nil
 }
 
-// filterByID applies a parseIDSet result in place. nil ids mean unfiltered.
+// filterByID applies a parseIDSet result. nil ids mean unfiltered. It
+// allocates instead of compacting in place so the caller's original
+// ordering is preserved for other consumers of the same backing array.
 //
 //declscope:shared
 func filterByID[T any](items []T, ids map[int64]bool, id func(T) int64) []T {
