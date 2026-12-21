@@ -138,7 +138,7 @@ func filterByID[T any](items []T, ids map[int64]bool, id func(T) int64) []T {
 	if ids == nil {
 		return items
 	}
-	out := items[:0]
+	out := make([]T, 0, len(items))
 	for _, item := range items {
 		if ids[id(item)] {
 			out = append(out, item)
@@ -188,7 +188,9 @@ func (h *handler) issueArticleFragment(w http.ResponseWriter, r *http.Request, w
 
 // discussionThreadsFragment serves GET /discussions/{id}/fragments/threads
 // — ?ids= picks specific threads (also how answer-move swaps fetch the two
-// changed <li>s), no ids returns the whole list.
+// changed <li>s), no ids returns the whole list. The unfiltered thread
+// list also rides along as the thread-index swap node, so filtering must
+// not mutate it.
 func (h *handler) discussionThreadsFragment(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st discussionDetailStore) {
 	ids, err := parseIDSet(r)
 	if err != nil {
@@ -205,7 +207,7 @@ func (h *handler) discussionThreadsFragment(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	out := filterByID(threads, ids, func(t *store.DiscussionThread) int64 { return t.ID })
-	h.r.renderFragment(w, "discussion_detail", "discussion_threads_update", http.StatusOK, dict("Discussion", discussion, "Threads", out, "Workspace", ws), localeFromContext(r.Context()))
+	h.r.renderFragment(w, "discussion_detail", "discussion_threads_update", http.StatusOK, dict("Discussion", discussion, "Threads", threads, "UpdateThreads", out, "Workspace", ws), localeFromContext(r.Context()))
 
 }
 
@@ -245,7 +247,7 @@ func (h *handler) discussionRepliesFragment(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	out := filterByID(thread.Comments, ids, func(c *store.DiscussionComment) int64 { return c.ID })
-	h.r.renderFragment(w, "discussion_detail", "discussion_replies_update", http.StatusOK, dict("Discussion", discussion, "Comments", out, "Workspace", ws), localeFromContext(r.Context()))
+	h.r.renderFragment(w, "discussion_detail", "discussion_replies_update", http.StatusOK, dict("Discussion", discussion, "Threads", threads, "Comments", out, "Workspace", ws), localeFromContext(r.Context()))
 
 }
 
@@ -256,8 +258,14 @@ func (h *handler) discussionArticleFragment(w http.ResponseWriter, r *http.Reque
 	if !ok {
 		return
 	}
+	threads, err := st.ListDiscussionThreads(r.Context(), discussion.ID)
+	if err != nil {
+		h.internalError(w, r, err)
+		return
+	}
 	h.r.renderFragment(w, "discussion_detail", "discussion_article", http.StatusOK, discussionDetailPage{
 		Discussion: discussion,
+		Threads:    threads,
 		Workspace:  ws,
 		User:       userFromContext(r.Context()),
 	}, localeFromContext(r.Context()))

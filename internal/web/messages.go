@@ -83,6 +83,7 @@ type messages struct {
 	CommentsHeading    string
 	CommentsEmpty      string
 	ThreadsEmpty       string
+	ThreadsHeading     string
 	CommentFormLabel   string // "Add a comment"
 	ReplySummary       string // the collapsed "Add a comment" per thread
 	AriaReplyOnThread  string // args: thread id

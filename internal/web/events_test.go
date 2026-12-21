@@ -4,6 +4,7 @@ package web
 
 import (
 	"bufio"
+	"fmt"
 	"io"
 	"net/http/httptest"
 	"strings"
@@ -146,5 +147,96 @@ func TestIssueCommentsFragment(t *testing.T) {
 	}
 	if strings.Contains(string(body3), `id="comment-`) {
 		t.Fatal("empty ids should filter every comment out")
+	}
+}
+
+// Live-update discussion fragments carry the thread index as a second
+// data-swap companion: appended threads change the rows, replies change
+// their counts, and the article fragment is the initial/no-JS markup.
+func TestDiscussionFragmentsRenderThreadIndex(t *testing.T) {
+	st := newFakeStore()
+	d := st.addDiscussion("live discussion", "body", 2, time.Now())
+	tid, err := st.CreateDiscussionThread(t.Context(), d.ID, "## Palette lookup\n\nUse seed data.", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := st.CreateDiscussionThread(t.Context(), d.ID, "another thread", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rid, err := st.CreateDiscussionComment(t.Context(), d.ID, tid, "first reply", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(New(fakeDependencies(st), workspaceStoreAdapterFactory(st)))
+	defer srv.Close()
+
+	get := func(path string) string {
+		t.Helper()
+		resp, err := srv.Client().Get(srv.URL + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		body, _ := io.ReadAll(resp.Body)
+		if resp.StatusCode != 200 {
+			t.Fatalf("%s status = %d", path, resp.StatusCode)
+		}
+		return string(body)
+	}
+
+	base := "/w/default/discussions/" + itoa(d.ID)
+	threadBody := get(base + "/fragments/threads?ids=" + itoa(tid))
+	for _, want := range []string{
+		`id="thread-index"`,
+		`href="#thread-` + itoa(tid) + `"`,
+		`href="#thread-` + itoa(other) + `"`,
+		`>Palette lookup</span>`,
+		`1 reply`,
+		`id="thread-` + itoa(tid) + `"`,
+	} {
+		if !strings.Contains(threadBody, want) {
+			t.Errorf("threads fragment missing %q", want)
+		}
+	}
+
+	// An explicitly empty selection is the removal path's index-only
+	// refresh: swap companions render, but no timeline row comes back.
+	emptyBody := get(base + "/fragments/threads?ids=")
+	for _, want := range []string{`id="thread-index"`, `href="#thread-` + itoa(tid) + `"`, `href="#thread-` + itoa(other) + `"`} {
+		if !strings.Contains(emptyBody, want) {
+			t.Errorf("empty threads fragment missing %q", want)
+		}
+	}
+	if strings.Contains(emptyBody, `class="card comment`) {
+		t.Error("empty threads fragment should not render timeline rows")
+	}
+
+	replyBody := get(base + "/fragments/replies?thread=" + itoa(tid) + "&ids=" + itoa(rid))
+	for _, want := range []string{`id="thread-index"`, `1 reply`, `id="comment-` + itoa(rid) + `"`} {
+		if !strings.Contains(replyBody, want) {
+			t.Errorf("replies fragment missing %q", want)
+		}
+	}
+
+	articleBody := get(base + "/fragments/article")
+	for _, want := range []string{`id="discussion-article"`, `id="thread-index"`, `href="#thread-` + itoa(tid) + `"`} {
+		if !strings.Contains(articleBody, want) {
+			t.Errorf("article fragment missing %q", want)
+		}
+	}
+}
+
+// filterByID used to reuse items[:0]; callers that also need the
+// unfiltered list (the thread index does) must not see that backing array
+// rewritten by the filtered selection.
+func TestFilterByIDDoesNotMutateInput(t *testing.T) {
+	items := []int64{4, 5, 6}
+	out := filterByID(items, map[int64]bool{6: true}, func(v int64) int64 { return v })
+	if len(out) != 1 || out[0] != 6 {
+		t.Fatalf("out = %v", out)
+	}
+	if got := fmt.Sprint(items); got != "[4 5 6]" {
+		t.Fatalf("input mutated: %s", got)
 	}
 }

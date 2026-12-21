@@ -185,6 +185,8 @@
     {{template "discussion_meta" .Discussion}}
   </header>
 
+  {{template "discussion_thread_index" .}}
+
   {{if .Discussion.Body}}
   <div class="issue-body markdown-body">{{markdownWS .Workspace .Discussion.Body}}</div>
   {{else}}
@@ -210,6 +212,32 @@
     </form>
   </dialog>
 </article>
+{{end}}
+
+{{define "discussion_thread_index"}}
+{{/* Compact in-page navigation to each top-level thread. It renders even
+   when empty (hidden) so partial/live updates can replace it in place;
+   the list itself is server-rendered anchors and needs no JS. */}}
+<nav class="thread-index" id="thread-index" aria-labelledby="thread-index-heading" data-swap{{if not .Threads}} hidden{{end}}>
+  <div class="thread-index-header">
+    <h2 id="thread-index-heading">{{ThreadsHeading}}</h2>
+    <span class="thread-index-count">{{threadCount (len .Threads)}}</span>
+  </div>
+  <ol>
+    {{range .Threads}}
+    {{$title := threadIndexTitle .Body}}
+    <li>
+      <a class="thread-index-link" href="#thread-{{.ID}}">
+        <span class="thread-index-number">#{{.ID}}</span>
+        <span class="thread-index-content">
+          <span class="thread-index-title">{{if $title}}{{$title}}{{else}}{{nounTitle "thread"}} {{.ID}}{{end}}</span>
+          <span class="thread-index-meta">{{authorHTML .Author}} · <time datetime="{{.CreatedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{fmtTime .CreatedAt}}</time> · {{replyCount (len .Comments)}}</span>
+        </span>
+      </a>
+    </li>
+    {{end}}
+  </ol>
+</nav>
 {{end}}
 
 {{define "discussion_comment"}}
@@ -277,16 +305,18 @@
 {{end}}
 
 {{define "discussion_comment_append"}}
-{{/* Append-mode fragment for a top-level comment POST: meta <p> as a
-   data-swap node plus the new comment <li>. */}}
+{{/* Append-mode fragment for a top-level comment POST: meta <p> and the
+   thread index as data-swap nodes plus the new comment <li>. */}}
 {{template "discussion_meta" .Discussion}}
+{{template "discussion_thread_index" .}}
 {{template "discussion_comment" (dict "Discussion" $.Discussion "Workspace" $.Workspace "C" .C)}}
 {{end}}
 
 {{define "discussion_reply_append"}}
-{{/* Append-mode fragment for a reply POST: meta <p> as a data-swap node
-   plus the new reply <li>. */}}
+{{/* Append-mode fragment for a reply POST: meta <p> and the thread index
+   as data-swap nodes plus the new reply <li>. */}}
 {{template "discussion_meta" .Discussion}}
+{{template "discussion_thread_index" .}}
 {{template "discussion_reply" .}}
 {{end}}
 
@@ -294,26 +324,29 @@
 {{/* Answer-mark swaps: marking a second comment moves the mark, so the
    response carries every changed <li> — the toggled comment and, when the
    mark moved, the previously-marked one — plus the header meta (the store
-   bumps discussion.updated_at). Each node self-targets by its id in the
-   client's replace mode. */}}
+   bumps discussion.updated_at) and thread index. Each node self-targets
+   by its id in the client's replace mode. */}}
 {{template "discussion_meta" .Discussion}}
+{{template "discussion_thread_index" .}}
 {{range .Comments}}{{template "discussion_comment" (dict "Discussion" $.Discussion "Workspace" $.Workspace "C" .)}}{{end}}
 {{end}}
 
 {{define "discussion_threads_update"}}
 {{/* Live-update GET /discussions/{id}/fragments/threads response: meta
-   swap node plus the thread <li>s to upsert (?ids= picks a subset — e.g.
-   an answer move fetches the two changed threads). */}}
+   and thread-index swap nodes plus the thread <li>s to upsert (?ids=
+   picks a subset — e.g. an answer move fetches the two changed threads). */}}
 {{template "discussion_meta" .Discussion}}
-{{range .Threads}}{{template "discussion_comment" (dict "Discussion" $.Discussion "Workspace" $.Workspace "C" .)}}{{end}}
+{{template "discussion_thread_index" .}}
+{{range .UpdateThreads}}{{template "discussion_comment" (dict "Discussion" $.Discussion "Workspace" $.Workspace "C" .)}}{{end}}
 {{end}}
 
 {{define "discussion_replies_update"}}
 {{/* Live-update GET /discussions/{id}/fragments/replies response: meta
-   swap node plus the reply <li>s of one thread, for appending pushed
-   replies without re-rendering (and clobbering) the thread's open reply
-   form. */}}
+   and thread-index swap nodes plus the reply <li>s of one thread, for
+   appending pushed replies without re-rendering (and clobbering) the
+   thread's open reply form. */}}
 {{template "discussion_meta" .Discussion}}
+{{template "discussion_thread_index" .}}
 {{range .Comments}}{{template "discussion_reply" (dict "Discussion" $.Discussion "Workspace" $.Workspace "C" .)}}{{end}}
 {{end}}
 
