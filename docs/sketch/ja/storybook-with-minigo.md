@@ -1,13 +1,12 @@
 # minigo で「sqlite を実行しない storybook 的プレビュー環境」を実現する
 
-調査＋スパイクの記録。`podhmo/minigo`（unstable・未 publish）をローカル clone して取り込み、
+調査＋スパイクの記録。`podhmo/minigo`（当時は unstable・未 publish）をローカル clone して取り込み、
 `examples/storybook` と `docs/sketch/ja/experiment-storybook.md` を参考に、本リポジトリの全ページを
 sqlite なし・モックデータのみで表示確認できる環境を作った。
 
 ## 動かし方
 
 ```sh
-make setup-minigo   # third_party/minigo に clone（gitignore 済み・1度だけ）
 make storybook      # http://127.0.0.1:6006 で storybook 的 UI が立つ
 ```
 
@@ -26,18 +25,19 @@ make storybook      # http://127.0.0.1:6006 で storybook 的 UI が立つ
 
 > 2026-11-30 更新: minigo#1460 の `x/testkit` を consumer 側に取り込み、`internal/web/contract_story_test.go` の tag 付き `TestXxx` を `make test-storybook` 内で minigo interpreter 実行するようにした。story 描画 check は引き続き `x/storybook.Book.Check`、tag 付き `TestXxx` は `x/testkit` の分担。minigo の取り込み方式は third_party clone + nested module + replace のまま変えない。
 
+> 2026-12-21 更新: minigo v0.1.0 のリリースに伴い、third_party clone + replace をやめ、`cmd/storybook/go.mod` の通常依存 `github.com/podhmo/minigo v0.1.0` に切り替えた。`make setup-minigo` / `make ensure-minigo` は削除。以下の clone 前提の方式決定は当時の記録として残す。
+
 ## 何を作ったか
 
 ```
-cmd/storybook/          # ネストした Go module（go.mod に replace でローカル参照）
+cmd/storybook/          # ネストした Go module（minigo v0.1.0 を通常依存として参照）
   main.go               # CLI/HTTP エントリポイント（flags + Book.Fallback 設定）
   book.go               # storybook.Book の薄いラッパ + bindApp(Setup hook)
   app.go                # アプリ mux を HTTP handler story 経由で返す appHandler + errorPage
   book_test.go          # appHandler 経由の mount・watch 契約の回帰テスト
 internal/web/
   story_pages.go        # `//go:build story` 付きの story 群（fixtures + StoryXxx 関数 + renderXxx helpers）
-Makefile                # setup-minigo / storybook ターゲット
-.gitignore              # /third_party/ を除外
+Makefile                # storybook ターゲット
 ```
 
 2026-11-15 の更新で **`render.go` の ParseFS 回避は元に戻した**（script 側 embed.FS が bound `template.ParseFS` に橋渡しされるようになったため）。

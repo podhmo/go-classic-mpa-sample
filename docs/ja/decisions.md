@@ -1060,3 +1060,10 @@ go-spa-sample#23 で修正された SPA 側の comment mutation regression を M
 - **ユーザー名の hash ではなく作成時抽選を保存する**: hash だと絵文字の総数を増やしたとき既存ユーザーの見た目が変わり、同一 DB 内で衝突も制御できない。`users.avatar_key` に catalog key を保存し、絵文字と色調はアプリケーション側の固定 catalog から解決する。ユーザーによる選択・変更 UI は持たない。
 - **使用数の少ない動物から同一トランザクションで抽選する**: 未使用の動物を優先し、全種類を使い切った後は最少使用数の同率集合から `math/rand/v2` で選ぶ。集計と `INSERT` を同じ immediate transaction に入れ、同時作成でも順序づけられた抽選結果にする。既存ユーザーは migration で id 順に backfill し、既に key を持つ行は上書きしない。
 - **表示面では key ではなく絵文字を使う**: HTML は名前の左に `aria-hidden` の絵文字を置き、名前部分だけを淡い tone 色にする。Markdown/CLI には Unicode 絵文字を直接出し、JSON では `name` を装飾せず独立した `avatar_key` だけを返す。匿名投稿、key が空、未知 key のいずれでも従来どおり素の名前表示へ落とす。
+
+## minigo v0.1.0 を通常の Go module 依存へ切り替える（2026-12-21）
+
+- **third_party clone・`replace`・`make setup-minigo` は廃止する**: minigo v0.1.0 が publish されたため、`cmd/storybook/go.mod` は `github.com/podhmo/minigo v0.1.0` を通常依存として解決する。`/third_party/` の gitignore も外し、storybook 利用前の clone は不要にする。
+- **nested module は維持する**: minigo 依存は storybook 専用の opt-in 境界なので、root module（アプリ本体）の依存には広げない。公開済み dependency になった今でも、`cmd/storybook` 側で閉じているほうが本体の `go test ./...` への影響が小さい。
+- **`go tool` は採用しない**: この用途は upstream の `cmd/minigo` を外部コマンドとして実行するのではなく、アプリ固有の `bindApp`・`Book.Fallback`・flags を持つ local command が `x/storybook` / `x/testkit` を library import する形だから。Go の `tool` directive は tool として実行する command package を追跡する仕組みであり、library dependency の代替にはならない。custom `cmd/storybook` を残す以上、通常の module dependency が正しい形。
+- **更新手順は `cmd/storybook` 内で `go get github.com/podhmo/minigo@<version>`**: upstream main への fast-forward はやめ、公開 version ごとに更新して `make test-storybook` で確認する。
