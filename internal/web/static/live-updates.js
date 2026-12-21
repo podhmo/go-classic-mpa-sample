@@ -338,9 +338,12 @@ function start(section) {
       }
       for (const s of stale) s.remove();
       restoreDrafts(section, drafts);
-      list.hidden = nodes.length <= 1; // meta node only => empty
+      // data-swap companions (header meta, thread index) are not timeline
+      // items; count only nodes that can land in the list.
+      const itemCount = nodes.filter((n) => !n.hasAttribute("data-swap")).length;
+      list.hidden = itemCount === 0;
       const note = section.querySelector("[data-empty-note]");
-      if (note) note.hidden = nodes.length > 1;
+      if (note) note.hidden = itemCount !== 0;
       const count = section.querySelector("[data-comment-count]");
       if (count) {
         const n = list.querySelectorAll(":scope > li").length;
@@ -442,6 +445,13 @@ function start(section) {
           }
         }
         if (batch.removes.length) {
+          // Removals have no fragment fetch of their own. On discussions an
+          // explicitly empty threads selection refreshes only the data-swap
+          // companions (header meta + thread index) without touching any
+          // timeline row or open reply form.
+          if (kind === "discussion") {
+            await applyFragment(`${fragBase}/threads?ids=`, () => list);
+          }
           // Recount top-level items like resync does (reply removals
           // leave it untouched — replies are nested, not :scope > li).
           const n = list.querySelectorAll(":scope > li").length;

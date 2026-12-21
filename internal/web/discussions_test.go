@@ -96,6 +96,82 @@ func TestDiscussionListAnsweredFilter(t *testing.T) {
 	}
 }
 
+func TestThreadIndexTitle(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		body string
+		want string
+	}{
+		{"heading", "## Palette lookup\n\nThe details follow.", "Palette lookup"},
+		{"plain first line", "Use `label_color` in the **seed** data.", "Use label_color in the seed data."},
+		{"link text", "[seed data](https://example.test) first", "seed data first"},
+		{"list item", "- check the palette\n- second item", "check the palette"},
+		{"leading code fence", "```go\nfmt.Println()\n```\n\nAfter the code", "After the code"},
+		{"blank", " \n\t\n", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := threadIndexTitle(tc.body); got != tc.want {
+				t.Fatalf("threadIndexTitle(%q) = %q, want %q", tc.body, got, tc.want)
+			}
+		})
+	}
+}
+
+// The thread index is the no-JS navigation entry point: it is rendered
+// before the discussion body and each row links to the existing thread-N
+// anchor with a plain-text title derived from the opening Markdown.
+func TestDiscussionDetailRendersThreadIndex(t *testing.T) {
+	srv, f := newTestServer(t)
+	d := f.addDiscussion("Detail", "discussion body", 2, time.Now())
+	tid, err := f.CreateDiscussionThread(t.Context(), d.ID, "## Palette lookup\n\nLook at `label_color`.", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.CreateDiscussionComment(t.Context(), d.ID, tid, "nested reply", 0); err != nil {
+		t.Fatal(err)
+	}
+
+	resp, err := srv.Client().Get(srv.URL + "/w/default/discussions/" + itoa(d.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := getBody(t, resp)
+	for _, want := range []string{
+		`<nav class="thread-index" id="thread-index"`,
+		`aria-labelledby="thread-index-heading"`,
+		`href="#thread-` + itoa(tid) + `"`,
+		`>Palette lookup</span>`,
+		`1 reply`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("thread index missing %q", want)
+		}
+	}
+	navAt := strings.Index(body, `id="thread-index"`)
+	bodyAt := strings.Index(body, `class="issue-body markdown-body"`)
+	if navAt < 0 || bodyAt < 0 || navAt > bodyAt {
+		t.Errorf("thread index should render before the discussion body (nav=%d body=%d)", navAt, bodyAt)
+	}
+}
+
+// The nav shell exists even with no threads so partial/live updates can
+// replace it in place, but it stays hidden until the first thread arrives.
+func TestDiscussionDetailEmptyThreadIndexHidden(t *testing.T) {
+	srv, f := newTestServer(t)
+	d := f.addDiscussion("Detail", "discussion body", 2, time.Now())
+	resp, err := srv.Client().Get(srv.URL + "/w/default/discussions/" + itoa(d.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := getBody(t, resp)
+	if !strings.Contains(body, `<nav class="thread-index" id="thread-index"`) {
+		t.Fatal("thread index shell missing")
+	}
+	if !strings.Contains(body, `data-swap hidden>`) {
+		t.Error("empty thread index should be hidden")
+	}
+}
+
 func TestDiscussionDetailRendersThreadAndAnswer(t *testing.T) {
 	srv, f := newTestServer(t)
 	d := f.addDiscussion("Detail", "body", 2, time.Now())
@@ -209,6 +285,8 @@ func TestPartialSetCommentAnswerContract(t *testing.T) {
 		`class="card comment comment-answer" id="thread-` + itoa(c2) + `"`,
 		`aria-label="Unmark answer on thread ` + itoa(c2) + `"`,
 		`class="issue-meta" id="discussion-meta"`,
+		`id="thread-index"`,
+		`href="#thread-` + itoa(c2) + `"`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("swap fragment missing %q", want)
@@ -419,7 +497,7 @@ func TestPartialCommentContract(t *testing.T) {
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("partial reply status = %d, want 200", resp.StatusCode)
 	}
-	for _, want := range []string{"comment-reply", `id="discussion-meta" data-swap`} {
+	for _, want := range []string{"comment-reply", `id="discussion-meta" data-swap`, `id="thread-index"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("reply fragment missing %q", want)
 		}
@@ -431,7 +509,7 @@ func TestPartialCommentContract(t *testing.T) {
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("partial comment status = %d, want 200", resp.StatusCode)
 	}
-	for _, want := range []string{`class="card comment"`, "top level", `id="discussion-meta" data-swap`} {
+	for _, want := range []string{`class="card comment"`, "top level", `id="discussion-meta" data-swap`, `id="thread-index"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("comment fragment missing %q", want)
 		}

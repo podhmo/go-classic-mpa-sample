@@ -1465,6 +1465,16 @@ func StoryIssueCommentFormFragment() {
 	})
 }
 
+// StoryDiscussionThreadIndex renders the compact in-page navigation that
+// sits between the discussion header and body.
+//
+//storybook:category discussions
+//storybook:rendergroup renderDiscussionDetail
+func StoryDiscussionThreadIndex() {
+	renderFragment("discussion_detail", "discussion_thread_index", http.StatusOK,
+		dict("Threads", storyDThreads, "Workspace", storyWorkspace))
+}
+
 // StoryDiscussionCommentFragment renders a top-level discussion comment
 // <li> — collapsed reply form and qa answer button included.
 //

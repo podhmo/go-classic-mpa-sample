@@ -13,8 +13,10 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/podhmo/go-classic-mpa-sample/internal/export"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
@@ -56,6 +58,87 @@ type discussionDetailPage struct {
 	Section       string
 	Workspace     *store.Workspace
 	User          *store.User
+}
+
+var (
+	markdownInlineLinkPattern = regexp.MustCompile(`!?\[([^\]]*)\]\([^)]*\)`)
+	inlineMarkdownMarks       = strings.NewReplacer("**", "", "__", "", "~~", "", "`", "", "*", "", "~", "")
+)
+
+// threadIndexTitle derives a compact plain-text label for the thread
+// index. A leading Markdown heading is preferred; otherwise the first
+// meaningful line acts as the label. Inline markers are removed only for
+// display — the body itself is never rewritten. This stays deliberately
+// small instead of walking goldmark's AST: discussions are interpreted by
+// minigo in the storybook, where goldmark's host-bound AST interfaces do
+// not cross that boundary (podhmo/minigo#1585).
+//
+//declscope:shared
+func threadIndexTitle(body string) string {
+	inFence := false
+	fence := ""
+	for _, line := range strings.Split(body, "\n") {
+		s := strings.TrimSpace(line)
+		if strings.HasPrefix(s, "```") || strings.HasPrefix(s, "~~~") {
+			marker := s[:3]
+			if !inFence {
+				inFence = true
+				fence = marker
+			} else if marker == fence {
+				inFence = false
+			}
+			continue
+		}
+		if s == "" || inFence {
+			continue
+		}
+		if strings.HasPrefix(s, "#") {
+			i := 0
+			for i < len(s) && s[i] == '#' {
+				i++
+			}
+			if i <= 6 && i < len(s) && (s[i] == ' ' || s[i] == '\t') {
+				s = strings.TrimSpace(s[i:])
+			}
+		}
+		for strings.HasPrefix(s, ">") {
+			s = strings.TrimSpace(strings.TrimPrefix(s, ">"))
+		}
+		for _, prefix := range []string{"- ", "* ", "+ "} {
+			if strings.HasPrefix(s, prefix) {
+				s = strings.TrimSpace(strings.TrimPrefix(s, prefix))
+			}
+		}
+		if dot := strings.Index(s, ". "); dot > 0 {
+			numeric := true
+			for _, r := range s[:dot] {
+				if r < '0' || r > '9' {
+					numeric = false
+					break
+				}
+			}
+			if numeric {
+				s = strings.TrimSpace(s[dot+2:])
+			}
+		}
+		s = markdownInlineLinkPattern.ReplaceAllString(s, "$1")
+		s = inlineMarkdownMarks.Replace(s)
+		s = strings.Join(strings.Fields(s), " ")
+		if !hasAlphaNum(s) {
+			continue
+		}
+		return excerpt(s)
+	}
+	return ""
+}
+
+func hasAlphaNum(s string) bool {
+	for _, r := range s {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			return true
+		}
+	}
+	return false
 }
 
 // discussionFormPage is the view model for both the new-discussion and
@@ -510,6 +593,11 @@ func (h *handler) renderNewDiscussionComment(w http.ResponseWriter, r *http.Requ
 		h.discussionError(w, r, err)
 		return
 	}
+	threads, err := st.ListDiscussionThreads(r.Context(), discussion.ID)
+	if err != nil {
+		h.internalError(w, r, err)
+		return
+	}
 	if threadID != 0 {
 		comment := &store.DiscussionComment{
 			ID:        commentID,
@@ -518,7 +606,7 @@ func (h *handler) renderNewDiscussionComment(w http.ResponseWriter, r *http.Requ
 			Author:    userFromContext(r.Context()),
 			CreatedAt: h.clock(),
 		}
-		h.r.renderFragment(w, "discussion_detail", "discussion_reply_append", http.StatusOK, dict("Discussion", discussion, "C", comment, "Workspace", ws), localeFromContext(r.Context()))
+		h.r.renderFragment(w, "discussion_detail", "discussion_reply_append", http.StatusOK, dict("Discussion", discussion, "Threads", threads, "C", comment, "Workspace", ws), localeFromContext(r.Context()))
 
 		return
 	}
@@ -529,7 +617,7 @@ func (h *handler) renderNewDiscussionComment(w http.ResponseWriter, r *http.Requ
 		Author:       userFromContext(r.Context()),
 		CreatedAt:    h.clock(),
 	}
-	h.r.renderFragment(w, "discussion_detail", "discussion_comment_append", http.StatusOK, dict("Discussion", discussion, "C", thread, "Workspace", ws), localeFromContext(r.Context()))
+	h.r.renderFragment(w, "discussion_detail", "discussion_comment_append", http.StatusOK, dict("Discussion", discussion, "Threads", threads, "C", thread, "Workspace", ws), localeFromContext(r.Context()))
 
 }
 
@@ -624,7 +712,7 @@ func (h *handler) renderAnswerSwap(w http.ResponseWriter, r *http.Request, ws *s
 		h.notFound(w, r)
 		return
 	}
-	h.r.renderFragment(w, "discussion_detail", "discussion_comment_swap", http.StatusOK, dict("Discussion", discussion, "Comments", nodes, "Workspace", ws), localeFromContext(r.Context()))
+	h.r.renderFragment(w, "discussion_detail", "discussion_comment_swap", http.StatusOK, dict("Discussion", discussion, "Threads", ts, "Comments", nodes, "Workspace", ws), localeFromContext(r.Context()))
 
 }
 

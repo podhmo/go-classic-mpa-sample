@@ -1067,3 +1067,10 @@ go-spa-sample#23 で修正された SPA 側の comment mutation regression を M
 - **nested module は維持する**: minigo 依存は storybook 専用の opt-in 境界なので、root module（アプリ本体）の依存には広げない。公開済み dependency になった今でも、`cmd/storybook` 側で閉じているほうが本体の `go test ./...` への影響が小さい。
 - **`go tool` は採用しない**: この用途は upstream の `cmd/minigo` を外部コマンドとして実行するのではなく、アプリ固有の `bindApp`・`Book.Fallback`・flags を持つ local command が `x/storybook` / `x/testkit` を library import する形だから。Go の `tool` directive は tool として実行する command package を追跡する仕組みであり、library dependency の代替にはならない。custom `cmd/storybook` を残す以上、通常の module dependency が正しい形。
 - **更新手順は `cmd/storybook` 内で `go get github.com/podhmo/minigo@<version>`**: upstream main への fast-forward はやめ、公開 version ごとに更新して `make test-storybook` で確認する。
+
+## discussion 詳細にスレッド索引を置く（2026-12-21、issue #216）
+
+- **GitHub の TOC に近いコンパクトな一覧を本文の前に置く**: 長い discussion では `#thread-N` の permalink を知らなくても目的のスレッドへ移れることが目的なので、sticky sidebar や floating button ではなく、タイトル/メタ情報の後・本文の前に収まる server-rendered な `<nav>` を採る。各行は通常の `#thread-N` アンカーで、JS なしでも動く。
+- **行の主情報はスレッド番号と先頭テキスト、副情報は投稿者・日時・返信数にする**: 先頭テキストは Markdown 本文を書き換えず、表示用に heading または最初の有意な行から inline marker を除いた短文だけを使う。抽出できない場合は `Thread N` / `スレッド N` に落とす。
+- **goldmark AST ではなく軽い行スキャンにする**: storybook ではアプリが minigo 経由で解釈され、host-bound な goldmark AST を `ast.Node` interface として source-interpreted な helper へ渡せない（podhmo/minigo#1585）。この抽出用途では完全な Markdown parse が不要なので、fence・見出し・list marker 程度を扱う stdlib ベースの小さい実装に留める。
+- **非表示スレッドの本文は索引へ出さない**: hidden thread も timeline には残るが、索引では本文由来の抜粋を使わず番号 fallback にする。hide/unhide の partial response、thread/reply の live fragment、削除時の index-only refresh でも同じ `<nav>` を `data-swap` で更新し、表示経路による差を作らない。

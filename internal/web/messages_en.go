@@ -81,6 +81,7 @@ var messagesEN = messages{
 	AnnounceAnswer:     "Answer updated.",
 	CommentsHeading:    "Comments",
 	CommentsEmpty:      "No comments yet.",
+	ThreadsHeading:     "Threads",
 	ThreadsEmpty:       "No threads yet.",
 	CommentFormLabel:   "Add a comment",
 	ReplySummary:       "Add a comment",

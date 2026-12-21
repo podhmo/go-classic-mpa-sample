@@ -81,6 +81,7 @@ var messagesJA = messages{
 	AnnounceAnswer:     "回答を更新しました。",
 	CommentsHeading:    "コメント",
 	CommentsEmpty:      "まだコメントはありません。",
+	ThreadsHeading:     "スレッド",
 	ThreadsEmpty:       "まだスレッドはありません。",
 	CommentFormLabel:   "コメントを追加",
 	ReplySummary:       "コメントを追加",

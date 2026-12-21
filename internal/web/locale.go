@@ -108,6 +108,8 @@ func messageFuncs(funcs template.FuncMap, lang string) {
 	funcs["noun"] = func(key string) string { return nounFor(lang, key) }
 	funcs["nounTitle"] = func(key string) string { return nounTitleFor(lang, key) }
 	funcs["repliesClause"] = func(n int) string { return repliesClauseFor(lang, n) }
+	funcs["threadCount"] = func(n int) string { return threadCountFor(lang, n) }
+	funcs["replyCount"] = func(n int) string { return replyCountFor(lang, n) }
 	funcs["labelKind"] = func(kind string) string { return labelKindFor(lang, kind) }
 	funcs["labelScope"] = func(wsID int64) string { return labelScopeFor(lang, wsID) }
 }
@@ -216,6 +218,28 @@ func repliesClauseFor(lang string, n int) string {
 		return fmt.Sprintf(" and its %d reply", n)
 	}
 	return fmt.Sprintf(" and its %d replies", n)
+}
+
+// threadCountFor renders the compact count in the thread index header.
+func threadCountFor(lang string, n int) string {
+	if lang == "ja" {
+		return fmt.Sprintf("%d 件", n)
+	}
+	if n == 1 {
+		return "1 thread"
+	}
+	return fmt.Sprintf("%d threads", n)
+}
+
+// replyCountFor renders one row's reply count in the thread index.
+func replyCountFor(lang string, n int) string {
+	if lang == "ja" {
+		return fmt.Sprintf("返信 %d 件", n)
+	}
+	if n == 1 {
+		return "1 reply"
+	}
+	return fmt.Sprintf("%d replies", n)
 }
 
 // labelKindFor renders a label kind ("issue"/"discussion") for display.
