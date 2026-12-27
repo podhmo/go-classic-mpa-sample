@@ -18,6 +18,8 @@ const (
 	MaxUserNameRunes = 100
 	// maxBodyRunes is the length limit for bodies and comments.
 	maxBodyRunes = 10000
+	// MaxBodyRunes is the length limit shared by the legacy and Laravel form layers.
+	MaxBodyRunes = maxBodyRunes
 )
 
 // FieldError is a single field's validation failure. Code is a stable
@@ -86,6 +88,9 @@ func ValidateDiscussionInput(in DiscussionInput) FieldErrors {
 
 // maxLabelNameRunes is the label name length limit.
 const maxLabelNameRunes = 64
+
+// MaxLabelNameRunes is the label name length limit shared by the legacy and Laravel form layers.
+const MaxLabelNameRunes = maxLabelNameRunes
 
 // labelColorRE is the color rule for labels — they render through the
 // --label-color CSS custom property, so only a 6-digit hex color is

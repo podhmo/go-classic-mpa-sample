@@ -37,7 +37,7 @@ var funcMap = template.FuncMap{
 	"maxTitleLen":      func() int { return store.MaxTitleRunes },
 	"hideReasons":      func() []string { return store.HideReasons },
 	"dict":             dict,
-	"threadIndexTitle": threadIndexTitle,
+	"threadIndexTitle": ThreadIndexTitle,
 	"shortRef":         shortRef,
 	"urlquery":         url.QueryEscape,
 }
@@ -81,8 +81,7 @@ func parsePages(lang string, pullsOn bool) map[string]*template.Template {
 	names := []string{"issues", "issue_detail", "issue_form", "issue_delete", "error", "auth_form",
 		"discussions", "discussion_detail", "discussion_form", "discussion_delete",
 		"workspaces", "workspace_form", "workspace_delete", "labels", "label_form",
-		"comment_edit", "comment_delete",
-		"pulls", "pull_detail", "pull_form", "pull_files", "pull_merge"}
+		"comment_edit", "comment_delete"}
 	// Per-locale bindings: every messages field becomes a same-named
 	// function ({{IssuesTitle}}, {{IssuesCount args...}}), so a typo'd call
 	// is a parse error. {{lang}} prints the locale (<html lang>). jsDict is
@@ -101,14 +100,10 @@ func parsePages(lang string, pullsOn bool) map[string]*template.Template {
 	fragments := map[string][]string{
 		"issue_detail":      {"templates/fragments.html"},
 		"discussion_detail": {"templates/fragments.html"},
-		// pull_detail needs both: its own defines plus the shared
-		// comment_actions it borrows for moderation controls.
-		"pull_detail": {"templates/pull_fragments.html", "templates/fragments.html"},
 	}
 	partials := map[string][]string{
 		"issues":            {"templates/partials.html"},
 		"discussions":       {"templates/partials.html"},
-		"pulls":             {"templates/partials.html"},
 		"issue_delete":      {"templates/partials.html"},
 		"discussion_delete": {"templates/partials.html"},
 	}
@@ -266,31 +261,6 @@ func (r *renderer) renderCommentEdit(w http.ResponseWriter, status int, data com
 // renderCommentDelete renders the shared comment delete confirmation.
 func (r *renderer) renderCommentDelete(w http.ResponseWriter, status int, data commentDeletePage, lang string) {
 	r.executeLang(w, "comment_delete", lang, status, data)
-}
-
-// renderPullList renders GET /pulls.
-func (r *renderer) renderPullList(w http.ResponseWriter, status int, data pullListPage, lang string) {
-	r.executeLang(w, "pulls", lang, status, data)
-}
-
-// renderPullDetail renders GET /pulls/{id}.
-func (r *renderer) renderPullDetail(w http.ResponseWriter, status int, data pullDetailPage, lang string) {
-	r.executeLang(w, "pull_detail", lang, status, data)
-}
-
-// renderPullForm renders the new/edit pull request form.
-func (r *renderer) renderPullForm(w http.ResponseWriter, status int, data pullFormPage, lang string) {
-	r.executeLang(w, "pull_form", lang, status, data)
-}
-
-// renderPullFiles renders GET /pulls/{id}/files.
-func (r *renderer) renderPullFiles(w http.ResponseWriter, status int, data pullFilesPage, lang string) {
-	r.executeLang(w, "pull_files", lang, status, data)
-}
-
-// renderPullMerge renders GET /pulls/{id}/merge.
-func (r *renderer) renderPullMerge(w http.ResponseWriter, status int, data pullMergePage, lang string) {
-	r.executeLang(w, "pull_merge", lang, status, data)
 }
 
 //declscope:private

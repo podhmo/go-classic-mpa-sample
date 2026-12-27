@@ -192,7 +192,7 @@ function enhance(textarea) {
 function trackSubmit(form) {
   if (!(form instanceof HTMLFormElement)) return;
   form.addEventListener("submit", () => {
-    if (form.hasAttribute("data-partial")) return;
+    if (form.hasAttribute("data-partial") && !form.hasAttribute("data-partial-draft-key")) return;
     const textarea = form.querySelector('textarea[name="body"]');
     if (!textarea) return;
     let marker = form.querySelector('input[name="draft_key"]');

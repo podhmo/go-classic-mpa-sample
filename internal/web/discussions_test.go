@@ -110,8 +110,8 @@ func TestThreadIndexTitle(t *testing.T) {
 		{"blank", " \n\t\n", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := threadIndexTitle(tc.body); got != tc.want {
-				t.Fatalf("threadIndexTitle(%q) = %q, want %q", tc.body, got, tc.want)
+			if got := ThreadIndexTitle(tc.body); got != tc.want {
+				t.Fatalf("ThreadIndexTitle(%q) = %q, want %q", tc.body, got, tc.want)
 			}
 		})
 	}

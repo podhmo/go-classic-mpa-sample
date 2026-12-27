@@ -1,4 +1,4 @@
-.PHONY: test test-storybook todo-gc storybook storybook-watch check-declscope
+.PHONY: test test-storybook todo-gc storybook storybook-watch storybook-library storybook-library-watch storybook-laravel storybook-laravel-watch check-declscope
 
 ## test: run all tests
 test:
@@ -26,6 +26,22 @@ storybook:
 ## storybook-watch: storybook + live reload (open pages refresh on file changes)
 storybook-watch:
 	cd cmd/storybook && go run . -http 127.0.0.1:6006 -watch ../../internal/web
+
+## storybook-library: serve classic and Laravel stories in one index on :6006
+storybook-library:
+	cd cmd/storybook && go run . -http 127.0.0.1:6006 -book classic=../../internal/web -book laravel=../../internal/laravelstory/stories -app-fallback classic
+
+## storybook-library-watch: unified storybook library + live reload
+storybook-library-watch:
+	cd cmd/storybook && go run . -http 127.0.0.1:6006 -watch -book classic=../../internal/web -book laravel=../../internal/laravelstory/stories -app-fallback classic
+
+## storybook-laravel: serve only the Laravel migration stories on :6007
+storybook-laravel:
+	cd cmd/storybook && go run . -http 127.0.0.1:6007 ../../internal/laravelstory/stories
+
+## storybook-laravel-watch: Laravel storybook + live reload
+storybook-laravel-watch:
+	cd cmd/storybook && go run . -http 127.0.0.1:6007 -watch ../../internal/laravelstory/stories
 
 ## todo-gc: move [x] entries from TODO.md to TODO-archive.md, one line per item
 todo-gc:

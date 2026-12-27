@@ -112,6 +112,9 @@ func loadStaticManifest() {
 // is flat, so matching embedded "./name.js" specifiers is enough for the
 // module graph this app serves.
 //
+// ModulePreloads exposes JS module preloads to the Laravel view layer.
+func ModulePreloads(entry string) []string { return modulePreloads(entry) }
+
 //declscope:shared
 func modulePreloads(entry string) []string {
 	staticBuildVersion()
@@ -135,6 +138,12 @@ func modulePreloads(entry string) []string {
 func staticBuildVersion() string {
 	staticManifest.once.Do(loadStaticManifest)
 	return staticManifest.version
+}
+
+// StaticURL returns the content-versioned embedded static asset URL for
+// renderers outside the legacy template set.
+func StaticURL(name string) string {
+	return staticURL(name)
 }
 
 //declscope:shared
@@ -405,6 +414,11 @@ var staticRoutes = []staticRoute{
 	// EventSource client that refetches fragments on pushed change hints
 	// (imported by page-detail.js).
 	{name: "live-updates.js"},
+	// Workspace/list EventSource clients used by the Laravel migration slices.
+	{name: "live-workspaces.js"},
+	{name: "live-list.js"},
+	{name: "live-issues.js"},
+	{name: "live-discussions.js"},
 	// Per-page-type module entries: the single <script type="module"> tag
 	// on the detail pages and the create/edit form pages.
 	{name: "page-detail.js"},
@@ -445,9 +459,6 @@ func New(deps Dependencies, workspaceStore WorkspaceStoreFactory, opts ...Option
 	h.registerLabelRoutes(mux)
 	h.registerDiscussionRoutes(mux)
 	h.registerEventRoutes(mux)
-	if h.repo != nil {
-		h.registerPullRoutes(mux)
-	}
 	// Canonical resource URLs live under /w/{slug}; the workspace-less
 	// /issues and /discussions paths stay as redirects at the bottom.
 	if cfg.apiHandler != nil {

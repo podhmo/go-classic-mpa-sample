@@ -124,6 +124,7 @@ type messages struct {
 	JSUpdated            string
 	JSCommentPosted      string
 	JSCommentPostFailed  string
+	JSVersionConflict    string
 	JSCopied             string
 	JSCopyFailed         string
 	JSBackTo             string // args: list name — "Back to issues"

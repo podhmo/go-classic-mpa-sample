@@ -20,14 +20,32 @@ export function runScopedTransition(scopeEl, updateDOM) {
     updateDOM();
     return Promise.resolve();
   }
-  const transition = scopeEl.startViewTransition(updateDOM);
+  let transition;
+  try {
+    transition = scopeEl.startViewTransition(updateDOM);
+  } catch (err) {
+    // A scope whose document/view is already being torn down (for example a
+    // storybook iframe reload) cannot start a transition. The DOM update is
+    // still the underlying state change, so run it without animation.
+    if (err instanceof DOMException && err.name === "InvalidStateError") {
+      updateDOM();
+      return Promise.resolve();
+    }
+    throw err;
+  }
   // A second submit reusing the same scope skips this transition and
   // rejects ready — swallow it so it doesn't surface as an error.
   transition.ready.catch(() => {});
   // Callers await this before post-swap work (scroll/highlight/toast):
   // the update callback runs ASYNC after the old state is captured, so
-  // without awaiting, code that follows reads the pre-swap DOM.
-  return transition.updateCallbackDone;
+  // without awaiting, code that follows reads the pre-swap DOM. A teardown
+  // race can reject updateCallbackDone with InvalidStateError even though
+  // the visual transition is only an enhancement; preserve real update
+  // errors while suppressing that expected abort noise.
+  return transition.updateCallbackDone.catch((err) => {
+    if (err instanceof DOMException && err.name === "InvalidStateError") return;
+    throw err;
+  });
 }
 
 // Smallest element containing every affected node: for an append that

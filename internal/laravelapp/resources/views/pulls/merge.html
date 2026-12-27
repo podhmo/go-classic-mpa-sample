@@ -1,3 +1,7 @@
+{{template "layout" .}}
+
+{{define "title"}}{{MergePull .PR.ID}}{{end}}
+
 {{define "content"}}
 <nav class="breadcrumb" aria-label="{{BreadcrumbAria}}">
   <ol>
@@ -38,6 +42,7 @@
   {{end}}
 
   <form method="post" action="/pulls/{{.PR.ID}}/merge">
+    {{csrfField}}
     <fieldset class="field">
       <legend>{{MergeMethodLegend}}</legend>
       <label class="label-option" for="m-merge">

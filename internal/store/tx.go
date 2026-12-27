@@ -24,3 +24,11 @@ func (s *Store) commitTx(ctx context.Context, tx *sql.Tx, changes ...events.Chan
 	}
 	return tx.Commit()
 }
+
+// workspaceCountsChange invalidates workspace list rows whose issue or
+// discussion count changed. It is deliberately separate from the resource
+// topic: list subscribers need one workspace-scoped hint, not knowledge of
+// the issue/discussion id.
+func workspaceCountsChange(wsID int64) events.Change {
+	return events.Change{Topic: events.WorkspacesTopic, Kind: events.KindEdit, Target: wsID}
+}

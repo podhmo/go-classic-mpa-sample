@@ -1,0 +1,20 @@
+{{template "layout" .}}
+
+{{define "title"}}{{.Heading}}{{end}}
+
+{{define "content"}}
+<div class="page-head">
+  <h1>{{.Heading}}</h1>
+</div>
+
+<div class="card">
+  <p>{{DeleteNounConfirm (noun "comment")}}</p>
+  <blockquote class="comment-delete-preview">{{.Preview}}</blockquote>
+  <p class="muted">{{DeleteNounWarn (noun "comment") ""}}</p>
+  <form method="post" action="{{.Action}}" class="form-actions">
+    {{csrfField}}
+    <a class="btn btn-quiet" href="{{.CancelURL}}">{{BtnCancel}}</a>
+    <button type="submit" class="btn btn-danger">{{BtnDeleteNoun (noun "comment")}}</button>
+  </form>
+</div>
+{{end}}

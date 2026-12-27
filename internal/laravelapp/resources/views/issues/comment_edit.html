@@ -1,0 +1,32 @@
+{{template "layout" .}}
+
+{{define "title"}}{{.Heading}}{{end}}
+
+{{define "head"}}
+{{range modulePreloads "page-form.js"}}<link rel="modulepreload" href="{{staticURL .}}">
+{{end}}
+<script type="module" src="{{staticURL "page-form.js"}}"></script>
+{{end}}
+
+{{define "content"}}
+<div class="page-head">
+  <h1>{{.Heading}}</h1>
+</div>
+
+<p class="form-note">{{FormNoteHTML}}</p>
+<form method="post" action="{{.Action}}" class="card issue-form comment-form" novalidate>
+  {{csrfField}}
+  {{if .Version}}<input type="hidden" name="version" value="{{old "version" .Version}}">{{end}}
+  {{$bodyErr := error "body"}}
+  <div class="field">
+    <label for="comment-body">{{FieldComment}} <span class="req" aria-hidden="true">*</span></label>
+    <textarea id="comment-body" name="body" rows="8" required data-error="comment-error" aria-keyshortcuts="Control+Enter Meta+Enter"{{if $bodyErr}} aria-invalid="true" aria-describedby="comment-error comment-hint" autofocus{{else}} aria-invalid="false" aria-describedby="comment-hint"{{end}}>{{old "body" .Body}}</textarea>
+    <p class="field-error{{if not $bodyErr}} field-error-pending{{end}}" id="comment-error">{{if $bodyErr}}{{$bodyErr}}{{else}}{{BodyRequired}}{{end}}</p>
+    <p class="field-hint" id="comment-hint">{{MarkdownHint}}</p>
+  </div>
+  <div class="form-actions">
+    <a class="btn btn-quiet" href="{{.CancelURL}}">{{BtnCancel}}</a>
+    <button type="submit" class="btn btn-primary">{{BtnSave}}</button>
+  </div>
+</form>
+{{end}}

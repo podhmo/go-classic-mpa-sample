@@ -1,3 +1,7 @@
+{{template "layout" .}}
+
+{{define "title"}}{{LayoutNavPulls}}{{end}}
+
 {{define "content"}}
 <div class="page-head">
   <h1>{{LayoutNavPulls}}</h1>
@@ -5,10 +9,10 @@
 </div>
 
 <nav class="tabs" aria-label="{{TabsStatusAria}}">
-  <a class="tab {{if eq .Filter.Status "open"}}tab-active{{end}}" href="/pulls?status=open{{if .Filter.Query}}&amp;q={{.Filter.Query}}{{end}}"{{if eq .Filter.Status "open"}} aria-current="page"{{end}}>{{TabOpen}}</a>
-  <a class="tab {{if eq .Filter.Status "closed"}}tab-active{{end}}" href="/pulls?status=closed{{if .Filter.Query}}&amp;q={{.Filter.Query}}{{end}}"{{if eq .Filter.Status "closed"}} aria-current="page"{{end}}>{{TabClosed}}</a>
-  <a class="tab {{if eq .Filter.Status "merged"}}tab-active{{end}}" href="/pulls?status=merged{{if .Filter.Query}}&amp;q={{.Filter.Query}}{{end}}"{{if eq .Filter.Status "merged"}} aria-current="page"{{end}}>{{TabMerged}}</a>
-  <a class="tab {{if eq .Filter.Status "all"}}tab-active{{end}}" href="/pulls?status=all{{if .Filter.Query}}&amp;q={{.Filter.Query}}{{end}}"{{if eq .Filter.Status "all"}} aria-current="page"{{end}}>{{TabAll}}</a>
+  <a class="tab {{if eq .Filter.Status "open"}}tab-active{{end}}" href="{{pullStatusURL .Filter "open"}}"{{if eq .Filter.Status "open"}} aria-current="page"{{end}}>{{TabOpen}}</a>
+  <a class="tab {{if eq .Filter.Status "closed"}}tab-active{{end}}" href="{{pullStatusURL .Filter "closed"}}"{{if eq .Filter.Status "closed"}} aria-current="page"{{end}}>{{TabClosed}}</a>
+  <a class="tab {{if eq .Filter.Status "merged"}}tab-active{{end}}" href="{{pullStatusURL .Filter "merged"}}"{{if eq .Filter.Status "merged"}} aria-current="page"{{end}}>{{TabMerged}}</a>
+  <a class="tab {{if eq .Filter.Status "all"}}tab-active{{end}}" href="{{pullStatusURL .Filter "all"}}"{{if eq .Filter.Status "all"}} aria-current="page"{{end}}>{{TabAll}}</a>
 </nav>
 
 <form method="get" action="/pulls" class="filter-bar" role="search" aria-label="{{PullsFilterAria}}">
@@ -34,12 +38,22 @@
 <p class="result-count">{{PullsCount .RangeStart .RangeEnd .Total}}</p>
 <ul class="issue-list" role="list">
   {{range .Pulls}}
-  {{template "record_row" dict "Row" . "Page" $}}
+  <li class="issue-row">
+    <div class="issue-row-main">
+      <a class="issue-title" href="/pulls/{{.ID}}">{{.Title}}</a>
+      <span class="issue-num">#{{.ID}}</span>
+    </div>
+    <div class="issue-row-meta">
+      <span class="badge badge-{{.Status}}">{{if eq .Status "open"}}{{StatusOpen}}{{else if eq .Status "merged"}}{{StatusMerged}}{{else}}{{StatusClosed}}{{end}}</span>
+      <span class="pr-refs"><code>{{shortRef .BaseRef}}</code> ← <code>{{shortRef .HeadRef}}</code></span>
+      <span class="issue-time">{{ByAuthorHTML (authorHTML .Author)}}</span>
+      <time class="issue-time" datetime="{{.CreatedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{OpenedAt (fmtTime .CreatedAt)}}</time>
+    </div>
+  </li>
   {{end}}
 </ul>
 
-{{template "pager" .Pager}}
-
+{{template "pull-pager" .Pager}}
 {{else}}
 <div class="empty-state">
   {{if .HasActiveFilter}}
@@ -53,10 +67,22 @@
 {{end}}
 {{end}}
 
-{{define "record_row_main"}}
-{{$row := .Row}}
-<a class="issue-title" href="/pulls/{{$row.ID}}">{{$row.Title}}</a>
-<span class="issue-num">#{{$row.ID}}</span>
+{{define "pull-pager"}}
+{{if gt .TotalPages 1}}
+<nav class="pagination" aria-label="{{PagerAria}}">
+  {{if gt .Page 1}}
+  <a class="btn" href="{{.PrevURL}}">{{PagerPrev}}</a>
+  {{else}}
+  <span class="btn btn-disabled" aria-disabled="true">{{PagerPrev}}</span>
+  {{end}}
+  <span class="page-info">{{PagerInfo .Page .TotalPages}}</span>
+  {{if lt .Page .TotalPages}}
+  <a class="btn" href="{{.NextURL}}">{{PagerNext}}</a>
+  {{else}}
+  <span class="btn btn-disabled" aria-disabled="true">{{PagerNext}}</span>
+  {{end}}
+</nav>
+{{end}}
 {{end}}
 
 {{define "record_row_meta"}}

@@ -1,3 +1,7 @@
+{{template "layout" .}}
+
+{{define "title"}}{{FilesChangedTitle (printf "#%d" .PR.ID)}}{{end}}
+
 {{define "head"}}
 {{range modulePreloads "page-detail.js"}}<link rel="modulepreload" href="{{staticURL .}}">
 {{end}}
@@ -35,7 +39,7 @@
 <section class="card diff-file" id="{{.Anchor}}">
   <header class="diff-file-head">
     <span class="badge badge-file-{{.StatusLetter}}">{{.Change.Status}}</span>
-    <h2>{{if .Change.OldPath}}{{.Change.OldPath}} → {{end}}{{.Change.NewPath}}</h2>
+    <h2>{{if ne .Change.OldPath .Change.NewPath}}{{.Change.OldPath}} → {{end}}{{.Change.NewPath}}</h2>
   </header>
 
   {{if .Binary}}
@@ -44,7 +48,7 @@
   {{if .Truncated}}<p class="muted diff-truncated" role="status">{{DiffTruncated}}</p>{{end}}
   <div class="diff-scroll">
   <table class="diff">
-    <caption class="visually-hidden">{{if .Change.OldPath}}{{.Change.OldPath}} → {{end}}{{.Change.NewPath}}</caption>
+    <caption class="visually-hidden">{{if ne .Change.OldPath .Change.NewPath}}{{.Change.OldPath}} → {{end}}{{.Change.NewPath}}</caption>
     <tbody>
       {{range .Lines}}
       <tr class="diff-line diff-{{.Kind}}"{{if .RowID}} id="{{.RowID}}"{{end}}>
@@ -56,6 +60,7 @@
         <td class="line-no"></td>
         <td>
           <form method="post" action="/pulls/{{$.PR.ID}}/comments" class="line-comment-form comment-form">
+            {{csrfField}}
             <input type="hidden" name="path" value="{{.CommentPath}}">
             <input type="hidden" name="line" value="{{.CommentLine}}">
             <input type="hidden" name="side" value="{{.CommentSide}}">

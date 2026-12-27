@@ -29,6 +29,16 @@ const (
 	// gap between "no such user" and "wrong password". A real rate limit
 	// is out of scope.
 	failedLoginDelay = 200 * time.Millisecond
+
+	// MaxAuthNameRunes caps the account name in both auth implementations.
+	MaxAuthNameRunes = maxNameRunes
+	// MinAuthPasswordRunes is the minimum password length in both auth implementations.
+	MinAuthPasswordRunes = minPasswordRunes
+	// MaxAuthPasswordRunes is the maximum password length in both auth implementations.
+	MaxAuthPasswordRunes = maxPasswordRunes
+	// FailedLoginDelay is exported for the Laravel auth slice so both
+	// implementations keep the same online brute-force slowdown.
+	FailedLoginDelay = failedLoginDelay
 )
 
 // authFormPage is the shared view model for the register and login forms.
@@ -62,6 +72,12 @@ func authURL(path, next string) string {
 	return path + "?next=" + url.QueryEscape(next)
 }
 
+// AuthURL carries the sanitized return target across the login/register
+// footer link for renderers outside the legacy template set.
+func AuthURL(path, next string) string {
+	return authURL(path, next)
+}
+
 // safeNext limits the post-login redirect to same-site paths; anything
 // else falls back to /issues. Backslashes are rejected because browsers
 // normalize "/\host" to "//host", which again resolves off-site.
@@ -74,29 +90,46 @@ func safeNext(raw string) string {
 	return "/issues"
 }
 
+// SafeNext limits post-auth redirects to same-site paths for renderers
+// outside package web.
+func SafeNext(raw string) string {
+	return safeNext(raw)
+}
+
 // setSessionCookie issues the session cookie. Secure is deliberately
 // absent — the app runs on plain-HTTP localhost (record it if TLS ever
 // lands); HttpOnly + SameSite=Lax are the meaningful attributes here.
-func setSessionCookie(w http.ResponseWriter, token string) {
-	http.SetCookie(w, &http.Cookie{
+// SessionCookie returns the legacy session cookie. Secure is deliberately
+// absent — the app runs on plain-HTTP localhost (record it if TLS ever
+// lands); HttpOnly + SameSite=Lax are the meaningful attributes here.
+func SessionCookie(token string) *http.Cookie {
+	return &http.Cookie{
 		Name:     sessionCookieName,
 		Value:    token,
 		Path:     "/",
 		HttpOnly: true,
 		SameSite: http.SameSiteLaxMode,
-	})
+	}
 }
 
-// clearSessionCookie expires the session cookie.
-func clearSessionCookie(w http.ResponseWriter) {
-	http.SetCookie(w, &http.Cookie{
+func setSessionCookie(w http.ResponseWriter, token string) {
+	http.SetCookie(w, SessionCookie(token))
+}
+
+// ExpiredSessionCookie expires the legacy session cookie.
+func ExpiredSessionCookie() *http.Cookie {
+	return &http.Cookie{
 		Name:     sessionCookieName,
 		Value:    "",
 		Path:     "/",
 		HttpOnly: true,
 		SameSite: http.SameSiteLaxMode,
 		MaxAge:   -1,
-	})
+	}
+}
+
+func clearSessionCookie(w http.ResponseWriter) {
+	http.SetCookie(w, ExpiredSessionCookie())
 }
 
 // registerForm renders GET /register; logged-in users are sent back.
@@ -281,6 +314,10 @@ const sessionCookieName = "session"
 // browser still drops the session.
 const sessionTTL = 30 * 24 * time.Hour
 
+// SessionTTL is the server-side session lifetime used by both the legacy
+// handler and the Laravel auth slice.
+const SessionTTL = sessionTTL
+
 // context keys are distinct empty-struct types per key: keys compare by
 // (type, value), so separate types can never collide the way a shared
 // iota-numbered type can.
@@ -293,6 +330,26 @@ type userContextKey struct{}
 func userFromContext(ctx context.Context) *store.User {
 	u, _ := ctx.Value(userContextKey{}).(*store.User)
 	return u
+}
+
+// ResolveSessionUser resolves the legacy session cookie on r to its user.
+// Missing, unknown, and expired sessions are anonymous; only unexpected store
+// failures are returned as errors.
+func ResolveSessionUser(ctx context.Context, st interface {
+	SessionUser(context.Context, string, time.Duration) (*store.User, error)
+}, r *http.Request) (*store.User, error) {
+	c, err := r.Cookie(sessionCookieName)
+	if err != nil {
+		return nil, nil
+	}
+	u, err := st.SessionUser(ctx, c.Value, SessionTTL)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return u, nil
 }
 
 // authorIDFromContext maps the logged-in user to the author_id recorded on

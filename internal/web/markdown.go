@@ -116,6 +116,12 @@ func renderMarkdown(s string) template.HTML {
 	return renderMarkdownForWorkspace(nil, s)
 }
 
+// RenderMarkdownForWorkspace renders markdown with issue-reference links
+// scoped to ws for renderers outside the legacy template set.
+func RenderMarkdownForWorkspace(ws *store.Workspace, s string) template.HTML {
+	return renderMarkdownForWorkspace(ws, s)
+}
+
 //declscope:shared
 func renderMarkdownForWorkspace(ws *store.Workspace, s string) template.HTML {
 	workspace := ""

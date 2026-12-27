@@ -65,16 +65,14 @@ var (
 	inlineMarkdownMarks       = strings.NewReplacer("**", "", "__", "", "~~", "", "`", "", "*", "", "~", "")
 )
 
-// threadIndexTitle derives a compact plain-text label for the thread
+// ThreadIndexTitle derives a compact plain-text label for the thread
 // index. A leading Markdown heading is preferred; otherwise the first
 // meaningful line acts as the label. Inline markers are removed only for
 // display — the body itself is never rewritten. This stays deliberately
 // small instead of walking goldmark's AST: discussions are interpreted by
 // minigo in the storybook, where goldmark's host-bound AST interfaces do
 // not cross that boundary (podhmo/minigo#1585).
-//
-//declscope:shared
-func threadIndexTitle(body string) string {
+func ThreadIndexTitle(body string) string {
 	inFence := false
 	fence := ""
 	for _, line := range strings.Split(body, "\n") {

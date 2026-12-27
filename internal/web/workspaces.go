@@ -63,6 +63,11 @@ func (h *handler) navWorkspace(r *http.Request) *store.Workspace {
 	if err != nil || len(wss) == 0 {
 		return nil
 	}
+	for _, ws := range wss {
+		if ws.Slug == store.DefaultWorkspaceSlug {
+			return ws
+		}
+	}
 	return wss[0]
 }
 

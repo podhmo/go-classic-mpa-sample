@@ -1,0 +1,35 @@
+{{template "layout" .}}
+
+{{define "title"}}{{AuthRegister}}{{end}}
+
+{{define "content"}}
+{{$nameErr := error "name"}}
+{{$passwordErr := error "password"}}
+<div class="page-head">
+  <h1>{{AuthRegisterHeading}}</h1>
+</div>
+
+<form method="post" action="{{authURL "/register" .Next}}" class="card auth-form" novalidate>
+  {{csrfField}}
+  <input type="hidden" name="next" value="{{.Next}}">
+
+  <div class="field">
+    <label for="f-name">{{AuthName}} <span class="req" aria-hidden="true">*</span></label>
+    <input type="text" id="f-name" name="name" value="{{old "name"}}" maxlength="100" required autocomplete="username" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="next"{{if $nameErr}} aria-invalid="true" aria-describedby="f-name-error" autofocus{{else}} aria-invalid="false"{{end}}>
+    <p class="field-error{{if not $nameErr}} field-error-pending{{end}}" id="f-name-error">{{if $nameErr}}{{$nameErr}}{{else}}{{NameRequired}}{{end}}</p>
+  </div>
+
+  <div class="field">
+    <label for="f-password">{{AuthPassword}} <span class="req" aria-hidden="true">*</span></label>
+    <input type="password" id="f-password" name="password" required minlength="8" maxlength="256" autocomplete="new-password" enterkeyhint="done" aria-describedby="{{if $passwordErr}}f-password-error {{end}}f-password-hint"{{if $passwordErr}} aria-invalid="true"{{if not $nameErr}} autofocus{{end}}{{else}} aria-invalid="false"{{end}}>
+    <p class="field-error{{if not $passwordErr}} field-error-pending{{end}}" id="f-password-error">{{if $passwordErr}}{{$passwordErr}}{{else}}{{PasswordRequired}}{{end}}</p>
+    <p class="field-hint" id="f-password-hint">{{AuthPasswordHint}}</p>
+  </div>
+
+  <div class="form-actions">
+    <button type="submit" class="btn btn-primary">{{AuthRegister}}</button>
+  </div>
+</form>
+
+<p class="auth-switch"><a href="{{authURL "/login" .Next}}">{{AuthOtherLogin}}</a></p>
+{{end}}

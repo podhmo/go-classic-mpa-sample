@@ -4,7 +4,10 @@ import (
 	"compress/gzip"
 	"encoding/json"
 	"io"
+	"io/fs"
 	"net/http"
+	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"sort"
@@ -343,6 +346,12 @@ func TestStaticCSS(t *testing.T) {
 		}
 		var classAttrs strings.Builder
 		classAttr := regexp.MustCompile(`(?s)class\s*=\s*"([^"]*)"`)
+		collectTemplate := func(body []byte) {
+			for _, match := range classAttr.FindAllStringSubmatch(string(body), -1) {
+				classAttrs.WriteString(match[1])
+				classAttrs.WriteByte('\n')
+			}
+		}
 		for _, entry := range entries {
 			if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".html") {
 				continue
@@ -351,10 +360,27 @@ func TestStaticCSS(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			for _, match := range classAttr.FindAllStringSubmatch(string(body), -1) {
-				classAttrs.WriteString(match[1])
-				classAttrs.WriteByte('\n')
+			collectTemplate(body)
+		}
+		// Pull diff/file pages are owned by the Laravel surface while app.css
+		// remains shared. Scan those templates too so the safelist follows the
+		// markup that actually generates the dynamic classes.
+		err = filepath.WalkDir("../laravelapp/resources/views", func(path string, entry fs.DirEntry, err error) error {
+			if err != nil {
+				return err
 			}
+			if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".html") {
+				return nil
+			}
+			body, err := os.ReadFile(path)
+			if err != nil {
+				return err
+			}
+			collectTemplate(body)
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
 		}
 
 		found := map[string]int{}
