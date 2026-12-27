@@ -13,7 +13,7 @@ var Issue = factory.New(func(fake *factory.Faker) models.Issue {
 		Body:   fake.Paragraph(),
 		Status: "open",
 	}
-}).For("workspace", Workspace).For("author", User)
+}).For(Workspace, "workspace").For(User, "author")
 
 // ClosedIssue makes the issue closed.
 func ClosedIssue(_ *factory.Faker, issue *models.Issue) {

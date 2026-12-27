@@ -96,7 +96,7 @@ func TestPullCommentFactoryCreatesPullRequestAndAuthorGraph(t *testing.T) {
 func TestWorkspaceScopedLabelFactoryAppliesStates(t *testing.T) {
 	ctx := openTestDatabase(t)
 
-	label, err := Label.For("workspace", Workspace).State(DiscussionLabel, ArchivedLabel).Create(ctx)
+	label, err := Label.For(Workspace, "workspace").State(DiscussionLabel, ArchivedLabel).Create(ctx)
 	if err != nil {
 		t.Fatalf("create label: %v", err)
 	}

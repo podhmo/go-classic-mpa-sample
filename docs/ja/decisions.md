@@ -2244,3 +2244,10 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 
 - PR #171のissue status mutationでは、browser formが生成するopaque `cause` tokenをhidden inputで受け、production write transaction内のdetail/list change rowsへnullable `changes.cause`として保存する。cross-process watcherはrowを読んでSSE JSONへそのまま返すので、browserは自分のechoだけをexact token一致で識別でき、時間window heuristicを使わない。tokenはactor identityやauthenticationではなく、同一browser tab内のannouncement dedup専用のcorrelation metadataである。
 - classic comparison storeとzatu/API callerには`cause`を要求しない。causeなしeventはexternal mutationとして扱い、issue status以外のmutation typeへも今回は広げない。同時可視な別windowはtokenを持たないexternal viewとしてannounceし、hidden tabはSSE切断後のforeground resyncでsilentに最新化する。将来actor/session attributionが必要になった場合は、このnonce列を認証済みidentityや監査metadataへ流用せず、別のserver-side attribution modelとして設計する。
+
+## go.laravel.com v0.7.0 の relationship API には named form を残す（2026-12-28）
+
+- v0.4.0 の upgrade guideに従い、relationship query callbackは `WithWhere` / `HasWhere`、model write helperはrelated modelをrelationship名より前へ置く形へ移した。factory `For` も同じ順序へ揃えた。`WhereHas` / `WithQuery` / 旧順序の `CreateRelated` / `Associate` / `WhereBelongsTo` は残さない。
+- このappはworkspace/category/labelのように同名・近接したrelationshipが多いので、inference可能な箇所でもrelationship名を省略しない。readerがSQL ownershipを追う成本より、rename時のpanic回避と検索性を優先する。
+- join rowへIDをattachするseedだけはmodel instanceではないので `model.Attach` のinferred formへ寄せず `model.AttachTo` を使う。`Sync` はv0.7.0でもrelationship名が先のままなので変えない。
+- v0.5.0以降のmailable/notification context、v0.6.0のtable pluralization/proxies/services、v0.7.0のdecimal/queue chainは現行sliceでは未使用だった。templateの `selected` はstring比較だけなのでboolean selectのbehavior changeの対象外。

@@ -20,7 +20,7 @@ func CreateAPIToken(ctx context.Context, userID int64) (string, error) {
 		return "", err
 	}
 	stored := &models.APIToken{ID: passwordauth.HashToken(token)}
-	if err := model.CreateRelated(ctx, &models.User{ID: userID}, "api_tokens", stored); err != nil {
+	if err := model.CreateRelated(ctx, &models.User{ID: userID}, stored, "api_tokens"); err != nil {
 		return "", err
 	}
 	return token, nil

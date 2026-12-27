@@ -33,7 +33,7 @@ func TestIssueListLaravelFiltersPaginationAndLiveWiring(t *testing.T) {
 	if err != nil {
 		t.Fatalf("default workspace: %v", err)
 	}
-	label := client.Create(factories.Label.For("workspace", ws), func(label *models.Label) {
+	label := client.Create(factories.Label.For(ws, "workspace"), func(label *models.Label) {
 		label.Name = "migration"
 		label.Color = "#123456"
 	})
@@ -137,7 +137,7 @@ func TestIssueDeleteUsesLaravelRoutes(t *testing.T) {
 	if err != nil {
 		t.Fatalf("default workspace: %v", err)
 	}
-	issue := client.Create(factories.Issue.For("workspace", ws), func(issue *models.Issue) {
+	issue := client.Create(factories.Issue.For(ws, "workspace"), func(issue *models.Issue) {
 		issue.Title = "delete me"
 		issue.Body = "body"
 	})
@@ -223,11 +223,11 @@ func TestIssueCreateUsesLaravelRoutesAndAuthenticatedAuthor(t *testing.T) {
 	if err != nil {
 		t.Fatalf("default workspace: %v", err)
 	}
-	labelA := client.Create(factories.Label.For("workspace", ws), func(label *models.Label) {
+	labelA := client.Create(factories.Label.For(ws, "workspace"), func(label *models.Label) {
 		label.Name = "create-issue-a"
 		label.Color = "#123456"
 	})
-	labelB := client.Create(factories.Label.For("workspace", ws), func(label *models.Label) {
+	labelB := client.Create(factories.Label.For(ws, "workspace"), func(label *models.Label) {
 		label.Name = "create-issue-b"
 		label.Color = "#654321"
 	})
@@ -317,7 +317,7 @@ func TestIssueCreatePartialPostUses422FormAndRedirectFragment(t *testing.T) {
 	if err != nil {
 		t.Fatalf("default workspace: %v", err)
 	}
-	label := client.Create(factories.Label.For("workspace", ws), func(label *models.Label) {
+	label := client.Create(factories.Label.For(ws, "workspace"), func(label *models.Label) {
 		label.Name = "partial-create-issue"
 		label.Color = "#123456"
 	})
@@ -371,7 +371,7 @@ func TestIssueEditUsesLaravelRoutes(t *testing.T) {
 	if err != nil {
 		t.Fatalf("default workspace: %v", err)
 	}
-	label := client.Create(factories.Label.For("workspace", ws), func(label *models.Label) {
+	label := client.Create(factories.Label.For(ws, "workspace"), func(label *models.Label) {
 		label.Name = "edit-issue-label"
 		label.Color = "#123456"
 	})
@@ -421,11 +421,11 @@ func TestIssueEditRetainsArchivedLabelLinks(t *testing.T) {
 	if err != nil {
 		t.Fatalf("default workspace: %v", err)
 	}
-	activeLabel := client.Create(factories.Label.For("workspace", ws), func(label *models.Label) {
+	activeLabel := client.Create(factories.Label.For(ws, "workspace"), func(label *models.Label) {
 		label.Name = "retained-active-label"
 		label.Color = "#123456"
 	})
-	archivedLabel := client.Create(factories.Label.For("workspace", ws), func(label *models.Label) {
+	archivedLabel := client.Create(factories.Label.For(ws, "workspace"), func(label *models.Label) {
 		label.Name = "retained-archived-label"
 		label.Color = "#654321"
 	})
@@ -458,7 +458,7 @@ func TestIssueEditValidationRedirectsBackWithOldInput(t *testing.T) {
 	if err != nil {
 		t.Fatalf("default workspace: %v", err)
 	}
-	issue := client.Create(factories.Issue.For("workspace", ws), func(issue *models.Issue) {
+	issue := client.Create(factories.Issue.For(ws, "workspace"), func(issue *models.Issue) {
 		issue.Title = "validation target"
 		issue.Body = "before"
 	})
@@ -482,7 +482,7 @@ func TestIssueEditRejectsStaleVersion(t *testing.T) {
 	if err != nil {
 		t.Fatalf("default workspace: %v", err)
 	}
-	issue := client.Create(factories.Issue.For("workspace", ws), func(issue *models.Issue) {
+	issue := client.Create(factories.Issue.For(ws, "workspace"), func(issue *models.Issue) {
 		issue.Title = "validation target"
 		issue.Body = "before"
 	})
@@ -513,11 +513,11 @@ func TestIssueEditPartialPostUses422FormAndRedirectFragment(t *testing.T) {
 	if err != nil {
 		t.Fatalf("default workspace: %v", err)
 	}
-	label := client.Create(factories.Label.For("workspace", ws), func(label *models.Label) {
+	label := client.Create(factories.Label.For(ws, "workspace"), func(label *models.Label) {
 		label.Name = "partial-issue"
 		label.Color = "#123456"
 	})
-	issue := client.Create(factories.Issue.For("workspace", ws), func(issue *models.Issue) {
+	issue := client.Create(factories.Issue.For(ws, "workspace"), func(issue *models.Issue) {
 		issue.Title = "partial target"
 		issue.Body = "before"
 	})
@@ -570,7 +570,7 @@ func TestIssueDetailUsesLaravelRouteAndRendersSharedContract(t *testing.T) {
 	if err != nil {
 		t.Fatalf("default workspace: %v", err)
 	}
-	label := client.Create(factories.Label.For("workspace", ws), func(label *models.Label) {
+	label := client.Create(factories.Label.For(ws, "workspace"), func(label *models.Label) {
 		label.Name = "detail-label"
 		label.Color = "#2468ce"
 	})
@@ -621,7 +621,7 @@ func TestIssueStatusUsesLaravelRouteWithCSRFAndPartialArticle(t *testing.T) {
 	if err != nil {
 		t.Fatalf("default workspace: %v", err)
 	}
-	issue := client.Create(factories.Issue.For("workspace", ws), func(issue *models.Issue) {
+	issue := client.Create(factories.Issue.For(ws, "workspace"), func(issue *models.Issue) {
 		issue.Title = "toggle me"
 		issue.Body = "status **body**"
 	})
@@ -701,7 +701,7 @@ func TestIssueCommentCreateUsesLaravelRouteAndAuthenticatedAuthor(t *testing.T) 
 	if err != nil {
 		t.Fatalf("default workspace: %v", err)
 	}
-	issue := client.Create(factories.Issue.For("workspace", ws), func(issue *models.Issue) {
+	issue := client.Create(factories.Issue.For(ws, "workspace"), func(issue *models.Issue) {
 		issue.Title = "comment target"
 		issue.Body = "body"
 	})
@@ -766,7 +766,7 @@ func TestIssueCommentPartialPostUsesAppendAndValidationFragments(t *testing.T) {
 	if err != nil {
 		t.Fatalf("default workspace: %v", err)
 	}
-	issue := client.Create(factories.Issue.For("workspace", ws), func(issue *models.Issue) {
+	issue := client.Create(factories.Issue.For(ws, "workspace"), func(issue *models.Issue) {
 		issue.Title = "partial comment target"
 		issue.Body = "body"
 	})
@@ -815,7 +815,7 @@ func TestIssueDetailFragmentsUseLaravelRenderers(t *testing.T) {
 	if err != nil {
 		t.Fatalf("default workspace: %v", err)
 	}
-	issue := client.Create(factories.Issue.For("workspace", ws), func(issue *models.Issue) {
+	issue := client.Create(factories.Issue.For(ws, "workspace"), func(issue *models.Issue) {
 		issue.Title = "fragment target"
 		issue.Body = "fragment **body**"
 	})
@@ -856,7 +856,7 @@ func TestIssueCommentValidationRedirectsBackWithOldInput(t *testing.T) {
 	if err != nil {
 		t.Fatalf("default workspace: %v", err)
 	}
-	issue := client.Create(factories.Issue.For("workspace", ws), func(issue *models.Issue) {
+	issue := client.Create(factories.Issue.For(ws, "workspace"), func(issue *models.Issue) {
 		issue.Title = "comment validation target"
 		issue.Body = "body"
 	})
@@ -879,7 +879,7 @@ func TestIssueCommentEditUsesLaravelRouteWithValidationConflictAndDraftCleanup(t
 	if err != nil {
 		t.Fatalf("default workspace: %v", err)
 	}
-	issue := client.Create(factories.Issue.For("workspace", ws), func(issue *models.Issue) {
+	issue := client.Create(factories.Issue.For(ws, "workspace"), func(issue *models.Issue) {
 		issue.Title = "comment edit target"
 		issue.Body = "body"
 	})
@@ -934,7 +934,7 @@ func TestIssueCommentDeleteUsesLaravelRouteAndRecordsRemoveHint(t *testing.T) {
 	if err != nil {
 		t.Fatalf("default workspace: %v", err)
 	}
-	issue := client.Create(factories.Issue.For("workspace", ws), func(issue *models.Issue) {
+	issue := client.Create(factories.Issue.For(ws, "workspace"), func(issue *models.Issue) {
 		issue.Title = "comment delete target"
 		issue.Body = "body"
 	})
@@ -972,7 +972,7 @@ func TestIssueCommentHideUnhideUseLaravelCSRFAndPartialFragments(t *testing.T) {
 	if err != nil {
 		t.Fatalf("default workspace: %v", err)
 	}
-	issue := client.Create(factories.Issue.For("workspace", ws), func(issue *models.Issue) {
+	issue := client.Create(factories.Issue.For(ws, "workspace"), func(issue *models.Issue) {
 		issue.Title = "moderation target"
 		issue.Body = "body"
 	})
@@ -1044,7 +1044,7 @@ func TestIssueMarkdownUsesLaravelRoute(t *testing.T) {
 	if err != nil {
 		t.Fatalf("default workspace: %v", err)
 	}
-	issue := client.Create(factories.Issue.For("workspace", ws), func(issue *models.Issue) {
+	issue := client.Create(factories.Issue.For(ws, "workspace"), func(issue *models.Issue) {
 		issue.Title = "markdown target"
 		issue.Body = "issue **body**"
 	})

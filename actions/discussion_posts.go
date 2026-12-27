@@ -24,7 +24,7 @@ func CreateDiscussionThread(ctx context.Context, discussionID int64, body string
 			return nil, err
 		}
 		thread := &models.DiscussionThread{Body: body, AuthorID: nullableID(authorID)}
-		if err := model.CreateRelated(ctx, &discussion, "threads", thread); err != nil {
+		if err := model.CreateRelated(ctx, &discussion, thread, "threads"); err != nil {
 			return nil, err
 		}
 		if err := model.Update(ctx, &discussion, db.Values{"updated_at": thread.CreatedAt}); err != nil {
@@ -58,7 +58,7 @@ func CreateDiscussionReply(ctx context.Context, discussionID, threadID int64, bo
 		}
 
 		reply := &models.DiscussionComment{Body: body, AuthorID: nullableID(authorID)}
-		if err := model.CreateRelated(ctx, &thread, "comments", reply); err != nil {
+		if err := model.CreateRelated(ctx, &thread, reply, "comments"); err != nil {
 			return nil, err
 		}
 		if err := model.Update(ctx, &discussion, db.Values{"updated_at": reply.CreatedAt}); err != nil {
