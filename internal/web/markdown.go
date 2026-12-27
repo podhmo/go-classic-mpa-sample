@@ -5,14 +5,17 @@ import (
 	"container/list"
 	"crypto/sha256"
 	"html/template"
+	"io"
 	"log"
 	"regexp"
 	"sync"
 
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	"github.com/yuin/goldmark-alert"
+	"github.com/yuin/goldmark/v2/ast"
 	"github.com/yuin/goldmark/v2/extension"
 	"github.com/yuin/goldmark/v2/parser"
+	gmrenderer "github.com/yuin/goldmark/v2/renderer"
 	"github.com/yuin/goldmark/v2/renderer/html"
 )
 
@@ -92,8 +95,40 @@ var (
 	mdRenderer = html.New(
 		html.WithExtensions(extension.NewGFMHTMLRenderer(), alert.NewHTMLRenderer()),
 		html.WithHardWraps(),
+		html.WithNodeRenderer(ast.KindCodeBlock, html.NodeRendererFunc(renderCodeBlock)),
 	)
 )
+
+// renderCodeBlock keeps goldmark's pre/code output, adding figure/figcaption
+// only around fenced blocks with a non-empty language name.
+func renderCodeBlock(w io.Writer, source []byte, node ast.Node, entering bool, rc gmrenderer.Context) (ast.WalkStatus, error) {
+	n := node.(*ast.CodeBlock)
+	language, hasLanguage := n.Language(source)
+	wrap := n.CodeBlockKind == ast.CodeBlockKindFenced && hasLanguage && language != ""
+	tw := html.ContextTextWriter(rc)
+	if entering {
+		if wrap {
+			_, _ = io.WriteString(w, `<figure class="code-block"><figcaption>`)
+			_, _ = tw.WriteString(language)
+			_, _ = io.WriteString(w, "</figcaption>")
+		}
+		_, _ = io.WriteString(w, "<pre><code")
+		if hasLanguage {
+			_, _ = io.WriteString(w, ` class="language-`)
+			_, _ = tw.WriteString(language)
+			_, _ = io.WriteString(w, `"`)
+		}
+		_, _ = io.WriteString(w, ">")
+		_, _ = n.Value.WriteTo(tw, source)
+	} else {
+		_, _ = io.WriteString(w, "</code></pre>")
+		if wrap {
+			_, _ = io.WriteString(w, "</figure>")
+		}
+		_, _ = io.WriteString(w, "\n")
+	}
+	return ast.WalkContinue, nil
+}
 
 // markdownCacheKeyForWorkspace scopes the display cache key because issue
 // reference expansion depends on the workspace.
