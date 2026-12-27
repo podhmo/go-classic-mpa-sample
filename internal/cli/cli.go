@@ -205,7 +205,7 @@ func newBackendSet(be backendUnion) backendSet {
 // open keeps every write path uniform; the user row is created at most once
 // per shared database.
 //
-//declscope:shared
+//declscope:shared(test)
 func localBackendSet(ctx context.Context, st *store.Store, ws, as string) (backendSet, error) {
 	scoped, err := st.In(ctx, ws)
 	if err != nil {
@@ -328,7 +328,7 @@ type Options struct {
 
 // Exit codes returned by Run.
 //
-//declscope:shared
+//declscope:shared(test)
 const (
 	exitOK    = 0
 	exitError = 1

@@ -226,7 +226,7 @@ var migrations = []func(ctx context.Context, tx *sql.Tx) error{
 
 // schemaVersion is the user_version a fully migrated database reports.
 //
-//declscope:shared
+//declscope:shared(test)
 var schemaVersion = len(migrations)
 
 func migrateV1(ctx context.Context, tx *sql.Tx) error {
@@ -262,7 +262,7 @@ func migrateV2(ctx context.Context, tx *sql.Tx) error {
 // version and can be retried on the next Open. A database newer than
 // schemaVersion is rejected rather than silently downgraded.
 //
-//declscope:shared
+//declscope:shared(test)
 func migrate(ctx context.Context, db *sql.DB) error {
 	var version int
 	if err := db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
