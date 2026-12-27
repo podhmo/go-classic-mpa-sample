@@ -223,6 +223,7 @@ async function postPartial(form) {
     const nodes = parseFragment(await res.text()).filter(
       (n) => n.nodeType === Node.ELEMENT_NODE,
     );
+    if (res.status === 409) failureMessage = t("version_conflict");
     if (res.status === 422 || res.status === 409) {
       // Validation failed: the server re-rendered just this form with the
       // error marked. Swap it in and move focus to the flagged field —
@@ -238,7 +239,6 @@ async function postPartial(form) {
       });
       return;
     }
-    if (res.status === 409) failureMessage = t("version_conflict");
     const redirectURL = partialRedirectURL(nodes);
     if (redirectURL) {
       // The post succeeded, so the input is no longer unsent work. Tell
