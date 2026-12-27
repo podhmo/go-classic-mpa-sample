@@ -16,6 +16,7 @@
 
 | # | 重要度 | 状態 | 概要 | 詳細 |
 |---|--------|------|------|------|
+| 55 | minor | 修正済 | サーバ正規化で初期値へ戻ったformに不要な離脱警告が出る | validation swapでdirty bitを無条件に引き継ぐと、空白だけのlabel名がサーバ側でtrimされ初期値の空へ戻ったformまでdirty扱いになりbeforeunloadが出ていた。対応: swap後のdirty状態はコピーせず、引き継いだbaselineとreplacement controlの値を比較して再計算する。echoされたrejected inputは従来どおりdirty |
 | 54 | minor | 修正済 | validation errorで差し替えられたformの未保存入力がclean扱いになる | partial validation responseは rejected input を value へ入れて再描画するため、leave-guardが新formのattach時にそれをbaselineへすると、duplicate PR create後に遷移してもbeforeunloadが出ずtitle/branch入力を失っていた。対応: swap前formのbaselineをname/type一致するreplacement controlへ引き継ぎ、dirty bitも保持する。初期値へ完全に戻した場合は従来どおりclean |
 | 53 | minor | 修正済 | duplicate PR create の partial 409 が reload 案内になる | `partial-submit.js` は form fragment の inline validation 扱いを 422 だけに限定していたため、duplicate open pair の 409 では server が再描画した form を捨て、branch を直すべきユーザーへ version conflict/reload 系の failure note を出していた。対応: 409 でも返却 fragment が formなら 422 と同じく置き換え、styled error page の version conflict は従来どおり failure note に残す |
 | 50 | minor | 修正済 | PR create の validation 再表示で head branch が二重選択される | Laravel `selected` は flashed old input を優先する一方、template は `.Input.HeadRef` が空なら current branch fallback へも `selected` を付けていた。no-JS の redirect-back 後は model input が空なので、browser から送られた full ref と current branch の両方が選ばれ、後ろにある option が実効値になっていた。対応: fallback は old input が無い初期表示だけに限定し、full ref 投稿の回帰テストを追加 |
