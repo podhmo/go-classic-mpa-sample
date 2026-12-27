@@ -12,7 +12,8 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
 
 ## To Be Implemented
 
-- [-] **go.laravel.com v0.7.0 upgrade**: PR #158 の Laravel browser slice を current main へ再適用したうえで、`go.laravel.com` を v0.3.0 から最新 v0.7.0 へ上げ、version-matched upgrade guide の必須変更を適用する。nested module `cmd/storybook` の依存整理と実サーバー確認も残っている。
+- [x] **go.laravel.com v0.7.0 upgrade**: PR #158 の Laravel browser slice を current main へ再適用したうえで、`go.laravel.com` を v0.3.0 から最新 v0.7.0 へ上げ、version-matched upgrade guide の必須変更を適用する。nested module `cmd/storybook` の依存整理と実サーバー確認も含める。
+- [ ] **Laravel app package の declscope 境界整理**: `internal/laravelapp` は strangler 用の flat package のままで、route composition・resource handler・test helper が production/test boundary を跨いでいる。PR #166 の構成再編に合わせて legacy web/api/cli と同じ route registration / shared seam の形へ整理し、`make check-declscope` を通す。
 - [x] **discussion スレッド TOC**: discussion 詳細の本文前に server-rendered なスレッド索引を置き、既存の `#thread-N` アンカーへの導線を作る。partial/live update でも件数・返信数が追従するようにする。対象は [issue #216](https://github.com/podhmo/go-classic-mpa-sample/issues/216)。
 - [x] **投稿者の動物アイコン**: ユーザー作成時に動物の絵文字を衝突少なめで割り当てて永続化し、HTML/Markdown/CLI で同じ識別子を表示する。対象は [issue #210](https://github.com/podhmo/go-classic-mpa-sample/issues/210)。
 - [x] **ローカルモードの author 表示名指定**: `zatu` local mode に `--as` / `ZATUDAN_AS` を追加し、共有 DB への issue/discussion/comment/PR 書き込みを anonymous ではなく表示名つきで記録する。作成経路は `users.created_via` に記録する。対象は [issue #208](https://github.com/podhmo/go-classic-mpa-sample/issues/208)。
