@@ -101,12 +101,6 @@ func messageFuncs(funcs template.FuncMap, lang string) {
 	funcs["labelScope"] = func(wsID int64) string { return labelScopeFor(lang, wsID) }
 }
 
-// MessageFuncs registers the locale-bound message template funcs for
-// another renderer in this module.
-func MessageFuncs(funcs template.FuncMap, lang string) {
-	messageFuncs(funcs, lang)
-}
-
 // DynamicMessageFuncs registers message template funcs that resolve lang
 // every time they are called. Laravel invokes ViewFuncs once with an empty
 // startup context, so its per-request language cannot be captured when the

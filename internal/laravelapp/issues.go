@@ -110,7 +110,9 @@ func (f *issueCommentEditInput) Rules() validation.Rules {
 
 type issueCommentPage struct {
 	workspacePage
-	Issue   *store.Issue
+	//declscope:ignore overexported // issues/comment_form.html reads it
+	Issue *store.Issue
+	//declscope:ignore overexported // issues/comment_form.html reads it
 	Comment *store.Comment
 }
 

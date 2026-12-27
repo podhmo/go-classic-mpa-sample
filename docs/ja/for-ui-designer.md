@@ -52,7 +52,7 @@ storybook プロセスを立てたまま、以下の編集は **再起動不要*
 | `internal/web/static/*`（app.css 等） | リロードのみ（`/static/` 配信） |
 | その他の `internal/web/*.go`（renderer・view-model） | リロードのみ |
 | `internal/laravelapp/resources/views/*.html` | リロードのみ（library/個別 lane の両方。storybook 用に disk から読む） |
-| `internal/laravelapp/story_pages.go` | リロードのみ |
+| `internal/laravelstory/stories/story_pages.go` | リロードのみ |
 
 Laravel 側でも **view/story の UI-only 変更は restart 不要**。ただし
 `internal/laravelapp/*.go` や `internal/laravelstory` の compiled host 実装を
