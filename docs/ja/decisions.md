@@ -2252,3 +2252,11 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 - **story 自体は `internal/laravelapp` から `internal/laravelstory/stories` へ分離する**: story は minigo で解釈する薄い print/replay layer に留め、fixture store と Laravel app 構築は従来どおり compiled host boundary (`internal/laravelstory`) に置く。`laravelapp -> laravelstory -> laravelapp` の import cycle が story tag 付き build で成立しないため、story package を独立させる。
 - **library lane の名前や URL は変えない**: `make storybook-library(-watch)` の `laravel` lane、story 名、`renderLaravel*` group は維持し、book directory だけを `internal/laravelstory/stories` に向ける。個別 lane (:6007) も同じ directory を使う。
 - **route handler の exportedness / package 分割はこの PR では解かない**: 現状の `internal/laravelapp` は strangler 用の flat package で、declscope の ownership 観点では route composition・resource handler・test helper の境界が大きく残っている。これは PR #166 の Laravel らしい構成再編で扱い、ここでは story import cycle と minigo v0.1.0 の group 記法追随に限定する。
+
+## v0.4-v0.7 の新機能への書き換えは適用対象が無いと判断した（2026-12-28）
+
+- **v0.5.0 localization は user-visible surface が無いので採用しない**: form validation は全て legacy 文言の `.Message(uimessages...)` カスタム済みで、カスタムの無い flow（pull/issue status・merge method・discussion answer・label archive 等）は `InputError` を捨てて legacy error page (`apperror.Failure`) を描く設計。framework default の validation message が browser に届く経路が存在しないため、`lang/ja.json` を整備しても描画されない dead surface になる。`lang:publish` + `Translations` + `lang.WithLocale` の配線を試作した上で code level で確認し、revert した。
+- **v0.4.0 の ORM/query idiom は rearchitecture 時点で採用済み**: `WhereEq` / `When` / `Scope` / `Related().FromRoute` / `Paginate` は handlers/actions/support に既出で、rewrite の対象が残っていない。`model.FromRoute` の type inference は workspace が slug ルーティング（key ではない）なので適用外で、custom `workspace.FromRoute` を残す。title/body 検索の `instr(lower(...))` は SQLite の ASCII-only lower 互換を legacy parity として意図的に保持しているので `WhereContains` へ変えない。
+- **v0.6.0 の auth 機能（RequirePassword / AttemptThrottled / 2FA / personal access tokens）は legacy store が auth を所有する実験判断と衝突するので対象外**。v0.7.0 は AI/queues/MySQL/vite CDN 中心で現行 slice には該当なし。
+- **v0.4.0 の test helper（`client.GetRoute` / `client.Find` / `client.Refresh` / `AssertSeeText`）は機械的な大差分に対して可読性程度の利益しかないので行わない**。必要になった個所から部分的に使えばよい。
+- この判断は v0.4-v0.7 時点のもの。framework の新機能で zatudan の user-visible surface に届くものが出たら個別に再評価する。
