@@ -20,6 +20,7 @@
 {{end}}
 
 {{define "pull-form"}}
+{{$oldHead := old "head"}}
 {{$titleErr := error "title"}}
 {{$bodyErr := error "body"}}
 {{$refsErr := error "refs"}}
@@ -46,7 +47,7 @@
     <label for="f-head">{{HeadBranch}} <span class="req" aria-hidden="true">*</span></label>
     <select id="f-head" name="head" required data-error="f-refs-error"{{if $refsErr}} aria-invalid="true" aria-describedby="f-refs-error" autofocus{{else}} aria-invalid="false"{{end}}>
       {{range .Refs}}
-      <option value="{{.Name}}"{{if or (selected "head" .Name $.Input.HeadRef) (and (not $.Input.HeadRef) (eq .Name $.Current))}} selected{{end}}>{{.Short}}</option>
+      <option value="{{.Name}}"{{if or (selected "head" .Name $.Input.HeadRef) (and (not $.Input.HeadRef) (not $oldHead) (eq .Name $.Current))}} selected{{end}}>{{.Short}}</option>
       {{end}}
     </select>
     <p class="field-error{{if not $refsErr}} field-error-pending{{end}}" id="f-refs-error">{{if $refsErr}}{{$refsErr}}{{else}}{{ErrRefsInvalid}}{{end}}</p>

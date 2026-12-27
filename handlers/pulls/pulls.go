@@ -266,9 +266,13 @@ func createFormInvalid(r *lweb.Request, invalid *lweb.InputError, form pullInput
 }
 
 func createRefsInvalid(r *lweb.Request, form pullInput) *lweb.Response {
-	invalid := partial.InputError("refs", uimessages.MessageText(form.lang, "ErrRefsInvalid"))
+	return createRefsError(r, form, uimessages.MessageText(form.lang, "ErrRefsInvalid"), http.StatusUnprocessableEntity)
+}
+
+func createRefsError(r *lweb.Request, form pullInput, message string, status int) *lweb.Response {
+	invalid := partial.InputError("refs", message)
 	if res := createFormInvalid(r, invalid, form); res != nil {
-		return res
+		return res.WithStatus(status)
 	}
 	createURL, err := routepath.Path(r, "pulls.create")
 	if err != nil {
@@ -322,6 +326,12 @@ func Store(r *lweb.Request) *lweb.Response {
 		return repo.PinHead(ctx, prID, headSHA)
 	})
 	if err != nil {
+		if errors.Is(err, actions.ErrSameRef) {
+			return createRefsError(r, form, uimessages.MessageText(form.lang, "ErrSameRefM"), http.StatusUnprocessableEntity)
+		}
+		if errors.Is(err, actions.ErrDuplicatePR) {
+			return createRefsError(r, form, uimessages.MessageText(form.lang, "ErrDupPRM"), http.StatusConflict)
+		}
 		if id == 0 || !errors.Is(err, actions.ErrPinFailed) {
 			return pullerror.Error(err)
 		}

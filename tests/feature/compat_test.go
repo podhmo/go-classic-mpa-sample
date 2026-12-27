@@ -3,6 +3,7 @@ package feature_test
 import (
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -67,6 +68,42 @@ func TestLegacyCompatibilityPostRedirectKeepsMethodWithoutParsingBody(t *testing
 	}
 	if got, want := res.Header.Get("Location"), "/w/default/issues"; got != want {
 		t.Errorf("POST /issues Location = %q, want %q", got, want)
+	}
+}
+
+func TestLegacyCompatibilityLangPostPersistsLocaleBeforeForwarding(t *testing.T) {
+	srv, _ := newExperimentServer(t)
+	defer srv.Close()
+	client := experimentClient(t)
+
+	res, err := client.PostForm(srv.URL+"/issues?lang=ja", url.Values{"title": {"language switch"}})
+	if err != nil {
+		t.Fatalf("POST /issues?lang=ja: %v", err)
+	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("POST /issues?lang=ja status = %d, want 303", res.StatusCode)
+	}
+	if got, want := res.Header.Get("Location"), "/issues"; got != want {
+		t.Errorf("lang POST Location = %q, want %q", got, want)
+	}
+	var langCookie *http.Cookie
+	for _, c := range res.Cookies() {
+		if c.Name == "lang" {
+			langCookie = c
+		}
+	}
+	if langCookie == nil || langCookie.Value != "ja" {
+		t.Fatalf("lang cookie = %+v, want ja", langCookie)
+	}
+
+	res, err = client.Get(srv.URL + "/issues")
+	if err != nil {
+		t.Fatalf("GET /issues after lang switch: %v", err)
+	}
+	res.Body.Close()
+	if got, want := res.Header.Get("Location"), "/w/default/issues"; got != want {
+		t.Errorf("forwarded Location = %q, want %q", got, want)
 	}
 }
 

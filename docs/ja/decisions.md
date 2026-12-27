@@ -1030,8 +1030,8 @@ go-spa-sample#23 で修正された SPA 側の comment mutation regression を M
 
 ## Laravel workspace slice の storybook / partial / SSE 境界（2026-12-05）
 
-- Laravel view の storybook は `internal/laravelapp/story_pages.go` に置き、framework 起動と fixture は compiled host boundary (`internal/laravelstory`) へ寄せる。Laravel の依存が低レイヤ syscall へ到達するため、strangler 期間は minigo に framework 全体を解釈させない。
-- storybook は当面 `internal/web` (:6006) と `internal/laravelapp` (:6007) の 2 lane。統合 index は upstream の multi-book 対応か依存方向整理が要る。
+- Laravel view の storybook は `internal/laravelstory/stories/story_pages.go` に置き、framework 起動と fixture は compiled host boundary (`internal/laravelstory`) へ寄せる。Laravel の依存が低レイヤ syscall へ到達するため、strangler 期間は minigo に framework 全体を解釈させない。
+- storybook は当面 `internal/web` (:6006) と `internal/laravelstory/stories` (:6007) の 2 lane。統合 index は upstream の multi-book 対応か依存方向整理が要る。
 - workspace の live update は POST partial ではなく、Laravel `Response.Fragment` の GET endpoint + `web.StreamEvents` の invalidation hint に切り分ける。form-driven `X-Partial` POST は validation contract を含めて別途設計する。
 
 ## Laravel auth slice は login/logout/register の browser routeだけを移す（2026-12-05）
@@ -2251,3 +2251,22 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 - このappはworkspace/category/labelのように同名・近接したrelationshipが多いので、inference可能な箇所でもrelationship名を省略しない。readerがSQL ownershipを追う成本より、rename時のpanic回避と検索性を優先する。
 - join rowへIDをattachするseedだけはmodel instanceではないので `model.Attach` のinferred formへ寄せず `model.AttachTo` を使う。`Sync` はv0.7.0でもrelationship名が先のままなので変えない。
 - v0.5.0以降のmailable/notification context、v0.6.0のtable pluralization/proxies/services、v0.7.0のdecimal/queue chainは現行sliceでは未使用だった。templateの `selected` はstring比較だけなのでboolean selectのbehavior changeの対象外。
+
+## go.laravel.com v0.7.0 へ上げても application code は変えない（2026-12-28、PR #158 追従）
+
+- **v0.4.0–v0.7.0 の upgrade guide を古い順に確認し、対象 API がないことを検索で確かめる**: ORM relationship rename、mail/notification context、`Input.Mismatches(ctx)`、pluralization/route parameter、`Middleware.Proxies`、optional method signature、`numeric.Decimal`、queue chain `Catch` はいずれも現行の zatudan Laravel slice では使っていない。`selected` は category/ref の string 比較だけなので boolean select の behavioral change にも該当しない。
+- **今回の upgrade diff は root と nested module の dependency version に限定する**: beta 期間の framework で破壊的変更があっても、利用面に触れない限り機械的な wrapper や予防的 rewrite は入れない。`cmd/storybook` は nested module なので root だけでなく `cmd/storybook` 側も `go get` / `go mod tidy` / `make test-storybook` で揃える。
+- **汎用手順の `go run . route:list` はこのリポジトリでは使わない**: application entrypoint は Laravel skeleton の root command ではなく `cmd/zatudan` で、route も strangler front controller 内に組み込んでいる。検証は `go test ./...` / `go vet ./...` / `make test-storybook` に加え、`tools/dev-server.sh start verify` で seed 済み server を起動し、browser から discussion detail の thread 投稿と login redirect を確認する形を正とする。
+
+
+## PR create の branch 組み合わせエラーは inline validation にする（2026-12-28、Devin Review 追従）
+
+- **same ref / duplicate open pair は form 修正可能な入力エラーとして扱う**: git object の解決失敗と同じ `refs` field error に寄せ、styled error page へ逃がさない。partial response では same ref を 422、duplicate open pair を conflict の意味に合わせて 409 にする。no-JS は他の validation と同じ redirect-back + old input へ統一する。
+- **current branch の default selected は初期 GET だけにする**: Laravel の `selected` helper は flashed old inputを優先するため、redirect-back 後も fallback optionへ `selected` を付けると browser が複数 selected の後勝ち解釈で別 branchを送りうる。fallback は old inputが無い場合だけに限定する。
+- **compat redirect でも explicit `?lang=` は method/body forwarding より先に処理する**: legacy `withLocale` と同じく language choice は state mutation ではなく navigation contractなので、workspaceless compat URLでも cookieへ保存して303へ落とす。これにより canonical Laravel route の CSRF middlewareへ tokenなしPOSTが届くことを防ぐ。
+
+## Laravel story を host boundary の外側の専用 package へ置く（2026-12-28、PR #158 追従）
+
+- **story 自体は `internal/laravelapp` から `internal/laravelstory/stories` へ分離する**: story は minigo で解釈する薄い print/replay layer に留め、fixture store と Laravel app 構築は従来どおり compiled host boundary (`internal/laravelstory`) に置く。`laravelapp -> laravelstory -> laravelapp` の import cycle が story tag 付き build で成立しないため、story package を独立させる。
+- **library lane の名前や URL は変えない**: `make storybook-library(-watch)` の `laravel` lane、story 名、`renderLaravel*` group は維持し、book directory だけを `internal/laravelstory/stories` に向ける。個別 lane (:6007) も同じ directory を使う。
+- **route handler の exportedness / package 分割はこの PR では解かない**: 現状の `internal/laravelapp` は strangler 用の flat package で、declscope の ownership 観点では route composition・resource handler・test helper の境界が大きく残っている。これは PR #166 の Laravel らしい構成再編で扱い、ここでは story import cycle と minigo v0.1.0 の group 記法追随に限定する。

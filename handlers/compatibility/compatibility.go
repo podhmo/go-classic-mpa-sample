@@ -8,6 +8,7 @@ import (
 	"go.laravel.com/model"
 
 	"github.com/podhmo/go-classic-mpa-sample/models"
+	"github.com/podhmo/go-classic-mpa-sample/support/uimessages"
 	"github.com/podhmo/go-classic-mpa-sample/support/workspace"
 )
 
@@ -76,6 +77,11 @@ func resourceWorkspace(r *http.Request, kind string, id int64) (*models.Workspac
 }
 
 func redirect(w http.ResponseWriter, r *http.Request, target string) {
+	if resolution := uimessages.ResolveLocaleForRoute(r, false); resolution.RedirectTarget != "" {
+		http.SetCookie(w, uimessages.LangCookie(resolution.Lang))
+		http.Redirect(w, r, resolution.RedirectTarget, http.StatusSeeOther)
+		return
+	}
 	if r.URL.RawQuery != "" {
 		target += "?" + r.URL.RawQuery
 	}
