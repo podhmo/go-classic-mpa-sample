@@ -10,7 +10,7 @@
 // detail pages; auth forms are short enough to skip the guard.
 import { bind } from "./dom-hooks.js";
 
-const TRACKED = 'textarea, input[type="text"], input[type="checkbox"], input[type="radio"], select';
+const TRACKED = 'textarea, input[type="text"], input[type="color"], input[type="checkbox"], input[type="radio"], select';
 
 // Checkboxes/radios keep their rendered `value`; their dirty signal is
 // `checked` (e.g. label edits on the issue form).
