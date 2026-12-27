@@ -15,6 +15,7 @@
 import { toast } from "./toast.js";
 import { t } from "./i18n.js";
 import { syncCommentSubmit } from "./comment-submit-disabled.js";
+import { carryFormState } from "./leave-guard.js";
 import { parseFragment, runScopedTransition, commonScope } from "./fragments.js";
 
 document.addEventListener("submit", (event) => {
@@ -234,6 +235,7 @@ async function postPartial(form) {
       // The scope must be the form's parent: the form itself is
       // replaced, and the scope has to persist through the swap.
       runScopedTransition(form.parentElement, () => {
+        carryFormState(form, replacement);
         form.replaceWith(replacement);
         (replacement.querySelector("[autofocus]") ?? replacement.querySelector("textarea"))?.focus();
       });
