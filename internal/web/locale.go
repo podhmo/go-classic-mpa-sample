@@ -37,14 +37,10 @@ func messageFuncs(funcs template.FuncMap, lang string) {
 	funcs["authorName"] = func(u *store.User) string { return authorNameFor(lang, u) }
 }
 
-// MessageFuncs registers the locale-bound message template funcs for another
-// renderer in this module.
-func MessageFuncs(funcs template.FuncMap, lang string) {
-	messageFuncs(funcs, lang)
-}
-
-// DynamicMessageFuncs registers message template funcs that resolve lang every
-// time they are called.
+// DynamicMessageFuncs registers message template funcs that resolve lang
+// every time they are called. Laravel invokes ViewFuncs once with an empty
+// startup context, so its per-request language cannot be captured when the
+// func map is built.
 func DynamicMessageFuncs(funcs template.FuncMap, lang func() string) {
 	uimessages.DynamicMessageFuncs(funcs, lang)
 }

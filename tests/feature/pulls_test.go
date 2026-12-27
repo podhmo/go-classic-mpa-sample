@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -312,18 +313,26 @@ func TestPullCreateRejectsSameRefAndDuplicateOpenPair(t *testing.T) {
 	token := csrfToken(t, readBody(t, res))
 
 	res = pullPost(t, client, srv.URL+"/pulls", pullFormValues(token, map[string]string{
-		"base":  "main",
-		"head":  "main",
+		"base":  "refs/heads/main",
+		"head":  "refs/heads/main",
 		"title": "same refs",
 	}))
 	res.Body.Close()
-	if res.StatusCode != http.StatusUnprocessableEntity {
-		t.Fatalf("same-ref status = %d, want 422", res.StatusCode)
+	if res.StatusCode != http.StatusFound {
+		t.Fatalf("same-ref status = %d, want redirect-back 302", res.StatusCode)
+	}
+	res, err = client.Get(srv.URL + "/pulls/new")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := readBody(t, res)
+	if !strings.Contains(body, "Base and head must be different refs.") {
+		t.Errorf("same-ref re-render missing inline refs error: %.300q", body)
 	}
 
 	res = pullPost(t, client, srv.URL+"/pulls", pullFormValues(token, map[string]string{
-		"base":  "main",
-		"head":  "feat",
+		"base":  "refs/heads/main",
+		"head":  "refs/heads/feat",
 		"title": "first pair",
 	}))
 	res.Body.Close()
@@ -331,13 +340,21 @@ func TestPullCreateRejectsSameRefAndDuplicateOpenPair(t *testing.T) {
 		t.Fatalf("first pair status = %d, want 303", res.StatusCode)
 	}
 	res = pullPost(t, client, srv.URL+"/pulls", pullFormValues(token, map[string]string{
-		"base":  "main",
-		"head":  "feat",
+		"base":  "refs/heads/main",
+		"head":  "refs/heads/feat",
 		"title": "duplicate pair",
 	}))
 	res.Body.Close()
-	if res.StatusCode != http.StatusConflict {
-		t.Fatalf("duplicate pair status = %d, want 409", res.StatusCode)
+	if res.StatusCode != http.StatusFound {
+		t.Fatalf("duplicate pair status = %d, want redirect-back 302", res.StatusCode)
+	}
+	res, err = client.Get(srv.URL + "/pulls/new")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body = readBody(t, res)
+	if !strings.Contains(body, "An open pull request for the same base and head already exists.") {
+		t.Errorf("duplicate re-render missing inline refs error: %.300q", body)
 	}
 }
 
@@ -352,8 +369,8 @@ func TestPullCreateValidationAndRefErrors(t *testing.T) {
 	token := csrfToken(t, readBody(t, res))
 
 	res = pullPost(t, client, srv.URL+"/pulls", pullFormValues(token, map[string]string{
-		"base": "main",
-		"head": "feat",
+		"base": "refs/heads/main",
+		"head": "refs/heads/feat",
 		"body": "missing title",
 	}))
 	if res.StatusCode != http.StatusFound {
@@ -371,6 +388,16 @@ func TestPullCreateValidationAndRefErrors(t *testing.T) {
 	body := readBody(t, res)
 	if !strings.Contains(body, "Title is required") || !strings.Contains(body, "missing title") {
 		t.Errorf("validation re-render missing error/old input")
+	}
+	headSelect := regexp.MustCompile(`(?s)<select id="f-head".*?</select>`).FindString(body)
+	if headSelect == "" {
+		t.Fatalf("validation re-render missing head select")
+	}
+	if got := strings.Count(headSelect, " selected"); got != 1 {
+		t.Fatalf("validation re-render selected head count = %d, want 1: %s", got, headSelect)
+	}
+	if !strings.Contains(headSelect, `<option value="refs/heads/feat" selected>`) {
+		t.Errorf("validation re-render did not keep the submitted head selected: %s", headSelect)
 	}
 
 	res = pullPost(t, client, srv.URL+"/pulls", pullFormValues(token, map[string]string{
