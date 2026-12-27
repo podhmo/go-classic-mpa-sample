@@ -1314,3 +1314,10 @@ store 側は create/delete だけでなく、list row に表示される title/c
 - **v0.4.0–v0.7.0 の upgrade guide を古い順に確認し、対象 API がないことを検索で確かめる**: ORM relationship rename、mail/notification context、`Input.Mismatches(ctx)`、pluralization/route parameter、`Middleware.Proxies`、optional method signature、`numeric.Decimal`、queue chain `Catch` はいずれも現行の zatudan Laravel slice では使っていない。`selected` は category/ref の string 比較だけなので boolean select の behavioral change にも該当しない。
 - **今回の upgrade diff は root と nested module の dependency version に限定する**: beta 期間の framework で破壊的変更があっても、利用面に触れない限り機械的な wrapper や予防的 rewrite は入れない。`cmd/storybook` は nested module なので root だけでなく `cmd/storybook` 側も `go get` / `go mod tidy` / `make test-storybook` で揃える。
 - **汎用手順の `go run . route:list` はこのリポジトリでは使わない**: application entrypoint は Laravel skeleton の root command ではなく `cmd/zatudan` で、route も strangler front controller 内に組み込んでいる。検証は `go test ./...` / `go vet ./...` / `make test-storybook` に加え、`tools/dev-server.sh start verify` で seed 済み server を起動し、browser から discussion detail の thread 投稿と login redirect を確認する形を正とする。
+
+
+## PR create の branch 組み合わせエラーは inline validation にする（2026-12-28、Devin Review 追従）
+
+- **same ref / duplicate open pair は form 修正可能な入力エラーとして扱う**: git object の解決失敗と同じ `refs` field error に寄せ、styled error page へ逃がさない。partial response では same ref を 422、duplicate open pair を conflict の意味に合わせて 409 にする。no-JS は他の validation と同じ redirect-back + old input へ統一する。
+- **current branch の default selected は初期 GET だけにする**: Laravel の `selected` helper は flashed old inputを優先するため、redirect-back 後も fallback optionへ `selected` を付けると browser が複数 selected の後勝ち解釈で別 branchを送りうる。fallback は old inputが無い場合だけに限定する。
+- **compat redirect でも explicit `?lang=` は method/body forwarding より先に処理する**: legacy `withLocale` と同じく language choice は state mutation ではなく navigation contractなので、workspaceless compat URLでも cookieへ保存して303へ落とす。これにより canonical Laravel route の CSRF middlewareへ tokenなしPOSTが届くことを防ぐ。
