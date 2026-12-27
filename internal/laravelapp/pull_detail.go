@@ -32,7 +32,9 @@ type pullDetailPage struct {
 
 type pullCommentPage struct {
 	workspacePage
-	PR      *store.PullRequest
+	//declscope:ignore overexported // pulls/comment_form.html reads it
+	PR *store.PullRequest
+	//declscope:ignore overexported // pulls/comment_form.html reads it
 	Comment *store.PRComment
 }
 

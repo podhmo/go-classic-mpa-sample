@@ -4,7 +4,9 @@
 // thin story layer; the application and fixtures stay compiled behind
 // internal/laravelstory because Laravel's dependency graph uses low-level
 // host facilities that source interpretation does not need to cover here.
-package laravelapp
+//
+//declscope:ignore overexported // cmd/storybook discovers exported Story* functions dynamically
+package stories
 
 import (
 	"fmt"

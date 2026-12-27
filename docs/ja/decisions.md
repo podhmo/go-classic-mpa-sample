@@ -989,8 +989,8 @@ go-spa-sample#23 で修正された SPA 側の comment mutation regression を M
 
 ## Laravel workspace slice の storybook / partial / SSE 境界（2026-12-05）
 
-- Laravel view の storybook は `internal/laravelapp/story_pages.go` に置き、framework 起動と fixture は compiled host boundary (`internal/laravelstory`) へ寄せる。Laravel の依存が低レイヤ syscall へ到達するため、strangler 期間は minigo に framework 全体を解釈させない。
-- storybook は当面 `internal/web` (:6006) と `internal/laravelapp` (:6007) の 2 lane。統合 index は upstream の multi-book 対応か依存方向整理が要る。
+- Laravel view の storybook は `internal/laravelstory/stories/story_pages.go` に置き、framework 起動と fixture は compiled host boundary (`internal/laravelstory`) へ寄せる。Laravel の依存が低レイヤ syscall へ到達するため、strangler 期間は minigo に framework 全体を解釈させない。
+- storybook は当面 `internal/web` (:6006) と `internal/laravelstory/stories` (:6007) の 2 lane。統合 index は upstream の multi-book 対応か依存方向整理が要る。
 - workspace の live update は POST partial ではなく、Laravel `Response.Fragment` の GET endpoint + `web.StreamEvents` の invalidation hint に切り分ける。form-driven `X-Partial` POST は validation contract を含めて別途設計する。
 
 ## Laravel auth slice は login/logout/register の browser routeだけを移す（2026-12-05）
@@ -1302,3 +1302,9 @@ store 側は create/delete だけでなく、list row に表示される title/c
 - **行の主情報はスレッド番号と先頭テキスト、副情報は投稿者・日時・返信数にする**: 先頭テキストは Markdown 本文を書き換えず、表示用に heading または最初の有意な行から inline marker を除いた短文だけを使う。抽出できない場合は `Thread N` / `スレッド N` に落とす。
 - **goldmark AST ではなく軽い行スキャンにする**: storybook ではアプリが minigo 経由で解釈され、host-bound な goldmark AST を `ast.Node` interface として source-interpreted な helper へ渡せない（podhmo/minigo#1585）。この抽出用途では完全な Markdown parse が不要なので、fence・見出し・list marker 程度を扱う stdlib ベースの小さい実装に留める。
 - **非表示スレッドの本文は索引へ出さない**: hidden thread も timeline には残るが、索引では本文由来の抜粋を使わず番号 fallback にする。hide/unhide の partial response、thread/reply の live fragment、削除時の index-only refresh でも同じ `<nav>` を `data-swap` で更新し、表示経路による差を作らない。
+
+## Laravel story を host boundary の外側の専用 package へ置く（2026-12-28、PR #158 追従）
+
+- **story 自体は `internal/laravelapp` から `internal/laravelstory/stories` へ分離する**: story は minigo で解釈する薄い print/replay layer に留め、fixture store と Laravel app 構築は従来どおり compiled host boundary (`internal/laravelstory`) に置く。`laravelapp -> laravelstory -> laravelapp` の import cycle が story tag 付き build で成立しないため、story package を独立させる。
+- **library lane の名前や URL は変えない**: `make storybook-library(-watch)` の `laravel` lane、story 名、`renderLaravel*` group は維持し、book directory だけを `internal/laravelstory/stories` に向ける。個別 lane (:6007) も同じ directory を使う。
+- **route handler の exportedness / package 分割はこの PR では解かない**: 現状の `internal/laravelapp` は strangler 用の flat package で、declscope の ownership 観点では route composition・resource handler・test helper の境界が大きく残っている。これは PR #166 の Laravel らしい構成再編で扱い、ここでは story import cycle と minigo v0.1.0 の group 記法追随に限定する。

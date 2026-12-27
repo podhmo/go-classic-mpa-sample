@@ -46,10 +46,10 @@ func securityHeaders(r *lweb.Request, next lweb.Next) *lweb.Response {
 	return res
 }
 
-// PreserveLegacyTrailingSlash routes trailing-slash requests directly to the
+// preserveLegacyTrailingSlash routes trailing-slash requests directly to the
 // legacy handler. Laravel's kernel normalizes those paths before routing,
 // while the legacy ServeMux treats them as distinct (usually 404).
-func PreserveLegacyTrailingSlash(app, legacy http.Handler) http.Handler {
+func preserveLegacyTrailingSlash(app, legacy http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/" && strings.HasSuffix(r.URL.Path, "/") {
 			legacy.ServeHTTP(w, r)
@@ -60,11 +60,11 @@ func PreserveLegacyTrailingSlash(app, legacy http.Handler) http.Handler {
 	})
 }
 
-// LiftEventStreamWriteDeadline removes the server-wide write deadline from
+// liftEventStreamWriteDeadline removes the server-wide write deadline from
 // event-stream routes before either front controller starts the response.
 // Laravel writes SSE bodies after its handler returns, so unlike the legacy
 // stream handlers it has no hook that can lift the deadline itself.
-func LiftEventStreamWriteDeadline(next http.Handler) http.Handler {
+func liftEventStreamWriteDeadline(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasSuffix(r.URL.Path, "/events") {
 			if err := http.NewResponseController(w).SetWriteDeadline(time.Time{}); err != nil {
@@ -78,7 +78,7 @@ func LiftEventStreamWriteDeadline(next http.Handler) http.Handler {
 // FrontController composes the outer compatibility wrappers shared by the
 // server binary and integration tests.
 func FrontController(app, legacy http.Handler) http.Handler {
-	return LiftEventStreamWriteDeadline(PreserveLegacyTrailingSlash(app, legacy))
+	return liftEventStreamWriteDeadline(preserveLegacyTrailingSlash(app, legacy))
 }
 
 // New builds the experimental Laravel application. The session encryption key
@@ -86,19 +86,19 @@ func FrontController(app, legacy http.Handler) http.Handler {
 // state across restarts, while the legacy application keeps its own separate
 // session cookie.
 func New(st appStore, legacy http.Handler, repo PullRepo, hub *events.Hub) (*laravel.App, error) {
-	return NewWithLogger(st, legacy, repo, hub, nil)
+	return newWithLogger(st, legacy, repo, hub, nil)
 }
 
-// NewWithLogger is New with an explicit framework logger. The storybook uses
+// newWithLogger is New with an explicit framework logger. The storybook uses
 // it to keep request logs out of the captured story body.
-func NewWithLogger(st appStore, legacy http.Handler, repo PullRepo, hub *events.Hub, logger *slog.Logger) (*laravel.App, error) {
+func newWithLogger(st appStore, legacy http.Handler, repo PullRepo, hub *events.Hub, logger *slog.Logger) (*laravel.App, error) {
 	return newWithConfigure(st, legacy, repo, hub, logger, nil)
 }
 
-// NewStorybook is NewWithLogger for the fixture-only storybook. Debug mode is
+// NewStorybook is newWithLogger for the fixture-only storybook. Debug mode is
 // safe there and enables Laravel's disk-backed view loading; basePath is the
 // source directory containing resources/views. Production serving continues
-// to use New/NewWithLogger with debug pages disabled and embedded views.
+// to use New/newWithLogger with debug pages disabled and embedded views.
 func NewStorybook(st appStore, legacy http.Handler, repo PullRepo, hub *events.Hub, logger *slog.Logger, basePath string) (*laravel.App, error) {
 	return newWithConfigure(st, legacy, repo, hub, logger, func(cfg *config.Config, _ *config.Env) {
 		cfg.App.Debug = true
