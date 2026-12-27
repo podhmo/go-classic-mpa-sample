@@ -5,14 +5,17 @@ import (
 	"container/list"
 	"crypto/sha256"
 	"html/template"
+	"io"
 	"log"
 	"regexp"
 	"sync"
 
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 	"github.com/yuin/goldmark-alert"
+	"github.com/yuin/goldmark/v2/ast"
 	"github.com/yuin/goldmark/v2/extension"
 	"github.com/yuin/goldmark/v2/parser"
+	gmrenderer "github.com/yuin/goldmark/v2/renderer"
 	"github.com/yuin/goldmark/v2/renderer/html"
 )
 
@@ -92,8 +95,46 @@ var (
 	mdRenderer = html.New(
 		html.WithExtensions(extension.NewGFMHTMLRenderer(), alert.NewHTMLRenderer()),
 		html.WithHardWraps(),
+		html.WithNodeRendererDecorator(ast.KindCodeBlock, decorateFencedCodeBlock),
 	)
 )
+
+// decorateFencedCodeBlock wraps fenced code blocks that have a non-empty
+// language identifier in <figure class="code-block"><figcaption>…</figcaption>
+// …</figure>. Language-less fenced blocks and indented code blocks keep the
+// default goldmark output unchanged.
+func decorateFencedCodeBlock(next html.NodeRenderer) html.NodeRenderer {
+	return html.NodeRendererFunc(func(w io.Writer, source []byte, node ast.Node, entering bool, rc gmrenderer.Context) (ast.WalkStatus, error) {
+		n, ok := node.(*ast.CodeBlock)
+		if !ok || n.CodeBlockKind != ast.CodeBlockKindFenced {
+			return next.Render(w, source, node, entering, rc)
+		}
+		lang, hasLang := n.Language(source)
+		if !hasLang || lang == "" {
+			return next.Render(w, source, node, entering, rc)
+		}
+		if entering {
+			if _, err := io.WriteString(w, `<figure class="code-block"><figcaption>`); err != nil {
+				return ast.WalkStop, err
+			}
+			if _, err := html.ContextTextWriter(rc).WriteString(lang); err != nil {
+				return ast.WalkStop, err
+			}
+			if _, err := io.WriteString(w, `</figcaption>`); err != nil {
+				return ast.WalkStop, err
+			}
+			return next.Render(w, source, node, entering, rc)
+		}
+		status, err := next.Render(w, source, node, entering, rc)
+		if err != nil {
+			return status, err
+		}
+		if _, err := io.WriteString(w, "</figure>\n"); err != nil {
+			return ast.WalkStop, err
+		}
+		return status, nil
+	})
+}
 
 // markdownCacheKeyForWorkspace scopes the display cache key because issue
 // reference expansion depends on the workspace.

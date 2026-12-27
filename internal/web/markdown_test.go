@@ -20,12 +20,51 @@ func TestRenderMarkdownBasics(t *testing.T) {
 
 func TestRenderMarkdownCodeBlock(t *testing.T) {
 	out := string(renderMarkdown("```go\nfmt.Println(\"<x>\")\n```"))
-	if !strings.Contains(out, `<pre><code class="language-go">`) {
-		t.Errorf("expected fenced code block with language class, got: %s", out)
+	want := "<figure class=\"code-block\"><figcaption>go</figcaption><pre><code class=\"language-go\">fmt.Println(&quot;&lt;x&gt;&quot;)\n</code></pre>\n</figure>\n"
+	if out != want {
+		t.Errorf("fenced code block mismatch:\ngot:  %q\nwant: %q", out, want)
 	}
-	// Code content is literal text; HTML inside a fence must be escaped.
-	if !strings.Contains(out, "&lt;x&gt;") {
-		t.Errorf("code content should be HTML-escaped, got: %s", out)
+}
+
+func TestRenderMarkdownCodeBlockWithoutLanguage(t *testing.T) {
+	cases := []struct {
+		name string
+		src  string
+		want string
+	}{
+		{
+			name: "fenced without language",
+			src:  "```\nplain\n```",
+			want: "<pre><code>plain\n</code></pre>\n",
+		},
+		{
+			name: "fenced with whitespace-only info",
+			src:  "```   \nplain\n```",
+			want: "<pre><code>plain\n</code></pre>\n",
+		},
+		{
+			name: "indented code block",
+			src:  "    indented",
+			want: "<pre><code>indented\n</code></pre>\n",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := string(renderMarkdown(tc.src)); got != tc.want {
+				t.Errorf("got %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestRenderMarkdownCodeBlockEscapesLanguage(t *testing.T) {
+	out := string(renderMarkdown("```<script>&\"x\"\ncode\n```"))
+	if strings.Contains(out, "<script>") {
+		t.Errorf("raw HTML in language must be escaped, got: %s", out)
+	}
+	wantCaption := `<figure class="code-block"><figcaption>&lt;script&gt;&amp;&quot;x&quot;</figcaption>`
+	if !strings.HasPrefix(out, wantCaption) {
+		t.Errorf("expected escaped figcaption %q, got: %q", wantCaption, out)
 	}
 }
 
