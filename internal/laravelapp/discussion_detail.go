@@ -21,11 +21,12 @@ import (
 
 type discussionDetailPage struct {
 	workspacePage
-	Discussion *store.Discussion
-	Threads    []*store.DiscussionThread
-	Thread     *store.DiscussionThread
-	Comment    *store.DiscussionComment
-	Comments   []*store.DiscussionComment
+	Discussion    *store.Discussion
+	Threads       []*store.DiscussionThread
+	UpdateThreads []*store.DiscussionThread
+	Thread        *store.DiscussionThread
+	Comment       *store.DiscussionComment
+	Comments      []*store.DiscussionComment
 }
 
 type discussionPostInput struct {
@@ -265,7 +266,7 @@ func (h *Discussions) ThreadsFragment(r *lweb.Request) *lweb.Response {
 	if err != nil {
 		return workspaceError(err)
 	}
-	page.Threads = filterDiscussionThreads(page.Threads, ids)
+	page.UpdateThreads = filterDiscussionThreads(page.Threads, ids)
 	return lweb.View("discussions.show", page).Fragment("discussion_threads_update")
 }
 
@@ -406,6 +407,10 @@ func (h *Discussions) StorePost(r *lweb.Request) *lweb.Response {
 		return workspaceError(err)
 	}
 	page.Discussion = discussion
+	page.Threads, err = h.store.ListDiscussionThreads(r, discussion.ID)
+	if err != nil {
+		return workspaceError(err)
+	}
 	now := date.Now(r).UTC()
 	if threadID == 0 {
 		page.Thread = &store.DiscussionThread{
@@ -486,7 +491,7 @@ func (h *Discussions) UpdateAnswer(r *lweb.Request) *lweb.Response {
 	if len(threads) == 0 {
 		return lweb.Abort(http.StatusNotFound)
 	}
-	page.Threads = threads
+	page.UpdateThreads = threads
 	return lweb.View("discussions.show", page).Fragment("discussion_comment_swap")
 }
 
@@ -684,11 +689,7 @@ func (h *Discussions) setThreadHidden(r *lweb.Request, hide bool) *lweb.Response
 	if err != nil {
 		return workspaceError(err)
 	}
-	return lweb.View("discussions.show", templateDict(
-		"Discussion", page.Discussion,
-		"Workspace", page.Workspace,
-		"C", page.Thread,
-	)).Fragment("discussion_comment")
+	return lweb.View("discussions.show", page).Fragment("discussion_thread_swap")
 }
 
 func (h *Discussions) HideReply(r *lweb.Request) *lweb.Response {

@@ -37,7 +37,7 @@ var funcMap = template.FuncMap{
 	"maxTitleLen":      func() int { return store.MaxTitleRunes },
 	"hideReasons":      func() []string { return store.HideReasons },
 	"dict":             dict,
-	"threadIndexTitle": threadIndexTitle,
+	"threadIndexTitle": ThreadIndexTitle,
 	"shortRef":         shortRef,
 	"urlquery":         url.QueryEscape,
 }

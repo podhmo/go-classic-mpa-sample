@@ -47,6 +47,8 @@
     {{template "discussion_meta" .Discussion}}
   </header>
 
+  {{template "discussion_thread_index" .}}
+
   {{if .Discussion.Body}}
   <div class="issue-body markdown-body">{{markdownWS .Workspace .Discussion.Body}}</div>
   {{else}}
@@ -75,11 +77,39 @@
 </article>
 {{end}}
 
+{{define "discussion_thread_index"}}
+<nav class="thread-index" id="thread-index" aria-labelledby="thread-index-heading" data-swap{{if not .Threads}} hidden{{end}}>
+  <div class="thread-index-header">
+    <h2 id="thread-index-heading">{{ThreadsHeading}}</h2>
+    <span class="thread-index-count">{{threadCount (len .Threads)}}</span>
+  </div>
+  <ol>
+    {{range .Threads}}
+    {{$title := threadIndexTitle .Body}}
+    <li>
+      <a class="thread-index-link" href="#thread-{{.ID}}">
+        <span class="thread-index-number">#{{.ID}}</span>
+        <span class="thread-index-content">
+          <span class="thread-index-title">{{if .Hidden}}{{nounTitle "thread"}} {{.ID}}{{else if $title}}{{$title}}{{else}}{{nounTitle "thread"}} {{.ID}}{{end}}</span>
+          <span class="thread-index-meta">{{authorHTML .Author}} · <time datetime="{{.CreatedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{fmtTime .CreatedAt}}</time> · {{replyCount (len .Comments)}}</span>
+        </span>
+      </a>
+    </li>
+    {{end}}
+  </ol>
+</nav>
+{{end}}
+
+{{define "discussion_thread_swap"}}
+{{template "discussion_thread_index" .}}
+{{template "discussion_comment" (dict "Discussion" .Discussion "Workspace" .Workspace "C" .Thread)}}
+{{end}}
+
 {{define "discussion_comment"}}
 <li class="card comment{{if .C.IsAnswer}} comment-answer{{end}}{{if .C.Hidden}} comment-hidden{{end}}" id="thread-{{.C.ID}}">
   <header class="comment-meta">
     {{if .C.IsAnswer}}<span class="badge badge-answer">{{BadgeAnswer}}</span>{{end}}
-    <span class="comment-author">{{authorName .C.Author}}</span>
+    <span class="comment-author">{{authorHTML .C.Author}}</span>
     <a class="comment-permalink" href="#thread-{{.C.ID}}"><time datetime="{{.C.CreatedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{fmtTime .C.CreatedAt}}</time> <span class="visually-hidden">{{PermalinkPost (noun "thread") .C.ID}}</span></a>
     {{if .C.Edited}}· <span class="comment-edited">{{Edited}}</span>{{end}}
     <span class="copy-wrap">
@@ -132,26 +162,31 @@
 
 {{define "discussion_comment_append"}}
 {{template "discussion_meta" .Discussion}}
+{{template "discussion_thread_index" .}}
 {{template "discussion_comment" (dict "Discussion" .Discussion "Workspace" .Workspace "C" .Thread)}}
 {{end}}
 
 {{define "discussion_reply_append"}}
 {{template "discussion_meta" .Discussion}}
+{{template "discussion_thread_index" .}}
 {{template "discussion_reply" (dict "Discussion" .Discussion "Workspace" .Workspace "C" .Comment)}}
 {{end}}
 
 {{define "discussion_comment_swap"}}
 {{template "discussion_meta" .Discussion}}
-{{range .Threads}}{{template "discussion_comment" (dict "Discussion" $.Discussion "Workspace" $.Workspace "C" .)}}{{end}}
+{{template "discussion_thread_index" .}}
+{{range .UpdateThreads}}{{template "discussion_comment" (dict "Discussion" $.Discussion "Workspace" $.Workspace "C" .)}}{{end}}
 {{end}}
 
 {{define "discussion_threads_update"}}
 {{template "discussion_meta" .Discussion}}
-{{range .Threads}}{{template "discussion_comment" (dict "Discussion" $.Discussion "Workspace" $.Workspace "C" .)}}{{end}}
+{{template "discussion_thread_index" .}}
+{{range .UpdateThreads}}{{template "discussion_comment" (dict "Discussion" $.Discussion "Workspace" $.Workspace "C" .)}}{{end}}
 {{end}}
 
 {{define "discussion_replies_update"}}
 {{template "discussion_meta" .Discussion}}
+{{template "discussion_thread_index" .}}
 {{range .Comments}}{{template "discussion_reply" (dict "Discussion" $.Discussion "Workspace" $.Workspace "C" .)}}{{end}}
 {{end}}
 

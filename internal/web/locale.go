@@ -342,6 +342,12 @@ func replyCountFor(lang string, n int) string {
 // RepliesClauseText exposes the locale-aware reply-count clause to the Laravel view layer.
 func RepliesClauseText(lang string, n int) string { return repliesClauseFor(lang, n) }
 
+// ThreadCountText exposes the locale-aware thread-count text to the Laravel view layer.
+func ThreadCountText(lang string, n int) string { return threadCountFor(lang, n) }
+
+// ReplyCountText exposes the locale-aware reply-count text to the Laravel view layer.
+func ReplyCountText(lang string, n int) string { return replyCountFor(lang, n) }
+
 // LabelKindText exposes the locale-aware label kind text to the Laravel view layer.
 func LabelKindText(lang, kind string) string { return labelKindFor(lang, kind) }
 

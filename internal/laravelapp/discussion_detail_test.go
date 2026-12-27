@@ -72,6 +72,12 @@ func TestDiscussionDetailAndFragmentsUseLaravelRenderers(t *testing.T) {
 	for _, want := range []string{
 		`page-detail.js`,
 		`<article class="card issue-detail" id="discussion-article">`,
+		`<nav class="thread-index" id="thread-index"`,
+		`aria-labelledby="thread-index-heading"`,
+		fmt.Sprintf(`href="#thread-%d"`, threadA),
+		fmt.Sprintf(`href="#thread-%d"`, threadB),
+		`first thread`,
+		`1 reply`,
 		`question <strong>body</strong>`,
 		fmt.Sprintf(`data-live-events="/w/default/discussions/%d/events"`, discussionID),
 		fmt.Sprintf(`data-live-fragments="/w/default/discussions/%d/fragments"`, discussionID),
@@ -113,6 +119,11 @@ func TestDiscussionDetailAndFragmentsUseLaravelRenderers(t *testing.T) {
 	if strings.Contains(threads, fmt.Sprintf(`id="thread-%d"`, threadA)) {
 		t.Errorf("threads fragment included unrequested thread %d", threadA)
 	}
+	for _, want := range []string{`id="thread-index"`, fmt.Sprintf(`href="#thread-%d"`, threadA), fmt.Sprintf(`href="#thread-%d"`, threadB)} {
+		if !strings.Contains(threads, want) {
+			t.Errorf("threads fragment index missing %q", want)
+		}
+	}
 	if !strings.Contains(threads, fmt.Sprintf(`id="thread-%d"`, threadB)) || !strings.Contains(threads, "accepted <strong>answer</strong>") {
 		t.Errorf("threads fragment missing requested thread %d", threadB)
 	}
@@ -127,6 +138,9 @@ func TestDiscussionDetailAndFragmentsUseLaravelRenderers(t *testing.T) {
 	}
 	if !strings.Contains(replies, fmt.Sprintf(`id="comment-%d"`, replyID)) || !strings.Contains(replies, "nested <strong>reply</strong>") {
 		t.Errorf("replies fragment missing requested reply %d", replyID)
+	}
+	if !strings.Contains(replies, `id="thread-index"`) || !strings.Contains(replies, `1 reply`) {
+		t.Errorf("replies fragment missing refreshed thread index")
 	}
 
 	res, err = client.Get(srv.URL + detailPath + "/fragments/threads?ids=bogus")
@@ -212,7 +226,7 @@ func TestDiscussionThreadAndReplyPostsUseLaravelContracts(t *testing.T) {
 	if !strings.HasPrefix(strings.TrimSpace(fragment), `<p class="issue-meta" id="discussion-meta" data-swap>`) {
 		t.Fatalf("partial reply append does not start with meta swap node: %.160q", fragment)
 	}
-	for _, want := range []string{`<li class="card comment comment-reply"`, `partial <strong>reply</strong>`, `name="_token"`} {
+	for _, want := range []string{`<li class="card comment comment-reply"`, `partial <strong>reply</strong>`, `id="thread-index"`, `1 reply`, `name="_token"`} {
 		if !strings.Contains(fragment, want) {
 			t.Errorf("partial reply append missing %q", want)
 		}
@@ -338,7 +352,7 @@ func TestDiscussionAnswerMarkUsesLaravelPartialSwap(t *testing.T) {
 	if !strings.HasPrefix(strings.TrimSpace(fragment), `<p class="issue-meta" id="discussion-meta" data-swap>`) {
 		t.Fatalf("answer swap does not start with meta swap node: %.160q", fragment)
 	}
-	for _, want := range []string{fmt.Sprintf(`id="thread-%d"`, threadA), fmt.Sprintf(`id="thread-%d"`, threadB), `name="_token"`} {
+	for _, want := range []string{fmt.Sprintf(`id="thread-%d"`, threadA), fmt.Sprintf(`id="thread-%d"`, threadB), `id="thread-index"`, `name="_token"`} {
 		if !strings.Contains(fragment, want) {
 			t.Errorf("answer swap missing %q", want)
 		}
@@ -485,8 +499,14 @@ func TestDiscussionModerationUsesNestedLaravelRoutes(t *testing.T) {
 	if res.StatusCode != http.StatusOK {
 		t.Fatalf("partial thread hide status = %d, want 200: %.200q", res.StatusCode, fragment)
 	}
-	if !strings.HasPrefix(strings.TrimSpace(fragment), fmt.Sprintf(`<li class="card comment comment-hidden" id="thread-%d">`, threadID)) {
-		t.Fatalf("thread hide fragment has unexpected shape: %.160q", fragment)
+	if !strings.HasPrefix(strings.TrimSpace(fragment), `<nav class="thread-index" id="thread-index"`) {
+		t.Fatalf("thread hide fragment does not start with the replacement index: %.160q", fragment)
+	}
+	if !strings.Contains(fragment, fmt.Sprintf(`<li class="card comment comment-hidden" id="thread-%d">`, threadID)) {
+		t.Fatalf("thread hide fragment missing the hidden thread: %.160q", fragment)
+	}
+	if !strings.Contains(fragment, `<span class="thread-index-title">Thread `+strconv.FormatInt(threadID, 10)+`</span>`) || strings.Contains(fragment, `<span class="thread-index-title">edited thread</span>`) {
+		t.Errorf("thread hide fragment index leaks or misses the hidden thread title")
 	}
 	if !strings.Contains(fragment, "was marked as spam") || !strings.Contains(fragment, `name="_token"`) {
 		t.Errorf("thread hide fragment does not render the hidden state and replacement form token")
