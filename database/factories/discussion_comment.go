@@ -9,4 +9,4 @@ import (
 // DiscussionComment makes a reply with its own thread and author.
 var DiscussionComment = factory.New(func(fake *factory.Faker) models.DiscussionComment {
 	return models.DiscussionComment{Body: fake.Paragraph()}
-}).For("thread", DiscussionThread).For("author", User)
+}).For(DiscussionThread, "thread").For(User, "author")

@@ -18,7 +18,7 @@ import (
 func TestStaleIssueEditValidationPreservesSubmittedVersion(t *testing.T) {
 	client := tests.New(t)
 	ws := workspaceBySlug(t, client.Context(), "default")
-	issue := client.Create(factories.Issue.For("workspace", ws), func(issue *models.Issue) {
+	issue := client.Create(factories.Issue.For(ws, "workspace"), func(issue *models.Issue) {
 		issue.Title = "stale validation target"
 		issue.Body = "before"
 	})
@@ -60,7 +60,7 @@ func TestStaleIssueEditValidationPreservesSubmittedVersion(t *testing.T) {
 func TestStaleIssueEditPartialValidationPreservesSubmittedVersion(t *testing.T) {
 	client := tests.New(t)
 	ws := workspaceBySlug(t, client.Context(), "default")
-	issue := client.Create(factories.Issue.For("workspace", ws), func(issue *models.Issue) {
+	issue := client.Create(factories.Issue.For(ws, "workspace"), func(issue *models.Issue) {
 		issue.Title = "partial stale validation target"
 		issue.Body = "before"
 	})
@@ -99,7 +99,7 @@ func TestStaleDiscussionEditValidationPreservesSubmittedVersion(t *testing.T) {
 	client := tests.New(t)
 	ws := workspaceBySlug(t, client.Context(), "default")
 	category := discussionCategoryBySlug(t, client.Context(), "general")
-	discussion := client.Create(factories.Discussion.For("workspace", ws).For("category", category), func(discussion *models.Discussion) {
+	discussion := client.Create(factories.Discussion.For(ws, "workspace").For(category, "category"), func(discussion *models.Discussion) {
 		discussion.Title = "stale validation target"
 		discussion.Body = "before"
 	})
@@ -137,7 +137,7 @@ func TestStaleDiscussionEditValidationPreservesSubmittedVersion(t *testing.T) {
 func TestStaleCommentEditValidationPreservesSubmittedVersion(t *testing.T) {
 	client := tests.New(t)
 	ws := workspaceBySlug(t, client.Context(), "default")
-	issue := client.Create(factories.Issue.For("workspace", ws), func(issue *models.Issue) {
+	issue := client.Create(factories.Issue.For(ws, "workspace"), func(issue *models.Issue) {
 		issue.Title = "comment stale target"
 		issue.Body = "body"
 	})
@@ -174,7 +174,7 @@ func TestStaleCommentEditValidationPreservesSubmittedVersion(t *testing.T) {
 func TestStaleLabelEditValidationPreservesSubmittedVersion(t *testing.T) {
 	client := tests.New(t)
 	ws := workspaceBySlug(t, client.Context(), "default")
-	label := client.Create(factories.Label.For("workspace", ws), func(label *models.Label) {
+	label := client.Create(factories.Label.For(ws, "workspace"), func(label *models.Label) {
 		label.Name = "stale-label"
 		label.Color = "#123456"
 	})

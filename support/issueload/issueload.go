@@ -22,7 +22,7 @@ import (
 func withIssueBrowserRelations(query *model.Builder[models.Issue]) *model.Builder[models.Issue] {
 	return query.
 		With("author").
-		WithQuery("labels", func(q *model.Builder[models.Label]) *model.Builder[models.Label] {
+		WithWhere("labels", func(q *model.Builder[models.Label]) *model.Builder[models.Label] {
 			return q.OrderBy("name")
 		})
 }
@@ -153,14 +153,14 @@ func filteredIssues(wsID int64, f ListFilter) *model.Builder[models.Issue] {
 		query = query.Scope(models.IssueTitleOrBodyContains(term))
 	}
 	for _, name := range search.Labels {
-		query = query.WhereHas("labels", func(q *model.Builder[models.Label]) *model.Builder[models.Label] {
+		query = query.HasWhere("labels", func(q *model.Builder[models.Label]) *model.Builder[models.Label] {
 			return q.Scope(models.LabelOfKind(models.LabelKindIssue)).
 				WhereRaw("lower(name) = lower(?)", name).
 				Scope(models.LabelVisibleInWorkspace(wsID))
 		})
 	}
 	for _, name := range search.Authors {
-		query = query.WhereHas("author", func(q *model.Builder[models.User]) *model.Builder[models.User] {
+		query = query.HasWhere("author", func(q *model.Builder[models.User]) *model.Builder[models.User] {
 			return q.Scope(models.UserNamed(name))
 		})
 	}
@@ -176,7 +176,7 @@ func filteredIssues(wsID int64, f ListFilter) *model.Builder[models.Issue] {
 func ListIssues(ctx context.Context, wsID int64, f ListFilter) ([]*models.Issue, int, error) {
 	query := filteredIssues(wsID, f).
 		With("author").
-		WithQuery("labels", func(q *model.Builder[models.Label]) *model.Builder[models.Label] {
+		WithWhere("labels", func(q *model.Builder[models.Label]) *model.Builder[models.Label] {
 			return q.OrderBy("name")
 		})
 	query = query.Scope(models.IssueActivityOrder(f.Sort))

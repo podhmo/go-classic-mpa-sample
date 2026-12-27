@@ -10,4 +10,4 @@ import (
 // author.
 var PullComment = factory.New(func(fake *factory.Faker) models.PullComment {
 	return models.PullComment{Body: fake.Paragraph()}
-}).For("pull_request", PullRequest).For("author", User)
+}).For(PullRequest, "pull_request").For(User, "author")

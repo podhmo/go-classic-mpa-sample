@@ -17,7 +17,7 @@ func TestIssueDetailRedirectsGETToCanonicalWorkspace(t *testing.T) {
 		workspace.Slug = "team"
 		workspace.Name = "Team"
 	})
-	issue := client.Create(factories.Issue.For("workspace", team), func(issue *models.Issue) {
+	issue := client.Create(factories.Issue.For(team, "workspace"), func(issue *models.Issue) {
 		issue.Title = "canonical issue"
 		issue.Body = "body"
 	})

@@ -45,9 +45,9 @@ func CreateDiscussion(ctx context.Context, wsID int64, input DiscussionInput, au
 			Title:    input.Title,
 			Body:     input.Body,
 		}
-		model.Associate(discussion, "category", category)
+		model.Associate(discussion, category, "category")
 		workspace := &models.Workspace{ID: wsID}
-		if err := model.CreateRelated(ctx, workspace, "discussions", discussion); err != nil {
+		if err := model.CreateRelated(ctx, workspace, discussion, "discussions"); err != nil {
 			return nil, err
 		}
 		if err := replaceDiscussionLabelLinks(ctx, discussion.ID, wsID, input.LabelIDs); err != nil {

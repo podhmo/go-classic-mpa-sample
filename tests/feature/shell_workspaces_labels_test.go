@@ -488,7 +488,7 @@ func TestWorkspaceEventsUsesLaravelEventStream(t *testing.T) {
 func TestLabelManagementUsesLaravelRoutes(t *testing.T) {
 	client := tests.New(t)
 	ws := workspaceBySlug(t, client.Context(), "default")
-	label := client.Create(factories.Label.For("workspace", ws), func(label *models.Label) {
+	label := client.Create(factories.Label.For(ws, "workspace"), func(label *models.Label) {
 		label.Name = "migration"
 		label.Color = "#123456"
 	})
@@ -521,7 +521,7 @@ func TestLabelManagementUsesLaravelRoutes(t *testing.T) {
 	if updated.Name != "migration-renamed" || updated.Color != "#abcdef" {
 		t.Fatalf("updated label = %+v", updated)
 	}
-	client.Create(factories.Label.For("workspace", ws), func(label *models.Label) {
+	client.Create(factories.Label.For(ws, "workspace"), func(label *models.Label) {
 		label.Name = "collision"
 		label.Color = "#654321"
 	})
@@ -560,7 +560,7 @@ func TestLabelManagementUsesLaravelRoutes(t *testing.T) {
 		workspace.Slug = "other"
 		workspace.Name = "Other"
 	})
-	otherLabel := client.Create(factories.Label.For("workspace", otherWS), func(label *models.Label) {
+	otherLabel := client.Create(factories.Label.For(otherWS, "workspace"), func(label *models.Label) {
 		label.Name = "other-only"
 	})
 	client.Get(fmt.Sprintf("/w/default/labels/%d/edit", otherLabel.ID)).AssertNotFound()
@@ -668,7 +668,7 @@ func TestLabelCreateRestoresArchivedLabelThroughModelAction(t *testing.T) {
 		t.Fatalf("default workspace: %v", err)
 	}
 	label := client.Create(
-		factories.Label.For("workspace", ws).State(factories.ArchivedLabel),
+		factories.Label.For(ws, "workspace").State(factories.ArchivedLabel),
 		func(label *models.Label) {
 			label.Name = "restore-me"
 			label.Color = "#111111"
@@ -699,7 +699,7 @@ func TestLabelUpdateRejectsStaleVersionThroughModelAction(t *testing.T) {
 	if err != nil {
 		t.Fatalf("default workspace: %v", err)
 	}
-	label := client.Create(factories.Label.For("workspace", ws), func(label *models.Label) {
+	label := client.Create(factories.Label.For(ws, "workspace"), func(label *models.Label) {
 		label.Name = "optimistic"
 		label.Color = "#111111"
 	})

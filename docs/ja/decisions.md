@@ -2226,3 +2226,10 @@ upstream `laravel/go` v0.3.0 skeleton、bundled `writing-laravel-go-apps` / `dat
 
 - demo seedingで同一parent配下のhomogeneous child rowsは、parent keyを個別loopへ複写せず `CreateManyRelated` へ寄せる。issue comments、discussion threads、thread repliesではchild sliceの順序がそのtable内のinsert orderなので、batch化してもper-table ID順は変わらない。thread idは成功後のcopybackを使ってreplyのparentへ渡す。
 - batch化によりthread群のinsertがreply群より先へまとまるが、異なるtable間のinsert interleavingはproduct contractではない。fixed timestamp、label `Attach`、category association、parent aggregate自体のper-row create/activity計算はそれぞれfixture contractやownershipが異なるので、このsliceへ混ぜない。
+
+## go.laravel.com v0.7.0 の relationship API には named form を残す（2026-12-28）
+
+- v0.4.0 の upgrade guideに従い、relationship query callbackは `WithWhere` / `HasWhere`、model write helperはrelated modelをrelationship名より前へ置く形へ移した。factory `For` も同じ順序へ揃えた。`WhereHas` / `WithQuery` / 旧順序の `CreateRelated` / `Associate` / `WhereBelongsTo` は残さない。
+- このappはworkspace/category/labelのように同名・近接したrelationshipが多いので、inference可能な箇所でもrelationship名を省略しない。readerがSQL ownershipを追う成本より、rename時のpanic回避と検索性を優先する。
+- join rowへIDをattachするseedだけはmodel instanceではないので `model.Attach` のinferred formへ寄せず `model.AttachTo` を使う。`Sync` はv0.7.0でもrelationship名が先のままなので変えない。
+- v0.5.0以降のmailable/notification context、v0.6.0のtable pluralization/proxies/services、v0.7.0のdecimal/queue chainは現行sliceでは未使用だった。templateの `selected` はstring比較だけなのでboolean selectのbehavior changeの対象外。

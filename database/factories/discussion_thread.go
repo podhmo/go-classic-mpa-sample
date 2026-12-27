@@ -9,7 +9,7 @@ import (
 // DiscussionThread makes a thread with its own discussion and author.
 var DiscussionThread = factory.New(func(fake *factory.Faker) models.DiscussionThread {
 	return models.DiscussionThread{Body: fake.Paragraph()}
-}).For("discussion", Discussion).For("author", User)
+}).For(Discussion, "discussion").For(User, "author")
 
 // AnswerThread makes the thread the discussion's answer.
 func AnswerThread(_ *factory.Faker, thread *models.DiscussionThread) {
