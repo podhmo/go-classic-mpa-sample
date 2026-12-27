@@ -149,7 +149,7 @@ func TestInertiaCommentVersionConflictUsesFormErrorBag(t *testing.T) {
 	t.Setenv("ZATUDAN_FRONTEND", "inertia")
 	client := tests.New(t)
 	ws := workspaceBySlug(t, client.Context(), "default")
-	issue := client.Create(factories.Issue.For("workspace", ws), func(issue *models.Issue) {
+	issue := client.Create(factories.Issue.For(ws, "workspace"), func(issue *models.Issue) {
 		issue.Title = "inertia comment conflict"
 		issue.Body = "body"
 	})
@@ -229,7 +229,7 @@ func TestInertiaCommentCreateCleansMarkdownDraft(t *testing.T) {
 	t.Setenv("ZATUDAN_FRONTEND", "inertia")
 	client := tests.New(t)
 	ws := workspaceBySlug(t, client.Context(), "default")
-	issue := client.Create(factories.Issue.For("workspace", ws), func(issue *models.Issue) {
+	issue := client.Create(factories.Issue.For(ws, "workspace"), func(issue *models.Issue) {
 		issue.Title = "inertia markdown draft cleanup"
 		issue.Body = "body"
 	})
@@ -247,7 +247,7 @@ func TestInertiaCommentCreateFlashesPoliteNotice(t *testing.T) {
 	t.Setenv("ZATUDAN_FRONTEND", "inertia")
 	client := tests.New(t)
 	ws := workspaceBySlug(t, client.Context(), "default")
-	issue := client.Create(factories.Issue.For("workspace", ws), func(issue *models.Issue) {
+	issue := client.Create(factories.Issue.For(ws, "workspace"), func(issue *models.Issue) {
 		issue.Title = "inertia comment notice"
 		issue.Body = "body"
 	})
@@ -302,7 +302,7 @@ func TestInertiaMutationSuccessFlashNotices(t *testing.T) {
 	t.Setenv("ZATUDAN_FRONTEND", "inertia")
 	client := tests.New(t)
 	ws := workspaceBySlug(t, client.Context(), "default")
-	issue := client.Create(factories.Issue.For("workspace", ws), func(issue *models.Issue) {
+	issue := client.Create(factories.Issue.For(ws, "workspace"), func(issue *models.Issue) {
 		issue.Title = "inertia mutation notices"
 		issue.Body = "body"
 	})
