@@ -5,7 +5,7 @@
 // instead (e.g. the header meta re-rendered for the bumped updated_at);
 // data-partial-mode="replace" forms (status toggle, answer mark) swap
 // existing elements out: each fragment node self-targets by its own id,
-// and a node without an id falls back to data-partial-target. On 422 the
+// and a node without an id falls back to data-partial-target. On 422/409 the
 // re-rendered form replaces itself. Without this module the same forms do
 // a classic POST → 303 → GET round-trip (progressive enhancement).
 // Design: docs/sketch/ja/partial-updates.md.
@@ -223,7 +223,7 @@ async function postPartial(form) {
     const nodes = parseFragment(await res.text()).filter(
       (n) => n.nodeType === Node.ELEMENT_NODE,
     );
-    if (res.status === 422) {
+    if (res.status === 422 || res.status === 409) {
       // Validation failed: the server re-rendered just this form with the
       // error marked. Swap it in and move focus to the flagged field —
       // no announcement: a live region must never fight focus
