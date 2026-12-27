@@ -20,12 +20,32 @@ func TestRenderMarkdownBasics(t *testing.T) {
 
 func TestRenderMarkdownCodeBlock(t *testing.T) {
 	out := string(renderMarkdown("```go\nfmt.Println(\"<x>\")\n```"))
-	if !strings.Contains(out, `<pre><code class="language-go">`) {
+	if !strings.Contains(out, `<figure class="code-block"><figcaption>go</figcaption><pre><code class="language-go">`) {
 		t.Errorf("expected fenced code block with language class, got: %s", out)
 	}
 	// Code content is literal text; HTML inside a fence must be escaped.
 	if !strings.Contains(out, "&lt;x&gt;") {
 		t.Errorf("code content should be HTML-escaped, got: %s", out)
+	}
+}
+
+func TestRenderMarkdownCodeBlockWithoutLanguage(t *testing.T) {
+	out := string(renderMarkdown("```\nplain code\n```"))
+	if !strings.Contains(out, "<pre><code>plain code\n</code></pre>") {
+		t.Errorf("expected plain fenced code block, got: %s", out)
+	}
+	if strings.Contains(out, `<figure class="code-block">`) {
+		t.Errorf("language-less code block should not be wrapped, got: %s", out)
+	}
+}
+
+func TestRenderMarkdownCodeBlockEscapesLanguage(t *testing.T) {
+	out := string(renderMarkdown("```<img\ncode\n```"))
+	if strings.Contains(out, `<figcaption><img`) {
+		t.Errorf("code language must be escaped in the caption, got: %s", out)
+	}
+	if !strings.Contains(out, "<figcaption>&lt;img</figcaption>") {
+		t.Errorf("escaped code language missing from caption, got: %s", out)
 	}
 }
 

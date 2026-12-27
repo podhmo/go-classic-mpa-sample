@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"container/list"
 	"crypto/sha256"
+	stdlibhtml "html"
 	"html/template"
 	"log"
 	"regexp"
@@ -13,7 +14,7 @@ import (
 	"github.com/yuin/goldmark-alert"
 	"github.com/yuin/goldmark/v2/extension"
 	"github.com/yuin/goldmark/v2/parser"
-	"github.com/yuin/goldmark/v2/renderer/html"
+	htmlrenderer "github.com/yuin/goldmark/v2/renderer/html"
 )
 
 const (
@@ -86,12 +87,13 @@ var renderedMarkdown = newMarkdownLRU(markdownCacheEntries)
 // the textarea showed up as a line break on the page. Both the parser and
 // the renderer are stateless per call and safe for concurrent use.
 var (
-	mdParser = parser.New(
+	fencedCodeBlockPattern = regexp.MustCompile(`(?s)<pre><code class="language-([^"]+)">(.*?)</code></pre>`)
+	mdParser               = parser.New(
 		parser.WithExtensions(extension.NewGFMParser(), alert.NewParser()),
 	)
-	mdRenderer = html.New(
-		html.WithExtensions(extension.NewGFMHTMLRenderer(), alert.NewHTMLRenderer()),
-		html.WithHardWraps(),
+	mdRenderer = htmlrenderer.New(
+		htmlrenderer.WithExtensions(extension.NewGFMHTMLRenderer(), alert.NewHTMLRenderer()),
+		htmlrenderer.WithHardWraps(),
 	)
 )
 
@@ -140,7 +142,12 @@ func renderMarkdownForWorkspace(ws *store.Workspace, s string) template.HTML {
 		log.Printf("web: markdown render: %v", err)
 		return template.HTML(template.HTMLEscapeString(s))
 	}
-	out := template.HTML(buf.String())
+	rendered := fencedCodeBlockPattern.ReplaceAllStringFunc(buf.String(), func(block string) string {
+		matches := fencedCodeBlockPattern.FindStringSubmatch(block)
+		language := template.HTMLEscapeString(stdlibhtml.UnescapeString(matches[1]))
+		return `<figure class="code-block"><figcaption>` + language + `</figcaption>` + block + `</figure>`
+	})
+	out := template.HTML(rendered)
 	if cacheable {
 		renderedMarkdown.add(key, out)
 	}
