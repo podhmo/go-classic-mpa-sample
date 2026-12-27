@@ -52,7 +52,10 @@ function fieldKey(el) {
 // The replacement controls are new elements, but their names/types match the
 // submitted form; keeping the pre-submit rendered values means the rejected
 // input is still dirty rather than becoming clean merely because the server
-// rendered it back.
+// rendered it back. Dirtiness is recomputed rather than copied: a server
+// that normalizes input back to the rendered values (e.g. trimming a
+// whitespace-only label name to the empty initial state) leaves the form
+// clean, while input echoed back unchanged stays dirty.
 export function carryFormState(fromForm, toForm) {
   if (!(fromForm instanceof HTMLFormElement) || !(toForm instanceof HTMLFormElement)) return;
   const rendered = baselines.get(fromForm);
@@ -65,7 +68,7 @@ export function carryFormState(fromForm, toForm) {
     values.set(el, oldByKey.has(key) ? oldByKey.get(key) : fieldState(el));
   }
   baselines.set(toForm, values);
-  if (dirtyForms.has(fromForm)) mark(toForm);
+  resync(toForm);
 }
 
 function snapshot(form) {
