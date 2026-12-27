@@ -12,7 +12,7 @@ var Discussion = factory.New(func(fake *factory.Faker) models.Discussion {
 		Title: fake.Sentence(),
 		Body:  fake.Paragraph(),
 	}
-}).For("workspace", Workspace).For("category", DiscussionCategory).For("author", User)
+}).For(Workspace, "workspace").For(DiscussionCategory, "category").For(User, "author")
 
 // AnonymousDiscussion removes the discussion's author.
 func AnonymousDiscussion(_ *factory.Faker, discussion *models.Discussion) {

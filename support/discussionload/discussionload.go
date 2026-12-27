@@ -21,17 +21,17 @@ func withDiscussionSummaryRelations(query *model.Builder[models.Discussion]) *mo
 	return query.
 		With("category", "author").
 		WithExists("answer_threads").
-		WithQuery("labels", func(q *model.Builder[models.Label]) *model.Builder[models.Label] {
+		WithWhere("labels", func(q *model.Builder[models.Label]) *model.Builder[models.Label] {
 			return q.OrderBy("name")
 		})
 }
 
 func withDiscussionDetailRelations(query *model.Builder[models.Discussion]) *model.Builder[models.Discussion] {
 	return withDiscussionSummaryRelations(query).
-		WithQuery("threads", func(q *model.Builder[models.DiscussionThread]) *model.Builder[models.DiscussionThread] {
+		WithWhere("threads", func(q *model.Builder[models.DiscussionThread]) *model.Builder[models.DiscussionThread] {
 			return q.Oldest("created_at").Oldest("id").
 				With("author").
-				WithQuery("comments", func(c *model.Builder[models.DiscussionComment]) *model.Builder[models.DiscussionComment] {
+				WithWhere("comments", func(c *model.Builder[models.DiscussionComment]) *model.Builder[models.DiscussionComment] {
 					return c.Oldest("created_at").Oldest("id").With("author")
 				})
 		})
@@ -215,7 +215,7 @@ func load(r *lweb.Request, detailed bool) (Detail, error) {
 func threadWithRepliesQuery(discussionID int64) *model.Builder[models.DiscussionThread] {
 	return model.Related[models.DiscussionThread](&models.Discussion{ID: discussionID}, "threads").
 		With("author").
-		WithQuery("comments", func(q *model.Builder[models.DiscussionComment]) *model.Builder[models.DiscussionComment] {
+		WithWhere("comments", func(q *model.Builder[models.DiscussionComment]) *model.Builder[models.DiscussionComment] {
 			return q.Oldest("created_at").Oldest("id").With("author")
 		})
 }

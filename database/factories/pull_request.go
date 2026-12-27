@@ -19,7 +19,7 @@ var PullRequest = factory.New(func(fake *factory.Faker) models.PullRequest {
 		Body:    fake.Paragraph(),
 		Status:  "open",
 	}
-}).For("author", User)
+}).For(User, "author")
 
 // ClosedPullRequest makes the pull request closed.
 func ClosedPullRequest(fake *factory.Faker, pull *models.PullRequest) {

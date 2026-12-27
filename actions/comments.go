@@ -30,7 +30,7 @@ func CreateComment(ctx context.Context, issueID int64, body string, authorID int
 		}
 
 		comment := &models.Comment{Body: body, AuthorID: nullableID(authorID)}
-		if err := model.CreateRelated(ctx, &issue, "comments", comment); err != nil {
+		if err := model.CreateRelated(ctx, &issue, comment, "comments"); err != nil {
 			return nil, err
 		}
 		if err := model.Update(ctx, &issue, db.Values{"updated_at": comment.CreatedAt}); err != nil {

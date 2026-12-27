@@ -39,7 +39,7 @@ func TestDiscussionDetailAndFragmentsUseLaravelRenderers(t *testing.T) {
 	client := tests.New(t)
 	ws := workspaceBySlug(t, client.Context(), "default")
 	qa := discussionCategoryBySlug(t, client.Context(), "qa")
-	discussion := client.Create(factories.Discussion.For("workspace", ws).For("category", qa), func(discussion *models.Discussion) {
+	discussion := client.Create(factories.Discussion.For(ws, "workspace").For(qa, "category"), func(discussion *models.Discussion) {
 		discussion.Title = "detail **question**"
 		discussion.Body = "question **body**"
 	})
@@ -111,7 +111,7 @@ func TestDiscussionThreadAndReplyPostsUseLaravelContracts(t *testing.T) {
 	client := tests.New(t)
 	ws := workspaceBySlug(t, client.Context(), "default")
 	general := discussionCategoryBySlug(t, client.Context(), "general")
-	discussion := client.Create(factories.Discussion.For("workspace", ws).For("category", general), func(discussion *models.Discussion) {
+	discussion := client.Create(factories.Discussion.For(ws, "workspace").For(general, "category"), func(discussion *models.Discussion) {
 		discussion.Title = "post target"
 		discussion.Body = "body"
 	})
@@ -217,7 +217,7 @@ func TestDiscussionAnswerMarkUsesLaravelPartialSwap(t *testing.T) {
 	client := tests.New(t)
 	ws := workspaceBySlug(t, client.Context(), "default")
 	qa := discussionCategoryBySlug(t, client.Context(), "qa")
-	discussion := client.Create(factories.Discussion.For("workspace", ws).For("category", qa), func(discussion *models.Discussion) {
+	discussion := client.Create(factories.Discussion.For(ws, "workspace").For(qa, "category"), func(discussion *models.Discussion) {
 		discussion.Title = "answer target"
 		discussion.Body = "body"
 	})
@@ -260,7 +260,7 @@ func TestDiscussionAnswerMarkUsesLaravelPartialSwap(t *testing.T) {
 		t.Errorf("answer state did not move to thread %d", threadB.ID)
 	}
 
-	otherDiscussion := client.Create(factories.Discussion.For("workspace", ws).For("category", qa), func(discussion *models.Discussion) {
+	otherDiscussion := client.Create(factories.Discussion.For(ws, "workspace").For(qa, "category"), func(discussion *models.Discussion) {
 		discussion.Title = "other answer target"
 		discussion.Body = "body"
 	})
@@ -277,11 +277,11 @@ func TestDiscussionModerationUsesNestedLaravelRoutes(t *testing.T) {
 	client := tests.New(t)
 	ws := workspaceBySlug(t, client.Context(), "default")
 	general := discussionCategoryBySlug(t, client.Context(), "general")
-	discussion := client.Create(factories.Discussion.For("workspace", ws).For("category", general), func(discussion *models.Discussion) {
+	discussion := client.Create(factories.Discussion.For(ws, "workspace").For(general, "category"), func(discussion *models.Discussion) {
 		discussion.Title = "moderation target"
 		discussion.Body = "body"
 	})
-	otherDiscussion := client.Create(factories.Discussion.For("workspace", ws).For("category", general), func(discussion *models.Discussion) {
+	otherDiscussion := client.Create(factories.Discussion.For(ws, "workspace").For(general, "category"), func(discussion *models.Discussion) {
 		discussion.Title = "other discussion"
 		discussion.Body = "body"
 	})
@@ -399,7 +399,7 @@ func TestDiscussionDetailRedirectsGETToCanonicalWorkspace(t *testing.T) {
 		workspace.Name = "Team"
 	})
 	category := discussionCategoryBySlug(t, client.Context(), "general")
-	discussion := client.Create(factories.Discussion.For("workspace", team).For("category", category), func(discussion *models.Discussion) {
+	discussion := client.Create(factories.Discussion.For(team, "workspace").For(category, "category"), func(discussion *models.Discussion) {
 		discussion.Title = "canonical target"
 		discussion.Body = "body"
 	})
@@ -423,7 +423,7 @@ func TestDiscussionMarkdownUsesLaravelRoute(t *testing.T) {
 	client := tests.New(t)
 	ws := workspaceBySlug(t, client.Context(), "default")
 	category := discussionCategoryBySlug(t, client.Context(), "general")
-	discussion := client.Create(factories.Discussion.For("workspace", ws).For("category", category), func(discussion *models.Discussion) {
+	discussion := client.Create(factories.Discussion.For(ws, "workspace").For(category, "category"), func(discussion *models.Discussion) {
 		discussion.Title = "markdown discussion"
 		discussion.Body = "discussion **body**"
 	})

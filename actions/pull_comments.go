@@ -128,7 +128,7 @@ func CreatePRComment(ctx context.Context, prID int64, in PullCommentInput, autho
 				comment.DiffSnippet = &snippet
 			}
 		}
-		if err := model.CreateRelated(ctx, &pull, "comments", comment); err != nil {
+		if err := model.CreateRelated(ctx, &pull, comment, "comments"); err != nil {
 			return nil, err
 		}
 		if err := model.Update(ctx, &pull, db.Values{"updated_at": comment.CreatedAt}); err != nil {

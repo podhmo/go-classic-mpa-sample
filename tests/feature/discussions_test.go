@@ -108,7 +108,7 @@ func TestDiscussionListLaravelFiltersPaginationAndLiveWiring(t *testing.T) {
 	ws := workspaceBySlug(t, client.Context(), "default")
 	general := discussionCategoryBySlug(t, client.Context(), "general")
 	qa := discussionCategoryBySlug(t, client.Context(), "qa")
-	label := client.Create(factories.Label.For("workspace", ws).State(factories.DiscussionLabel), func(label *models.Label) {
+	label := client.Create(factories.Label.For(ws, "workspace").State(factories.DiscussionLabel), func(label *models.Label) {
 		label.Name = "migration"
 		label.Color = "#123456"
 	})
@@ -202,11 +202,11 @@ func TestDiscussionCreateUsesLaravelRoutes(t *testing.T) {
 	client := tests.New(t)
 	ws := workspaceBySlug(t, client.Context(), "default")
 	category := discussionCategoryBySlug(t, client.Context(), "general")
-	labelA := client.Create(factories.Label.For("workspace", ws).State(factories.DiscussionLabel), func(label *models.Label) {
+	labelA := client.Create(factories.Label.For(ws, "workspace").State(factories.DiscussionLabel), func(label *models.Label) {
 		label.Name = "migration-a"
 		label.Color = "#123456"
 	})
-	labelB := client.Create(factories.Label.For("workspace", ws).State(factories.DiscussionLabel), func(label *models.Label) {
+	labelB := client.Create(factories.Label.For(ws, "workspace").State(factories.DiscussionLabel), func(label *models.Label) {
 		label.Name = "migration-b"
 		label.Color = "#654321"
 	})
@@ -291,7 +291,7 @@ func TestDiscussionCreateValidationRedirectsBackWithOldInput(t *testing.T) {
 func TestDiscussionCreatePartialPostUses422FormFragment(t *testing.T) {
 	client := tests.New(t)
 	ws := workspaceBySlug(t, client.Context(), "default")
-	label := client.Create(factories.Label.For("workspace", ws).State(factories.DiscussionLabel), func(label *models.Label) {
+	label := client.Create(factories.Label.For(ws, "workspace").State(factories.DiscussionLabel), func(label *models.Label) {
 		label.Name = "partial-discussion"
 		label.Color = "#123456"
 	})
@@ -349,7 +349,7 @@ func TestDiscussionEditUsesLaravelRoutes(t *testing.T) {
 	ws := workspaceBySlug(t, client.Context(), "default")
 	general := discussionCategoryBySlug(t, client.Context(), "general")
 	ideas := discussionCategoryBySlug(t, client.Context(), "ideas")
-	label := client.Create(factories.Label.For("workspace", ws).State(factories.DiscussionLabel), func(label *models.Label) {
+	label := client.Create(factories.Label.For(ws, "workspace").State(factories.DiscussionLabel), func(label *models.Label) {
 		label.Name = "edit-label"
 		label.Color = "#123456"
 	})
@@ -480,7 +480,7 @@ func TestDiscussionDeleteUsesLaravelRoutes(t *testing.T) {
 	client := tests.New(t)
 	ws := workspaceBySlug(t, client.Context(), "default")
 	category := discussionCategoryBySlug(t, client.Context(), "general")
-	discussion := client.Create(factories.Discussion.For("workspace", ws).For("category", category), func(discussion *models.Discussion) {
+	discussion := client.Create(factories.Discussion.For(ws, "workspace").For(category, "category"), func(discussion *models.Discussion) {
 		discussion.Title = "delete me"
 		discussion.Body = "body"
 	})

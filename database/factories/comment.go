@@ -9,4 +9,4 @@ import (
 // Comment makes an issue comment with its own issue and author.
 var Comment = factory.New(func(fake *factory.Faker) models.Comment {
 	return models.Comment{Body: fake.Paragraph()}
-}).For("issue", Issue).For("author", User)
+}).For(Issue, "issue").For(User, "author")

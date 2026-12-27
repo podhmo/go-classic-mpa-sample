@@ -42,7 +42,7 @@ func CreateIssue(ctx context.Context, wsID int64, input IssueInput, authorID int
 			AuthorID: nullableID(authorID),
 		}
 		workspace := &models.Workspace{ID: wsID}
-		if err := model.CreateRelated(ctx, workspace, "issues", issue); err != nil {
+		if err := model.CreateRelated(ctx, workspace, issue, "issues"); err != nil {
 			return nil, err
 		}
 		if err := replaceIssueLabelLinks(ctx, issue.ID, wsID, input.LabelIDs); err != nil {
