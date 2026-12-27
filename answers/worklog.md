@@ -142,3 +142,8 @@
 - `go vet ./...` と `git ls-files '*.go' | xargs gofmt -l`
   - 知りたかったこと: 静的解析と format。
   - 分かったこと: どちらも問題なし。
+- `minigo inspect refs Store.CreateIssue --limit 0 --json` / `minigo inspect refs Store.SetIssueStatus --limit 0 --json`（課題4の確認として後から実行）
+  - 知りたかったこと: minigo の concrete symbol refs と自作集計を照合できるか。
+  - 分かったこと: `CreateIssue` は minigo total 40 で、自作集計の direct+test も 40 だった。`SetIssueStatus` も direct+test 12 で一致した。一方 interface 経由は concrete symbol 側の出力にはなく、`IssueStore.SetIssueStatus` など interface symbol を別途 query する必要があった。
+  - 読み違えの記録: 課題1作業中の記録には `Store.SetIssueStatus` の refs で storetest の interface 呼び出しも列挙されたように書いたが、後の再確認では concrete symbol 側は direct reference だけだった。当時は interface symbol 側も別途調べたものを同じ出力と混同して記録した可能性が高い。課題1の一覧自体は `rg`/`nl` と課題4の型情報集計で再確認した。
+- 最終検証終了 2026-12-27 17:50 JST 頃。その後、上記の minigo 照合と feedback 修正を行い、draft PR 作成済み。worklog/feedback の最終更新は 2026-12-27 18:05 JST 頃。

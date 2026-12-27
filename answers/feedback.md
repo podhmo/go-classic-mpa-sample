@@ -5,7 +5,7 @@
 ## 良かった点
 
 - `minigo inspect symbols SetIssueStatus --limit 0` は、同名メソッドが `Store`/`ScopedStore`/adapter/fake/client/handler に広がっている全体像を最初に掴むのに便利だった。`rg` で始めると interface 宣言と実装宣言が混ざって見えるが、symbols は宣言らしさを分けて見やすかった。
-- `minigo inspect refs Store.SetIssueStatus --limit 0 --json` は direct と interface 経由の候補を分けた JSON で返したので、課題1の一覧作りでは足場になった。特に `storetest` 内の interface 呼び出しを早期に見つけられた。
+- `minigo inspect refs Store.SetIssueStatus --limit 0 --json` は concrete な `Store` への直接参照を test フラグ付きで返した。課題4で `CreateIssue` でも試すと total 40 が自作集計の direct+test 40 と一致し、直接参照の洗い出し自体は正しかった。interface 経由は `IssueStore.SetIssueStatus` のように interface 側の symbol を別途指定すると取れた。
 - nested module や build constraints で検索対象から外れたファイル名を警告で出すのはよかった。警告がなければ `internal/web/story_pages.go` を見落としていた可能性がある。
 - `minigo help inspect` と module cache の `skills/minigo-agent-guide/SKILL.md`・`references/inspect-and-special-forms.md` だけで基本操作に入れた。外部ドキュメントを探し回らなくてよかった。
 
@@ -18,7 +18,8 @@
 ## 迷った点・不足していた点
 
 - build tag 付きファイルの扱いが一番迷った。`story` タグで除外される旨の警告は出るが、`story` 側と `!story` 側を両方カバーする調査を minigo のどの指定で行うのが適切か、実行中には判断しにくかった。今回は漏れ確認を優先して `rg` に切り替えた。
-- `refs` の interface 経由候補は有用だったが、呼び出し receiver が本当に `*store.Store` か、同じメソッド名を持つ `ScopedStore`/client/fake かを機械的に確定するには物足りなかった。課題4ではこの区別が核心なので `go/types` ベースの自作集計に切り替えた。
+- `refs Store.<method>` と `refs <Interface>.<method>` は別の問い合わせだった。最初は concrete symbol 側の結果だけで interface 経由も出ると読み違えた。method 名から関係する interface symbol を逆引きする案内があると迷わなかったはず。
+- 呼び出し receiver が本当に `*store.Store` か、同じメソッド名を持つ `ScopedStore`/client/fake かを機械的に確定するには物足りなかった。課題4ではこの区別と、interface 全体を `*Store` が満たすかの判定が核心なので `go/types` ベースの自作集計に切り替えた。
 - interface 経由の参照から、その interface の宣言位置まで同じ出力内で辿りたかった。課題1では `internal/api/issues.go` や `internal/web/issues.go` の handler から宣言を逆に確認する必要があり、minigo の出力だけでは接続が分かりにくかった。
 - 「実装していない interface」を調べる用途には向かなかった。課題3では `database/sql/driver` の interface 一覧を `go doc` で作り、実装が存在しないことをソース全体で確認する必要があった。存在しないものの確認は検索系ツール全般の苦手領域だが、interface 対応表を出す機能があると助かった。
 - 依存 module 内の調査では build constraints の警告が多く、どの除外が今回の質問に関係するか判断しにくかった。`modernc.org/sqlite` は generated code も大きく、最終的には直接 `rg`/`nl` で必要ファイルを読むほうが速かった。
