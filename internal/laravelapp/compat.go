@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
+	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
 )
 
 type defaultWorkspaceStore interface {
@@ -115,6 +116,11 @@ func (h *LegacyCompat) resourceWorkspace(r *http.Request, kind string, id int64)
 }
 
 func (h *LegacyCompat) redirect(w http.ResponseWriter, r *http.Request, target string) {
+	if resolution := legacyweb.ResolveLocale(r); resolution.RedirectTarget != "" {
+		http.SetCookie(w, legacyweb.LangCookie(resolution.Lang))
+		http.Redirect(w, r, resolution.RedirectTarget, http.StatusSeeOther)
+		return
+	}
 	if r.URL.RawQuery != "" {
 		target += "?" + r.URL.RawQuery
 	}
