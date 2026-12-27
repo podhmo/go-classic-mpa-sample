@@ -131,6 +131,8 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
   - [x] **shell home/locale slice**: root redirect と `/locale` endpoint を Laravel へ移し、default workspace fallback、Referer sanitization、lang cookie、legacy direct/test contract を検証する。
   - [x] **Laravel error page parity slice**: migrated Laravel routes の 404/409/422/500 が framework generic page になっている差分を洗い出し、legacy styled error page 相当を Laravel view/custom error rendering で再現するか決めて実装する。
   - [x] **Laravel ORM/model 移行判断**: 既存 `internal/store` の system of record を維持するか、Unix timestamp schema conversion を含めて Laravel ORM へ移すかを実験結果から判断する。
+- [x] **go.laravel.com v0.7.0 upgrade**: PR #158 の Laravel browser slice で `go.laravel.com` を v0.3.0 から最新 v0.7.0 へ上げ、version-matched upgrade guide の必須変更を適用した。nested module `cmd/storybook` の依存整理と実サーバー確認も含める。
+- [ ] **Laravel app package の declscope 境界整理**: `internal/laravelapp` は strangler 用の flat package のままで、route composition・resource handler・test helper が production/test boundary を跨いでいる。PR #166 の構成再編に合わせて legacy web/api/cli と同じ route registration / shared seam の形へ整理し、`make check-declscope` を通す。
 - [x] **minigo storybook 更新追従**: 最新の `x/storybook`（fixture generation 等）で全 story / app mount / export が動くことを確認し、古い制限由来の迂回実装や手順を素直な使い方へ整理する。見つかった upstream 側の不足は minigo issue へ返す。
 
 - [x] **bootstrap constructor surface の narrowing**: upstream skeleton の no-argument `bootstrap.Options()` に近づけつつ、zatudan 固有の startup contract だけを production composition 境界へ残す。現行 inventory と残差は `docs/ja/decisions.md` の「bootstrap constructor surface」参照。

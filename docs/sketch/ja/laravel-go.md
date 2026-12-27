@@ -151,9 +151,9 @@ workspace slice に対して、移行後の UI 検証と live update を次の�
 
 ### 9.1 storybook coverage
 
-- Laravel view の story は `internal/laravelapp/story_pages.go` に置く。story 自体は minigo で解釈するが、Laravel app の構築と fixture store は compiled host boundary (`internal/laravelstory`) へ寄せる。
+- Laravel view の story は `internal/laravelstory/stories/story_pages.go` に置く。story 自体は minigo で解釈するが、Laravel app の構築と fixture store は compiled host boundary (`internal/laravelstory`) へ寄せる。
 - これは覆盖率を落とすためではなく、framework 境界の分離。Laravel は起動時の terminal detection 経由で `syscall.Signal` など低レイヤ依存へ到達し、minigo source interpretation の対象にすると storybook 本来の fixture/template 検証より runtime 互換性の問題が前面に出る。`laravelstory.RenderPage` は production と同じ routing/view wiring を通すが、storybook 用 constructor (`laravelapp.NewStorybook`) では Laravel の debug view loader を使い、`resources/views` を disk から読む。production server は引き続き debug page を無効化し embedded views を使う。
-- 2026-12-08 時点では minigo `x/storybook.Library`（podhmo/minigo#1499/#1500）を consumer 側へ接続済みで、`make storybook-library` / `make storybook-library-watch` が classic (`internal/web`) と Laravel (`internal/laravelapp`) を1つの index に束ねる。個別 lane (`make storybook`, `make storybook-laravel`) は残るが、比較や UI-only iteration に2 server は不要になった。
+- 2026-12-08 時点では minigo `x/storybook.Library`（podhmo/minigo#1499/#1500）を consumer 側へ接続済みで、`make storybook-library` / `make storybook-library-watch` が classic (`internal/web`) と Laravel (`internal/laravelstory/stories`) を1つの index に束ねる。個別 lane (`make storybook`, `make storybook-laravel`) は残るが、比較や UI-only iteration に2 server は不要になった。
 - print story は full page の状態違い（一覧、empty、作成フォーム、削除確認）を見る。handler story は `/workspaces/fragments/list` を replay し、layout を含まないことと status/header を確認できるようにする。
 
 ### 9.2 partial update の移行方針
