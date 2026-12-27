@@ -15,6 +15,9 @@
 
 | # | 重要度 | 状態 | 概要 | 詳細 |
 |---|--------|------|------|------|
+| 50 | minor | 修正済 | PR create の validation 再表示で head branch が二重選択される | Laravel `selected` は flashed old input を優先する一方、template は `.Input.HeadRef` が空なら current branch fallback へも `selected` を付けていた。no-JS の redirect-back 後は model input が空なので、browser から送られた full ref と current branch の両方が選ばれ、後ろにある option が実効値になっていた。対応: fallback は old input が無い初期表示だけに限定し、full ref 投稿の回帰テストを追加 |
+| 51 | minor | 修正済 | PR create の same-ref / duplicate-open-pair が汎用 error page になる | 入力として修正可能な branch 組み合わせエラーを domain error page で返していたため、partial form では error copy が何を直すべきか示さなかった。対応: refs field の inline validation error へ寄せ、same-ref は 422、duplicate は 409 を partial response に保持する |
+| 52 | minor | 修正済 | workspaceless compat URL への `?lang=` POST で言語が保存されない | compat redirect は method/body 保持の 307 を先に返し、Laravel の CSRF middleware が canonical URL 側の locale middlewareより先に走るため、token を持たない language switch POST が失敗していた。対応: compat handler でも explicit `?lang=` を legacy と同じく先に cookie 化して 303 へ落とす |
 | 44 | nit | 修正済 | workspace-independent helper の nav workspace は「default」というコメントながら slug 昇順の先頭を使う | legacy pulls の `navWorkspace` は `ListWorkspaces` の先頭を返していた。pulls browser cleanup で helper を `internal/web/workspaces.go` へ移し、default workspace を優先しつつ legacy DB 向けに先頭 fallback を残した。残る利用者は unscoped markdown preview。対応: default 優先の回帰テスト追加 |
 | 47 | nit | 修正済 | files page が rename 以外でも `path → path` と二重表示する | `gitrepo.ChangedFiles` は rename でなくても `OldPath`/`NewPath` へ同じ path を入れる一方、template は `OldPath` の有無だけで rename 表示していた。対応: `OldPath != NewPath` のときだけ arrow を出し、legacy/Laravel 両方の files template に適用 |
 | 46 | nit | 修正済 | files page の行コメントリンク fragment が空で対象行へ飛ばない | `annotateDiffLines` が `RowID` 代入前に `CommentURL` を組み立てていたため `#` 以降が空だった。対応: `RowID` を先に計算し、legacy/Laravel 両方の files page で左/右 anchor を固定 |
