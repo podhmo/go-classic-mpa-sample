@@ -71,6 +71,7 @@ func viewFuncs(ctx context.Context, pullsOn bool) template.FuncMap {
 		"shortRef":       shortPullRef,
 		"markdownWS":     legacyweb.RenderMarkdownForWorkspace,
 		"authorName":     func(u *store.User) string { return legacyweb.AuthorNameFor(lang(), u) },
+		"authorHTML":     func(u *store.User) template.HTML { return legacyweb.AuthorHTMLFor(lang(), u) },
 		"hideReasons":    func() []string { return store.HideReasons },
 		"hideReasonLabel": func(code string) string {
 			return legacyweb.HideReasonLabelFor(lang(), code)

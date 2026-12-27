@@ -1,5 +1,6 @@
 package web
 
+//declscope:shared
 var messagesEN = messages{
 	AppName: "Issue Tracker",
 
@@ -51,11 +52,11 @@ var messagesEN = messages{
 	EmptyTryPre:        "Try a different keyword or",
 	EmptyClearLink:     "clear the filters",
 	EmptyTryTail:       ".",
-	Commented:          "%s commented",
-	ByAuthor:           "by %s",
+	CommentedHTML:      "%s commented",
+	ByAuthorHTML:       "by %s",
 	Edited:             "edited",
 	Anonymous:          "anonymous",
-	MetaOpenedBy:       "Opened by %s",
+	MetaOpenedByHTML:   "Opened by %s",
 	MetaLastUpdated:    "· Last updated",
 	CopyLink:           "copy link",
 	AriaCopyLink:       "Copy link to %s %d",
@@ -80,6 +81,7 @@ var messagesEN = messages{
 	AnnounceAnswer:     "Answer updated.",
 	CommentsHeading:    "Comments",
 	CommentsEmpty:      "No comments yet.",
+	ThreadsHeading:     "Threads",
 	ThreadsEmpty:       "No threads yet.",
 	CommentFormLabel:   "Add a comment",
 	ReplySummary:       "Add a comment",

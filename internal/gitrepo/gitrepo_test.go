@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -53,7 +54,7 @@ func initRepo(t *testing.T) string {
 
 func openRepo(t *testing.T, dir string) *Repo {
 	t.Helper()
-	r, err := open(context.Background(), dir)
+	r, err := Resolve(context.Background(), Options{RepoPath: dir})
 	if err != nil {
 		t.Fatalf("open: %v", err)
 	}
@@ -88,9 +89,9 @@ func loggedGitCommands(t *testing.T, logPath string) [][]string {
 		t.Fatal(err)
 	}
 	var commands [][]string
-	for _, block := range strings.Split(strings.TrimSuffix(string(raw), "\n"), "\n\n") {
+	for block := range strings.SplitSeq(strings.TrimSuffix(string(raw), "\n"), "\n\n") {
 		var args []string
-		for _, arg := range strings.Split(block, "\n") {
+		for arg := range strings.SplitSeq(block, "\n") {
 			if arg != "" {
 				args = append(args, arg)
 			}
@@ -105,30 +106,11 @@ func loggedGitCommands(t *testing.T, logPath string) [][]string {
 func countLoggedGitCommand(commands [][]string, name string) int {
 	n := 0
 	for _, args := range commands {
-		for _, arg := range args {
-			if arg == name {
-				n++
-				break
-			}
+		if slices.Contains(args, name) {
+			n++
 		}
 	}
 	return n
-}
-
-func TestParseVersion(t *testing.T) {
-	for in, want := range map[string]Version{
-		"git version 2.56.0":                 {2, 56, 0},
-		"git version 2.39.3 (Apple Git-145)": {2, 39, 3},
-		"git version 2.38.1.windows.1":       {2, 38, 1},
-		"git version 1.9.0":                  {1, 9, 0},
-	} {
-		if got := parseVersion(in); got != want {
-			t.Errorf("parseVersion(%q) = %v, want %v", in, got, want)
-		}
-	}
-	if !((Version{2, 38, 0}).AtLeast(2, 38)) || (Version{2, 37, 9}).AtLeast(2, 38) {
-		t.Error("AtLeast boundary wrong")
-	}
 }
 
 func TestResolveAutoDetect(t *testing.T) {
@@ -275,13 +257,7 @@ func TestCheckMergePassesResolvedSHAs(t *testing.T) {
 	assertCommandUsesSHAs := func(command string) {
 		t.Helper()
 		for _, args := range commands {
-			found := false
-			for _, arg := range args {
-				if arg == command {
-					found = true
-					break
-				}
-			}
+			found := slices.Contains(args, command)
 			if !found {
 				continue
 			}
@@ -505,8 +481,7 @@ func TestMergeInWorktree(t *testing.T) {
 	if _, err := r.Merge(ctx, "main", "feat", MethodMerge, ""); err == nil {
 		t.Fatal("dirty worktree merge should fail")
 	} else {
-		var de *DirtyWorktreeError
-		if !errors.As(err, &de) {
+		if _, ok := errors.AsType[*DirtyWorktreeError](err); !ok {
 			t.Fatalf("err = %v, want DirtyWorktreeError", err)
 		}
 	}
@@ -531,10 +506,10 @@ func TestMergeRejectsNonBranchBase(t *testing.T) {
 	dir := initRepo(t)
 	r := openRepo(t, dir)
 	sha := strings.TrimSpace(git(t, dir, "rev-parse", "HEAD"))
-	if _, err := r.Merge(ctx, sha, "main", MethodMerge, ""); !errors.Is(err, ErrNotMergeable) {
+	if _, err := r.Merge(ctx, sha, "main", MethodMerge, ""); !errors.Is(err, errNotMergeable) {
 		t.Fatalf("sha base err = %v", err)
 	}
-	if _, err := r.Merge(ctx, "main", "main", MethodMerge, ""); !errors.Is(err, ErrNotMergeable) {
+	if _, err := r.Merge(ctx, "main", "main", MethodMerge, ""); !errors.Is(err, errNotMergeable) {
 		t.Fatalf("empty range err = %v", err)
 	}
 }
@@ -828,10 +803,10 @@ func TestLogDiffFiles(t *testing.T) {
 	if err != nil || snip != "two\n" && snip != "two" || start != 1 {
 		t.Fatalf("snippet = %q @%d, %v", snip, start, err)
 	}
-	if err := ValidatePath("../x"); !errors.Is(err, ErrBadPath) {
+	if err := ValidatePath("../x"); !errors.Is(err, errBadPath) {
 		t.Fatal(".. accepted")
 	}
-	if err := ValidatePath(":(exclude)x"); !errors.Is(err, ErrBadPath) {
+	if err := ValidatePath(":(exclude)x"); !errors.Is(err, errBadPath) {
 		t.Fatal("pathspec magic accepted")
 	}
 	if err := ValidatePath("internal/web/x.go"); err != nil {

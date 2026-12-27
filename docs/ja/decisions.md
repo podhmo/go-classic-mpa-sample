@@ -410,6 +410,7 @@
 - **store パッケージ**: `store.go` = `Store`・スキーマ/migration・`Open` 等の DB 管理のみ。`Issue`/`Comment`/`Label` 型と CRUD は `issues.go`、共有 scan/null helper は `store.go` に残す。
 - **api パッケージ**: `api.go` = ルーティング・認証・JSON helper・`User` DTO のみ。DTO は所有者のファイルへ（`Issue`/`Comment`/`Label` → `issues.go`、`Discussion*` → `discussions.go`）。
 - **テストも同規則**: `*_test.go` は対象ファイル名に合わせる（`issues_test.go`/`auth_test.go`/`seed_test.go`）。パッケージ共有の fake/harness（`fakeStore`, `newTestStore`, `newServer`）は親玉ファイル（`web_test.go`/`store_test.go`/`api_test.go`）に残す。
+- **declscope の namespace は論理単位で補正する（2026-12-15 改訂）**: `issues.go` のような複数形ファイル名が作る `issues` namespace より、識別子が実際に使う単数形（`issue`）を `//declscope:namespace` で明示する。対応する `*_test.go` にも同じ directive を書く。ファイル名の一括 rename は避け、package 中心の contract file は `//declscope:core` にする。詳細と `qualify` 再評価は `docs/sketch/ja/declscope-rearchitecture.md` の「記事再読後の見直し」を参照。
 
 ## ユーザー別 API トークン（api_tokens）の実装決定（2026-11-16、`devin/1794767572-api-tokens` ブランチ）
 
@@ -959,7 +960,7 @@ go-spa-sample#23 で修正された SPA 側の comment mutation regression を M
 - **third_party clone・nested module・replace は維持する**: root module を通常の Go module 依存へ切り替える案もあったが、storybook は opt-in ツールとして既存構成を変えない。更新は従来どおり `make setup-minigo` で fast-forward する。今回の検証対象は minigo main `9fc8d93`。
 - **fixture 生成は現時点では app story に採用しない**: `x/storybook/fixture` は storybook 実行時には解決できるが、`//go:build story` な story ファイルを root module 側でも型チェックする経路では nested module の依存が見えない。root module 構成を変えずに入れると別の迂回が増えるため、今回は互換性確認と workaround 除去に絞る。
 - **markdown cache key は `[32]byte` へ戻す**: binary digest を string に詰めていた旧 workaround はやめる。minigo 側が host-bound `sha256.Sum256` の array return を script の array type へそのまま適合させられないため、現時点では explicit conversion を1箇所だけ残す（podhmo/minigo#1456）。
-- **story grouping は明示 marker を正にする**: 末尾の unqualified `renderXxx` 呼び出しの heuristic に依存せず、print story は `//storybook:group renderXxx` を doc comment に書く。fragment story のように最後の呼び出しが `renderFragment` 等の helper でも、表示上のページ単位（例: `renderIssueDetail`）へ明示的に寄せる。
+- **story grouping は明示 marker を正にする**: 末尾の unqualified `renderXxx` 呼び出しの heuristic に依存せず、print story は `//storybook:rendergroup renderXxx` を doc comment に書く。fragment story のように最後の呼び出しが `renderFragment` 等の helper でも、表示上のページ単位（例: `renderIssueDetail`）へ明示的に寄せる。
 - **storybook 回帰テストは全 story を Render する**: discovery だけでは fixture 構築・markdown 描画・template 実行・handler replay の interpreter 互換性を検出できないため、`cmd/storybook` のテストで全 story を描画し、5xx を失敗にする。
 - **render-all loop は upstream `Book.Check` に委譲する**（minigo#1458、検証対象 minigo main `e0a3471`）: consumer 側で残す per-story 判定は明示 group marker の hygiene だけにする。`Book.Check` は 4xx を意図した error page story として許容するため、具体的な status の正しさは引き続き handler test で確認する。
 - **app mount の SSE は recorder を通さない**: 通常ページは live-reload script を注入するため `httptest.ResponseRecorder` にいったん描くが、`/events` は長寿命 stream であり、buffer すると応答が完了せず write deadline も外せない。events route だけ実 `ResponseWriter` へ直接書き、最初の retry frame を回帰テストする。
@@ -1141,3 +1142,163 @@ store 側は create/delete だけでなく、list row に表示される title/c
 - 技術的に conversion は可能だが、採用判断にはならない。store の核心は単純 CRUD ではなく、optimistic concurrency の conditional update、moderation timestamp state machine、merge reservation lease、label join/aggregation、search query、mutation と `changes` hint の atomic transaction、cross-process CLI watcher を含む。これらは model へ移しても raw SQL/query builder か専用 transaction 設計が残り、ORM の boilerplate 削減効果が薄い。
 - partial migration も採用しない。Laravel DB connection と既存 store pool が分かれると mutation と `changes` hint を同じ transaction に入れられず、`db.From(ctx)` 前提へ store 全体を再設計する必要がある。users/sessions/password hash を legacy store に残す既決定とも依存が強く、workspaces/labels だけ model 化する利益より ownership の混在が増える。
 - 将来再検討する場合の入口は、全 timestamp column の canonical text datetime conversion と `TimePrecision=time.Second` 相当の方針を決めたうえで、依存の少ない read model から試すこと。ただし現行の strangler/MPA migration 完了後も、`internal/store` を thin service として残す構成を既定とする。
+
+## zatu のエージェント協調ガイドと help 階層（2026-12-10、issue #168）
+
+- **CLI/server の既定 DB は cwd の `zatudan.db` のまま維持する**: 複数 cwd のエージェントが共有する場合もコマンド既定は変えず、`zatudan-agent-guide` skill の手順で各 shell が `ZATUDAN_DB="$HOME/.config/zatudan/zatudan.db"` を明示設定する。これはユーザー指示による変更で、repository-local の通常利用を壊さず、共有 DB 利用を意図的な opt-in にするため。
+- **共有 DB の初期化は利用前に1回行う**: skill は `mkdir -p "$HOME/.config/zatudan"` と `zatudan -db "$ZATUDAN_DB" init` を先に案内する。schema は `store.Open` でも作られるが、discussion categories 等の master data を含む init を通すことでローカル CLI だけで discussion を使える状態にする。
+- **help は階層ごとに役割を分ける**: トップレベルは command group・backend 選択・agent coordination の入口、group help は resource の使い分けと典型 flow、leaf help は usage/flags に加えて `leafHelpExtras` の summary/examples/notes を出す。flag 一覧は引き続き `flag.PrintDefaults` を唯一のソースにし、詳細な運用知識は skill に置く。
+- **issue/discussion の使い分けを CLI メッセージ側にも持たせる**: issue は actionable work、issue comment は progress/handoff log、discussion は open question、thread は top-level response、answer mark は resolving thread。skill だけに閉じず、help を読んだエージェントが同じ判断をできるようにする。
+- **leaf の flag parse error も leaf help を出す**: 検証中に `zatu issue edit 1 --state closed` が top-level help を出し、`issue close` へ辿りにくいことが分かった。`parseLeaf` 由来の usage error には pre-render した leaf help を持たせ、`issue edit` の notes で state change は close/reopen だと明示する。
+
+## CSS の support policy・監査 tooling・class 役割（2026-12-12、css-improvement 対応）
+
+- **Baseline newly available の機能は採用しない**: `@layer` や native nesting、`light-dark()` のような widely available 済みの機能は使ってよいが、`@scope` のような newly available の機能は現時点では spike を含めて使わない。`@scope` は他の CSS 構造改善が完了した後に、Baseline status と必要性を再調査する。
+- **CSS audit tooling は常設しない**: dead code audit は監査時の一時 script / `npx` で行い、read-only script の `tools/` 常設や CI 組み込みはしない。raw JSON などの監査生出力はコミットせず、必要時に再生成する。手順の正は `docs/sketch/ja/css-improvement.md` とし、見通しを良くする必要が出たら「頻繁には呼ばない」修飾付きの skill/docs へ切り出す。
+- **stylelint は repo に導入しない**: logical property や specificity の確認には監査時だけ `npx` で使う。継続的な機械検査が必要なものは、stylelint config を持たず `TestStaticCSS` の低コスト invariant として必要なものだけ育てる。
+- **behavior hook は `data-*`、semantic state は class に残す**: JS/test/partial target が使う behavior hook は `data-*` へ寄せ、`diff-ctx` のような意味のある state/structure class は CSS がなくても残してよい。どちらでもない命名残りは markup から消す。
+
+## `@scope` 採用可否の事前調査（2026-12-13、実装なし）
+
+- **詳細な調査本文は sketch に置く**: selector 単位の棚卸し、browser version、scope root/limit、donut scope、proximity、specificity、将来必要な guard は [docs/sketch/ja/css-scope-adoption.md](../sketch/ja/css-scope-adoption.md) を正とする。
+- **現時点では採用も spike もしない**: `@scope` は Baseline 2026 newly available であり、repo の「Baseline newly available の機能は採用しない」方針をまだ満たさない。判断材料は足りるため最小 spike plan も作らない。
+- **実害を小さくできる候補は2系統だけ**: `.markdown-body code` の装飾が `pre code` に漏れて reset している箇所と、`.field > label` が `.label-picker > .label-option` に当たって override している箇所。それ以外の複雑 selector は state/sibling/media query/semantic class の問題であり、`@scope` の不足が主因ではない。
+- **再調査 trigger**: `@scope` が Baseline widely available になる、repo の support policy が変わる、または nested theme/component 状態の衝突が実害として出たときだけ再調査する。
+
+## visual-diff に狭幅代表 shot を追加する（2026-12-12、`@layer` 移行の基盤）
+
+- **狭幅検証は storybook の `?w=360` ではなく実 viewport を使う**: `?w=360` は preview frame の幅だけなので、`@media (max-width: 40em)`、`@media (pointer: coarse)`、`nav-menu.js` の実挙動を固定できない。visual-diff では代表 story を touch 付き mobile-like な 360x800 viewport で撮り直す。
+- **全 story を狭幅化しない**: 撮影時間と baseline noise を抑えるため、container query/filter のある issue list、detail actions/back-to-top、form control、diff overflow を代表する4 storyだけを対象にする。responsive nav は全 page 共通なので close/open の State shot だけ追加する。
+- **目的は cascade 構造変更の安全網**: `@layer` 移行では media query 内 rule の見かけ上の優先順位が変わりやすい。dead code audit のような ad-hoc coverage ではなく、継続的な見た目比較側で狭幅差分を拾う。
+
+## app.css を cascade layers へ分ける（2026-12-13、css-improvement `@layer` 対応）
+
+- **layer 順は `reset, base, layout, components, utilities, overrides` で固定する**: design token・element base は `base`、site chrome/container は `layout`、再利用 UI は `components`、例外的な page/context 調整と viewport/pointer による上書きは `overrides` に置く。`TestStaticCSS` が宣言順と unlayered style rule 残留を検査する。
+- **rule の分類は見た目を変えない cascade を優先する**: `.nav-menu-summary` は header layout の一部だが、同要素の `.btn` 由来 `display: inline-block` を広幅では打ち消す必要があるため nav menu 一式を `components` に置く。layer 名だけの抽象分類より、既存の勝敗関係を保つことを優先する。
+
+## 状態/fallback を native nesting へ寄せる（2026-12-13、css-improvement 対応）
+
+- **nesting は component 内の状態・fallback grouping に限定し、layer 間移動はしない**: `.label-badge` / `.category-badge` / `.toast` / `.copy-btn` / `.back-to-top` / `.nav-menu` / `.tabs` 系の hover/focus/reduced-motion/`@supports` を親 selector へ寄せる。narrow viewport / coarse pointer の上書きは従来どおり `overrides` layer に残し、その内部でだけ nesting する。
+- **selector の意味を保つことを nesting の深さより優先する**: `.copy-btn[data-copied] + .copy-tip` は `.copy-btn` 内へ入れると descendant 解釈を避けにくいため、`.copy-tip` 側で `.copy-btn[data-copied] + &` と書き、隣接 sibling の意味を保つ。同様に narrow nav の `.nav-menu-summary` は `.nav-menu` 内へ入れず、`.nav-menu .nav-menu-summary` への意味拡大を避ける。
+- **tab underline の `@supports` は active anchor と underline pseudo に分ける**: `.tab-active` 側と `.tabs::before` 側で同じ条件を繰り返すが、両方とも anchor positioning 非対応時は `.tab-active` の border fallback が残る既存意味を維持する。fallback 判定を共通化する新しい custom property や additional class は導入しない。
+- **nested `@starting-style` / `@container` は component rule の内側に置く**: toast entry/exit と back-to-top scroll-state query をそれぞれ `.toast` / `.back-to-top` に近づける。未対応 browser で必要な fallback コメントと `prefers-reduced-motion` の `no-preference` / `reduce` 区別は残し、統合しない。
+
+## 残りの状態 rule を native nesting へ寄せる（2026-12-13、css-improvement 対応）
+
+- **対象は限定リストの hover/focus/details state に絞る**: `.site-title` `.site-nav` `.issue-row` `.issue-title` `.comment-action` `.comment-hidden-body` `.reply-details` `.diff .line-no` を component の近くへ寄せる。base link、`.btn` 全般、`.comment-permalink`、form error、`.markdown-tabs` は既存 TODO の別 scope のまま残す。
+- **modifier は親 class へ無理に畳み込まない**: `.comment-action-danger:hover` を `.comment-action` 内へ入れると selector の意味か specificity が変わるため、modifier 側の小さな rule として hover だけ nesting する。結合子をまたぐ selector では、native nesting 展開時に現れる単一引数 `:is()` は元 selector と同じ対象・specificity を持つ表現として扱い、意味変更とみなさない。
+- **layout responsive rule は既存 layer に残す**: narrow viewport の `.nav-menu .site-nav` override は今回の hover/focus 集約対象ではないため `overrides` layer に残し、layer 間移動はしない。
+
+## logical properties / design token の事前監査（2026-12-13、css-improvement 対応）
+
+- **監査は一時的な `npx` 実行に留める**: stylelint 18.2.0 の `property-layout-mappings` を repo 外の一時 config で実行し、168 件の候補を得た。config、raw JSON、分類用の一時 script はコミットしない。
+- **logical intent**: typography/layout/forms/lists/detail/comments/markdown/PR 編集 UI の block/inline 方向の余白・境界、`width`/`max-width`/`min-width` のうち inline sizing として意味を持つもの、`scroll-padding-top`、blockquote/alert の inline-start 境界は logical properties へ寄せる。`min-width: 0` は機械変換せず、flex/grid item が inline axis で縮む意図が読み取れる場所だけ手動で `min-inline-size: 0` にする。
+- **physical intent**: sticky/fixed の viewport 位置（site header の `top`、toast の `right`/`bottom`、skip link の `top`/`left`）、1px clip とその解除、checkbox・badge dot・field error icon の正方形 sizing、diff table の固定幅・行番号幅は physical のまま残す。toast の `bottom` transition も physical position に追従するため残す。
+- **layout axis 依存**: `overflow-x` は horizontal writing mode の scroll container として意味を持ち、`overflow-inline`/`overflow-block` は 2026-12 時点で Chrome 135/Safari 26 系の新しい機能なので、repo の「Baseline newly available は採用しない」方針では変換しない。`100vw` を含む viewport 幅制約も、property だけを logical にして意味が変わらない場所では無理に変えない。
+- **単値 shorthand は対象外**: `margin: 0`、`padding: 20px` のような全方向同値は方向性を持たないため logical 化しない。変換は 2〜4 値 shorthand または方向付き longhand に限る。
+- **token の exact duplicate**: toast と narrow nav menu の `0 8px 24px rgb(0 0 0 / 0.18)`、comment target/new の `0 0 0 1px var(--accent)`、既存 `--radius` と同じ hardcoded `6px`、label/category badge pill の共通部は統合候補。
+- **token の semantic duplicate**: dialog/toast/nav/header/back-to-top の shadow は同じ elevation family だが size/alpha が違う。merge conflict banner と file deletion badge の danger-soft 色も意味は近いが用途が違う。無理に1 token へ寄せず、exact duplicate だけを先に整理する。
+- **token の単独 candidate**: dialog scrim の `rgb(0 0 0 / 0.45)`、header stuck shadow、dialog shadow、back-to-top shadow は現状1箇所または alpha が違うため統合しない。scrim 専用 token は重複が出てから検討する。
+
+## design token の exact duplicate だけを整理する（2026-12-13、css-improvement 対応）
+
+- **exact duplicate は semantic token または共通 rule に寄せる**: pill shape は `--radius-pill`、toast と narrow nav menu が共有する浮遊 overlay の影は `--shadow-overlay`、comment target/new が共有する accent highlight ring は `--ring-accent` にする。hardcoded `6px` radius は既存 `--radius` と同じなので token 参照へ置き換える。
+- **label/category badge は共通部だけを selector list へ寄せる**: 長文省略、pill shape、padding、font-size/weight/line-height は同じなので共有する。色の決まり方（label は DB color、category は fixed accent）と expand/filter behavior は違うため、色や interaction までは統合しない。
+- **semantic duplicate は統合しない**: dialog/toast/nav/header/back-to-top の shadow は elevation family として近いが size/alpha が違い、merge conflict banner と file deletion badge の danger-soft も用途と背景の決まり方が違う。これらを1 token にすると意味より値へ寄せることになるため現状維持とする。
+- **単独値は token にしない**: dialog scrim、header stuck shadow、dialog shadow、back-to-top shadow は現状1箇所または値が違う。scrim は今後同じ値の利用者が出てから `--scrim` 系 token を検討する。
+
+## `prefers-color-scheme` fallback は削除する（2026-12-13、css-improvement 対応）
+
+- **support floor**: `light-dark()` は Baseline widely available（low 2024-05-13 / high 2026-11-13、Chrome/Edge 123・Firefox 120・Safari 17.5）。native nesting のうちこの stylesheet が使う selector nesting は Chrome/Edge 120・Firefox 117・Safari 17.2 なので nesting 側が `light-dark()` より高い floor を要求するわけではないが、両者とも repo の「Baseline newly available は採用しない」制約には触れない。`light-dark()` 未対応かつ nesting 対応の古い browser は Baseline widely available を前提にする support policy の対象外とみなす。
+- **fallback は `@media (prefers-color-scheme: dark)` だけを削除し、`@supports` と light token 初期値は残す**: 未対応 browser で `light-dark()` を無条件に書くと custom property 経由の色が invalid at computed-value time になり得るため、対応 browser だけ `light-dark()` へ差し替える構造は残す。未対応 browser の degraded mode は dark theme ではなく常時 light theme。
+- **unsupported simulation**: Playwright route で `light-dark(` を未知関数 `unsupported-light-dark(` へ書き換えた dark emulation では、削除前は `body` background が `rgb(13, 17, 23)` / text が `rgb(240, 246, 252)`、削除後は `rgb(246, 248, 250)` / `rgb(31, 35, 40)` になった。失う影響は「未対応 browser で dark が light へ落ちる」だけであり、supported browser の light/dark visual-diff が変わらないことを確認して削除する。
+
+## logical properties / design token の再監査（2026-12-13、css-improvement 対応）
+
+- **physical property 候補は 168 → 29 件**: 残りは viewport 固定配置（site header、toast、skip link）、toast の viewport 幅制約、1px clip とその解除、checkbox・badge dot・field error icon の正方形 sizing、diff table の固定幅・行番号幅・行内 click target、`overflow-x` の例外である。`overflow-inline` / `overflow-block` は Baseline newly available 相当なので採用しない。
+- **token の scoped exact duplicate は整理済み**: toast/nav overlay shadow、comment accent ring、pill radius、hardcoded `--radius` 相当値、label/category badge pill 共通部を残していない。dialog scrim と alpha の違う shadow、danger-soft の組は引き続き単独または semantic duplicate であり、token 化しない。
+- **`badge-answered` / `badge-answer` は統合しない**: 見た目は同じだが、discussion 全体が answered である表示と、どの comment が answer かの表示で役割が違う。class 名は semantic state として残し、token 整理の対象外とする。
+- **追加 TODO は不要**: logical properties・token・theme fallback の残件は、例外として残した physical/layout-axis 依存と semantic duplicate の説明に集約できる。新たに conversion PR を切るほどの未分類候補は残っていない。
+
+## `TestStaticCSS` の invariant 拡充（2026-12-13、css-improvement 対応）
+
+- **追加した invariant**: layer 宣言順に加えて各 layer block が 1 回だけであること、custom property の参照先が定義済みであること、dynamic class family が明示 safelist に収まることを検査する。custom property の例外は template が inline style で注入する `--label-color` と `toast.js` が注入する `--toast-lift` の 2 個だけで、用途を個別に書く。
+- **dynamic class family は dead code 判定に使わない**: safelist は `badge-open/closed/merged`、`badge-file-M/A/D/R`、`diff-meta/hunk/ctx/add/del` の既知 family だけを明示する。template の class attribute に新しい動的 family が増えたら test を更新する。視覚ルールを持つ expansion だけ selector 存在を確認し、semantic marker の `diff-ctx` は CSS がなくてもよい。
+- **抽出前に CSS comment を取り除く**: custom property や selector を調べる対象は静的な CSS text だけに限定し、comment 内の例示を実装と誤認しない。従来の `@view-transition` invariant は comment 内文字列で pass していたため、実際の inline opt-in がある `layout.html` を検査する形へ修正した。
+- **却下した候補**: rendered HTML と CSS selector を突き合わせる網羅的 dead class 検出、未参照 custom property 定義の CI 化、stylelint 相当の specificity/property 監査、`transition` と `prefers-reduced-motion` の blanket 対応付けは採用しない。fixture gap・semantic class・intentional fallback・opacity のみの transition があり、静的テキストだけでは誤検知が多いか CSS parser なしでは脆いため。
+
+## visual-diff の fullPage capture では `content-visibility: auto` を描画する（2026-12-14、CSS 構造改善ロードマップ対応）
+
+- **fullPage static shot では `content-visibility: auto` だけを `visible` にする**: Playwright の captureBeyondViewport に任せると、長文 story で撮影中に skip/render 状態が動き、同一 CSS self-check でも偽差分になりうる。visual-diff はブラウザの省レンダリング状態ではなく最終的な見た目を比較したいので、撮影直前に computed style が `auto` の要素へ inline style で `content-visibility: visible !important` を付ける。`hidden` は性能ヒントではなく描画状態なので触らない。
+- **viewport は広げない**: document 高さの 1 viewport へ広げて viewport shot を撮る方法でも本文は安定して描画できるが、document box の外への overflow を別途撮影範囲へ含める必要があり、fixed element の位置や viewport 依存の見た目も変わる。fullPage capture の撮影範囲と viewport 条件を保つため、lazy rendering だけを無効化する方式を採る。
+- **viewport 撮影と役割を分ける**: dialog/toast/copy feedback/narrow nav の State shot は実利用時の viewport 依存 UI なので従来どおり固定 viewport で撮り、`content-visibility` の強制描画もしない。対象は fullPage static story と narrow static storyだけに限定する。
+
+## API handler の生成を composition root へ移す（2026-12-14、interface 境界の再設計）
+
+- **`web.New` は API の credential や construction を知らない**: `/api/v1` に mount するのは `web.WithAPIHandler` で受け取った完成済み `http.Handler` だけにする。`WithAPIToken` / `WithAPIEnabled` は廃止し、web package は `internal/api` を import しない。
+- **mount 判定は `cmd/zatudan` が持つ**: 従来どおり `env token 非空 OR api_tokens 非空` を起動時に1回だけ評価し、必要な場合だけ `api.New(st, token, repo)` を構築して渡す。credential が無ければ handler は nil のままで、`/api/v1` は HTML の汎用 404 に落ちる fail-closed 挙動を維持する。
+- **目的は interface の上位セット化を防ぐこと**: web の静的な store contract が API の contract を内包する必要はない。API/web それぞれの consumer interface 分割は後続タスクで行う。
+
+## API の workspace 資源を scoped store で扱う（2026-12-14、interface 境界の再設計）
+
+- **`/api/v1/w/{slug}` の handler は unscoped store を直接触らない**: `scoped` middleware が workspace を1回だけ解決し、composition root から渡された `WorkspaceStoreFactory` で workspace-bound な `WorkspaceStore` を作る。issue/comment/label/discussion の操作はその scoped contract 経由にする。
+- **slug mismatch は型の外ではなく scoped store の責務にする**: API では cross-workspace access を canonical redirect せず 404 にする契約なので、`store.ScopedStore` が返す `ErrNotFound` をそのまま wire contract に使える。個別 handler から手書きの `requireScope` と親 resource の存在確認だけの preload を外す。
+- **global な語彙は scoped contract に混ぜない**: workspace 管理、API token、discussion category、pull request は `api.Store` に残し、workspace 資源の method は `WorkspaceStore` 側へ分ける。`WorkspaceStore` 自体の resource/role 分割は後続タスクで行う。
+
+
+## HTML の workspace 資源を scoped store で扱う（2026-12-14、interface 境界の再設計）
+
+- **`/w/{slug}` の HTML handler も workspace-bound な `WorkspaceStore` を受け取る**: `web.New` は `WorkspaceStoreFactory` を constructor 依存として受け取り、`scoped` middleware が workspace 解決後に handler へ渡す。production では `store.ScopedStore`、storybook/fake では legacy unscoped store を包む test adapter を使う。
+- **canonical redirect のために scoped miss を識別する**: `store.ScopedStore` は cross-workspace の resource を単なる `ErrNotFound` ではなく `WorkspaceMismatchError`（`errors.Is(err, ErrNotFound)` は true）で返す。HTML だけが real workspace を引いて GET/HEAD を canonical URL へ redirect し、API/CLI は従来どおり 404 として扱う。
+- **手書き `requireScope` は廃止する**: issue/discussion/comment/thread の workspace 判定は scoped backend が行い、handler 側に残るのは mismatch error から canonical redirect へ写像する transport 処理だけにする。label の master-or-own 判定も `ScopedStore.GetLabel` に揃える。
+
+
+## API の persistence contract を role 単位へ分割する（2026-12-14、interface 境界の再設計）
+
+- **巨大な `api.Store` は廃止する**: global な依存は `Dependencies` の `Auth` / `Workspaces` / `Categories` / `PullRequest` に分け、production では同じ `*store.Store` を各 role に代入する。API が公開しない `MarkMerged` や non-versioned `UpdatePRComment` は contract から外す。
+- **scoped workspace backend も resource/role 単位に分ける**: `IssueStore` / `IssueCommentStore` / `LabelStore` / `DiscussionStore` / `DiscussionThreadStore` を基本単位とし、route handler には `IssueWorkspaceStore`、`DiscussionWorkspaceStore`、または単独の comment/thread contract を渡す。`WorkspaceStore` は factory が返す complete product を表す composition 用 interface に留め、個別 handler が直接依存する巨大 contract にはしない。
+- **handler/usecase 単位のさらに細かい interface は採らない**: issue 詳細が comment read を必要とするように、role 内で自然に一緒に使う capability は小さな composite にまとめる。1 メソッド interface の量産による結線の複雑化は避ける。
+- **role ごとの scoped wrapper は generic method に寄せる**: Go 1.27 の generic method で `scoped[S]` とし、handler の最終引数に書かれた narrow interface から `S` を推論する。`WorkspaceStore` から `S` への narrowing は type assertion になるが、各 role が `WorkspaceStore` の subset であることは compile-time assignment で固定し、resource ごとの wrapper boilerplate を残さない。
+
+## HTML の persistence contract を role 単位へ分割する（2026-12-14、interface 境界の再設計）
+
+- **巨大な `web.Store` は廃止する**: global な依存は `Dependencies` の `Workspaces` / `Auth` / `Resources` / `Categories` / `PullRequest` に分け、production では同じ `*store.Store` を各 role に代入する。`Resources` は legacy `/issues/{id}` / `/discussions/{id}` redirect のための read-only locator に限定する。HTML/API で使わない `MarkMerged`、non-versioned update、workspace 付き patch/get の convenience method は contract から外す。
+- **scoped workspace backend も resource/role 単位に分ける**: issue、issue comment、label、discussion、discussion thread を基本単位とし、route handler には issue pages、comment moderation、live fragment などの利用文脈に応じた小さな composite を渡す。親 resource は canonical redirect/render state のための getter だけを要求し、moderation contract から issue/discussion 全体の CRUD は外す。
+- **factory の complete product と handler dependency を分ける**: `WorkspaceStore` は factory が scoped backend 1 個を route へ運ぶための composition 用 interface に留め、個別 handler が直接依存する巨大 contract にはしない。fake/storybook 側も `Store` embedding をやめ、contract に残った method だけを明示実装する。
+- **role ごとの scoped wrapper は generic method に寄せる**: API と同じく Go 1.27 の generic method で `scoped[S]` とし、handler の最終引数に書かれた narrow interface から `S` を推論する。narrowing の type assertion に対しては、各 role が `WorkspaceStore` の subset であることを compile-time assignment で固定する。
+
+## CLI backend を resource/role 単位へ分割する（2026-12-14、interface 境界の再設計）
+
+- **巨大な `cli.backend` は廃止する**: backend factory は `backendSet` を返し、issue、issue comment、label、discussion、discussion thread、category、pull request、workspace を別々の role として保持する。各 leaf command は必要な role だけを取り出す。`zatu comment` / thread moderation では親 resource の getter を含む narrower contract にし、親 resource 全体の CRUD には依存しない。
+- **local/remote の統一は role 単位で行う**: production では `store.ScopedStore` と scoped 済み `client.Client` が同じ role contract を満たす。`backendSet` への展開は factory だけが行い、command implementation は complete product の union interface を受け取らない。
+- **CLI の non-versioned update は残す**: CLI は interactive な service contract として `UpdateComment` / `UpdatePRComment` を使い、remote client が API の versioned endpoint へ precondition なしで写像する。HTML/API から non-versioned update を外す判断とは別であり、optimistic concurrency を CLI へ導入するかは今後の論点とする。
+- **remote PR service は persistence backend と分ける**: server-side diff/markdown、merge、pin repair は `pullRequestRemote` に分け、local git 操作と remote HTTP 操作の分岐を `backendSet.remote` の有無で表す。`*client.Client` への type assertion は廃止する。
+
+## zatu ローカルモードの `--as`（2026-12-14、issue #208）
+
+- **表示名専用列ではなくユーザーを暗黙に作る**: 投稿者表示・`author:` 検索・API/CLI の author DTO は既に `users` への LEFT JOIN を中心に組み立てられている。issue/comment/discussion/thread/reply/PR/PR comment の全表へ display-name 列を足すより、local CLI が初回利用時に名前のユーザーを provision するほうが小さく、既存の表示経路をそのまま使える。
+- **作成経路は `users.created_via` に記録する**: 暗黙 user と登録 user を区別したい一方、作成経路は user 1件につき1つなので別テーブルではなく列にする。値は `web`（登録）、`seed`（demo 投入）、`local-as`（local `--as` による初回 provision）、`unknown`（migration 前から存在し経路を復元できない行）。author DTO にも `created_via` を載せ、ローカルの `--json author` と remote API の両方から確認できるようにする。これは user の作成経路であって投稿ごとの経路ではないため、既存 user 名を `--as` で再利用した場合はその user の `created_via` がそのまま表示される。
+- **認証ではなく attribution**: `--as` / `ZATUDAN_AS` はローカル共有 DB 上で誰が書いたかを残すだけで、なりすましは防がない。同名の登録済みユーザーがいればそのユーザーを使う。これはローカルの協調用途という issue の前提に合わせた仕様であり、login name と display name の分離は従来どおり将来課題とする。
+- **暗黙 provision されたユーザーはパスワードログインできない**: 作成時にランダムなパスワードを生成してハッシュだけを保存し、平文は破棄する。`users.password_hash` は NOT NULL のまま維持しつつ、推測可能な固定パスワードや malformed hash を入れない。
+- **backend open 時に1回 provision する**: `ZATUDAN_AS` を shell に設定する運用では read/write どちらが最初でも同じ user row を作る。作成は DB ごとに1回だけで、case-insensitive unique index に従って既存行へ収束する。
+- **remote mode とは併用しない**: remote では Bearer token のユーザーが author になるため、`--as` との組み合わせは usage error にする。local write 側は command が従来渡していた anonymous の authorID を、backend factory が返す narrow interface decorator で置き換える。個々の create command へ同じ分岐を散らさないため。
+
+## 投稿者の動物アバターを永続化する（2026-12-14、issue #210）
+
+- **ユーザー名の hash ではなく作成時抽選を保存する**: hash だと絵文字の総数を増やしたとき既存ユーザーの見た目が変わり、同一 DB 内で衝突も制御できない。`users.avatar_key` に catalog key を保存し、絵文字と色調はアプリケーション側の固定 catalog から解決する。ユーザーによる選択・変更 UI は持たない。
+- **使用数の少ない動物から同一トランザクションで抽選する**: 未使用の動物を優先し、全種類を使い切った後は最少使用数の同率集合から `math/rand/v2` で選ぶ。集計と `INSERT` を同じ immediate transaction に入れ、同時作成でも順序づけられた抽選結果にする。既存ユーザーは migration で id 順に backfill し、既に key を持つ行は上書きしない。
+- **表示面では key ではなく絵文字を使う**: HTML は名前の左に `aria-hidden` の絵文字を置き、名前部分だけを淡い tone 色にする。Markdown/CLI には Unicode 絵文字を直接出し、JSON では `name` を装飾せず独立した `avatar_key` だけを返す。匿名投稿、key が空、未知 key のいずれでも従来どおり素の名前表示へ落とす。
+
+## minigo v0.1.0 を通常の Go module 依存へ切り替える（2026-12-21）
+
+- **third_party clone・`replace`・`make setup-minigo` は廃止する**: minigo v0.1.0 が publish されたため、`cmd/storybook/go.mod` は `github.com/podhmo/minigo v0.1.0` を通常依存として解決する。`/third_party/` の gitignore も外し、storybook 利用前の clone は不要にする。
+- **nested module は維持する**: minigo 依存は storybook 専用の opt-in 境界なので、root module（アプリ本体）の依存には広げない。公開済み dependency になった今でも、`cmd/storybook` 側で閉じているほうが本体の `go test ./...` への影響が小さい。
+- **`go tool` は採用しない**: この用途は upstream の `cmd/minigo` を外部コマンドとして実行するのではなく、アプリ固有の `bindApp`・`Book.Fallback`・flags を持つ local command が `x/storybook` / `x/testkit` を library import する形だから。Go の `tool` directive は tool として実行する command package を追跡する仕組みであり、library dependency の代替にはならない。custom `cmd/storybook` を残す以上、通常の module dependency が正しい形。
+- **更新手順は `cmd/storybook` 内で `go get github.com/podhmo/minigo@<version>`**: upstream main への fast-forward はやめ、公開 version ごとに更新して `make test-storybook` で確認する。
+
+## discussion 詳細にスレッド索引を置く（2026-12-21、issue #216）
+
+- **GitHub の TOC に近いコンパクトな一覧を本文の前に置く**: 長い discussion では `#thread-N` の permalink を知らなくても目的のスレッドへ移れることが目的なので、sticky sidebar や floating button ではなく、タイトル/メタ情報の後・本文の前に収まる server-rendered な `<nav>` を採る。各行は通常の `#thread-N` アンカーで、JS なしでも動く。
+- **行の主情報はスレッド番号と先頭テキスト、副情報は投稿者・日時・返信数にする**: 先頭テキストは Markdown 本文を書き換えず、表示用に heading または最初の有意な行から inline marker を除いた短文だけを使う。抽出できない場合は `Thread N` / `スレッド N` に落とす。
+- **goldmark AST ではなく軽い行スキャンにする**: storybook ではアプリが minigo 経由で解釈され、host-bound な goldmark AST を `ast.Node` interface として source-interpreted な helper へ渡せない（podhmo/minigo#1585）。この抽出用途では完全な Markdown parse が不要なので、fence・見出し・list marker 程度を扱う stdlib ベースの小さい実装に留める。
+- **非表示スレッドの本文は索引へ出さない**: hidden thread も timeline には残るが、索引では本文由来の抜粋を使わず番号 fallback にする。hide/unhide の partial response、thread/reply の live fragment、削除時の index-only refresh でも同じ `<nav>` を `data-swap` で更新し、表示経路による差を作らない。

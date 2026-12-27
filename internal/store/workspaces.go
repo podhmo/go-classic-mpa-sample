@@ -1,6 +1,9 @@
 // Workspaces: GitHub-repository-like containers (see schemaDDL in
 // store.go). Every issue and discussion belongs to exactly one workspace; deleting a workspace cascades to its contents like a
 // GitHub repository deletion. Design: docs/sketch/ja/workspaces.md.
+//
+//declscope:namespace workspace
+
 package store
 
 import (
@@ -189,7 +192,7 @@ INSERT INTO workspaces(slug, name, description, created_at)
 	return err
 }
 
-func scanWorkspaceRef(s scanner) (*Workspace, error) {
+func scanWorkspaceRef(s rowScanner) (*Workspace, error) {
 	var w Workspace
 	var ts int64
 	if err := s.Scan(&w.ID, &w.Slug, &w.Name, &w.Description, &ts); err != nil {
@@ -199,7 +202,7 @@ func scanWorkspaceRef(s scanner) (*Workspace, error) {
 	return &w, nil
 }
 
-func scanWorkspace(s scanner) (*Workspace, error) {
+func scanWorkspace(s rowScanner) (*Workspace, error) {
 	var w Workspace
 	var ts int64
 	if err := s.Scan(&w.ID, &w.Slug, &w.Name, &w.Description, &ts,

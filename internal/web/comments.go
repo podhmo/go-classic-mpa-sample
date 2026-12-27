@@ -5,12 +5,14 @@
 // threads, replies) share one implementation; each handler resolves
 // its (resource, id) chain first, so an id that does not line up
 // answers 404 like any other missing resource.
+//
+//declscope:namespace comment
+
 package web
 
 import (
 	"fmt"
 	"net/http"
-	"strconv"
 	"strings"
 
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
@@ -19,6 +21,8 @@ import (
 // commentEditPage is the shared view model of the comment edit page —
 // one textarea, one submit; only the post URL differs between issue
 // comments, threads and replies.
+//
+//declscope:shared
 type commentEditPage struct {
 	Title     string
 	Heading   string
@@ -35,6 +39,8 @@ type commentEditPage struct {
 // commentDeletePage is the shared view model of the delete confirmation
 // page. Noun names the post ("comment", "thread", "reply"); Replies
 // counts the replies a deleted thread takes with it (0 otherwise).
+//
+//declscope:shared
 type commentDeletePage struct {
 	Title     string
 	Heading   string
@@ -48,16 +54,7 @@ type commentDeletePage struct {
 	User      *store.User
 }
 
-// parseSubID extracts a secondary id path value ({cid}, {tid}); like
-// parseID, malformed values report false for a 404.
-func parseSubID(r *http.Request, name string) (int64, bool) {
-	v, err := strconv.ParseInt(r.PathValue(name), 10, 64)
-	if err != nil || v < 1 {
-		return 0, false
-	}
-	return v, true
-}
-
+//declscope:shared
 func findComment(comments []*store.Comment, id int64) *store.Comment {
 	for _, c := range comments {
 		if c.ID == id {
@@ -67,6 +64,7 @@ func findComment(comments []*store.Comment, id int64) *store.Comment {
 	return nil
 }
 
+//declscope:shared
 func findThread(threads []*store.DiscussionThread, id int64) *store.DiscussionThread {
 	for _, t := range threads {
 		if t.ID == id {
@@ -76,6 +74,7 @@ func findThread(threads []*store.DiscussionThread, id int64) *store.DiscussionTh
 	return nil
 }
 
+//declscope:shared
 func findReply(t *store.DiscussionThread, id int64) *store.DiscussionComment {
 	for _, c := range t.Comments {
 		if c.ID == id {
@@ -88,22 +87,22 @@ func findReply(t *store.DiscussionThread, id int64) *store.DiscussionComment {
 // requireComment resolves /issues/{id}/comments/{cid}: the issue must
 // exist and be in this workspace, the comment must belong to it. Any
 // failure already wrote its response; the bool reports success.
-func (h *handler) requireComment(w http.ResponseWriter, r *http.Request, ws *store.Workspace) (*store.Issue, *store.Comment, bool) {
+func (h *handler) requireComment(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st issueCommentWorkspaceStore) (*store.Issue, *store.Comment, bool) {
 	id, ok1 := parseID(r)
 	cid, ok2 := parseSubID(r, "cid")
 	if !ok1 || !ok2 {
 		h.notFound(w, r)
 		return nil, nil, false
 	}
-	issue, err := h.store.GetIssue(r.Context(), id)
+	issue, err := st.GetIssue(r.Context(), id)
 	if err != nil {
+		if h.redirectWorkspaceMismatch(w, r, ws, err) {
+			return nil, nil, false
+		}
 		h.issueError(w, r, err)
 		return nil, nil, false
 	}
-	if !h.requireScope(w, r, ws, issue.WorkspaceID) {
-		return nil, nil, false
-	}
-	comments, err := h.store.ListComments(r.Context(), id)
+	comments, err := st.ListComments(r.Context(), id)
 	if err != nil {
 		h.internalError(w, r, err)
 		return nil, nil, false
@@ -119,22 +118,22 @@ func (h *handler) requireComment(w http.ResponseWriter, r *http.Request, ws *sto
 // requireThread resolves /discussions/{id}/threads/{tid} the same way;
 // the returned thread carries its replies (the delete-confirm page
 // counts them, and the fragment swap re-renders them).
-func (h *handler) requireThread(w http.ResponseWriter, r *http.Request, ws *store.Workspace) (*store.Discussion, *store.DiscussionThread, bool) {
+func (h *handler) requireThread(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st discussionThreadWorkspaceStore) (*store.Discussion, *store.DiscussionThread, bool) {
 	id, ok1 := parseID(r)
 	tid, ok2 := parseSubID(r, "tid")
 	if !ok1 || !ok2 {
 		h.notFound(w, r)
 		return nil, nil, false
 	}
-	discussion, err := h.store.GetDiscussion(r.Context(), id)
+	discussion, err := st.GetDiscussion(r.Context(), id)
 	if err != nil {
+		if h.redirectWorkspaceMismatch(w, r, ws, err) {
+			return nil, nil, false
+		}
 		h.discussionError(w, r, err)
 		return nil, nil, false
 	}
-	if !h.requireScope(w, r, ws, discussion.WorkspaceID) {
-		return nil, nil, false
-	}
-	threads, err := h.store.ListDiscussionThreads(r.Context(), id)
+	threads, err := st.ListDiscussionThreads(r.Context(), id)
 	if err != nil {
 		h.internalError(w, r, err)
 		return nil, nil, false
@@ -148,8 +147,8 @@ func (h *handler) requireThread(w http.ResponseWriter, r *http.Request, ws *stor
 }
 
 // requireReply resolves /discussions/{id}/threads/{tid}/comments/{cid}.
-func (h *handler) requireReply(w http.ResponseWriter, r *http.Request, ws *store.Workspace) (*store.Discussion, *store.DiscussionThread, *store.DiscussionComment, bool) {
-	discussion, t, ok := h.requireThread(w, r, ws)
+func (h *handler) requireReply(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st discussionThreadWorkspaceStore) (*store.Discussion, *store.DiscussionThread, *store.DiscussionComment, bool) {
+	discussion, t, ok := h.requireThread(w, r, ws, st)
 	if !ok {
 		return nil, nil, nil, false
 	}
@@ -166,21 +165,9 @@ func (h *handler) requireReply(w http.ResponseWriter, r *http.Request, ws *store
 	return discussion, t, c, true
 }
 
-// excerpt bounds the delete-confirm preview to one short line — the
-// body itself stays in the store, the page only needs enough of it to
-// recognize the post.
-func excerpt(s string) string {
-	const max = 160
-	r := []rune(strings.Join(strings.Fields(s), " "))
-	if len(r) <= max {
-		return string(r)
-	}
-	return string(r[:max]) + "…"
-}
-
 // editCommentForm renders the comment's edit page.
-func (h *handler) editCommentForm(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
-	issue, c, ok := h.requireComment(w, r, ws)
+func (h *handler) editCommentForm(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st issueCommentWorkspaceStore) {
+	issue, c, ok := h.requireComment(w, r, ws, st)
 	if !ok {
 		return
 	}
@@ -201,8 +188,8 @@ func (h *handler) editCommentForm(w http.ResponseWriter, r *http.Request, ws *st
 // updateComment validates and applies the edit, then redirects back to
 // the comment's anchor. The body is required — a blanked-out comment
 // is not a deletion, just a 422.
-func (h *handler) updateComment(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
-	issue, c, ok := h.requireComment(w, r, ws)
+func (h *handler) updateComment(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st issueCommentWorkspaceStore) {
+	issue, c, ok := h.requireComment(w, r, ws, st)
 	if !ok {
 		return
 	}
@@ -227,7 +214,7 @@ func (h *handler) updateComment(w http.ResponseWriter, r *http.Request, ws *stor
 
 		return
 	}
-	if err := h.store.UpdateCommentVersion(r.Context(), issue.ID, c.ID, body, formVersion(r)); err != nil {
+	if err := st.UpdateCommentVersion(r.Context(), issue.ID, c.ID, body, formVersion(r)); err != nil {
 		h.issueError(w, r, err)
 		return
 	}
@@ -236,8 +223,8 @@ func (h *handler) updateComment(w http.ResponseWriter, r *http.Request, ws *stor
 
 // confirmDeleteComment renders the delete confirmation page. Being a
 // GET, it must never delete anything itself.
-func (h *handler) confirmDeleteComment(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
-	issue, c, ok := h.requireComment(w, r, ws)
+func (h *handler) confirmDeleteComment(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st issueCommentWorkspaceStore) {
+	issue, c, ok := h.requireComment(w, r, ws, st)
 	if !ok {
 		return
 	}
@@ -257,34 +244,34 @@ func (h *handler) confirmDeleteComment(w http.ResponseWriter, r *http.Request, w
 
 // deleteComment performs the deletion and returns to the detail page —
 // the anchor is gone, so no fragment.
-func (h *handler) deleteComment(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
-	issue, c, ok := h.requireComment(w, r, ws)
+func (h *handler) deleteComment(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st issueCommentWorkspaceStore) {
+	issue, c, ok := h.requireComment(w, r, ws, st)
 	if !ok {
 		return
 	}
 	if !h.parseForm(w, r) {
 		return
 	}
-	if err := h.store.DeleteComment(r.Context(), issue.ID, c.ID); err != nil {
+	if err := st.DeleteComment(r.Context(), issue.ID, c.ID); err != nil {
 		h.issueError(w, r, err)
 		return
 	}
 	redirectSeeOther(w, r, issueURL(ws, issue.ID))
 }
 
-func (h *handler) hideComment(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
-	h.setCommentHidden(w, r, ws, true)
+func (h *handler) hideComment(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st issueCommentWorkspaceStore) {
+	h.setCommentHidden(w, r, ws, st, true)
 }
 
-func (h *handler) unhideComment(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
-	h.setCommentHidden(w, r, ws, false)
+func (h *handler) unhideComment(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st issueCommentWorkspaceStore) {
+	h.setCommentHidden(w, r, ws, st, false)
 }
 
 // setCommentHidden is the shared body of hideComment/unhideComment.
 // The whole <li> changes state, so a partial request swaps in the
 // re-rendered fragment (self-targeting by id, like an answer mark).
-func (h *handler) setCommentHidden(w http.ResponseWriter, r *http.Request, ws *store.Workspace, hide bool) {
-	issue, c, ok := h.requireComment(w, r, ws)
+func (h *handler) setCommentHidden(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st issueCommentWorkspaceStore, hide bool) {
+	issue, c, ok := h.requireComment(w, r, ws, st)
 	if !ok {
 		return
 	}
@@ -299,12 +286,12 @@ func (h *handler) setCommentHidden(w http.ResponseWriter, r *http.Request, ws *s
 			return
 		}
 	}
-	if err := h.store.SetCommentHidden(r.Context(), issue.ID, c.ID, reason); err != nil {
+	if err := st.SetCommentHidden(r.Context(), issue.ID, c.ID, reason); err != nil {
 		h.issueError(w, r, err)
 		return
 	}
 	if wantsPartial(r) {
-		comments, err := h.store.ListComments(r.Context(), issue.ID)
+		comments, err := st.ListComments(r.Context(), issue.ID)
 		if err != nil {
 			h.internalError(w, r, err)
 			return
@@ -324,8 +311,8 @@ func (h *handler) setCommentHidden(w http.ResponseWriter, r *http.Request, ws *s
 }
 
 // editThreadForm renders the thread's (the opening post's) edit page.
-func (h *handler) editThreadForm(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
-	discussion, t, ok := h.requireThread(w, r, ws)
+func (h *handler) editThreadForm(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st discussionThreadWorkspaceStore) {
+	discussion, t, ok := h.requireThread(w, r, ws, st)
 	if !ok {
 		return
 	}
@@ -344,8 +331,8 @@ func (h *handler) editThreadForm(w http.ResponseWriter, r *http.Request, ws *sto
 }
 
 // updateThread validates and applies the thread-body edit.
-func (h *handler) updateThread(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
-	discussion, t, ok := h.requireThread(w, r, ws)
+func (h *handler) updateThread(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st discussionThreadWorkspaceStore) {
+	discussion, t, ok := h.requireThread(w, r, ws, st)
 	if !ok {
 		return
 	}
@@ -370,7 +357,7 @@ func (h *handler) updateThread(w http.ResponseWriter, r *http.Request, ws *store
 
 		return
 	}
-	if err := h.store.UpdateDiscussionThreadVersion(r.Context(), discussion.ID, t.ID, body, formVersion(r)); err != nil {
+	if err := st.UpdateDiscussionThreadVersion(r.Context(), discussion.ID, t.ID, body, formVersion(r)); err != nil {
 		h.discussionError(w, r, err)
 		return
 	}
@@ -379,8 +366,8 @@ func (h *handler) updateThread(w http.ResponseWriter, r *http.Request, ws *store
 
 // confirmDeleteThread renders the thread delete confirmation page;
 // the reply count warns that a deleted thread takes its replies along.
-func (h *handler) confirmDeleteThread(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
-	discussion, t, ok := h.requireThread(w, r, ws)
+func (h *handler) confirmDeleteThread(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st discussionThreadWorkspaceStore) {
+	discussion, t, ok := h.requireThread(w, r, ws, st)
 	if !ok {
 		return
 	}
@@ -400,35 +387,35 @@ func (h *handler) confirmDeleteThread(w http.ResponseWriter, r *http.Request, ws
 }
 
 // deleteThread removes the thread and its replies (CASCADE).
-func (h *handler) deleteThread(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
-	discussion, t, ok := h.requireThread(w, r, ws)
+func (h *handler) deleteThread(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st discussionThreadWorkspaceStore) {
+	discussion, t, ok := h.requireThread(w, r, ws, st)
 	if !ok {
 		return
 	}
 	if !h.parseForm(w, r) {
 		return
 	}
-	if err := h.store.DeleteDiscussionThread(r.Context(), discussion.ID, t.ID); err != nil {
+	if err := st.DeleteDiscussionThread(r.Context(), discussion.ID, t.ID); err != nil {
 		h.discussionError(w, r, err)
 		return
 	}
 	redirectSeeOther(w, r, discussionURL(ws, discussion.ID))
 }
 
-func (h *handler) hideThread(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
-	h.setThreadHidden(w, r, ws, true)
+func (h *handler) hideThread(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st discussionThreadWorkspaceStore) {
+	h.setThreadHidden(w, r, ws, st, true)
 }
 
-func (h *handler) unhideThread(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
-	h.setThreadHidden(w, r, ws, false)
+func (h *handler) unhideThread(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st discussionThreadWorkspaceStore) {
+	h.setThreadHidden(w, r, ws, st, false)
 }
 
 // setThreadHidden is the shared body of hideThread/unhideThread. The
 // swap fragment is the whole thread <li> — it re-renders the replies
 // too, so the minimized state and the still-visible replies stay in
 // sync.
-func (h *handler) setThreadHidden(w http.ResponseWriter, r *http.Request, ws *store.Workspace, hide bool) {
-	discussion, t, ok := h.requireThread(w, r, ws)
+func (h *handler) setThreadHidden(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st discussionThreadWorkspaceStore, hide bool) {
+	discussion, t, ok := h.requireThread(w, r, ws, st)
 	if !ok {
 		return
 	}
@@ -443,12 +430,12 @@ func (h *handler) setThreadHidden(w http.ResponseWriter, r *http.Request, ws *st
 			return
 		}
 	}
-	if err := h.store.SetDiscussionThreadHidden(r.Context(), discussion.ID, t.ID, reason); err != nil {
+	if err := st.SetDiscussionThreadHidden(r.Context(), discussion.ID, t.ID, reason); err != nil {
 		h.discussionError(w, r, err)
 		return
 	}
 	if wantsPartial(r) {
-		threads, err := h.store.ListDiscussionThreads(r.Context(), discussion.ID)
+		threads, err := st.ListDiscussionThreads(r.Context(), discussion.ID)
 		if err != nil {
 			h.internalError(w, r, err)
 			return
@@ -458,7 +445,7 @@ func (h *handler) setThreadHidden(w http.ResponseWriter, r *http.Request, ws *st
 			h.notFound(w, r)
 			return
 		}
-		h.r.renderFragment(w, "discussion_detail", "discussion_comment", http.StatusOK, dict("Discussion", discussion, "C", nt, "Workspace", ws), localeFromContext(r.Context()))
+		h.r.renderFragment(w, "discussion_detail", "discussion_thread_swap", http.StatusOK, dict("Discussion", discussion, "Threads", threads, "C", nt, "Workspace", ws), localeFromContext(r.Context()))
 
 		return
 	}
@@ -466,8 +453,8 @@ func (h *handler) setThreadHidden(w http.ResponseWriter, r *http.Request, ws *st
 }
 
 // editReplyForm renders the reply's edit page.
-func (h *handler) editReplyForm(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
-	discussion, t, c, ok := h.requireReply(w, r, ws)
+func (h *handler) editReplyForm(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st discussionThreadWorkspaceStore) {
+	discussion, t, c, ok := h.requireReply(w, r, ws, st)
 	if !ok {
 		return
 	}
@@ -486,8 +473,8 @@ func (h *handler) editReplyForm(w http.ResponseWriter, r *http.Request, ws *stor
 }
 
 // updateReply validates and applies the reply edit.
-func (h *handler) updateReply(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
-	discussion, t, c, ok := h.requireReply(w, r, ws)
+func (h *handler) updateReply(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st discussionThreadWorkspaceStore) {
+	discussion, t, c, ok := h.requireReply(w, r, ws, st)
 	if !ok {
 		return
 	}
@@ -512,7 +499,7 @@ func (h *handler) updateReply(w http.ResponseWriter, r *http.Request, ws *store.
 
 		return
 	}
-	if err := h.store.UpdateDiscussionCommentVersion(r.Context(), discussion.ID, t.ID, c.ID, body, formVersion(r)); err != nil {
+	if err := st.UpdateDiscussionCommentVersion(r.Context(), discussion.ID, t.ID, c.ID, body, formVersion(r)); err != nil {
 		h.discussionError(w, r, err)
 		return
 	}
@@ -520,8 +507,8 @@ func (h *handler) updateReply(w http.ResponseWriter, r *http.Request, ws *store.
 }
 
 // confirmDeleteReply renders the reply delete confirmation page.
-func (h *handler) confirmDeleteReply(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
-	discussion, t, c, ok := h.requireReply(w, r, ws)
+func (h *handler) confirmDeleteReply(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st discussionThreadWorkspaceStore) {
+	discussion, t, c, ok := h.requireReply(w, r, ws, st)
 	if !ok {
 		return
 	}
@@ -540,33 +527,33 @@ func (h *handler) confirmDeleteReply(w http.ResponseWriter, r *http.Request, ws 
 }
 
 // deleteReply removes the reply; the redirect keeps the thread anchor.
-func (h *handler) deleteReply(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
-	discussion, t, c, ok := h.requireReply(w, r, ws)
+func (h *handler) deleteReply(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st discussionThreadWorkspaceStore) {
+	discussion, t, c, ok := h.requireReply(w, r, ws, st)
 	if !ok {
 		return
 	}
 	if !h.parseForm(w, r) {
 		return
 	}
-	if err := h.store.DeleteDiscussionComment(r.Context(), discussion.ID, t.ID, c.ID); err != nil {
+	if err := st.DeleteDiscussionComment(r.Context(), discussion.ID, t.ID, c.ID); err != nil {
 		h.discussionError(w, r, err)
 		return
 	}
 	redirectSeeOther(w, r, fmt.Sprintf("%s#thread-%d", discussionURL(ws, discussion.ID), t.ID))
 }
 
-func (h *handler) hideReply(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
-	h.setReplyHidden(w, r, ws, true)
+func (h *handler) hideReply(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st discussionThreadWorkspaceStore) {
+	h.setReplyHidden(w, r, ws, st, true)
 }
 
-func (h *handler) unhideReply(w http.ResponseWriter, r *http.Request, ws *store.Workspace) {
-	h.setReplyHidden(w, r, ws, false)
+func (h *handler) unhideReply(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st discussionThreadWorkspaceStore) {
+	h.setReplyHidden(w, r, ws, st, false)
 }
 
 // setReplyHidden is the shared body of hideReply/unhideReply — the
 // reply <li> re-renders for the partial swap.
-func (h *handler) setReplyHidden(w http.ResponseWriter, r *http.Request, ws *store.Workspace, hide bool) {
-	discussion, t, c, ok := h.requireReply(w, r, ws)
+func (h *handler) setReplyHidden(w http.ResponseWriter, r *http.Request, ws *store.Workspace, st discussionThreadWorkspaceStore, hide bool) {
+	discussion, t, c, ok := h.requireReply(w, r, ws, st)
 	if !ok {
 		return
 	}
@@ -581,12 +568,12 @@ func (h *handler) setReplyHidden(w http.ResponseWriter, r *http.Request, ws *sto
 			return
 		}
 	}
-	if err := h.store.SetDiscussionCommentHidden(r.Context(), discussion.ID, t.ID, c.ID, reason); err != nil {
+	if err := st.SetDiscussionCommentHidden(r.Context(), discussion.ID, t.ID, c.ID, reason); err != nil {
 		h.discussionError(w, r, err)
 		return
 	}
 	if wantsPartial(r) {
-		threads, err := h.store.ListDiscussionThreads(r.Context(), discussion.ID)
+		threads, err := st.ListDiscussionThreads(r.Context(), discussion.ID)
 		if err != nil {
 			h.internalError(w, r, err)
 			return
@@ -604,4 +591,35 @@ func (h *handler) setReplyHidden(w http.ResponseWriter, r *http.Request, ws *sto
 		return
 	}
 	redirectSeeOther(w, r, fmt.Sprintf("%s#comment-%d", discussionURL(ws, discussion.ID), c.ID))
+}
+
+// registerCommentRoutes owns this feature's route registration. New assembles feature
+// registration entrypoints without knowing each handler method.
+//
+//declscope:shared
+func (h *handler) registerCommentRoutes(mux *http.ServeMux) {
+	// Comment moderation (internal/web/comments.go): edit via a dedicated
+	// page, delete via a GET confirmation page, hide/unhide as in-place
+	// POSTs — the same shapes the issue resource itself uses.
+	mux.HandleFunc("GET /w/{ws}/issues/{id}/comments/{cid}/edit", h.scoped(h.editCommentForm))
+	mux.HandleFunc("POST /w/{ws}/issues/{id}/comments/{cid}/edit", h.scoped(h.updateComment))
+	mux.HandleFunc("GET /w/{ws}/issues/{id}/comments/{cid}/delete", h.scoped(h.confirmDeleteComment))
+	mux.HandleFunc("POST /w/{ws}/issues/{id}/comments/{cid}/delete", h.scoped(h.deleteComment))
+	mux.HandleFunc("POST /w/{ws}/issues/{id}/comments/{cid}/hide", h.scoped(h.hideComment))
+	mux.HandleFunc("POST /w/{ws}/issues/{id}/comments/{cid}/unhide", h.scoped(h.unhideComment))
+	// Thread and reply moderation — the same edit/delete/hide shapes as
+	// issue comments (internal/web/comments.go). Threads own the
+	// threads/{tid} tree; replies live one level under it.
+	mux.HandleFunc("GET /w/{ws}/discussions/{id}/threads/{tid}/edit", h.scoped(h.editThreadForm))
+	mux.HandleFunc("POST /w/{ws}/discussions/{id}/threads/{tid}/edit", h.scoped(h.updateThread))
+	mux.HandleFunc("GET /w/{ws}/discussions/{id}/threads/{tid}/delete", h.scoped(h.confirmDeleteThread))
+	mux.HandleFunc("POST /w/{ws}/discussions/{id}/threads/{tid}/delete", h.scoped(h.deleteThread))
+	mux.HandleFunc("POST /w/{ws}/discussions/{id}/threads/{tid}/hide", h.scoped(h.hideThread))
+	mux.HandleFunc("POST /w/{ws}/discussions/{id}/threads/{tid}/unhide", h.scoped(h.unhideThread))
+	mux.HandleFunc("GET /w/{ws}/discussions/{id}/threads/{tid}/comments/{cid}/edit", h.scoped(h.editReplyForm))
+	mux.HandleFunc("POST /w/{ws}/discussions/{id}/threads/{tid}/comments/{cid}/edit", h.scoped(h.updateReply))
+	mux.HandleFunc("GET /w/{ws}/discussions/{id}/threads/{tid}/comments/{cid}/delete", h.scoped(h.confirmDeleteReply))
+	mux.HandleFunc("POST /w/{ws}/discussions/{id}/threads/{tid}/comments/{cid}/delete", h.scoped(h.deleteReply))
+	mux.HandleFunc("POST /w/{ws}/discussions/{id}/threads/{tid}/comments/{cid}/hide", h.scoped(h.hideReply))
+	mux.HandleFunc("POST /w/{ws}/discussions/{id}/threads/{tid}/comments/{cid}/unhide", h.scoped(h.unhideReply))
 }

@@ -10,6 +10,8 @@ import (
 // linkifyIssueRefs rewrites textual #N references into links within the
 // current workspace. It operates on parsed Text nodes so references inside
 // code spans/blocks and existing Markdown links stay plain text.
+//
+//declscope:shared
 func linkifyIssueRefs(doc any, source []byte, workspace string) {
 	var nodes []*ast.Text
 	_ = ast.Walk(doc.(ast.Node), func(n ast.Node, entering bool) (ast.WalkStatus, error) {

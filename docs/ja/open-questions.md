@@ -1,6 +1,6 @@
 # Open questions
 
-`docs/sketch/ja/owner-improvements.md`（PR #113）から派生した、実装前に判断が必要な論点を記録する。
+`docs/sketch/ja/owner-improvements.md`（PR #113）や `docs/sketch/ja/interface-consumer-review.md` から派生した、実装前に判断が必要な論点を記録する。
 1項目につき、止まっている作業・選択肢・決める人を書く。回答が得られたら TODO.md に移し、ここでは解決済みとして残すか整理する。
 
 ## PR pin の git subprocess を書き込み transaction の外へ出せるか
@@ -132,15 +132,37 @@
 
 ## 大規模リファクタの境界と順序
 
+状態: 一部回答済み（2026-12-14、podhmo）— interface 境界の再設計（composition root、workspace scoped backend、resource/role 単位への分割）は TODO.md へ移した。`store.write` helper、モデレーション controller 化、巨大ファイル分割、テンプレート共通化の順序は未回答。
+
 止まっている作業: `owner-improvements.md` §3.2〜§3.6。
 
 論点:
 
-- `store.write` helper、ScopedStore への移行、interface 分割、モデレーション controller 化のどれを先に行うか。
+- `store.write` helper、モデレーション controller 化のどちらを先に行うか。
 - 巨大ファイル分割（i18n/web pulls/story_pages）をリファクタと同じ PR に入れるか、機械的移動だけ別 PR にするか。
 - 重複テンプレート共通化で markup の細かい差分をどこまで許容するか。
 
-判断: podhmo。レビューしやすさ優先なら、機械的移動→小さな helper→interface 変更の順がよい。
+判断: podhmo。レビューしやすさ優先なら、機械的移動→小さな helper→大きな挙動変更の順がよい。interface 境界の作業自体は TODO.md を参照する。
+
+## interface 再設計の厳密化をどこまで進めるか
+
+状態: 未回答。
+
+止まっている作業: `docs/sketch/ja/interface-consumer-review.md`、TODO.md の「interface 境界の再設計」。
+
+選択肢:
+
+- A: 確定タスク（composition root、workspace scoped backend、resource/role 単位への分割）に留める。CLI backend は store-like でも、小さな contract に分かれば十分と判断する。
+- B: A に加え、CLI backend を application service 化する。`authorID`、pin callback、SHA 解決、merge reservation など local/remote で意味の違う引数を contract から外し、`internal/prservice` 側へ寄せる。
+- C: B に加え、entity/input/filter を `internal/model` 的な依存の薄い package へ分離する。依存方向は厳密になるが、monolith 内の語彙移動としては大きい。
+
+論点:
+
+- interface の粒度を resource/role 単位に留めるか、handler/usecase 単位まで下げるか。後者は consumer-defined としては厳密だが、結線と命名が増える。
+- workspace scoped access は `store.ScopedStore` concrete の再利用で十分か、consumer 側の scoped factory interface まで設けるか。
+- `tokenStore.Close` の lifecycle 分離や merge reservation capability の命名など、小さな修正を大きな再設計へ混ぜるか、触った箇所で随時行うか。
+
+判断: podhmo。B/C はやらない選択肢もありうる。特に C は interface の利用側定義とは独立した語彙整理なので、単体 monolith の間は見送ってもよい。
 
 ## 一覧のライブ化は passive banner に限定するか
 
@@ -169,3 +191,59 @@
 - C: 両方入れる。
 
 判断: podhmo。一括操作は destructive action の確認 UX を決める必要がある。
+
+## CSS の browser support policy を Baseline のどこに置くか
+
+状態: 回答済み（2026-12-12、podhmo）— Baseline newly available の機能は採用しない。`@scope` は他の CSS 改善が完了した後の再調査対象とし、現時点では spike も行わない。
+
+止まっている作業: `docs/sketch/ja/css-improvement.md` の theme fallback 整理、`@scope` spike、将来的な `prefers-color-scheme` fallback 削除。
+
+選択肢:
+
+- A: Baseline widely available だけを必須にする。古い fallback を計画的に消せるが、`@scope` の本導入は待つ。
+- B: Baseline newly available を enhancement-only で採用する。新機能を早く試せるが fallback の二重記述が残る。
+- C: 機能ごとに support 方針を決める。柔軟だが判断基準が散りやすい。
+
+判断: podhmo。`light-dark()` / native nesting のような widely available 済みの機能は使ってよい。`@scope` の再調査 TODO は CSS 構造改善ロードマップの末尾で扱う。
+
+## CSS audit tooling を常設するか
+
+状態: 回答済み（2026-12-12、podhmo）— A寄り。script/CI は常設しない。手順は `css-improvement.md` を正とし、見通しを良くする必要が出たら「頻繁には呼ばない」修飾付きの skill/docs へ切り出す。
+
+止まっている作業: `css-improvement.md` の dead code audit 第一回、coverage matrix の固定、監査結果を再現可能にする方法。
+
+選択肢:
+
+- A: ad-hoc な `npx` / 一時 script のままにする。npm toolchain は増えないが手順の再現性が低い。
+- B: rendered HTML inventory + dynamic class safelist + CDP rule usage を出す read-only script を `tools/` に置く。CI には載せない。
+- C: audit を CI または定期チェックに載せる。検出は早いが、coverage を dead code 判定へ誤用する圧力が増える。
+
+判断: podhmo。B/C は採用しない。監査で使う一時的な raw JSON はコミットせず、必要になったときに再生成する。
+
+## stylelint を継続導入するか
+
+状態: 回答済み（2026-12-12、podhmo）— A: 監査時だけ `npx` で使い、repo には導入しない。
+
+止まっている作業: `css-improvement.md` の logical property 整理、duplicate/descending specificity の監査、CSS invariant test の拡充。
+
+選択肢:
+
+- A: stylelint は監査時だけ `npx` で使い、repo には導入しない。npm pipeline を常設しない方針と合う。
+- B: 少数ルールだけの stylelint config を置き、継続監査する。検出は安定するが npm 依存が増える。
+- C: stylelint は使わず、Go の `TestStaticCSS` invariant だけを育てる。依存は最小だが specificity/property 系の検出力は低い。
+
+判断: podhmo。stylelint config は repo に置かない。`TestStaticCSS` の invariant は必要なものだけ別途育ててよい。
+
+## CSS を持たない semantic class の扱いをどこまで統一するか
+
+状態: 回答済み（2026-12-12、podhmo）— B: behavior hook は `data-*` へ寄せ、semantic state だけ class に残す。
+
+止まっている作業: `css-improvement.md` の「無スタイル class の扱い」、dead code audit で出た `diff-ctx` / `reply-collapsed` / form/label 系命名残りの分類。
+
+選択肢:
+
+- A: 意味のある state/structure class は CSS がなくても残し、intentional であることを component コメントか `ui-rules.md` に書く。
+- B: behavior hook は `data-*` へ寄せ、semantic state だけ class に残す。責務は明確だが markup/JS を移行するコストがある。
+- C: CSS/JS/test/partial target のどこにも使われない class は markup から消す sweep を先に行う。noise は減るが semantic 情報を失う可能性がある。
+
+判断: podhmo。個別の移行時に semantic state と behavior hook を分類し、behavior hook は `data-*` へ寄せる。

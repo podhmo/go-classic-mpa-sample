@@ -33,6 +33,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/podhmo/go-classic-mpa-sample/internal/api"
 	"github.com/podhmo/go-classic-mpa-sample/internal/events"
 	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
 	"github.com/podhmo/go-classic-mpa-sample/internal/laravelapp"
@@ -137,7 +138,21 @@ func main() {
 	}
 	go st.WatchChanges(ctx, watermark, hub.Publish)
 
-	legacyHandler := web.New(st, web.WithAPIToken(*apiToken), web.WithAPIEnabled(*apiToken != "" || hasAPITokens), web.WithHub(hub), web.WithRepo(repo))
+	apiWorkspaceStore := func(ws *store.Workspace) api.WorkspaceStore { return st.InID(ws.ID) }
+	webWorkspaceStore := func(ws *store.Workspace) web.WorkspaceStore { return st.InID(ws.ID) }
+
+	var apiHandler http.Handler
+	if *apiToken != "" || hasAPITokens {
+		apiHandler = api.New(api.Dependencies{Auth: st, Workspaces: st, Categories: st, PullRequest: st}, *apiToken, repo, apiWorkspaceStore)
+	}
+
+	legacyHandler := web.New(
+		web.Dependencies{Workspaces: st, Auth: st, Resources: st, Categories: st, PullRequest: st},
+		webWorkspaceStore,
+		web.WithAPIHandler(apiHandler),
+		web.WithHub(hub),
+		web.WithRepo(repo),
+	)
 	var pullRepo laravelapp.PullRepo
 	if repo != nil {
 		pullRepo = repo

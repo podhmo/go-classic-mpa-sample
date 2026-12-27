@@ -105,10 +105,13 @@ func markdownCacheKey(src []byte) [32]byte {
 	return [32]byte(sha256.Sum256(src))
 }
 
+//declscope:shared
 var issueRefPattern = regexp.MustCompile(`(^|[^\w#])#([0-9]+)`)
 
 // renderMarkdown renders s as markdown and returns safe HTML for direct
 // insertion into templates.
+//
+//declscope:shared
 func renderMarkdown(s string) template.HTML {
 	return renderMarkdownForWorkspace(nil, s)
 }
@@ -119,6 +122,7 @@ func RenderMarkdownForWorkspace(ws *store.Workspace, s string) template.HTML {
 	return renderMarkdownForWorkspace(ws, s)
 }
 
+//declscope:shared
 func renderMarkdownForWorkspace(ws *store.Workspace, s string) template.HTML {
 	workspace := ""
 	if ws != nil {

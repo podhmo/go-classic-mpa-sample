@@ -1,6 +1,9 @@
 // /api/v1/pulls* tests: the same store+repo plumbing as the web tests,
 // checking the JSON wire contract — 404 when no repo is mounted,
 // create/list/get, comments, status transitions, and merge.
+//
+//declscope:namespace pull
+
 package api
 
 import (
@@ -59,7 +62,7 @@ func newPullServer(t *testing.T) (*httptest.Server, *store.Store, *gitrepo.Repo)
 		t.Fatalf("store.Open: %v", err)
 	}
 	t.Cleanup(func() { st.Close() })
-	srv := httptest.NewServer(New(st, testToken, repo))
+	srv := httptest.NewServer(New(Dependencies{Auth: st, Workspaces: st, Categories: st, PullRequest: st}, testToken, repo, func(ws *store.Workspace) WorkspaceStore { return st.InID(ws.ID) }))
 	t.Cleanup(srv.Close)
 	return srv, st, repo
 }

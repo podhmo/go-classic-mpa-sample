@@ -12,42 +12,38 @@ Module path: `github.com/podhmo/go-classic-mpa-sample`
 
 ## To Be Implemented
 
-- [x] **Laravel Go 移植実験**: `docs/sketch/ja/laravel-go.md` の strangler fig 方針に沿って、Laravel front controller と fallback を動かし、小さい resource から段階移植する。完全移行ではなく実験的な vertical slice の検証から始める。
-  - [x] **一次情報調査**: 公式 skeleton、pkg.go.dev、version-matched docs を `docs/sketch/ja/laravel-go.md` に整理する。
-  - [x] **workspace vertical slice**: `/workspaces` 一覧・作成・削除確認/削除を Laravel handler + view に移し、それ以外の route を legacy fallback で維持する。
-  - [x] **workspace slice の parity 回収**: Laravel view 側の i18n、language switcher、pulls navigation、static cache busting、login/register の next URL など、legacy layout とずれている部分を埋める。
-  - [x] **workspace live-update slice**: Laravel view の storybook coverage、`Response.Fragment` による workspace list partial、`web.StreamEvents` による SSE invalidation を小さい vertical slice で検証する。
-  - [x] **labels 管理の Laravel 移行**: list/create/edit/update/archive/restore を legacy URL のまま移し、storybook coverage を追加する。
-  - [x] **storybook lane 統合**: legacy app corpus と Laravel corpus を1つの index で見られるようにする。minigo `x/storybook.Library` を consumer 側へ接続し、Laravel view の UI-only 編集が restart なしで反映されることも確認した。
-  - [x] **storybook fixture の live endpoint noise 整理**: unified library では Laravel fixture page の SSE URL が classic-only fallback へ向かい、browser console に 404 noise が出ていた。non-conflicting list endpoint と Laravel fixture ID の detail endpoint だけを `laravelstory.ServeLiveFixture` 経由で Laravel fixture app へ proxy し、console noise を消す。
-  - [x] **auth login/logout slice**: auth/session ownership を legacy store に残す方針を決め、`/login` GET/POST と `/logout` POST を Laravel route/view へ移し、safe next、shared session cookie、validation redirect-back/old input、legacy layout でも失効できる tokenless logout contract を検証する。
-  - [x] **auth register slice**: `/register` GET/POST を Laravel route/view へ移し、name trim、100文字上限、password 8–256文字、duplicate name、即時 login session、safe next を legacy contract と比較しながら検証する。
-  - [x] **issues list/delete/live update slice**: 小さい方の issues list を Laravel へ移し、filters/pagination/delete confirmation/delete POST/fragment/SSE invalidation を legacy contract と比較しながら検証する。
-  - [x] **discussions list/delete/live update slice**: issues list と対称に discussions list を Laravel へ移し、category/answered/q/sort filters、pagination、delete confirmation/delete POST、fragment/SSE invalidation、list-visible mutation の change topic を検証する。
-  - [x] **form-driven partial POST の移行設計**: `X-Partial` POST、Laravel validation の `InputError`/`WithErrors`/422 fragment、redirect-back/old-input contract の対応を決める。
-  - [x] **discussion create slice**: 小さい write slice として discussion create form/POST を Laravel へ移し、category/label validation、redirect-back/old input、draft cleanup cookie、成功後の legacy detail 遷移を検証する。
-  - [x] **form partial helper + discussion edit slice**: form-driven partial POST を shared helper 化し、discussion create/edit に適用する。detail/thread/edit を比較し、最小境界の edit を移行して validation、redirect-back/old input、draft cleanup、CSRF、version conflict、live update topic を検証した。
-  - [x] **issue edit slice**: discussion detail/thread/comment と小さい form を比較し、最小境界の issue edit form/POST を Laravel へ移す。validation、redirect-back/old input、markdown editor/draft cleanup、CSRF、version conflict、live update topic を検証した。
-  - [x] **次 resource の移行判断**: discussion detail/thread/comment と issue create/status を比較し、legacy renderer との境界が最小の issue create を選ぶ。status POST は form markup が legacy detail renderer に埋め込まれ、Laravel CSRF token bridge が必要なため後回しにした。
-  - [x] **issue create slice**: issue create form/POST を Laravel へ移し、validation、redirect-back/old input、current-request-only partial old input、markdown editor/draft cleanup、CSRF、legacy session author、live update topic、実ブラウザ遷移を検証した。
-  - [x] **次 write slice の移行判断**: issue status、issue detail/comment、discussion detail/thread/comment を比較し、CSRF token を無理に bridge しない coherent な最小境界として issue detail/comment を選ぶ。status は article fragment を共有するため同じ slice で移す。
-  - [x] **issue detail/comment slice**: issue detail、comment create、status POST、article/comments fragments を Laravel へ移し、validation、redirect-back/old input、current-request-only partial old input、CSRF、legacy session author、live update topic、fragment response を検証する。
-  - [x] **issue detail remaining write slice**: comment edit/delete/hide/unhide、markdown export、detail SSE の所有境界を決めて移した。comment moderation は legacy partial fragment と moderation form の整合を検証した。
-  - [x] **markdown preview slice**: `/preview` と `/w/{workspace}/preview` の所有境界を決めて移した。stateless endpoint として CSRF/session を外しつつ、legacy cross-origin protection・body limit・workspace linkify・markdown whitespace を保つことを検証した。
-  - [x] **discussion detail/thread/reply slice**: detail renderer、thread/reply composer、answer mark、edit/delete/hide/unhide、threads/replies/article fragments、detail SSE、markdown export を Laravel へ移す。nested lookup、fragment response、reply draft restore、live update topic を検証する。
-  - [x] **legacy compatibility route の整理**: `/issues`、`/discussions` など workspaceless redirect/compat route を Laravel へ移すか legacy fallback に残すか決める。
-  - [x] **go.laravel.com v0.3.0 追従判断**: skeleton clone は v0.3.0 を使い、CSRF mismatch が 419 から 403 + `X-CSRF-Error` へ変わっている。pulls slice へ入る前に upgrade するか v0.2.0 pin を続けるか決める。
-  - [x] **pulls browser slice の分割判断**: git-backed PR list/detail/create/edit/files/comments/status/repair-pin/merge/events/fragments を vertical slice に分解し、gitrepo ownership と SSE/fragment/comment moderation の境界を決める。
-  - [x] **pulls browser slice の移行**: 分割判断に従って pulls routes を Laravel へ移し、git-backed merge/status/comment contract、CSRF、live update、partial response を検証する。
-    - [x] **pulls metadata shell slice**: `/pulls` list、`/pulls/new` + create、`/pulls/{id}/edit` + update を移し、repo injection、ref normalization、create pin、CSRF、validation、pagination/filter、version conflict を検証する。
-    - [x] **pulls detail live/moderation slice**: detail、article/comments fragments、detail SSE、comment edit/delete/hide/unhide を移す。comment create POST は files page 側 form も同じ endpoint を使うため次 slice に残す。
-    - [x] **pulls files/comment creation slice**: files changed page と `/pulls/{id}/comments` POST を一緒に移し、diff rendering、rename/left-side anchor、snippet snapshot、partial append、CSRF を検証する。
-    - [x] **pulls git mutation slice**: status close/reopen、repair-pin、merge confirmation/POST を移し、pin、merge reservation、conflict/dirty/concurrent update、timeout、PRG/fragment contract を検証する。
-    - [x] **pulls legacy browser cleanup**: legacy HTML pulls handlers/routes/templates/renderers の dead code を外し、API/CLI ownership を変えずに browser route の最終 parity を確認する。
-  - [x] **残存 shell/static/API 境界の判断**: home、locale endpoint、static assets、JSON API、404 fallback を Laravel へ移す対象とするか、legacy ownership のまま残すかを docs に決める。
-  - [x] **shell home/locale slice**: root redirect と `/locale` endpoint を Laravel へ移し、default workspace fallback、Referer sanitization、lang cookie、legacy direct/test contract を検証する。
-  - [x] **Laravel error page parity slice**: migrated Laravel routes の 404/409/422/500 が framework generic page になっている差分を洗い出し、legacy styled error page 相当を Laravel view/custom error rendering で再現するか決めて実装する。
-  - [x] **Laravel ORM/model 移行判断**: 既存 `internal/store` の system of record を維持するか、Unix timestamp schema conversion を含めて Laravel ORM へ移すかを実験結果から判断する。
+- [-] **go.laravel.com v0.7.0 upgrade**: PR #158 の Laravel browser slice を current main へ再適用したうえで、`go.laravel.com` を v0.3.0 から最新 v0.7.0 へ上げ、version-matched upgrade guide の必須変更を適用する。nested module `cmd/storybook` の依存整理と実サーバー確認も残っている。
+- [x] **discussion スレッド TOC**: discussion 詳細の本文前に server-rendered なスレッド索引を置き、既存の `#thread-N` アンカーへの導線を作る。partial/live update でも件数・返信数が追従するようにする。対象は [issue #216](https://github.com/podhmo/go-classic-mpa-sample/issues/216)。
+- [x] **投稿者の動物アイコン**: ユーザー作成時に動物の絵文字を衝突少なめで割り当てて永続化し、HTML/Markdown/CLI で同じ識別子を表示する。対象は [issue #210](https://github.com/podhmo/go-classic-mpa-sample/issues/210)。
+- [x] **ローカルモードの author 表示名指定**: `zatu` local mode に `--as` / `ZATUDAN_AS` を追加し、共有 DB への issue/discussion/comment/PR 書き込みを anonymous ではなく表示名つきで記録する。作成経路は `users.created_via` に記録する。対象は [issue #208](https://github.com/podhmo/go-classic-mpa-sample/issues/208)。
+- [x] **declscope による Go 構造整理**: `docs/sketch/ja/declscope-rearchitecture.md` に沿って flat package の所有権境界を整理する。対象は [issue #183](https://github.com/podhmo/go-classic-mpa-sample/issues/183)。全件 `-fix` や機械的な prefix rename はせず、小さな package から file 位置・symbol 名・shared 注釈を調整する。
+  - [x] **declscope 第一回: export/store/gitrepo/client**: markdown format helper、SQL/transaction 基盤、git 実行/validation/cache、DTO 変換 helper の所有権を整理し、対象 package の production boundary を 0 にする。
+  - [x] **declscope 第二回: api/web/cli**: route/command registration を feature file 側へ寄せ、transport/render/output の共有基盤と feature handler の境界を整理する。実施コストではなく所有権の正しさで scope を決め、対象 package の production boundary を 0 にする。
+    - [x] **api の route registration を feature file へ移す**: `api.go` が全 handler method を直接参照する構成をやめ、各 resource file が自分の route registration entrypoint を持つようにする。
+    - [x] **api の共通 transport/DTO helper を整理する**: pagination、actor、error/write helper、共有 DTO 変換の所有者を `api.go` または専用 file に固定し、feature helper の混在を解消する。
+    - [x] **cli の command entrypoint と output 基盤を整理する**: root command から使う feature command entrypoint は明示的に shared にし、issue/discussion/auth/pulls 間で使う output/input helper の所有者を整理する。
+    - [x] **web の route registration を feature file へ移す**: `web.go` が全 handler method を直接参照する構成をやめ、workspace/auth/issues/discussions/pulls などの feature file が route registration entrypoint を持つようにする。
+    - [x] **web の render/template/fragment 基盤を整理する**: `render.go`・template func・partial/form/error helper の所有者を固定し、page model と renderer method の namespace 違反を解消する。
+    - [x] **api/web/cli の test fixture と残件を整理する**: production 0 の後に test 込み declscope も確認し、fixture 集約または明示的な test seam として整理する。baseline は残件の意味を説明できない場合だけに留める。
+  - [x] **declscope 第三回: lint 導入と exportedness 整理**: boundary cleanup 完了後の regression 防止、`declscope shrink` の triage、story tag file の扱いを整理する。boundary そのものの残件ではなく issue #183 の lint 化として扱う。
+    - [x] **boundary regression の検証導入**: v0.26.0 を pin した declscope 実行を Makefile/検証手順に入れ、新規 crossing を早期に見る。baseline は残件ゼロなので導入しない。
+    - [x] **shrink / overexported を triage する**: 本当に unexport できるもの、encoding/json/template/storybook interpreter が必要とするもの、nested module uncertainty を分類し、安全な exportedness 整理だけ実施する。
+    - [x] **story tag file の扱いを決める**: `//go:build story` file を declscope の ownership 検証に含める意味と方法を決め、採用しない場合は理由を記録する。
+- [x] **zatu agent coordination guide**: `zatudan-agent-guide` skill、階層化された CLI help、共有 DB opt-in 手順、2 cwd での issue/discussion 往復確認を行う。対象は [issue #168](https://github.com/podhmo/go-classic-mpa-sample/issues/168)。CLI/server の既定 DB は cwd の `zatudan.db` のまま維持する。
 - [x] **minigo storybook 更新追従**: 最新の `x/storybook`（fixture generation 等）で全 story / app mount / export が動くことを確認し、古い制限由来の迂回実装や手順を素直な使い方へ整理する。見つかった upstream 側の不足は minigo issue へ返す。
+- [-] **CSS 構造改善ロードマップ**: `docs/sketch/ja/css-improvement.md` に沿って `internal/web/static/app.css` を段階的に整理する。各段階は `tools/visual-diff.sh update` で baseline を作り、変更後に `check` する小さな PR へ分ける。
+  - [x] **CSS audit の fixture gap を埋める**: storybook に workspace/auth、pagination 端ページ、markdown editor runtime state などの観測面を足し、coverage が DOM state を見られるようにする。まず coverage matrix のどこを storybook・visual-diff・実ブラウザに分担するかを `css-improvement.md` に沿って固定する。
+  - [x] **CSS dead code audit の第一回を実行する**: repo には audit tooling を常設せず、監査時の一時 script/`npx` で rendered HTML inventory、dynamic class family safelist、CDP rule usage、visual-diff を組み合わせる。確実な custom property/selector だけを小さく消し、fixture gap と fallback は削除しない。
+  - [x] **`@layer` を導入する**: 全 rule を `reset` / `base` / `layout` / `components` / `utilities` / `overrides` に分ける。selector/declaration 変更は避け、unlayered 残留と layer 順を確認する。
+  - [x] **状態/fallback を native nesting へ寄せる**: `.label-badge` `.toast` `.copy-btn` `.nav-menu` などで hover/focus/reduced-motion/`@supports` を component 近くに集約する。1〜2 段までに止め、見た目を変えない。
+  - [x] **残りの状態 rule を native nesting へ寄せる**: 今回の限定対象外に `.site-title` `.site-nav` `.issue-row` `.issue-title` `.comment-action` `.comment-hidden-body` `.reply-details` `.diff .line-no` の hover/focus rule が残っている。`.btn` 全般、`.comment-permalink`、form error、`.markdown-tabs` は別途 scope を決めてから扱う。
+  - [x] **logical properties と design token を整理する**: stylelint `property-layout-mappings` を参考に component 単位で inline/block direction へ直し、shadow/scrim/badge pill の重複を semantic token または共通部へ寄せる。viewport 固定配置と 1px clip は例外判断し、`prefers-color-scheme` fallback の削除可否もここで評価する。
+  - [x] **visual-diff の長文 story raster noise を減らす**: `StoryDiscussionDetailLong` では同一 CSS の self-check でも timestamp 付近の text raster が 208px 差になることがある。anti-alias tolerance、story 分割、capture 方法のどれで安定化するかを検討し、CSS 差分と noise を機械的に区別できるようにする（落とし穴: `docs/ja/pitfalls.md`）。
+  - [x] **CSS invariant test を拡充する**: `TestStaticCSS` に custom property 未定義参照や dynamic class family safelist、layer order などの低コスト invariant を追加する。dead code 検出ではなく regression を防ぐ範囲に留める。
+  - [x] **`@scope` の採用可否を再調査する**: 他の CSS 構造改善がすべて完了した後に着手する。Baseline status と browser support policy を確認し、policy を満たす場合だけ spike の要否を判断する。現時点では実装しない。
+- [x] **interface 境界の再設計**: `docs/sketch/ja/interface-consumer-review.md` に沿って、consumer package に置かれた巨大 interface を実際の利用単位へ直す。`owner-improvements.md` §3.3 の interface 分割と ScopedStore 再利用もここに統合する。
+  - [x] **API handler の生成を composition root へ移す**: `web.New` の内部で `api.New` を組み立てるのをやめ、`cmd/zatudan` で API handler を作るか完成済み handler を注入する。これにより `web.Store` が `api.Store` の上位セットになる必然性を外す。
+  - [x] **API/web の workspace scoped backend 化**: `/w/{slug}` 配下の handler が unscoped store と手書き `requireScope` に依存する構造をやめ、workspace に束縛された backend/factory を受け取る形へ寄せる。`store.ScopedStore` の再利用を優先しつつ、consumer interface factory が必要かは実装時に判断する。
+  - [x] **api/web/cli の巨大 interface を resource/role 単位へ分割する**: `api.Store` / `web.Store` / `cli.backend` を provider メソッドの union ではなく、利用文脈ごとの小さな contract に分ける。consumer が呼ばない `MarkMerged` や不要な non-versioned update を外し、fake/storybook の全件実装負担を減らす。
 
 Guides referenced below are in the `modern-web-guidance` catalog (`.agents/skills/modern-web-guidance/`): run `npx -y modern-web-guidance@latest retrieve "<id>"` before implementing. Prefer declarative HTML/CSS; JavaScript is allowed only when its behavior can be verified via the storybook (`docs/ja/decisions.md` "JavaScript 方針") — entries marked **JS** need a `/static/` external file (CSP `script-src 'self'`; inline `<script>` stays blocked). When the first JS file lands, update the "No JavaScript." claim in `layout.html`'s footer.

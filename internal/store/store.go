@@ -2,6 +2,9 @@
 //
 // This file defines the API contract shared by the data layer and the web
 // layer.
+//
+//declscope:core
+
 package store
 
 import (
@@ -11,7 +14,8 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
-	"time"
+
+	"github.com/podhmo/go-classic-mpa-sample/internal/avatar"
 
 	_ "modernc.org/sqlite"
 )
@@ -25,6 +29,7 @@ var ErrVersionConflict = errors.New("store: version conflict")
 
 // Store wraps the SQLite database handle.
 type Store struct {
+	//declscope:shared
 	db *sql.DB
 }
 
@@ -50,7 +55,9 @@ CREATE TABLE IF NOT EXISTS users (
 	id INTEGER PRIMARY KEY AUTOINCREMENT,
 	name TEXT NOT NULL UNIQUE COLLATE NOCASE,
 	password_hash TEXT NOT NULL,
-	created_at INTEGER NOT NULL
+	created_at INTEGER NOT NULL,
+	created_via TEXT NOT NULL DEFAULT 'unknown' CHECK(created_via IN ('unknown', 'web', 'seed', 'local-as')),
+	avatar_key TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS sessions (
 	id TEXT PRIMARY KEY,
@@ -213,9 +220,13 @@ var migrations = []func(ctx context.Context, tx *sql.Tx) error{
 	migrateV5, // pull_requests + pr_comments
 	migrateV6, // optimistic-concurrency version columns
 	migrateV7, // pull-request merge reservations
+	migrateV8, // user creation pathways
+	migrateV9, // author animal avatars
 }
 
 // schemaVersion is the user_version a fully migrated database reports.
+//
+//declscope:shared(test)
 var schemaVersion = len(migrations)
 
 func migrateV1(ctx context.Context, tx *sql.Tx) error {
@@ -250,6 +261,8 @@ func migrateV2(ctx context.Context, tx *sql.Tx) error {
 // transaction, so a failed migration leaves the database at the last good
 // version and can be retried on the next Open. A database newer than
 // schemaVersion is rejected rather than silently downgraded.
+//
+//declscope:shared(test)
 func migrate(ctx context.Context, db *sql.DB) error {
 	var version int
 	if err := db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
@@ -481,6 +494,87 @@ func migrateV7(ctx context.Context, tx *sql.Tx) error {
 	return err
 }
 
+// migrateV8 records how each user row came into existence. Existing rows
+// predate the distinction, so they become "unknown"; new rows are written
+// explicitly by registration, demo seeding, or local --as provisioning.
+func migrateV8(ctx context.Context, tx *sql.Tx) error {
+	var exists int
+	if err := tx.QueryRowContext(ctx,
+		"SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'users'").Scan(&exists); err != nil {
+		return err
+	}
+	if exists == 0 {
+		return nil
+	}
+	var n int
+	if err := tx.QueryRowContext(ctx,
+		"SELECT COUNT(*) FROM pragma_table_info('users') WHERE name = 'created_via'").Scan(&n); err != nil {
+		return err
+	}
+	if n > 0 {
+		return nil
+	}
+	_, err := tx.ExecContext(ctx,
+		"ALTER TABLE users ADD COLUMN created_via TEXT NOT NULL DEFAULT 'unknown' CHECK(created_via IN ('unknown', 'web', 'seed', 'local-as'))")
+	return err
+}
+
+// migrateV9 adds persistent animal avatars to users. Existing rows are
+// backfilled in id order with the same least-used lottery as new accounts;
+// rows already carrying a key keep it.
+func migrateV9(ctx context.Context, tx *sql.Tx) error {
+	var exists int
+	if err := tx.QueryRowContext(ctx,
+		"SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'users'").Scan(&exists); err != nil {
+		return err
+	}
+	if exists == 0 {
+		return nil
+	}
+	var n int
+	if err := tx.QueryRowContext(ctx,
+		"SELECT COUNT(*) FROM pragma_table_info('users') WHERE name = 'avatar_key'").Scan(&n); err != nil {
+		return err
+	}
+	if n == 0 {
+		if _, err := tx.ExecContext(ctx, "ALTER TABLE users ADD COLUMN avatar_key TEXT NOT NULL DEFAULT ''"); err != nil {
+			return err
+		}
+	}
+	counts, err := avatarUseCounts(ctx, tx)
+	if err != nil {
+		return err
+	}
+	rows, err := tx.QueryContext(ctx, "SELECT id FROM users WHERE avatar_key = '' ORDER BY id")
+	if err != nil {
+		return err
+	}
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return err
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Close(); err != nil {
+		return err
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, id := range ids {
+		key := avatar.Choose(counts)
+		if _, err := tx.ExecContext(ctx,
+			"UPDATE users SET avatar_key = ? WHERE id = ? AND avatar_key = ''", key, id); err != nil {
+			return err
+		}
+		counts[key]++
+	}
+	return nil
+}
+
 // migrateWithFKOff runs one migration on a dedicated connection with
 // PRAGMA foreign_keys OFF, verifying the result before re-enabling.
 // Used for migrations that DROP a parent table (see rebuildNeedsFKOff).
@@ -642,55 +736,4 @@ func (s *Store) SchemaObjects(ctx context.Context) (tables, indexes []string, er
 		return nil, nil, fmt.Errorf("store: list indexes: %w", err)
 	}
 	return tables, indexes, nil
-}
-
-type scanner interface{ Scan(...any) error }
-
-// scanUser builds the author from a LEFT JOIN's nullable user columns; a
-// NULL id means an anonymous post.
-func scanUser(id sql.NullInt64, name sql.NullString, created sql.NullInt64) *User {
-	if !id.Valid {
-		return nil
-	}
-	return &User{ID: id.Int64, Name: name.String, CreatedAt: time.Unix(created.Int64, 0).UTC()}
-}
-
-// nullID maps a 0 author ID (anonymous) to SQL NULL.
-func nullID(id int64) any {
-	if id == 0 {
-		return nil
-	}
-	return id
-}
-
-// checkVersionedAffected distinguishes a version mismatch from a missing
-// row after a conditional UPDATE. existsQuery must select the row's current
-// version with the same identity predicates as the UPDATE.
-func checkVersionedAffected(ctx context.Context, tx *sql.Tx, res sql.Result, existsQuery string, args ...any) error {
-	n, err := res.RowsAffected()
-	if err != nil {
-		return err
-	}
-	if n > 0 {
-		return nil
-	}
-	var version int64
-	if err := tx.QueryRowContext(ctx, existsQuery, args...).Scan(&version); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return ErrNotFound
-		}
-		return err
-	}
-	return ErrVersionConflict
-}
-
-func checkAffected(res sql.Result) error {
-	n, err := res.RowsAffected()
-	if err != nil {
-		return err
-	}
-	if n == 0 {
-		return ErrNotFound
-	}
-	return nil
 }

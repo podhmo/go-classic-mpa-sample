@@ -12,7 +12,6 @@ import (
 
 	"github.com/podhmo/go-classic-mpa-sample/internal/events"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
-	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
 )
 
 func TestMigratedNotFoundUsesStyledLocalizedErrorPage(t *testing.T) {
@@ -74,7 +73,7 @@ func TestMigratedServerErrorUsesStyledGenericPage(t *testing.T) {
 		t.Fatalf("SeedMasterData: %v", err)
 	}
 
-	legacy := legacyweb.New(base, legacyweb.WithAPIToken("test-token"))
+	legacy := newLegacyTestHandler(base, "test-token", nil)
 	st := failingWorkspaceListStore{appStore: base}
 	app, err := New(st, legacy, nil, events.NewHub())
 	if err != nil {

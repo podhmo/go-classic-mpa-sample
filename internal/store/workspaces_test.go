@@ -1,3 +1,5 @@
+//declscope:namespace workspace
+
 package store
 
 import (

@@ -1,61 +1,13 @@
 package cli
 
 import (
-	"bytes"
 	"context"
-	"io"
-	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/podhmo/go-classic-mpa-sample/internal/auth"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 )
-
-// run exercises the CLI against a real store in a temp DB via the Options
-// seams — the same path main takes minus the os.Args dance.
-func run(t *testing.T, o Options, args ...string) (code int, stdout, stderr string) {
-	t.Helper()
-	var out, errBuf bytes.Buffer
-	o.Args = args
-	o.Stdout = &out
-	o.Stderr = &errBuf
-	if o.Stdin == nil {
-		o.Stdin = strings.NewReader("")
-	}
-	code = Run(context.Background(), o)
-	return code, out.String(), errBuf.String()
-}
-
-// localOptions points every command at dbPath's temp database.
-func localOptions(t *testing.T, dbPath string) Options {
-	t.Helper()
-	return Options{
-		OpenLocal: func(ctx context.Context, _ string, ws string) (Backend, io.Closer, error) {
-			st, err := store.Open(dbPath)
-			if err != nil {
-				return nil, nil, err
-			}
-			be, err := st.In(ctx, ws)
-			if err != nil {
-				st.Close()
-				return nil, nil, err
-			}
-			return be, st, nil
-		},
-		OpenTokenStore: func(string) (TokenStore, error) {
-			return store.Open(dbPath)
-		},
-		OpenRemote: func(string, string, string) (Backend, error) {
-			t.Fatal("remote backend used in local-mode test")
-			return nil, nil
-		},
-		OpenBrowser: func(string) error {
-			t.Fatal("browser used without -w")
-			return nil
-		},
-	}
-}
 
 func seedIssue(t *testing.T, dbPath string, title string) int64 {
 	t.Helper()
@@ -78,7 +30,7 @@ func TestIssueListAndViewLocal(t *testing.T) {
 	o := localOptions(t, db)
 
 	code, out, _ := run(t, o, "issue", "list")
-	if code != ExitOK {
+	if code != exitOK {
 		t.Fatalf("issue list: exit %d", code)
 	}
 	if !strings.Contains(out, "first issue") {
@@ -86,7 +38,7 @@ func TestIssueListAndViewLocal(t *testing.T) {
 	}
 
 	code, out, _ = run(t, o, "issue", "view", itoa(id))
-	if code != ExitOK || !strings.Contains(out, "title:\tfirst issue") {
+	if code != exitOK || !strings.Contains(out, "title:\tfirst issue") {
 		t.Fatalf("issue view: exit %d\n%s", code, out)
 	}
 }
@@ -105,11 +57,11 @@ func TestIssueListSearchStatusQualifierLocal(t *testing.T) {
 	o := localOptions(t, db)
 
 	code, out, _ := run(t, o, "issue", "list", "--search", "is:closed")
-	if code != ExitOK || !strings.Contains(out, "qualified issue") {
+	if code != exitOK || !strings.Contains(out, "qualified issue") {
 		t.Fatalf("issue list --search is:closed: exit %d\n%s", code, out)
 	}
 	code, out, _ = run(t, o, "issue", "list")
-	if code != ExitOK || strings.Contains(out, "qualified issue") {
+	if code != exitOK || strings.Contains(out, "qualified issue") {
 		t.Fatalf("default issue list should still hide closed issues: exit %d\n%s", code, out)
 	}
 }
@@ -122,12 +74,12 @@ func TestIssueViewMarkdown(t *testing.T) {
 	o := localOptions(t, db)
 
 	code, out, _ := run(t, o, "comment", "create", itoa(id), "--body", "me too")
-	if code != ExitOK {
+	if code != exitOK {
 		t.Fatalf("comment create: exit %d\n%s", code, out)
 	}
 
 	code, out, _ = run(t, o, "issue", "view", itoa(id), "--markdown")
-	if code != ExitOK {
+	if code != exitOK {
 		t.Fatalf("view --markdown: exit %d", code)
 	}
 	for _, want := range []string{"# first issue\n", "- **Status**: open\n", "body of first issue", "## Comments", "me too"} {
@@ -137,12 +89,12 @@ func TestIssueViewMarkdown(t *testing.T) {
 	}
 
 	code, _, _ = run(t, o, "issue", "view", itoa(id), "--markdown", "--json", "title")
-	if code != ExitUsage {
-		t.Fatalf("--markdown --json: exit %d, want %d", code, ExitUsage)
+	if code != exitUsage {
+		t.Fatalf("--markdown --json: exit %d, want %d", code, exitUsage)
 	}
 	code, _, _ = run(t, o, "issue", "view", itoa(id), "--markdown", "--comments")
-	if code != ExitUsage {
-		t.Fatalf("--markdown --comments: exit %d, want %d", code, ExitUsage)
+	if code != exitUsage {
+		t.Fatalf("--markdown --comments: exit %d, want %d", code, exitUsage)
 	}
 }
 
@@ -151,12 +103,12 @@ func TestIssueCreateJSONAndLifecycle(t *testing.T) {
 	o := localOptions(t, db)
 
 	code, out, _ := run(t, o, "issue", "create", "--title", "second", "--body", "b2")
-	if code != ExitOK || !strings.Contains(out, "created issue #1") {
+	if code != exitOK || !strings.Contains(out, "created issue #1") {
 		t.Fatalf("create: exit %d\n%s", code, out)
 	}
 
 	code, out, _ = run(t, o, "issue", "list", "--state", "all", "--json", "id,title")
-	if code != ExitOK {
+	if code != exitOK {
 		t.Fatalf("list --json: exit %d", code)
 	}
 	if !strings.Contains(out, `"id": 1`) || !strings.Contains(out, `"title": "second"`) {
@@ -174,9 +126,67 @@ func TestIssueCreateJSONAndLifecycle(t *testing.T) {
 		{"delete", "deleted issue #1"},
 	} {
 		code, out, _ = run(t, o, "issue", tc.action, "1")
-		if code != ExitOK || !strings.Contains(out, tc.want) {
+		if code != exitOK || !strings.Contains(out, tc.want) {
 			t.Fatalf("issue %s: exit %d want %q got\n%s", tc.action, code, tc.want, out)
 		}
+	}
+}
+
+func TestLocalAsAttributesWrites(t *testing.T) {
+	db := t.TempDir() + "/test.db"
+	o := localOptions(t, db)
+
+	code, out, errOut := run(t, o, "issue", "create", "--title", "attributed", "--body", "body", "--as", "agent-a")
+	if code != exitOK {
+		t.Fatalf("issue create --as: exit %d\n%s", code, errOut)
+	}
+	if !strings.Contains(out, "created issue #1") {
+		t.Fatalf("issue create output: %q", out)
+	}
+	code, out, _ = run(t, o, "issue", "view", "1")
+	if code != exitOK || !strings.Contains(out, "agent-a") {
+		t.Fatalf("issue view missing agent-a author: exit %d\n%s", code, out)
+	}
+	code, out, _ = run(t, o, "issue", "view", "1", "--json", "author")
+	if code != exitOK || !strings.Contains(out, `"created_via"`) || !strings.Contains(out, `"local-as"`) {
+		t.Fatalf("issue view --json author missing local-as provenance: exit %d\n%s", code, out)
+	}
+	if !strings.Contains(out, `"avatar_key"`) || !strings.Contains(out, `"name": "agent-a"`) {
+		t.Fatalf("issue view --json author should expose avatar_key without decorating name: exit %d\n%s", code, out)
+	}
+
+	code, _, errOut = run(t, o, "comment", "create", "1", "--body", "from another agent", "--as", "agent-b")
+	if code != exitOK {
+		t.Fatalf("comment create --as: exit %d\n%s", code, errOut)
+	}
+	code, out, _ = run(t, o, "issue", "view", "1", "--comments")
+	if code != exitOK || !strings.Contains(out, "agent-b") {
+		t.Fatalf("issue comments missing agent-b author: exit %d\n%s", code, out)
+	}
+
+	// ZATUDAN_AS supplies the default when the flag is absent.
+	o.getenv = func(key string) string {
+		if key == "ZATUDAN_AS" {
+			return "agent-env"
+		}
+		return ""
+	}
+	code, _, errOut = run(t, o, "comment", "create", "1", "--body", "from env")
+	if code != exitOK {
+		t.Fatalf("comment create ZATUDAN_AS: exit %d\n%s", code, errOut)
+	}
+	code, out, _ = run(t, o, "issue", "view", "1", "--comments")
+	if code != exitOK || !strings.Contains(out, "agent-env") {
+		t.Fatalf("issue comments missing env author: exit %d\n%s", code, out)
+	}
+}
+
+func TestLocalAsRejectsRemoteMode(t *testing.T) {
+	db := t.TempDir() + "/test.db"
+	o := localOptions(t, db)
+	code, _, errOut := run(t, o, "issue", "list", "--server", "http://localhost:8080", "--as", "agent-a")
+	if code != exitUsage || !strings.Contains(errOut, "--as is local-mode only") {
+		t.Fatalf("remote --as: exit %d, want usage error; stderr:\n%s", code, errOut)
 	}
 }
 
@@ -186,36 +196,50 @@ func TestIssueEditAndComment(t *testing.T) {
 	o := localOptions(t, db)
 
 	code, _, _ := run(t, o, "issue", "edit", itoa(id), "--title", "edited")
-	if code != ExitOK {
+	if code != exitOK {
 		t.Fatalf("edit: exit %d", code)
 	}
 	code, out, _ := run(t, o, "issue", "view", itoa(id))
-	if code != ExitOK || !strings.Contains(out, "title:\tedited") {
+	if code != exitOK || !strings.Contains(out, "title:\tedited") {
 		t.Fatalf("view after edit:\n%s", out)
 	}
 
 	code, out, _ = run(t, o, "comment", "create", itoa(id), "--body", "looks good")
-	if code != ExitOK || !strings.Contains(out, "created comment #1") {
+	if code != exitOK || !strings.Contains(out, "created comment #1") {
 		t.Fatalf("comment create: exit %d\n%s", code, out)
 	}
 	code, out, _ = run(t, o, "issue", "view", itoa(id), "--comments")
-	if code != ExitOK || !strings.Contains(out, "looks good") {
+	if code != exitOK || !strings.Contains(out, "looks good") {
 		t.Fatalf("view --comments:\n%s", out)
 	}
 }
 
-func TestBodyFileStdin(t *testing.T) {
+func TestBodyFilestdin(t *testing.T) {
 	db := t.TempDir() + "/test.db"
 	o := localOptions(t, db)
-	o.Stdin = strings.NewReader("stdin body\n")
+	o.stdin = strings.NewReader("stdin body\n")
 
 	code, _, _ := run(t, o, "issue", "create", "--title", "piped", "--body-file", "-")
-	if code != ExitOK {
+	if code != exitOK {
 		t.Fatalf("create --body-file -: exit %d", code)
 	}
 	code, out, _ := run(t, o, "issue", "view", "1")
-	if code != ExitOK || !strings.Contains(out, "stdin body") {
+	if code != exitOK || !strings.Contains(out, "stdin body") {
 		t.Fatalf("view piped body:\n%s", out)
+	}
+}
+
+// The CLI default intentionally stays repository/working-directory local.
+// Cross-agent sharing is an explicit opt-in through ZATUDAN_DB or --db (see
+// .agents/skills/zatudan-agent-guide), not a change to command defaults.
+func TestDefaultDBPathRemainsWorkingDirectoryLocal(t *testing.T) {
+	bf := &backendFlags{}
+	if got := bf.dbPath(); got != "zatudan.db" {
+		t.Fatalf("dbPath() = %q, want zatudan.db", got)
+	}
+	bf.db = "shared.db"
+	if got := bf.dbPath(); got != "shared.db" {
+		t.Fatalf("explicit dbPath() = %q, want shared.db", got)
 	}
 }
 
@@ -236,9 +260,16 @@ func TestUsageErrors(t *testing.T) {
 		{"wat"},                      // unknown command
 	} {
 		code, _, errOut := run(t, o, args...)
-		if code != ExitUsage {
-			t.Fatalf("args %v: want exit %d, got %d (stderr %q)", args, ExitUsage, code, errOut)
+		if code != exitUsage {
+			t.Fatalf("args %v: want exit %d, got %d (stderr %q)", args, exitUsage, code, errOut)
 		}
+	}
+
+	// Leaf flag errors print that leaf's help rather than the top-level
+	// command index, so the correction is visible where the mistake happened.
+	code, _, errOut := run(t, o, "issue", "edit", "1", "--state", "closed")
+	if code != exitUsage || !strings.Contains(errOut, "usage: zatu issue edit N") || strings.Contains(errOut, "Core commands:") {
+		t.Fatalf("leaf flag error: exit %d, want leaf usage on stderr:\n%s", code, errOut)
 	}
 }
 
@@ -253,9 +284,16 @@ func TestHelp(t *testing.T) {
 		{}, {"help"}, {"--help"}, {"-h"},
 	} {
 		code, out, errOut := run(t, o, args...)
-		if code != ExitOK || !strings.Contains(out, "issue list|view|create") {
+		if code != exitOK || !strings.Contains(out, "Core commands:") || !strings.Contains(out, "Agent coordination:") {
 			t.Fatalf("args %v: exit %d, want usage on stdout:\n%s\nstderr: %s", args, code, out, errOut)
 		}
+	}
+
+	// The sharing guidance is opt-in: the help names ZATUDAN_DB while the
+	// command default itself remains the cwd database (tested above).
+	topCode, topOut, _ := run(t, o, "--help")
+	if topCode != exitOK || !strings.Contains(topOut, `export ZATUDAN_DB="$HOME/.config/zatudan/zatudan.db"`) {
+		t.Fatalf("top-level help missing shared-DB opt-in guidance: exit %d\n%s", topCode, topOut)
 	}
 
 	// Group level prints the group's actions.
@@ -273,7 +311,7 @@ func TestHelp(t *testing.T) {
 		{[]string{"discussion", "comment", "--help"}, "usage: zatu discussion comment <action>"},
 	} {
 		code, out, _ := run(t, o, tc.args...)
-		if code != ExitOK || !strings.Contains(out, tc.want) {
+		if code != exitOK || !strings.Contains(out, tc.want) {
 			t.Fatalf("args %v: exit %d, want %q:\n%s", tc.args, code, tc.want, out)
 		}
 	}
@@ -284,19 +322,19 @@ func TestHelp(t *testing.T) {
 		args []string
 		want []string
 	}{
-		{[]string{"issue", "list", "--help"}, []string{"usage: zatu issue list [flags]", "-state"}},
+		{[]string{"issue", "list", "--help"}, []string{"usage: zatu issue list [flags]", "-state", "examples:", "zatu issue list --state open"}},
 		{[]string{"issue", "view", "-h"}, []string{"usage: zatu issue view N [flags]", "-comments"}},
 		{[]string{"issue", "create", "--help"}, []string{"usage: zatu issue create --title T", "-body-file"}},
-		{[]string{"comment", "create", "--help"}, []string{"usage: zatu comment create N --body B", "-body-file"}},
-		{[]string{"discussion", "answer", "--help"}, []string{"usage: zatu discussion answer N --thread T", "-unmark"}},
+		{[]string{"comment", "create", "--help"}, []string{"usage: zatu comment create N --body B", "-body-file", "notes:", "Small explicit updates"}},
+		{[]string{"discussion", "answer", "--help"}, []string{"usage: zatu discussion answer N --thread T", "-unmark", "The mark points at a thread"}},
 		{[]string{"discussion", "categories", "--help"}, []string{"usage: zatu discussion categories [flags]", "-json"}},
 		{[]string{"auth", "token", "--help"}, []string{"usage: zatu auth token --user NAME", "-user"}},
 		{[]string{"api", "--help"}, []string{"usage: zatu api <path>", "-method"}},
 		{[]string{"completion", "--help"}, []string{"usage: zatu completion bash|zsh|fish"}},
 	} {
 		code, out, _ := run(t, o, tc.args...)
-		if code != ExitOK {
-			t.Fatalf("args %v: exit %d, want %d", tc.args, code, ExitOK)
+		if code != exitOK {
+			t.Fatalf("args %v: exit %d, want %d", tc.args, code, exitOK)
 		}
 		for _, w := range tc.want {
 			if !strings.Contains(out, w) {
@@ -307,7 +345,7 @@ func TestHelp(t *testing.T) {
 
 	// --help after a positional still resolves (flag re-parse in parseLeaf).
 	code, out, _ := run(t, o, "issue", "view", "1", "--help")
-	if code != ExitOK || !strings.Contains(out, "usage: zatu issue view N") {
+	if code != exitOK || !strings.Contains(out, "usage: zatu issue view N") {
 		t.Fatalf("view 1 --help: exit %d\n%s", code, out)
 	}
 }
@@ -329,7 +367,7 @@ func TestAuthTokenLocal(t *testing.T) {
 
 	o := localOptions(t, db)
 	code, out, errOut := run(t, o, "auth", "token", "--user", "carol")
-	if code != ExitOK {
+	if code != exitOK {
 		t.Fatalf("auth token: exit %d\n%s", code, errOut)
 	}
 	token := strings.TrimSpace(out)
@@ -351,8 +389,8 @@ func TestAuthTokenLocal(t *testing.T) {
 	}
 
 	code, _, _ = run(t, o, "auth", "token", "--user", "nobody")
-	if code != ExitError {
-		t.Fatalf("auth token --user nobody: want exit %d got %d", ExitError, code)
+	if code != exitError {
+		t.Fatalf("auth token --user nobody: want exit %d got %d", exitError, code)
 	}
 }
 
@@ -374,16 +412,16 @@ func TestAuthTokenListRevoke(t *testing.T) {
 	o := localOptions(t, db)
 
 	var tokens []string
-	for i := 0; i < 2; i++ {
+	for i := range 2 {
 		code, out, _ := run(t, o, "auth", "token", "--user", "dave")
-		if code != ExitOK {
+		if code != exitOK {
 			t.Fatalf("auth token #%d: exit %d", i, code)
 		}
 		tokens = append(tokens, strings.TrimSpace(out))
 	}
 
 	code, out, _ := run(t, o, "auth", "token", "list")
-	if code != ExitOK {
+	if code != exitOK {
 		t.Fatalf("token list: exit %d", code)
 	}
 	lines := strings.Split(strings.TrimSpace(out), "\n")
@@ -401,7 +439,7 @@ func TestAuthTokenListRevoke(t *testing.T) {
 	}
 
 	code, out, _ = run(t, o, "auth", "token", "list", "--json", "id,user")
-	if code != ExitOK || !strings.Contains(out, `"id"`) || !strings.Contains(out, `"dave"`) {
+	if code != exitOK || !strings.Contains(out, `"id"`) || !strings.Contains(out, `"dave"`) {
 		t.Fatalf("token list --json: exit %d\n%s", code, out)
 	}
 
@@ -418,24 +456,24 @@ func TestAuthTokenListRevoke(t *testing.T) {
 		}
 	}
 	code, _, errOut := run(t, o, "auth", "token", "revoke", prefix)
-	if code != ExitOK {
+	if code != exitOK {
 		t.Fatalf("token revoke %s: exit %d\n%s", prefix, code, errOut)
 	}
 	code, out, _ = run(t, o, "auth", "token", "list")
-	if code != ExitOK || len(strings.Split(strings.TrimSpace(out), "\n")) != 1 {
+	if code != exitOK || len(strings.Split(strings.TrimSpace(out), "\n")) != 1 {
 		t.Fatalf("after revoke: %d / %q", code, out)
 	}
 
 	code, _, _ = run(t, o, "auth", "token", "revoke", "zzzz-nope")
-	if code != ExitError {
-		t.Fatalf("revoke unknown id: want %d got %d", ExitError, code)
+	if code != exitError {
+		t.Fatalf("revoke unknown id: want %d got %d", exitError, code)
 	}
 	code, _, _ = run(t, o, "auth", "token", "revoke", "--token", remaining)
-	if code != ExitOK {
+	if code != exitOK {
 		t.Fatalf("revoke --token: exit %d", code)
 	}
 	code, out, _ = run(t, o, "auth", "token", "list")
-	if code != ExitOK || strings.TrimSpace(out) != "" {
+	if code != exitOK || strings.TrimSpace(out) != "" {
 		t.Fatalf("after --token revoke: %d / %q", code, out)
 	}
 
@@ -444,14 +482,10 @@ func TestAuthTokenListRevoke(t *testing.T) {
 		{"auth", "token", "list", "--server", "http://x"},
 		{"auth", "token", "revoke", "abc", "--server", "http://x"},
 	} {
-		if code, _, _ := run(t, o, args...); code != ExitUsage {
-			t.Fatalf("%v: want usage exit %d got %d", args, ExitUsage, code)
+		if code, _, _ := run(t, o, args...); code != exitUsage {
+			t.Fatalf("%v: want usage exit %d got %d", args, exitUsage, code)
 		}
 	}
-}
-
-func itoa(n int64) string {
-	return strconv.FormatInt(n, 10)
 }
 
 // Regression: Devin Review findings — validation, -w ordering, --json shape.
@@ -461,8 +495,8 @@ func TestReviewRegressions(t *testing.T) {
 	o := localOptions(t, db)
 
 	code, _, _ := run(t, o, "issue", "create", "--title", "no server", "-w")
-	if code != ExitUsage {
-		t.Fatalf("create -w: exit %d, want %d", code, ExitUsage)
+	if code != exitUsage {
+		t.Fatalf("create -w: exit %d, want %d", code, exitUsage)
 	}
 	code, out, _ := run(t, o, "issue", "list", "--state", "all")
 	if strings.Contains(out, "no server") {
@@ -470,8 +504,8 @@ func TestReviewRegressions(t *testing.T) {
 	}
 
 	code, _, _ = run(t, o, "issue", "edit", itoa(id), "--title", "   ")
-	if code != ExitError {
-		t.Fatalf("edit --title '   ': exit %d, want %d", code, ExitError)
+	if code != exitError {
+		t.Fatalf("edit --title '   ': exit %d, want %d", code, exitError)
 	}
 	code, out, _ = run(t, o, "issue", "view", itoa(id))
 	if !strings.Contains(out, "title:\ttarget") {
@@ -479,13 +513,13 @@ func TestReviewRegressions(t *testing.T) {
 	}
 	code, _, _ = run(t, o, "comment", "create", itoa(id),
 		"--body", strings.Repeat("x", 10001))
-	if code != ExitError {
-		t.Fatalf("oversized comment: exit %d, want %d", code, ExitError)
+	if code != exitError {
+		t.Fatalf("oversized comment: exit %d, want %d", code, exitError)
 	}
 
 	code, out, _ = run(t, o, "issue", "view", itoa(id), "--comments",
 		"--json", "title,comments")
-	if code != ExitOK {
+	if code != exitOK {
 		t.Fatalf("view --comments --json: exit %d", code)
 	}
 	if !strings.Contains(out, `"title": "target"`) || !strings.Contains(out, `"comments"`) {
@@ -503,22 +537,22 @@ func TestTemplateAndNoColor(t *testing.T) {
 
 	code, out, _ := run(t, o, "issue", "list", "--state", "all",
 		"--template", "{{range .}}{{.title}}\n{{end}}")
-	if code != ExitOK || !strings.Contains(out, "tmpl issue") {
+	if code != exitOK || !strings.Contains(out, "tmpl issue") {
 		t.Fatalf("issue list --template: exit %d\n%s", code, out)
 	}
 	code, out, _ = run(t, o, "issue", "list", "--state", "all")
-	if code != ExitOK {
+	if code != exitOK {
 		t.Fatalf("issue list: exit %d", code)
 	}
 	if strings.Contains(out, "\x1b[") {
 		t.Fatalf("non-TTY output must not contain ANSI escapes:\n%q", out)
 	}
 
-	if code, _, _ := run(t, o, "issue", "list", "--json", "id", "--template", "x"); code != ExitUsage {
-		t.Fatalf("--json + --template: want %d got %d", ExitUsage, code)
+	if code, _, _ := run(t, o, "issue", "list", "--json", "id", "--template", "x"); code != exitUsage {
+		t.Fatalf("--json + --template: want %d got %d", exitUsage, code)
 	}
-	if code, _, _ := run(t, o, "issue", "list", "--template", "{{."); code != ExitUsage {
-		t.Fatalf("bad template: want %d got %d", ExitUsage, code)
+	if code, _, _ := run(t, o, "issue", "list", "--template", "{{."); code != exitUsage {
+		t.Fatalf("bad template: want %d got %d", exitUsage, code)
 	}
 }
 
@@ -530,16 +564,16 @@ func TestCommentModerationLocal(t *testing.T) {
 	o := localOptions(t, db)
 
 	code, out, _ := run(t, o, "comment", "create", itoa(id), "--body", "first")
-	if code != ExitOK || !strings.Contains(out, "created comment #1") {
+	if code != exitOK || !strings.Contains(out, "created comment #1") {
 		t.Fatalf("create: exit %d\n%s", code, out)
 	}
 
 	code, out, _ = run(t, o, "comment", "edit", itoa(id), "1", "--body", "revised")
-	if code != ExitOK || !strings.Contains(out, "updated comment #1") {
+	if code != exitOK || !strings.Contains(out, "updated comment #1") {
 		t.Fatalf("edit: exit %d\n%s", code, out)
 	}
 	code, out, _ = run(t, o, "issue", "view", itoa(id), "--comments")
-	if code != ExitOK || !strings.Contains(out, "revised") || !strings.Contains(out, "[edited]") {
+	if code != exitOK || !strings.Contains(out, "revised") || !strings.Contains(out, "[edited]") {
 		t.Fatalf("view after edit:\n%s", out)
 	}
 
@@ -549,27 +583,27 @@ func TestCommentModerationLocal(t *testing.T) {
 		{"comment", "hide", itoa(id), "1", "--reason", "bogus"},
 		{"comment", "unhide", itoa(id), "1", "--reason", "spam"},
 	} {
-		if code, _, _ := run(t, o, args...); code != ExitUsage {
-			t.Fatalf("args %v: want exit %d, got %d", args, ExitUsage, code)
+		if code, _, _ := run(t, o, args...); code != exitUsage {
+			t.Fatalf("args %v: want exit %d, got %d", args, exitUsage, code)
 		}
 	}
 
 	code, out, _ = run(t, o, "comment", "hide", itoa(id), "1", "--reason", "spam")
-	if code != ExitOK || !strings.Contains(out, "hidden comment #1") {
+	if code != exitOK || !strings.Contains(out, "hidden comment #1") {
 		t.Fatalf("hide: exit %d\n%s", code, out)
 	}
 	code, out, _ = run(t, o, "issue", "view", itoa(id), "--comments")
-	if code != ExitOK || !strings.Contains(out, "[hidden: spam]") {
+	if code != exitOK || !strings.Contains(out, "[hidden: spam]") {
 		t.Fatalf("view after hide:\n%s", out)
 	}
 
 	code, out, _ = run(t, o, "comment", "unhide", itoa(id), "1")
-	if code != ExitOK || !strings.Contains(out, "unhidden comment #1") {
+	if code != exitOK || !strings.Contains(out, "unhidden comment #1") {
 		t.Fatalf("unhide: exit %d\n%s", code, out)
 	}
 
 	code, out, _ = run(t, o, "comment", "delete", itoa(id), "1")
-	if code != ExitOK || !strings.Contains(out, "deleted comment #1") {
+	if code != exitOK || !strings.Contains(out, "deleted comment #1") {
 		t.Fatalf("delete: exit %d\n%s", code, out)
 	}
 	code, out, _ = run(t, o, "issue", "view", itoa(id), "--comments")

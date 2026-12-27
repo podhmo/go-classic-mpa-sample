@@ -439,7 +439,7 @@ server-side feature test では、live commit subject/clean merge/pin warning、
 
 移行途中の既知 edge として、Laravel detail から legacy comment create へ partial POST すると、即時 append される `<li>` は legacy renderer 由来なので moderation form に `_token` がない瞬間がありうる。store commit event が detail SSE へ流れ、Laravel comments fragment へ置き換われば解消するが、SSE 到着前に hide/unhide すると CSRF 403 になりうる。次の files/comment creation slice で create POST 自体を Laravel へ移すまでの transitional mismatch とする。boundary 自体は feature test で固定し、`_token` 付き no-JS POST は 303、`X-Partial` POST は legacy fragment 200 で comment row が作られることを確認した。
 
-storybook 側では unified library fallback が `/pulls` top-level live endpoint を Laravel fixture へ流せず、consumer の narrow proxy に fixture ID whitelist を追加した。minigo/x/storybook の不具合というより per-book absolute path routing hook がない friction なので、詳細は `storybook-with-minigo.md` に記録した。別途、detail meta が legacy から `· · Last updated` と二重中点になる既存表示バグを見つけたため bugs.md #45 に記録した。今回は parity を優先して直していない。
+storybook 側では unified library fallback が `/pulls` top-level live endpoint を Laravel fixture へ流せず、consumer の narrow proxy に fixture ID whitelist を追加した。minigo/x/storybook の不具合というより per-book absolute path routing hook がない friction なので、詳細は `storybook-with-minigo.md` に記録した。別途、detail meta が legacy から `· · Last updated` と二重中点になる既存表示バグを見つけたため bugs.md #49 に記録した。今回は parity を優先して直していない。
 
 ## 26. pulls files/comment creation slice（2026-12-09）
 

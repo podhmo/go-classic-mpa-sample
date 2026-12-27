@@ -1,8 +1,9 @@
+//declscope:namespace issue
+
 package cli
 
 import (
 	"context"
-	"encoding/json"
 	"flag"
 	"fmt"
 	"sort"
@@ -14,25 +15,39 @@ import (
 
 const issueUsage = `usage: zatu issue <action> [flags]
 
-actions:
-  list     list issues (--state, --label, --search, --sort, --limit, --page)
-  view     show an issue: N [--comments|--markdown] [-w]
-  create   file an issue: --title T [--body B|--body-file -] [--label L]... [-w]
-  edit     update an issue: N [--title T] [--body B] [--label L]...
-  close    close an issue: N
-  reopen   reopen an issue: N
-  delete   delete an issue: N
+Issues are actionable units of work. Use them for tasks with a clear owner,
+scope and completion condition; use discussions when the question or design
+is still open.
 
-"zatu issue <action> --help" shows an action's flags.
+actions:
+  list     find work (--state, --label, --search, --sort, --limit, --page)
+  view     read one issue: N [--comments|--markdown] [-w]
+  create   file work: --title T [--body B|--body-file -] [--label L]... [-w]
+  edit     correct canonical text/labels: N [--title T] [--body B] [--label L]...
+  close    mark work complete or no longer needed: N
+  reopen   resume closed work: N
+  delete   remove an issue: N
+
+typical flow:
+  zatu issue list --state open
+  zatu issue view 12 --comments
+  zatu issue create --title "Implement X" --body-file -
+  zatu comment create 12 --body "Progress: ..."
+  zatu issue close 12
+
+Read before writing: "view --comments" shows prior progress and handoffs.
+"zatu issue <action> --help" shows one action's flags, examples and notes.
 `
 
 // issueCmd dispatches `zatu issue <action>`.
+//
+//declscope:shared
 func issueCmd(ctx context.Context, o Options, args []string) error {
 	if len(args) == 0 {
 		return usageError{msg: "usage: zatu issue list|view|create|edit|close|reopen|delete"}
 	}
 	if isHelpArg(args[0]) {
-		fmt.Fprint(o.Stdout, issueUsage)
+		fmt.Fprint(o.stdout, issueUsage)
 		return nil
 	}
 	switch args[0] {
@@ -85,11 +100,12 @@ func issueList(ctx context.Context, o Options, args []string) error {
 		}
 	})
 
-	b, closer, err := o.backend(ctx, bf)
+	bs, closer, err := o.backend(ctx, bf)
 	if err != nil {
 		return err
 	}
 	defer closeQuietly(closer)
+	b := bs.issues
 
 	status := ""
 	if stateSet {
@@ -100,7 +116,7 @@ func issueList(ctx context.Context, o Options, args []string) error {
 		Sort: *sort, Page: *page, PerPage: *limit,
 	}
 	if *label != "" {
-		ids, err := resolveLabelIDs(ctx, b, store.KindLabelIssue, []string{*label})
+		ids, err := resolveLabelIDs(ctx, bs.labels, store.KindLabelIssue, []string{*label})
 		if err != nil {
 			return err
 		}
@@ -111,13 +127,13 @@ func issueList(ctx context.Context, o Options, args []string) error {
 		return err
 	}
 	if *jsonFields != "" {
-		return writeJSONFields(o.Stdout, issueViews(issues), *jsonFields)
+		return writeJSONFields(o.stdout, issueViews(issues), *jsonFields)
 	}
 	if *tmpl != "" {
-		return writeTemplate(o.Stdout, issueViews(issues), *tmpl)
+		return writeTemplate(o.stdout, issueViews(issues), *tmpl)
 	}
 	for _, i := range issues {
-		fmt.Fprintf(o.Stdout, "%d\t%s\t%s\t%s\t%s\n",
+		fmt.Fprintf(o.stdout, "%d\t%s\t%s\t%s\t%s\n",
 			i.ID, o.statusText(i.Status), i.Title, labelNames(i.Labels), fmtTimeShort(i.UpdatedAt))
 	}
 	return nil
@@ -154,11 +170,12 @@ func issueView(ctx context.Context, o Options, args []string) error {
 	if *web {
 		return o.openPage(bf, "/issues/", id)
 	}
-	b, closer, err := o.backend(ctx, bf)
+	bs, closer, err := o.backend(ctx, bf)
 	if err != nil {
 		return err
 	}
 	defer closeQuietly(closer)
+	b := bs.issues
 
 	issue, err := b.GetIssue(ctx, id)
 	if err != nil {
@@ -172,14 +189,14 @@ func issueView(ctx context.Context, o Options, args []string) error {
 		}
 	}
 	if *markdown {
-		fmt.Fprint(o.Stdout, export.IssueMarkdown(issue, cs, bf.wsSlug()))
+		fmt.Fprint(o.stdout, export.IssueMarkdown(issue, cs, bf.wsSlug()))
 		return nil
 	}
 	out := func(v any) error {
 		if *tmpl != "" {
-			return writeTemplate(o.Stdout, v, *tmpl)
+			return writeTemplate(o.stdout, v, *tmpl)
 		}
-		return writeJSONFields(o.Stdout, v, *jsonFields)
+		return writeJSONFields(o.stdout, v, *jsonFields)
 	}
 	if *jsonFields != "" || *tmpl != "" {
 		if *comments {
@@ -196,16 +213,16 @@ func issueView(ctx context.Context, o Options, args []string) error {
 		return out(issueViewJSON(issue))
 	}
 
-	fmt.Fprintf(o.Stdout, "title:\t%s\n", issue.Title)
-	fmt.Fprintf(o.Stdout, "status:\t%s\n", o.statusText(issue.Status))
-	fmt.Fprintf(o.Stdout, "author:\t%s\n", authorName(issue.Author))
-	fmt.Fprintf(o.Stdout, "labels:\t%s\n", labelNames(issue.Labels))
-	fmt.Fprintf(o.Stdout, "updated:\t%s\n", fmtTimeShort(issue.UpdatedAt))
-	fmt.Fprintf(o.Stdout, "--\n%s\n", issue.Body)
+	fmt.Fprintf(o.stdout, "title:\t%s\n", issue.Title)
+	fmt.Fprintf(o.stdout, "status:\t%s\n", o.statusText(issue.Status))
+	fmt.Fprintf(o.stdout, "author:\t%s\n", authorName(issue.Author))
+	fmt.Fprintf(o.stdout, "labels:\t%s\n", labelNames(issue.Labels))
+	fmt.Fprintf(o.stdout, "updated:\t%s\n", fmtTimeShort(issue.UpdatedAt))
+	fmt.Fprintf(o.stdout, "--\n%s\n", issue.Body)
 	if *comments {
-		fmt.Fprintln(o.Stdout, "\ncomments:")
+		fmt.Fprintln(o.stdout, "\ncomments:")
 		for _, c := range cs {
-			fmt.Fprintf(o.Stdout, "  #%d %s (%s)%s\n    %s\n",
+			fmt.Fprintf(o.stdout, "  #%d %s (%s)%s\n    %s\n",
 				c.ID, authorName(c.Author), fmtTimeShort(c.CreatedAt), moderationMarks(c.Moderation),
 				strings.ReplaceAll(c.Body, "\n", "\n    "))
 		}
@@ -240,18 +257,19 @@ func issueCreate(ctx context.Context, o Options, args []string) error {
 		return err
 	}
 
-	b, closer, err := o.backend(ctx, bf)
+	bs, closer, err := o.backend(ctx, bf)
 	if err != nil {
 		return err
 	}
 	defer closeQuietly(closer)
+	b := bs.issues
 
-	labelIDs, err := resolveLabelIDs(ctx, b, store.KindLabelIssue, labels)
+	labelIDs, err := resolveLabelIDs(ctx, bs.labels, store.KindLabelIssue, labels)
 	if err != nil {
 		return err
 	}
-	// The actor is anonymous locally; remotely it is whoever the API
-	// token resolves to — the authorID arg is ignored over HTTP.
+	// Locally the backend supplies anonymous or the --as user; remotely the
+	// API token resolves the actor — the authorID arg is ignored over HTTP.
 	in := store.IssueInput{
 		Title: strings.TrimSpace(*title), Body: strings.TrimSpace(bodyText), LabelIDs: labelIDs,
 	}
@@ -264,7 +282,7 @@ func issueCreate(ctx context.Context, o Options, args []string) error {
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(o.Stdout, "created issue #%d\n", id)
+	fmt.Fprintf(o.stdout, "created issue #%d\n", id)
 	if *web {
 		return o.openPage(bf, "/issues/", id)
 	}
@@ -287,11 +305,12 @@ func issueEdit(ctx context.Context, o Options, args []string) error {
 	if err != nil {
 		return err
 	}
-	b, closer, err := o.backend(ctx, bf)
+	bs, closer, err := o.backend(ctx, bf)
 	if err != nil {
 		return err
 	}
 	defer closeQuietly(closer)
+	b := bs.issues
 
 	issue, err := b.GetIssue(ctx, id)
 	if err != nil {
@@ -313,7 +332,7 @@ func issueEdit(ctx context.Context, o Options, args []string) error {
 		}
 	})
 	if len(labels) > 0 {
-		in.LabelIDs, err = resolveLabelIDs(ctx, b, store.KindLabelIssue, labels)
+		in.LabelIDs, err = resolveLabelIDs(ctx, bs.labels, store.KindLabelIssue, labels)
 		if err != nil {
 			return err
 		}
@@ -328,7 +347,7 @@ func issueEdit(ctx context.Context, o Options, args []string) error {
 	if err := b.UpdateIssue(ctx, id, in); err != nil {
 		return err
 	}
-	fmt.Fprintf(o.Stdout, "updated issue #%d\n", id)
+	fmt.Fprintf(o.stdout, "updated issue #%d\n", id)
 	return nil
 }
 
@@ -344,11 +363,12 @@ func issueStateChange(ctx context.Context, o Options, action string, args []stri
 	if err != nil {
 		return err
 	}
-	b, closer, err := o.backend(ctx, bf)
+	bs, closer, err := o.backend(ctx, bf)
 	if err != nil {
 		return err
 	}
 	defer closeQuietly(closer)
+	b := bs.issues
 
 	switch action {
 	case "close", "reopen":
@@ -365,26 +385,32 @@ func issueStateChange(ctx context.Context, o Options, action string, args []stri
 		}
 	}
 	verb := map[string]string{"close": "closed", "reopen": "reopened", "delete": "deleted"}[action]
-	fmt.Fprintf(o.Stdout, "%s issue #%d\n", verb, id)
+	fmt.Fprintf(o.stdout, "%s issue #%d\n", verb, id)
 	return nil
 }
 
 const commentUsage = `usage: zatu comment <action> [flags]
 
+Issue comments are the shared progress log. Prefer small explicit updates
+(progress, findings, blockers, handoffs) over rewriting the issue body.
+
 actions:
-  create   comment on an issue: create N --body B | --body-file -
-  edit     edit a comment: edit N C --body B | --body-file -
+  create   add an update: create N --body B | --body-file -
+  edit     correct one comment: edit N C --body B | --body-file -
   delete   delete a comment: delete N C
   hide     hide a comment: hide N C --reason R
   unhide   restore a hidden comment: unhide N C
 
-"zatu comment <action> --help" shows an action's flags.
+N is the issue number and C is the comment id shown by "zatu issue view N --comments".
+"zatu comment <action> --help" shows one action's flags, examples and notes.
 `
 
 // zatu comment create|edit|delete|hide|unhide
+//
+//declscope:shared
 func commentCmd(ctx context.Context, o Options, args []string) error {
 	if len(args) > 0 && isHelpArg(args[0]) {
-		fmt.Fprint(o.Stdout, commentUsage)
+		fmt.Fprint(o.stdout, commentUsage)
 		return nil
 	}
 	if len(args) == 0 {
@@ -422,21 +448,6 @@ func commentTarget(rest []string) (issueID, commentID int64, err error) {
 
 // readCommentBody resolves --body/--body-file and applies the shared
 // body validation (empty maps to the usage error, the rest to exit 1).
-func (o Options) readCommentBody(body, bodyFile string) (string, error) {
-	bodyText, err := o.readBody(body, bodyFile)
-	if err != nil {
-		return "", err
-	}
-	bodyText = strings.TrimSpace(bodyText)
-	if fe := store.ValidateCommentBody(bodyText); fe.Code != "" {
-		if bodyText == "" {
-			return "", usageError{msg: "--body is required (or --body-file)"}
-		}
-		return "", fmt.Errorf("invalid comment: %s", fe.Message)
-	}
-	return bodyText, nil
-}
-
 // zatu comment create N --body B | --body-file -
 func commentCreate(ctx context.Context, o Options, args []string) error {
 	fs := flag.NewFlagSet("comment create", flag.ContinueOnError)
@@ -455,17 +466,18 @@ func commentCreate(ctx context.Context, o Options, args []string) error {
 	if err != nil {
 		return err
 	}
-	b, closer, err := o.backend(ctx, bf)
+	bs, closer, err := o.backend(ctx, bf)
 	if err != nil {
 		return err
 	}
 	defer closeQuietly(closer)
+	b := bs.issueComments
 
 	cid, err := b.CreateComment(ctx, id, bodyText, 0)
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(o.Stdout, "created comment #%d on issue #%d\n", cid, id)
+	fmt.Fprintf(o.stdout, "created comment #%d on issue #%d\n", cid, id)
 	return nil
 }
 
@@ -487,16 +499,17 @@ func commentEdit(ctx context.Context, o Options, args []string) error {
 	if err != nil {
 		return err
 	}
-	b, closer, err := o.backend(ctx, bf)
+	bs, closer, err := o.backend(ctx, bf)
 	if err != nil {
 		return err
 	}
 	defer closeQuietly(closer)
+	b := bs.issueComments
 
 	if err := b.UpdateComment(ctx, id, cid, bodyText); err != nil {
 		return err
 	}
-	fmt.Fprintf(o.Stdout, "updated comment #%d on issue #%d\n", cid, id)
+	fmt.Fprintf(o.stdout, "updated comment #%d on issue #%d\n", cid, id)
 	return nil
 }
 
@@ -512,16 +525,17 @@ func commentDelete(ctx context.Context, o Options, args []string) error {
 	if err != nil {
 		return err
 	}
-	b, closer, err := o.backend(ctx, bf)
+	bs, closer, err := o.backend(ctx, bf)
 	if err != nil {
 		return err
 	}
 	defer closeQuietly(closer)
+	b := bs.issueComments
 
 	if err := b.DeleteComment(ctx, id, cid); err != nil {
 		return err
 	}
-	fmt.Fprintf(o.Stdout, "deleted comment #%d on issue #%d\n", cid, id)
+	fmt.Fprintf(o.stdout, "deleted comment #%d on issue #%d\n", cid, id)
 	return nil
 }
 
@@ -550,24 +564,28 @@ func commentHide(ctx context.Context, o Options, args []string, hide bool) error
 	if err != nil {
 		return err
 	}
-	b, closer, err := o.backend(ctx, bf)
+	bs, closer, err := o.backend(ctx, bf)
 	if err != nil {
 		return err
 	}
 	defer closeQuietly(closer)
+	b := bs.issueComments
 
 	if err := b.SetCommentHidden(ctx, id, cid, reason); err != nil {
 		return err
 	}
 	if hide {
-		fmt.Fprintf(o.Stdout, "hidden comment #%d on issue #%d (%s)\n", cid, id, reason)
+		fmt.Fprintf(o.stdout, "hidden comment #%d on issue #%d (%s)\n", cid, id, reason)
 	} else {
-		fmt.Fprintf(o.Stdout, "unhidden comment #%d on issue #%d\n", cid, id)
+		fmt.Fprintf(o.stdout, "unhidden comment #%d on issue #%d\n", cid, id)
 	}
 	return nil
 }
 
 const labelUsage = `usage: zatu label <action> [flags]
+
+Labels route and classify work. List them before creating or editing an
+issue/discussion; label names, not ids, are passed to those commands.
 
 actions:
   list     list labels [--kind issue|discussion]
@@ -578,12 +596,14 @@ actions:
 `
 
 // zatu label list|create|delete
+//
+//declscope:shared
 func labelCmd(ctx context.Context, o Options, args []string) error {
 	if len(args) == 0 {
 		return usageError{msg: "usage: zatu label list|create|delete"}
 	}
 	if isHelpArg(args[0]) {
-		fmt.Fprint(o.Stdout, labelUsage)
+		fmt.Fprint(o.stdout, labelUsage)
 		return nil
 	}
 	switch args[0] {
@@ -626,28 +646,29 @@ func labelList(ctx context.Context, o Options, args []string) error {
 	if err := checkKind(*kind); err != nil {
 		return err
 	}
-	b, closer, err := o.backend(ctx, bf)
+	bs, closer, err := o.backend(ctx, bf)
 	if err != nil {
 		return err
 	}
 	defer closeQuietly(closer)
+	b := bs.labels
 
 	labels, err := b.ListLabels(ctx, *kind)
 	if err != nil {
 		return err
 	}
 	if *jsonFields != "" {
-		return writeJSONFields(o.Stdout, labelViews(labels), *jsonFields)
+		return writeJSONFields(o.stdout, labelViews(labels), *jsonFields)
 	}
 	if *tmpl != "" {
-		return writeTemplate(o.Stdout, labelViews(labels), *tmpl)
+		return writeTemplate(o.stdout, labelViews(labels), *tmpl)
 	}
 	for _, l := range labels {
 		scope := "workspace"
 		if l.WorkspaceID == 0 {
 			scope = "shared"
 		}
-		fmt.Fprintf(o.Stdout, "%s\t%s\t%s\n", l.Name, l.Color, scope)
+		fmt.Fprintf(o.stdout, "%s\t%s\t%s\n", l.Name, l.Color, scope)
 	}
 	return nil
 }
@@ -687,11 +708,12 @@ func labelCreate(ctx context.Context, o Options, args []string) error {
 		}
 		return fmt.Errorf("invalid input: %s", strings.Join(parts, "; "))
 	}
-	b, closer, err := o.backend(ctx, bf)
+	bs, closer, err := o.backend(ctx, bf)
 	if err != nil {
 		return err
 	}
 	defer closeQuietly(closer)
+	b := bs.labels
 	id, err := b.CreateLabel(ctx, *kind, in, *shared)
 	if err != nil {
 		return err
@@ -700,7 +722,7 @@ func labelCreate(ctx context.Context, o Options, args []string) error {
 	if *shared {
 		scope = "shared"
 	}
-	fmt.Fprintf(o.Stdout, "created %s label #%d %q\n", scope, id, in.Name)
+	fmt.Fprintf(o.stdout, "created %s label #%d %q\n", scope, id, in.Name)
 	return nil
 }
 
@@ -721,11 +743,12 @@ func labelDelete(ctx context.Context, o Options, args []string) error {
 	if err := checkKind(*kind); err != nil {
 		return err
 	}
-	b, closer, err := o.backend(ctx, bf)
+	bs, closer, err := o.backend(ctx, bf)
 	if err != nil {
 		return err
 	}
 	defer closeQuietly(closer)
+	b := bs.labels
 	labels, err := b.ListLabels(ctx, *kind)
 	if err != nil {
 		return err
@@ -749,19 +772,12 @@ func labelDelete(ctx context.Context, o Options, args []string) error {
 	if err := b.ArchiveLabel(ctx, target.ID, true); err != nil {
 		return err
 	}
-	fmt.Fprintf(o.Stdout, "archived label #%d %q\n", target.ID, name)
+	fmt.Fprintf(o.stdout, "archived label #%d %q\n", target.ID, name)
 	return nil
 }
 
 // openPage builds the web page URL for a resource and opens it in the
 // browser. It needs the server base URL, so remote mode is required.
-func (o Options) openPage(bf *backendFlags, prefix string, id int64) error {
-	if bf.server == "" {
-		return usageError{msg: "-w/--web requires --server (or ZATUDAN_SERVER)"}
-	}
-	return o.OpenBrowser(strings.TrimSuffix(bf.server, "/") + prefix + fmt.Sprint(id))
-}
-
 // validateIssueInput applies the shared validation rules (the same
 // ValidateIssueInput the web/API handlers use) — the local store backend
 // does not validate on its own.
@@ -780,26 +796,4 @@ func validateIssueInput(in store.IssueInput) error {
 		parts = append(parts, k+": "+fe[k].Message)
 	}
 	return fmt.Errorf("invalid input: %s", strings.Join(parts, "; "))
-}
-
-// jsonObject re-marshals a DTO into a map so extra keys (like comments)
-// can be spliced in before field selection.
-func jsonObject(v any) (map[string]any, error) {
-	raw, err := json.Marshal(v)
-	if err != nil {
-		return nil, err
-	}
-	var m map[string]any
-	if err := json.Unmarshal(raw, &m); err != nil {
-		return nil, err
-	}
-	return m, nil
-}
-
-func labelNames(labels []store.Label) string {
-	names := make([]string, 0, len(labels))
-	for _, l := range labels {
-		names = append(names, l.Name)
-	}
-	return strings.Join(names, ", ")
 }

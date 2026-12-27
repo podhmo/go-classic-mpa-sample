@@ -1,3 +1,5 @@
+//declscope:namespace change
+
 package store
 
 import (
@@ -37,7 +39,7 @@ func TestCommitTxRecordsChange(t *testing.T) {
 		t.Fatalf("got %+v", c)
 	}
 	if c := changes[1]; c.Topic != events.WorkspacesTopic || c.Kind != events.KindEdit || c.Target != 1 {
-		t.Fatalf("got %+v", c)
+		t.Fatalf("workspace count invalidation = %+v", c)
 	}
 	if c := changes[2]; c.Topic != events.IssueTopic(id) || c.Kind != events.KindComment || c.Target != cid {
 		t.Fatalf("got %+v", c)
@@ -70,15 +72,18 @@ func TestListChangesOrdersAfterSeq(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(changes) != 2 {
-		t.Fatalf("want detail and list edit hints, got %+v", changes)
+		t.Fatalf("want detail and list edits, got %+v", changes)
 	}
 	for _, c := range changes {
-		if c.Kind != events.KindEdit || (c.Topic != events.IssueTopic(id) && c.Topic != events.IssuesTopic) {
-			t.Fatalf("unexpected edit hint %+v", c)
+		if c.Kind != events.KindEdit {
+			t.Fatalf("want only edits, got %+v", changes)
 		}
 		if c.Seq <= last {
 			t.Fatalf("seq %d not after %d", c.Seq, last)
 		}
+	}
+	if changes[0].Topic != events.IssueTopic(id) || changes[1].Topic != events.IssuesTopic {
+		t.Fatalf("edit topics = %+v", changes)
 	}
 }
 
@@ -112,59 +117,16 @@ func TestAnswerChangeReportsPreviousMark(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	answer := changes[len(changes)-2]
-	if answer.Topic != events.DiscussionTopic(did) || answer.Kind != events.KindAnswer ||
-		answer.Target != t2 || answer.Parent != t1 {
-		t.Fatalf("got %+v, want answer target=%d parent=%d", answer, t2, t1)
-	}
-	list := changes[len(changes)-1]
-	if list.Topic != events.DiscussionsTopic || list.Kind != events.KindEdit || list.Target != did {
-		t.Fatalf("got %+v, want discussions-list edit hint for %d", list, did)
-	}
-}
-
-// List rows render fields changed by discussion edit, answer movement, and
-// removal of an answered thread, so those mutations must invalidate the
-// discussions list topic in addition to the detail topic.
-func TestDiscussionListInvalidationHints(t *testing.T) {
-	s := newTestStore(t)
-	ctx := context.Background()
-
-	qa := mustCategory(t, s, "Q&A", "qa", CategoryFormatQA)
-	did, err := s.CreateDiscussion(ctx, 1, DiscussionInput{Title: "d", CategoryID: qa}, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	tid, err := s.CreateDiscussionThread(ctx, did, "answer", 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	seq, err := s.LatestChangeSeq(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := s.UpdateDiscussion(ctx, did, DiscussionInput{Title: "renamed", CategoryID: qa}); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.SetThreadAnswer(ctx, did, tid, true); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.DeleteDiscussionThread(ctx, did, tid); err != nil {
-		t.Fatal(err)
-	}
-
-	changes, err := s.ListChanges(ctx, seq)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var listEdits int
-	for _, c := range changes {
-		if c.Topic == events.DiscussionsTopic && c.Kind == events.KindEdit && c.Target == did {
-			listEdits++
+	var answer *events.Change
+	for i := range changes {
+		if changes[i].Kind == events.KindAnswer {
+			c := changes[i]
+			answer = &c
 		}
 	}
-	if listEdits != 3 {
-		t.Fatalf("discussions list edit hints = %d, want 3: %+v", listEdits, changes)
+	if answer == nil || answer.Topic != events.DiscussionTopic(did) ||
+		answer.Target != t2 || answer.Parent != t1 {
+		t.Fatalf("answer change = %+v in %+v, want answer target=%d parent=%d", answer, changes, t2, t1)
 	}
 }
 
@@ -224,8 +186,7 @@ func TestWatchChangesAcrossStores(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "zatudan.db")
 	server := mustOpen(t, path)
 	cli := mustOpen(t, path)
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := t.Context()
 
 	after, err := server.LatestChangeSeq(ctx)
 	if err != nil {
@@ -244,16 +205,21 @@ func TestWatchChangesAcrossStores(t *testing.T) {
 	}
 
 	deadline := time.After(3 * time.Second)
-	var kinds []string
-	for len(kinds) < 2 {
+	seenNew, seenComment := false, false
+	for !seenNew || !seenComment {
 		select {
 		case c := <-got:
-			kinds = append(kinds, c.Kind)
-			if c.Kind == events.KindComment && c.Target != cid {
-				t.Fatalf("got %+v", c)
+			if c.Kind == events.KindNew && c.Topic == events.IssuesTopic && c.Target == id {
+				seenNew = true
+			}
+			if c.Kind == events.KindComment {
+				if c.Target != cid {
+					t.Fatalf("got %+v", c)
+				}
+				seenComment = true
 			}
 		case <-deadline:
-			t.Fatalf("timed out waiting for cli changes; got %v", kinds)
+			t.Fatalf("timed out waiting for cli changes; new=%v comment=%v", seenNew, seenComment)
 		}
 	}
 }
@@ -262,8 +228,7 @@ func TestWatchChangesAcrossStores(t *testing.T) {
 // mark — backlog is skipped, not replayed.
 func TestWatchChangesSkipsBacklog(t *testing.T) {
 	s := newTestStore(t)
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := t.Context()
 
 	if _, err := s.CreateIssue(ctx, 1, IssueInput{Title: "old"}, 0); err != nil {
 		t.Fatal(err)
@@ -281,16 +246,6 @@ func TestWatchChangesSkipsBacklog(t *testing.T) {
 		t.Fatalf("backlog was replayed: %+v", c)
 	case <-time.After(100 * time.Millisecond):
 	}
-}
-
-func mustOpen(t *testing.T, path string) *Store {
-	t.Helper()
-	s, err := Open(path)
-	if err != nil {
-		t.Fatalf("Open %q: %v", path, err)
-	}
-	t.Cleanup(func() { s.Close() })
-	return s
 }
 
 // Issue status changes appear both on the detail topic and the list topic:

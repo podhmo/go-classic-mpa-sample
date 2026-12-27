@@ -1,7 +1,9 @@
 //go:build story
 
+//declscope:ignore overexported // cmd/storybook discovers exported Story* functions dynamically
+
 // Page stories for the storybook preview (cmd/storybook). Each one calls a
-// Renderer method with one data state and prints the response body, so a
+// renderer method with one data state and prints the response body, so a
 // browser shows how the page's markup and CSS hold up without a database,
 // a request, or real data. This file is excluded from ordinary builds by
 // the story tag.
@@ -45,6 +47,13 @@ var (
 		{ID: 14, Name: "old-announcement", Color: "#f9d0c4", Kind: store.KindLabelDiscussion, Archived: true},
 	}
 
+	storyAuthors = []*store.User{
+		{ID: 1, Name: "demo", AvatarKey: "fox"},
+		{ID: 2, Name: "taro", AvatarKey: "penguin"},
+		{ID: 3, Name: "agent-pragmatist", AvatarKey: "frog"},
+		{ID: 4, Name: "agent-security", AvatarKey: "octopus"},
+	}
+
 	storyIssues = []*store.Issue{
 		{
 			ID: 3, Title: "Long unbreakable title Anticonstitutionnellement-supercalifragilisticexpialidocious overflowing the row",
@@ -78,11 +87,12 @@ var (
 		Body:        "The **filter bar** wraps poorly on narrow screens.\n\n- [ ] check 360px\n- [ ] check `label` select\n\n> [!NOTE]\n> Single newlines should render as line breaks.",
 		Status:      store.StatusOpen,
 		CreatedAt:   storyTime, UpdatedAt: storyTime2,
+		Author: storyAuthors[0],
 		Labels: []store.Label{*storyLabels[0], *storyLabels[1]},
 	}
 
 	storyComments = []*store.Comment{
-		{ID: 1, IssueID: 2, Body: "Reproduced on Firefox at 360px.", CreatedAt: storyTime},
+		{ID: 1, IssueID: 2, Body: "Reproduced on Firefox at 360px.", CreatedAt: storyTime, Author: storyAuthors[2]},
 		{ID: 2, IssueID: 2, Body: "The select keeps its intrinsic width; see `min-width` on `.filter-field`.", CreatedAt: storyTime2},
 	}
 
@@ -125,6 +135,7 @@ var (
 		Body:        "I cannot find where the **palette** is defined.",
 		Category:    *storyCategories[3],
 		CreatedAt:   storyTime, UpdatedAt: storyTime2,
+		Author:   storyAuthors[3],
 		Labels:   []store.Label{*storyDLabels[0], *storyArchivedLabels[1]},
 		Answered: true,
 	}
@@ -132,14 +143,15 @@ var (
 	storyDThreads = []*store.DiscussionThread{
 		{
 			ID: 1, DiscussionID: 2, Body: "Look at `label_color` in the seed data.", CreatedAt: storyTime,
-			IsAnswer: true,
+			IsAnswer: true, Author: storyAuthors[2],
 			Comments: []*store.DiscussionComment{
-				{ID: 3, ThreadID: 1, Body: "That was it — thank you!", CreatedAt: storyTime2},
+				{ID: 3, ThreadID: 1, Body: "That was it — thank you!", CreatedAt: storyTime2, Author: storyAuthors[3]},
 			},
 		},
 		{ID: 2, DiscussionID: 2, Body: "Same question on Firefox.", CreatedAt: storyTime2,
+			Author: storyAuthors[0],
 			Comments: []*store.DiscussionComment{
-				{ID: 4, ThreadID: 2, Body: "On Firefox the dialog never opens.", CreatedAt: storyTime2},
+				{ID: 4, ThreadID: 2, Body: "On Firefox the dialog never opens.", CreatedAt: storyTime2, Author: storyAuthors[2]},
 				{ID: 5, ThreadID: 2, Body: "That's a known `showModal()` quirk — see #12.", CreatedAt: storyTime3},
 				{ID: 6, ThreadID: 2, Body: "Workaround: fall back to `hidden` toggling.", CreatedAt: storyTime3},
 			},
@@ -151,28 +163,28 @@ var (
 	// for the default detail stories.
 	storyCommentsModerated = []*store.Comment{
 		{ID: 1, IssueID: 2, Body: "Reproduced on Firefox at 360px.", CreatedAt: storyTime,
-			Moderation: store.Moderation{EditedAt: storyTime2}},
+			EditedAt: storyTime2},
 		{ID: 2, IssueID: 2, Body: "The select keeps its intrinsic width; see `min-width` on `.filter-field`.", CreatedAt: storyTime2},
 		{ID: 3, IssueID: 2, Body: "BUY MY COINS NOW!!!", CreatedAt: storyTime3,
-			Moderation: store.Moderation{Hidden: true, HiddenReason: store.HideReasonSpam}},
+			Hidden: true, HiddenReason: store.HideReasonSpam},
 	}
 
 	storyDThreadsModerated = []*store.DiscussionThread{
 		{
 			ID: 1, DiscussionID: 2, Body: "Look at `label_color` in the seed data.", CreatedAt: storyTime,
-			IsAnswer:   true,
-			Moderation: store.Moderation{EditedAt: storyTime2},
+			IsAnswer: true,
+			EditedAt: storyTime2,
 			Comments: []*store.DiscussionComment{
 				{ID: 3, ThreadID: 1, Body: "That was it — thank you!", CreatedAt: storyTime2},
 			},
 		},
 		{
 			ID: 2, DiscussionID: 2, Body: "Same question on Firefox.", CreatedAt: storyTime2,
-			Moderation: store.Moderation{Hidden: true, HiddenReason: store.HideReasonDuplicate},
+			Hidden: true, HiddenReason: store.HideReasonDuplicate,
 			Comments: []*store.DiscussionComment{
 				{ID: 4, ThreadID: 2, Body: "On Firefox the dialog never opens.", CreatedAt: storyTime2},
 				{ID: 5, ThreadID: 2, Body: "That's a known `showModal()` quirk — see #12.", CreatedAt: storyTime3,
-					Moderation: store.Moderation{Hidden: true, HiddenReason: store.HideReasonOffTopic}},
+					Hidden: true, HiddenReason: store.HideReasonOffTopic},
 			},
 		},
 	}
@@ -187,7 +199,7 @@ func storyNow() time.Time {
 }
 
 func printRec(rec *httptest.ResponseRecorder) {
-	// Renderer execution answers a template failure with http.Error (5xx);
+	// renderer execution answers a template failure with http.Error (5xx);
 	// surface that instead of printing the error body as a "successful" story.
 	if rec.Code >= http.StatusInternalServerError {
 		panic(fmt.Sprintf("render failed: %d %s", rec.Code, rec.Body.String()))
@@ -195,7 +207,7 @@ func printRec(rec *httptest.ResponseRecorder) {
 	fmt.Print(rec.Body.String())
 }
 
-// The renderXxx helpers each wrap one Renderer method: a story body ends
+// The renderXxx helpers each wrap one renderer method: a story body ends
 // on one of these unqualified calls, so the storybook index can group a
 // page's data-state variants under the render function's name.
 
@@ -203,85 +215,105 @@ func renderIssueList(status int, data issueListPage) {
 	rec := httptest.NewRecorder()
 	// Stories render in the default locale; the ja set is covered by the
 	// locale tests and the real server.
-	NewRenderer().renderIssueList(rec, status, data, supportedLangs[0])
+	newRenderer().renderIssueList(rec, status, data, supportedLangs[0])
 	printRec(rec)
 }
 
 func renderIssueDetail(status int, data issueDetailPage) {
 	rec := httptest.NewRecorder()
-	NewRenderer().renderIssueDetail(rec, status, data, supportedLangs[0])
+	newRenderer().renderIssueDetail(rec, status, data, supportedLangs[0])
 	printRec(rec)
 }
 
 func renderIssueForm(status int, data issueFormPage) {
 	rec := httptest.NewRecorder()
-	NewRenderer().renderIssueForm(rec, status, data, supportedLangs[0])
+	newRenderer().renderIssueForm(rec, status, data, supportedLangs[0])
 	printRec(rec)
 }
 
 func renderIssueDelete(status int, data issueDeletePage) {
 	rec := httptest.NewRecorder()
-	NewRenderer().renderIssueDelete(rec, status, data, supportedLangs[0])
+	newRenderer().renderIssueDelete(rec, status, data, supportedLangs[0])
 	printRec(rec)
 }
 
 func renderError(status int, heading, message string) {
 	rec := httptest.NewRecorder()
-	NewRenderer().renderError(rec, status, heading, message)
+	newRenderer().renderError(rec, status, heading, message)
 	printRec(rec)
 }
 
 func renderDiscussionList(status int, data discussionListPage) {
 	rec := httptest.NewRecorder()
-	NewRenderer().renderDiscussionList(rec, status, data, supportedLangs[0])
+	newRenderer().renderDiscussionList(rec, status, data, supportedLangs[0])
 	printRec(rec)
 }
 
 func renderDiscussionDetail(status int, data discussionDetailPage) {
 	rec := httptest.NewRecorder()
-	NewRenderer().renderDiscussionDetail(rec, status, data, supportedLangs[0])
+	newRenderer().renderDiscussionDetail(rec, status, data, supportedLangs[0])
 	printRec(rec)
 }
 
 func renderDiscussionForm(status int, data discussionFormPage) {
 	rec := httptest.NewRecorder()
-	NewRenderer().renderDiscussionForm(rec, status, data, supportedLangs[0])
+	newRenderer().renderDiscussionForm(rec, status, data, supportedLangs[0])
 	printRec(rec)
 }
 
 func renderDiscussionDelete(status int, data discussionDeletePage) {
 	rec := httptest.NewRecorder()
-	NewRenderer().renderDiscussionDelete(rec, status, data, supportedLangs[0])
+	newRenderer().renderDiscussionDelete(rec, status, data, supportedLangs[0])
 	printRec(rec)
 }
 
 func renderLabels(status int, data labelsPage) {
 	rec := httptest.NewRecorder()
-	NewRenderer().renderLabels(rec, status, data, supportedLangs[0])
+	newRenderer().renderLabels(rec, status, data, supportedLangs[0])
 	printRec(rec)
 }
 
 func renderLabelForm(status int, data labelFormPage) {
 	rec := httptest.NewRecorder()
-	NewRenderer().renderLabelForm(rec, status, data, supportedLangs[0])
+	newRenderer().renderLabelForm(rec, status, data, supportedLangs[0])
 	printRec(rec)
 }
 
 func renderCommentEdit(status int, data commentEditPage) {
 	rec := httptest.NewRecorder()
-	NewRenderer().renderCommentEdit(rec, status, data, supportedLangs[0])
+	newRenderer().renderCommentEdit(rec, status, data, supportedLangs[0])
 	printRec(rec)
 }
 
 func renderCommentDelete(status int, data commentDeletePage) {
 	rec := httptest.NewRecorder()
-	NewRenderer().renderCommentDelete(rec, status, data, supportedLangs[0])
+	newRenderer().renderCommentDelete(rec, status, data, supportedLangs[0])
+	printRec(rec)
+}
+
+func renderAuthForm(status int, data authFormPage) {
+	rec := httptest.NewRecorder()
+	newRenderer().renderAuthForm(rec, status, data, supportedLangs[0])
+	printRec(rec)
+}
+
+func renderWorkspaceList(status int, data workspaceListPage) {
+	rec := httptest.NewRecorder()
+	newRenderer().renderWorkspaceList(rec, status, data, supportedLangs[0])
+	printRec(rec)
+}
+
+func renderWorkspaceForm(status int, data workspaceFormPage) {
+	rec := httptest.NewRecorder()
+	newRenderer().renderWorkspaceForm(rec, status, data, supportedLangs[0])
 	printRec(rec)
 }
 
 // StoryIssueList renders the issue list with several issues.
 //
-//storybook:group renderIssueList
+//storybook:category issues
+//storybook:gallery
+//storybook:rendergroup renderIssueList
 func StoryIssueList() {
 	renderIssueList(http.StatusOK, issueListPage{
 		Title:      "Issues",
@@ -301,7 +333,8 @@ func StoryIssueList() {
 // StoryIssueListAuthenticated renders the issue list for a signed-in user:
 // the header switches from login/register links to the user handle and logout.
 //
-//storybook:group renderIssueList
+//storybook:category issues
+//storybook:rendergroup renderIssueList
 func StoryIssueListAuthenticated() {
 	renderIssueList(http.StatusOK, issueListPage{
 		Title:      "Issues",
@@ -315,13 +348,14 @@ func StoryIssueListAuthenticated() {
 		RangeEnd:   len(storyIssues),
 		Workspace:  storyWorkspace,
 		Section:    "issues",
-		User:       &store.User{ID: 1, Name: "demo"},
+		User:       &store.User{ID: 1, Name: "demo", AvatarKey: "fox"},
 	})
 }
 
 // StoryIssueListEmpty renders the issue list with no results.
 //
-//storybook:group renderIssueList
+//storybook:category issues
+//storybook:rendergroup renderIssueList
 func StoryIssueListEmpty() {
 	renderIssueList(http.StatusOK, issueListPage{
 		Title:           "Issues",
@@ -337,7 +371,8 @@ func StoryIssueListEmpty() {
 
 // StoryIssueListPaged renders a middle page of a long filtered list.
 //
-//storybook:group renderIssueList
+//storybook:category issues
+//storybook:rendergroup renderIssueList
 func StoryIssueListPaged() {
 	renderIssueList(http.StatusOK, issueListPage{
 		Title:      "Issues",
@@ -361,10 +396,65 @@ func StoryIssueListPaged() {
 	})
 }
 
+// StoryIssueListPagedFirst renders the first page of a long filtered list:
+// Previous is the server-rendered disabled state while Next remains a link.
+//
+//storybook:category issues
+//storybook:rendergroup renderIssueList
+func StoryIssueListPagedFirst() {
+	renderIssueList(http.StatusOK, issueListPage{
+		Title:      "Issues",
+		Issues:     storyIssues,
+		Labels:     storyLabels,
+		Filter:     store.ListFilter{Status: "all", Sort: "oldest", LabelID: 1, Page: 1, PerPage: perPage},
+		Total:      95,
+		Page:       1,
+		TotalPages: 5,
+		Pager: pagerData{
+			Page:       1,
+			TotalPages: 5,
+			NextURL:    "/w/default/issues?label=1&page=2&sort=oldest&status=all",
+		},
+		RangeStart:      1,
+		RangeEnd:        20,
+		HasActiveFilter: true,
+		Workspace:       storyWorkspace,
+		Section:         "issues",
+	})
+}
+
+// StoryIssueListPagedLast renders the last page of a long filtered list:
+// Next is the server-rendered disabled state while Previous remains a link.
+//
+//storybook:category issues
+//storybook:rendergroup renderIssueList
+func StoryIssueListPagedLast() {
+	renderIssueList(http.StatusOK, issueListPage{
+		Title:      "Issues",
+		Issues:     storyIssues,
+		Labels:     storyLabels,
+		Filter:     store.ListFilter{Status: "all", Sort: "oldest", LabelID: 1, Page: 5, PerPage: perPage},
+		Total:      95,
+		Page:       5,
+		TotalPages: 5,
+		Pager: pagerData{
+			Page:       5,
+			TotalPages: 5,
+			PrevURL:    "/w/default/issues?label=1&page=4&sort=oldest&status=all",
+		},
+		RangeStart:      81,
+		RangeEnd:        95,
+		HasActiveFilter: true,
+		Workspace:       storyWorkspace,
+		Section:         "issues",
+	})
+}
+
 // StoryIssueListSearch renders the list with a search term that matches
 // issue titles — the search-highlight.js enhancement should mark them.
 //
-//storybook:group renderIssueList
+//storybook:category issues
+//storybook:rendergroup renderIssueList
 func StoryIssueListSearch() {
 	renderIssueList(http.StatusOK, issueListPage{
 		Title:           "Issues",
@@ -384,7 +474,9 @@ func StoryIssueListSearch() {
 
 // StoryIssueDetail renders the issue detail page with comments.
 //
-//storybook:group renderIssueDetail
+//storybook:category issues
+//storybook:gallery
+//storybook:rendergroup renderIssueDetail
 func StoryIssueDetail() {
 	renderIssueDetail(http.StatusOK, issueDetailPage{
 		Title:     "#2 Improve responsive layout",
@@ -397,7 +489,8 @@ func StoryIssueDetail() {
 
 // StoryIssueDetailNoBody renders an issue whose optional body was left empty.
 //
-//storybook:group renderIssueDetail
+//storybook:category issues
+//storybook:rendergroup renderIssueDetail
 func StoryIssueDetailNoBody() {
 	issue := *storyIssue
 	issue.Body = ""
@@ -413,7 +506,8 @@ func StoryIssueDetailNoBody() {
 // StoryIssueDetailMarkdownRich exercises the markdown elements and alert
 // variants that the ordinary fixtures do not use.
 //
-//storybook:group renderIssueDetail
+//storybook:category issues
+//storybook:rendergroup renderIssueDetail
 func StoryIssueDetailMarkdownRich() {
 	issue := *storyIssue
 	issue.Body = `# Heading 1
@@ -460,7 +554,8 @@ func StoryIssueDetailMarkdownRich() {
 // StoryIssueDetailLong renders the detail page with a long comment thread
 // so the back-to-top affordance can be exercised by scrolling.
 //
-//storybook:group renderIssueDetail
+//storybook:category issues
+//storybook:rendergroup renderIssueDetail
 func StoryIssueDetailLong() {
 	var comments []*store.Comment
 	for i := range 51 {
@@ -482,7 +577,8 @@ func StoryIssueDetailLong() {
 // StoryIssueDetailCommentError re-renders the detail page after a failed
 // comment submission.
 //
-//storybook:group renderIssueDetail
+//storybook:category issues
+//storybook:rendergroup renderIssueDetail
 func StoryIssueDetailCommentError() {
 	renderIssueDetail(http.StatusUnprocessableEntity, issueDetailPage{
 		Title:        "#2 Improve responsive layout",
@@ -498,7 +594,8 @@ func StoryIssueDetailCommentError() {
 // StoryIssueDetailEmpty renders the detail page with no comments: the
 // empty list state plus the bottom comment form's initial state.
 //
-//storybook:group renderIssueDetail
+//storybook:category issues
+//storybook:rendergroup renderIssueDetail
 func StoryIssueDetailEmpty() {
 	renderIssueDetail(http.StatusOK, issueDetailPage{
 		Title:     "#2 Improve responsive layout",
@@ -510,7 +607,9 @@ func StoryIssueDetailEmpty() {
 
 // StoryIssueFormNew renders the empty create form.
 //
-//storybook:group renderIssueForm
+//storybook:category issues
+//storybook:gallery
+//storybook:rendergroup renderIssueForm
 func StoryIssueFormNew() {
 	renderIssueForm(http.StatusOK, issueFormPage{
 		Title:       "New issue",
@@ -523,9 +622,32 @@ func StoryIssueFormNew() {
 	})
 }
 
+// StoryIssueFormMarkdownEditor renders a create form whose body has enough
+// markdown for the JS preview tab to render a non-empty preview. The static
+// story remains the Write state; visual-diff drives the Preview state.
+//
+//storybook:category issues
+//storybook:rendergroup renderIssueForm
+func StoryIssueFormMarkdownEditor() {
+	renderIssueForm(http.StatusOK, issueFormPage{
+		Title:       "New issue",
+		Heading:     "New issue",
+		Action:      "/issues",
+		SubmitLabel: "Create issue",
+		Input: store.IssueInput{
+			Title: "Markdown editor preview",
+			Body:  "A **bold** paragraph for the preview.\n\n- first item\n- second item\n\n> A quoted note.",
+		},
+		Labels:    storyLabels,
+		Workspace: storyWorkspace,
+		Section:   "issues",
+	})
+}
+
 // StoryIssueFormErrors re-renders the create form with validation errors.
 //
-//storybook:group renderIssueForm
+//storybook:category issues
+//storybook:rendergroup renderIssueForm
 func StoryIssueFormErrors() {
 	renderIssueForm(http.StatusUnprocessableEntity, issueFormPage{
 		Title:       "New issue",
@@ -542,7 +664,8 @@ func StoryIssueFormErrors() {
 
 // StoryIssueFormEdit renders the populated edit form.
 //
-//storybook:group renderIssueForm
+//storybook:category issues
+//storybook:rendergroup renderIssueForm
 func StoryIssueFormEdit() {
 	renderIssueForm(http.StatusOK, issueFormPage{
 		Title:       "Edit issue #2",
@@ -558,7 +681,8 @@ func StoryIssueFormEdit() {
 
 // StoryIssueDelete renders the delete confirmation page.
 //
-//storybook:group renderIssueDelete
+//storybook:category issues
+//storybook:rendergroup renderIssueDelete
 func StoryIssueDelete() {
 	renderIssueDelete(http.StatusOK, issueDeletePage{
 		Title:     "Delete issue #2",
@@ -572,7 +696,8 @@ func StoryIssueDelete() {
 // comment and a hidden one — the "edited" marker, the reason note and
 // the collapsed body, plus the Unhide row in place of the hide picker.
 //
-//storybook:group renderIssueDetail
+//storybook:category issues
+//storybook:rendergroup renderIssueDetail
 func StoryIssueDetailModerated() {
 	renderIssueDetail(http.StatusOK, issueDetailPage{
 		Title:     "#2 Improve responsive layout",
@@ -586,7 +711,8 @@ func StoryIssueDetailModerated() {
 // StoryCommentEdit renders the shared comment edit page (the issue
 // comment flavor — threads and replies use the same template).
 //
-//storybook:group renderCommentEdit
+//storybook:category shared
+//storybook:rendergroup renderCommentEdit
 func StoryCommentEdit() {
 	renderCommentEdit(http.StatusOK, commentEditPage{
 		Title:     "Edit comment #2",
@@ -602,7 +728,8 @@ func StoryCommentEdit() {
 // StoryCommentDelete renders the shared delete-confirm page — a thread
 // fixture so the "and its N replies" warning is exercised too.
 //
-//storybook:group renderCommentDelete
+//storybook:category shared
+//storybook:rendergroup renderCommentDelete
 func StoryCommentDelete() {
 	renderCommentDelete(http.StatusOK, commentDeletePage{
 		Title:     "Delete thread #2",
@@ -619,7 +746,8 @@ func StoryCommentDelete() {
 
 // StoryError404 renders the styled 404 page.
 //
-//storybook:group renderError
+//storybook:category shared
+//storybook:rendergroup renderError
 func StoryError404() {
 	renderError(http.StatusNotFound, "Not found",
 		"The page or issue you are looking for does not exist or may have been deleted.")
@@ -628,7 +756,9 @@ func StoryError404() {
 // StoryDiscussionList renders the discussion list with several entries,
 // one of them answered.
 //
-//storybook:group renderDiscussionList
+//storybook:category discussions
+//storybook:gallery
+//storybook:rendergroup renderDiscussionList
 func StoryDiscussionList() {
 	renderDiscussionList(http.StatusOK, discussionListPage{
 		Title:       "Discussions",
@@ -648,7 +778,8 @@ func StoryDiscussionList() {
 // StoryDiscussionListEmpty renders the filtered discussion list with no
 // results.
 //
-//storybook:group renderDiscussionList
+//storybook:category discussions
+//storybook:rendergroup renderDiscussionList
 func StoryDiscussionListEmpty() {
 	renderDiscussionList(http.StatusOK, discussionListPage{
 		Title:           "Discussions",
@@ -664,7 +795,9 @@ func StoryDiscussionListEmpty() {
 // StoryDiscussionDetail renders the Q&A detail page: an answer-marked
 // thread with a reply, plus a second thread with a reply chain.
 //
-//storybook:group renderDiscussionDetail
+//storybook:category discussions
+//storybook:gallery
+//storybook:rendergroup renderDiscussionDetail
 func StoryDiscussionDetail() {
 	renderDiscussionDetail(http.StatusOK, discussionDetailPage{
 		Title:      "#2 How do custom labels get their color?",
@@ -680,7 +813,8 @@ func StoryDiscussionDetail() {
 // reply draft, which is also how the Cancel/Comment action row and the
 // reply field error get their visual check.
 //
-//storybook:group renderDiscussionDetail
+//storybook:category discussions
+//storybook:rendergroup renderDiscussionDetail
 func StoryDiscussionDetailReplyOpen() {
 	renderDiscussionDetail(http.StatusUnprocessableEntity, discussionDetailPage{
 		Title:         "#2 How do custom labels get their color?",
@@ -698,7 +832,8 @@ func StoryDiscussionDetailReplyOpen() {
 // scroll, so the fixed back-to-top affordance (and its narrow-viewport
 // placement) can be exercised.
 //
-//storybook:group renderDiscussionDetail
+//storybook:category discussions
+//storybook:rendergroup renderDiscussionDetail
 func StoryDiscussionDetailLong() {
 	var threads []*store.DiscussionThread
 	for i := range 51 {
@@ -719,7 +854,8 @@ func StoryDiscussionDetailLong() {
 
 // StoryDiscussionFormNew renders the empty create form with categories.
 //
-//storybook:group renderDiscussionForm
+//storybook:category discussions
+//storybook:rendergroup renderDiscussionForm
 func StoryDiscussionFormNew() {
 	renderDiscussionForm(http.StatusOK, discussionFormPage{
 		Title:       "New discussion",
@@ -736,7 +872,8 @@ func StoryDiscussionFormNew() {
 // StoryDiscussionFormErrors re-renders the create form with a missing
 // title and no category selected.
 //
-//storybook:group renderDiscussionForm
+//storybook:category discussions
+//storybook:rendergroup renderDiscussionForm
 func StoryDiscussionFormErrors() {
 	renderDiscussionForm(http.StatusUnprocessableEntity, discussionFormPage{
 		Title:       "New discussion",
@@ -754,7 +891,8 @@ func StoryDiscussionFormErrors() {
 
 // StoryDiscussionDelete renders the delete confirmation page.
 //
-//storybook:group renderDiscussionDelete
+//storybook:category discussions
+//storybook:rendergroup renderDiscussionDelete
 func StoryDiscussionDelete() {
 	renderDiscussionDelete(http.StatusOK, discussionDeletePage{
 		Title:      "Delete discussion #2",
@@ -767,7 +905,9 @@ func StoryDiscussionDelete() {
 // StoryLabels renders the label management page: both kinds, the
 // shared/workspace scope tags and the archived section.
 //
-//storybook:group renderLabels
+//storybook:category shared
+//storybook:gallery
+//storybook:rendergroup renderLabels
 func StoryLabels() {
 	renderLabels(http.StatusOK, labelsPage{
 		Title:            "Labels",
@@ -782,7 +922,8 @@ func StoryLabels() {
 // StoryLabelsCreateError re-renders the management page after a failed
 // create — the draft values stay in the form with the field errors.
 //
-//storybook:group renderLabels
+//storybook:category shared
+//storybook:rendergroup renderLabels
 func StoryLabelsCreateError() {
 	renderLabels(http.StatusUnprocessableEntity, labelsPage{
 		Title:            "Labels",
@@ -800,7 +941,8 @@ func StoryLabelsCreateError() {
 
 // StoryLabelFormEdit renders the label edit form.
 //
-//storybook:group renderLabelForm
+//storybook:category shared
+//storybook:rendergroup renderLabelForm
 func StoryLabelFormEdit() {
 	renderLabelForm(http.StatusOK, labelFormPage{
 		Title:     "Edit label bug",
@@ -813,7 +955,77 @@ func StoryLabelFormEdit() {
 	})
 }
 
-// storyStore implements the Store contract with story fixtures so
+// StoryWorkspaceList renders the workspace management index with both a
+// slug-only row and a row whose display name differs from the slug.
+//
+//storybook:category shared
+//storybook:gallery
+//storybook:rendergroup renderWorkspaceList
+func StoryWorkspaceList() {
+	renderWorkspaceList(http.StatusOK, workspaceListPage{
+		Title:      "Workspaces",
+		Workspaces: storyWorkspaceRows,
+		Workspace:  storyWorkspace,
+		Section:    "workspaces",
+	})
+}
+
+// StoryWorkspaceFormErrors re-renders the create form with a duplicate slug
+// draft and its field error.
+//
+//storybook:category shared
+//storybook:rendergroup renderWorkspaceForm
+func StoryWorkspaceFormErrors() {
+	renderWorkspaceForm(http.StatusUnprocessableEntity, workspaceFormPage{
+		Title:       "New workspace",
+		Heading:     "New workspace",
+		Action:      "/workspaces",
+		SubmitLabel: "Create workspace",
+		Input:       store.WorkspaceInput{Slug: "default", Name: "Default workspace", Description: "Duplicate slug draft."},
+		Errors:      workspaceFormErrors{Slug: "This slug is already taken."},
+		Section:     "workspaces",
+	})
+}
+
+// StoryAuthLogin renders the empty login form with a preserved next target.
+//
+//storybook:category shared
+//storybook:gallery
+//storybook:rendergroup renderAuthForm
+func StoryAuthLogin() {
+	renderAuthForm(http.StatusOK, authFormPage{
+		Title:       "Log in",
+		Heading:     "Log in",
+		Action:      "/login?next=%2Fw%2Fdefault%2Fissues",
+		SubmitLabel: "Log in",
+		Next:        "/w/default/issues",
+		OtherLabel:  "No account yet? Register",
+		OtherURL:    "/register?next=%2Fw%2Fdefault%2Fissues",
+	})
+}
+
+// StoryAuthRegisterErrors re-renders the register form with field-level
+// validation errors and the password guidance visible.
+//
+//storybook:category shared
+//storybook:rendergroup renderAuthForm
+func StoryAuthRegisterErrors() {
+	renderAuthForm(http.StatusUnprocessableEntity, authFormPage{
+		Title:         "Register",
+		Heading:       "Create an account",
+		Action:        "/register?next=%2Fw%2Fdefault%2Fissues",
+		SubmitLabel:   "Register",
+		Name:          "demo",
+		Next:          "/w/default/issues",
+		NewPassword:   true,
+		NameError:     "That name is already taken.",
+		PasswordError: "Password must be 8 characters or more.",
+		OtherLabel:    "Already have an account? Log in",
+		OtherURL:      "/login?next=%2Fw%2Fdefault%2Fissues",
+	})
+}
+
+// storyStore implements the web fixture contracts with story fixtures so
 // handler-shaped stories drive the real mux — routing, security
 // headers, status codes — without a database. newStoryStore gives each
 // replayed request its own deep copy of the comment fixtures so
@@ -827,7 +1039,6 @@ func StoryLabelFormEdit() {
 // id 99); authentication always succeeds as the demo user and API
 // tokens are never valid.
 type storyStore struct {
-	Store
 	issues      map[int64]*store.Issue
 	comments    map[int64][]*store.Comment
 	discussions map[int64]*store.Discussion
@@ -935,7 +1146,7 @@ func (s storyStore) CreateComment(ctx context.Context, issueID int64, body strin
 
 // Comment moderation on the request-scoped fixture copy, same
 // ErrNotFound contract as the real store.
-func (s storyStore) UpdateComment(ctx context.Context, issueID, commentID int64, body string) error {
+func (s storyStore) updateComment(ctx context.Context, issueID, commentID int64, body string) error {
 	c := findComment(s.comments[issueID], commentID)
 	if c == nil {
 		return store.ErrNotFound
@@ -964,7 +1175,7 @@ func (s storyStore) SetCommentHidden(ctx context.Context, issueID, commentID int
 	c.HiddenReason = reason
 	return nil
 }
-func (s storyStore) UpdateDiscussionThread(ctx context.Context, discussionID, threadID int64, body string) error {
+func (s storyStore) updateDiscussionThread(ctx context.Context, discussionID, threadID int64, body string) error {
 	t := findThread(s.dthreads[discussionID], threadID)
 	if t == nil {
 		return store.ErrNotFound
@@ -993,7 +1204,7 @@ func (s storyStore) SetDiscussionThreadHidden(ctx context.Context, discussionID,
 	t.HiddenReason = reason
 	return nil
 }
-func (s storyStore) UpdateDiscussionComment(ctx context.Context, discussionID, threadID, commentID int64, body string) error {
+func (s storyStore) updateDiscussionComment(ctx context.Context, discussionID, threadID, commentID int64, body string) error {
 	t := findThread(s.dthreads[discussionID], threadID)
 	if t == nil {
 		return store.ErrNotFound
@@ -1165,23 +1376,23 @@ func (storyStore) CreateUser(ctx context.Context, name, passwordHash string) (in
 	return 1, nil
 }
 func (storyStore) AuthenticateUser(ctx context.Context, name, password string) (*store.User, error) {
-	return &store.User{ID: 1, Name: name}, nil
+	return &store.User{ID: 1, Name: name, AvatarKey: "fox"}, nil
 }
 func (storyStore) CreateSession(ctx context.Context, userID int64, ttl time.Duration) (string, error) {
 	return "story-token", nil
 }
 func (storyStore) SessionUser(ctx context.Context, token string, ttl time.Duration) (*store.User, error) {
-	return &store.User{ID: 1, Name: "demo"}, nil
+	return &store.User{ID: 1, Name: "demo", AvatarKey: "fox"}, nil
 }
 func (storyStore) DeleteSession(ctx context.Context, token string) error {
 	return nil
 }
-func (storyStore) APITokenUser(ctx context.Context, token string) (*store.User, error) {
-	return nil, store.ErrNotFound
-}
 
 // StoryHttpIssueList drives the real mux for GET /issues, so the
 // preview replays the handler's status and security headers too.
+//
+//storybook:category http
+//storybook:gallery
 func StoryHttpIssueList(w http.ResponseWriter, r *http.Request) {
 	newStoryHandler().ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/issues", nil))
 }
@@ -1189,6 +1400,8 @@ func StoryHttpIssueList(w http.ResponseWriter, r *http.Request) {
 // StoryHttpNotFound drives the real mux for an unknown path; the
 // recorded 404 status is replayed by the preview, unlike print
 // stories which always answer 200.
+//
+//storybook:category http
 func StoryHttpNotFound(w http.ResponseWriter, r *http.Request) {
 	newStoryHandler().ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/no-such-page", nil))
 }
@@ -1197,14 +1410,15 @@ func StoryHttpNotFound(w http.ResponseWriter, r *http.Request) {
 // POST would return it — the markup partial-submit.js swaps in.
 func renderFragment(page, name string, status int, data any) {
 	rec := httptest.NewRecorder()
-	NewRenderer().renderFragment(rec, page, name, status, data, supportedLangs[0])
+	newRenderer().renderFragment(rec, page, name, status, data, supportedLangs[0])
 	printRec(rec)
 }
 
 // StoryIssueCommentFragment is the <li> a successful partial comment
 // POST returns for an issue — appended to .comment-list by the swap.
 //
-//storybook:group renderIssueDetail
+//storybook:category issues
+//storybook:rendergroup renderIssueDetail
 func StoryIssueCommentFragment() {
 	renderFragment("issue_detail", "issue_comment", http.StatusOK,
 		dict("C", storyComments[1], "Workspace", storyWorkspace))
@@ -1213,7 +1427,8 @@ func StoryIssueCommentFragment() {
 // StoryIssueCommentHiddenFragment is the hidden-state <li> a partial
 // hide POST swaps over the visible comment.
 //
-//storybook:group renderIssueDetail
+//storybook:category issues
+//storybook:rendergroup renderIssueDetail
 func StoryIssueCommentHiddenFragment() {
 	renderFragment("issue_detail", "issue_comment", http.StatusOK,
 		dict("C", storyCommentsModerated[2], "Workspace", storyWorkspace))
@@ -1223,7 +1438,8 @@ func StoryIssueCommentHiddenFragment() {
 // hidden thread and a hidden reply (the thread's replies stay visible —
 // they are other posts).
 //
-//storybook:group renderDiscussionDetail
+//storybook:category discussions
+//storybook:rendergroup renderDiscussionDetail
 func StoryDiscussionDetailModerated() {
 	renderDiscussionDetail(http.StatusOK, discussionDetailPage{
 		Title:      "#2 How do custom labels get their color?",
@@ -1237,7 +1453,8 @@ func StoryDiscussionDetailModerated() {
 // StoryIssueCommentFormFragment is the error-marked form a 422 partial
 // response swaps back in place of the submitted one.
 //
-//storybook:group renderIssueDetail
+//storybook:category issues
+//storybook:rendergroup renderIssueDetail
 func StoryIssueCommentFormFragment() {
 	renderFragment("issue_detail", "issue_comment_form", http.StatusUnprocessableEntity, issueDetailPage{
 		Issue:        storyIssue,
@@ -1247,10 +1464,21 @@ func StoryIssueCommentFormFragment() {
 	})
 }
 
+// StoryDiscussionThreadIndex renders the compact in-page navigation that
+// sits between the discussion header and body.
+//
+//storybook:category discussions
+//storybook:rendergroup renderDiscussionDetail
+func StoryDiscussionThreadIndex() {
+	renderFragment("discussion_detail", "discussion_thread_index", http.StatusOK,
+		dict("Threads", storyDThreads, "Workspace", storyWorkspace))
+}
+
 // StoryDiscussionCommentFragment renders a top-level discussion comment
 // <li> — collapsed reply form and qa answer button included.
 //
-//storybook:group renderDiscussionDetail
+//storybook:category discussions
+//storybook:rendergroup renderDiscussionDetail
 func StoryDiscussionCommentFragment() {
 	renderFragment("discussion_detail", "discussion_comment", http.StatusOK,
 		dict("Discussion", storyDiscussion, "C", storyDThreads[1], "Workspace", storyWorkspace))
@@ -1259,7 +1487,8 @@ func StoryDiscussionCommentFragment() {
 // StoryDiscussionReplyFragment renders the reply <li> appended to the
 // parent's .comment-replies by a partial reply POST.
 //
-//storybook:group renderDiscussionDetail
+//storybook:category discussions
+//storybook:rendergroup renderDiscussionDetail
 func StoryDiscussionReplyFragment() {
 	renderFragment("discussion_detail", "discussion_reply", http.StatusOK,
 		dict("Discussion", storyDiscussion, "C", storyDThreads[0].Comments[0], "Workspace", storyWorkspace))
@@ -1279,30 +1508,44 @@ func storyPost(target string, form url.Values, partial bool) *http.Request {
 
 // newStoryHandler pins the handler clock so fragments rendered for a
 // successful POST stay byte-stable in visual-diff.
+
+func storyDependencies(st storyStore) Dependencies {
+	return Dependencies{Workspaces: st, Auth: st, Resources: st, Categories: st, PullRequest: st}
+}
+
 func newStoryHandler() http.Handler {
-	return New(newStoryStore(), WithClock(storyNow))
+	st := newStoryStore()
+	return New(storyDependencies(st), workspaceStoreAdapterFactory(st), withClock(storyNow))
 }
 
 // StoryHttpCreateCommentPartial replays a comment POST with X-Partial:
 // the mux answers the new comment's fragment instead of a 303 redirect.
+//
+//storybook:category http
 func StoryHttpCreateCommentPartial(w http.ResponseWriter, r *http.Request) {
 	newStoryHandler().ServeHTTP(w, storyPost("/w/default/issues/2/comments", url.Values{"body": {"posted via fetch"}}, true))
 }
 
 // StoryHttpCreateCommentRedirect replays the same POST without the
 // header — the unchanged full-reload path answering 303 #comment-N.
+//
+//storybook:category http
 func StoryHttpCreateCommentRedirect(w http.ResponseWriter, r *http.Request) {
 	newStoryHandler().ServeHTTP(w, storyPost("/w/default/issues/2/comments", url.Values{"body": {"classic post"}}, false))
 }
 
 // StoryHttpCreateCommentPartialError replays a partial post with an
 // empty body: the 422 response is the error-marked form fragment.
+//
+//storybook:category http
 func StoryHttpCreateCommentPartialError(w http.ResponseWriter, r *http.Request) {
 	newStoryHandler().ServeHTTP(w, storyPost("/w/default/issues/2/comments", url.Values{"body": {""}}, true))
 }
 
 // StoryHttpCreateDiscussionReplyPartial replays a partial reply POST:
 // the fragment carries comment-reply markup for .comment-replies.
+//
+//storybook:category http
 func StoryHttpCreateDiscussionReplyPartial(w http.ResponseWriter, r *http.Request) {
 	newStoryHandler().ServeHTTP(w, storyPost("/w/default/discussions/2/comments", url.Values{"body": {"a reply"}, "thread_id": {"1"}}, true))
 }
@@ -1310,12 +1553,16 @@ func StoryHttpCreateDiscussionReplyPartial(w http.ResponseWriter, r *http.Reques
 // StoryHttpSetStatusPartial replays a partial status toggle: the mux
 // answers the re-rendered issue article — badge, meta and flipped button
 // — that replace mode swaps over .issue-detail.
+//
+//storybook:category http
 func StoryHttpSetStatusPartial(w http.ResponseWriter, r *http.Request) {
 	newStoryHandler().ServeHTTP(w, storyPost("/w/default/issues/2/status", url.Values{"status": {"closed"}}, true))
 }
 
 // StoryHttpSetStatusRedirect replays the same POST without X-Partial —
 // the unchanged 303 PRG path.
+//
+//storybook:category http
 func StoryHttpSetStatusRedirect(w http.ResponseWriter, r *http.Request) {
 	newStoryHandler().ServeHTTP(w, storyPost("/w/default/issues/2/status", url.Values{"status": {"closed"}}, false))
 }
@@ -1323,12 +1570,16 @@ func StoryHttpSetStatusRedirect(w http.ResponseWriter, r *http.Request) {
 // StoryHttpHideCommentPartial replays a partial hide POST: the mux
 // answers the hidden-state <li> (reason note + collapsed body) that
 // replace mode swaps over the visible comment.
+//
+//storybook:category http
 func StoryHttpHideCommentPartial(w http.ResponseWriter, r *http.Request) {
 	newStoryHandler().ServeHTTP(w, storyPost("/w/default/issues/2/comments/2/hide", url.Values{"reason": {"spam"}}, true))
 }
 
 // StoryHttpHideCommentRedirect replays the same POST without X-Partial
 // — the unchanged 303 #comment-N path.
+//
+//storybook:category http
 func StoryHttpHideCommentRedirect(w http.ResponseWriter, r *http.Request) {
 	newStoryHandler().ServeHTTP(w, storyPost("/w/default/issues/2/comments/2/hide", url.Values{"reason": {"spam"}}, false))
 }
@@ -1336,22 +1587,28 @@ func StoryHttpHideCommentRedirect(w http.ResponseWriter, r *http.Request) {
 // StoryHttpUnhideCommentPartial replays a partial unhide POST — the
 // store reports comment 2 visible again, so the fragment is the normal
 // comment markup.
+//
+//storybook:category http
 func StoryHttpUnhideCommentPartial(w http.ResponseWriter, r *http.Request) {
 	st := newStoryStore()
 	_ = st.SetCommentHidden(r.Context(), 2, 2, "spam")
-	New(st).ServeHTTP(w, storyPost("/w/default/issues/2/comments/2/unhide", nil, true))
+	New(storyDependencies(st), workspaceStoreAdapterFactory(st)).ServeHTTP(w, storyPost("/w/default/issues/2/comments/2/unhide", nil, true))
 }
 
 // StoryHttpSetCommentAnswerPartial replays a partial answer mark on the
 // Q&A fixture: since marking moves the badge, the swap fragment carries
 // two <li>s — the newly marked comment 2 and comment 1 losing the mark —
 // each self-targeting by id.
+//
+//storybook:category http
 func StoryHttpSetCommentAnswerPartial(w http.ResponseWriter, r *http.Request) {
 	newStoryHandler().ServeHTTP(w, storyPost("/w/default/discussions/2/comments/2/answer", url.Values{"answer": {"1"}}, true))
 }
 
 // StoryHttpSetCommentAnswerRedirect replays the same POST without
 // X-Partial — the unchanged 303 #comment-N path.
+//
+//storybook:category http
 func StoryHttpSetCommentAnswerRedirect(w http.ResponseWriter, r *http.Request) {
 	newStoryHandler().ServeHTTP(w, storyPost("/w/default/discussions/2/comments/2/answer", url.Values{"answer": {"1"}}, false))
 }
@@ -1361,17 +1618,26 @@ func StoryHttpSetCommentAnswerRedirect(w http.ResponseWriter, r *http.Request) {
 // fake-data instance of the whole app — enough for browser JS like
 // partial-submit.js (fetch → fragment → DOM swap) to run end to end
 // without a database.
+//
+//storybook:category http
 func StoryHttpApp(w http.ResponseWriter, r *http.Request) {
 	newStoryHandler().ServeHTTP(w, r)
 }
 
-// The storybook runs in the single "default" workspace; management
-// endpoints are read-only fixtures (create/delete panic like other
-// mutating methods do here).
-var storyWorkspace = &store.Workspace{ID: 1, Slug: "default", Name: "default", Description: "Storybook workspace."}
+// Scoped storybook pages run in the single "default" workspace. The
+// management index additionally uses storyWorkspaceRows; management mutations
+// stay unimplemented (create/delete panic like other mutating methods do here).
+var storyWorkspace = &store.Workspace{ID: 1, Slug: "default", Name: "default", Description: "Shared workspace for the storybook fixtures.", IssueCount: 3, DiscussionCount: 3}
+
+// Workspace management fixtures use counts and optional display fields that
+// the scoped story pages do not need elsewhere.
+var storyWorkspaceRows = []*store.Workspace{
+	storyWorkspace,
+	{ID: 2, Slug: "team-alpha", Name: "Team Alpha", Description: "A second row with a display name, description, and empty counters."},
+}
 
 func (storyStore) ListWorkspaces(ctx context.Context) ([]*store.Workspace, error) {
-	return []*store.Workspace{storyWorkspace}, nil
+	return storyWorkspaceRows, nil
 }
 func (storyStore) WorkspaceRefBySlug(ctx context.Context, slug string) (*store.Workspace, error) {
 	if slug == storyWorkspace.Slug {
@@ -1400,8 +1666,8 @@ func (storyStore) DeleteWorkspace(ctx context.Context, slug string) error {
 
 // ---------------------------------------------------------------------------
 var storyPullAuthors = []*store.User{
-	{ID: 1, Name: "demo"},
-	{ID: 2, Name: "taro"},
+	{ID: 1, Name: "demo", AvatarKey: "fox"},
+	{ID: 2, Name: "taro", AvatarKey: "penguin"},
 }
 
 // Pull request fixtures — the storybook nav shows the Pull requests link and
@@ -1454,14 +1720,26 @@ func (storyStore) CreatePullRequest(ctx context.Context, in store.PRInput, autho
 func (storyStore) UpdatePullRequest(ctx context.Context, id int64, in store.PRInput) error {
 	return nil
 }
+func (storyStore) DeletePullRequest(ctx context.Context, id int64) error {
+	return nil
+}
 func (storyStore) ClosePullRequest(ctx context.Context, id int64, headSHA, mergeBaseSHA string) error {
 	return nil
 }
 func (storyStore) ReopenPullRequest(ctx context.Context, id int64) error {
 	return nil
 }
-func (storyStore) MarkMerged(ctx context.Context, id int64, mi store.PRMergeInfo) error {
+func (storyStore) markMerged(ctx context.Context, id int64, mi store.PRMergeInfo) error {
 	return nil
+}
+func (storyStore) ReserveMerge(ctx context.Context, id int64) (int64, error) {
+	return 1, nil
+}
+func (storyStore) ReleaseMerge(ctx context.Context, id int64, token int64) error {
+	return nil
+}
+func (s storyStore) MarkMergedWithReservation(ctx context.Context, id int64, mi store.PRMergeInfo, token int64) error {
+	return s.markMerged(ctx, id, mi)
 }
 func (storyStore) ListPRComments(ctx context.Context, prID int64) ([]*store.PRComment, error) {
 	return storyPRComments, nil
@@ -1469,7 +1747,7 @@ func (storyStore) ListPRComments(ctx context.Context, prID int64) ([]*store.PRCo
 func (storyStore) CreatePRComment(ctx context.Context, prID int64, in store.PRCommentInput, authorID int64) (int64, error) {
 	return 99, nil
 }
-func (storyStore) UpdatePRComment(ctx context.Context, prID, commentID int64, body string) error {
+func (storyStore) updatePRComment(ctx context.Context, prID, commentID int64, body string) error {
 	return nil
 }
 func (storyStore) DeletePRComment(ctx context.Context, prID, commentID int64) error {
@@ -1530,17 +1808,17 @@ func (storyStore) GetPRComment(_ context.Context, prID, commentID int64) (*store
 }
 
 func (s storyStore) UpdateCommentVersion(ctx context.Context, issueID, commentID int64, body string, _ int64) error {
-	return s.UpdateComment(ctx, issueID, commentID, body)
+	return s.updateComment(ctx, issueID, commentID, body)
 }
 
 func (s storyStore) UpdateDiscussionThreadVersion(ctx context.Context, discussionID, threadID int64, body string, _ int64) error {
-	return s.UpdateDiscussionThread(ctx, discussionID, threadID, body)
+	return s.updateDiscussionThread(ctx, discussionID, threadID, body)
 }
 
 func (s storyStore) UpdateDiscussionCommentVersion(ctx context.Context, discussionID, threadID, commentID int64, body string, _ int64) error {
-	return s.UpdateDiscussionComment(ctx, discussionID, threadID, commentID, body)
+	return s.updateDiscussionComment(ctx, discussionID, threadID, commentID, body)
 }
 
 func (s storyStore) UpdatePRCommentVersion(ctx context.Context, prID, commentID int64, body string, _ int64) error {
-	return s.UpdatePRComment(ctx, prID, commentID, body)
+	return s.updatePRComment(ctx, prID, commentID, body)
 }

@@ -94,10 +94,19 @@ go run ./cmd/zatu auth token --user alice          # mint a per-user API token
 go run ./cmd/zatu completion zsh                   # bash|zsh|fish
 ```
 
+Help is hierarchical: `zatu --help` explains the command groups and backend
+selection, `zatu issue --help` / `zatu discussion --help` explain each
+workflow, and leaf help such as `zatu comment create --help` shows flags plus
+examples and coordination notes.
+
 Two backends, selected automatically:
 
-- **local** (default): opens the SQLite file directly via `-db`/`ZATUDAN_DB`
-  — no server needed. `auth token …` is local-only. The `pr` verbs
+- **local** (default): opens `zatudan.db` in the current working directory,
+  or another SQLite file selected by `--db`/`ZATUDAN_DB`
+  — no server needed. Writes are anonymous unless `--as`/`ZATUDAN_AS`
+  supplies a display name (provisioned as a local user row on first use,
+  with `created_via = "local-as"`).
+  `auth token …` is local-only. The `pr` verbs
   additionally need a git repository: pass `--repo`/`ZATUDAN_REPO` or let
   it auto-detect the `.git` enclosing `-db` (no repo → `not a git
   repository`, exit 1).
@@ -121,8 +130,8 @@ The web and API layers are tested with `httptest` against in-memory
 
 `make storybook` serves every page at <http://localhost:6006> with fake
 data and replayed production headers (CSP included) — UI work needs no
-database. It runs on `podhmo/minigo`, fetched once by `make setup-minigo`
-into `third_party/minigo`. `make storybook-watch` adds live reload.
+database. It uses `podhmo/minigo` v0.1.0 as a normal Go module
+dependency of the nested `cmd/storybook` module. `make storybook-watch` adds live reload.
 See `docs/ja/for-ui-designer.md`.
 
 ## Configuration
@@ -144,8 +153,8 @@ Use `-db :memory:` for a throwaway database. `go run ./cmd/zatudan -db PATH init
 above; flags must precede the `init` argument.
 
 The CLI reads its own variables: `ZATUDAN_DB` for local mode,
-`ZATUDAN_SERVER` + `ZATUDAN_TOKEN` for remote mode, `ZATUDAN_REPO` for the
-`zatu pr` git backend.
+`ZATUDAN_AS` for the local-mode author display name, `ZATUDAN_SERVER` +
+`ZATUDAN_TOKEN` for remote mode, `ZATUDAN_REPO` for the `zatu pr` git backend.
 
 ## Routes
 

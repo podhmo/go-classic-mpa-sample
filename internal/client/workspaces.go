@@ -1,5 +1,8 @@
 // Workspace management — unscoped like labels; the returned Workspace's
 // Slug is what In() scopes a client to.
+//
+//declscope:namespace workspace
+
 package client
 
 import (
@@ -60,6 +63,6 @@ func workspaceFromDTO(w api.Workspace) *store.Workspace {
 		Description:     w.Description,
 		IssueCount:      w.IssueCount,
 		DiscussionCount: w.DiscussionCount,
-		CreatedAt:       parseTime(w.CreatedAt),
+		CreatedAt:       parseAPITime(w.CreatedAt),
 	}
 }

@@ -17,7 +17,6 @@ import (
 	"github.com/podhmo/go-classic-mpa-sample/internal/events"
 	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
-	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
 )
 
 func initPullTestRepo(t *testing.T) *gitrepo.Repo {
@@ -85,7 +84,7 @@ func newPullExperimentServerForRepo(t *testing.T, repo *gitrepo.Repo, pullRepo P
 		t.Fatalf("SeedMasterData: %v", err)
 	}
 
-	legacy := legacyweb.New(st, legacyweb.WithAPIToken("test-token"), legacyweb.WithRepo(repo))
+	legacy := newLegacyTestHandler(st, "test-token", repo)
 	hub := events.NewHub()
 	app, err := New(st, legacy, pullRepo, hub)
 	if err != nil {

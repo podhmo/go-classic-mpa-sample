@@ -24,10 +24,6 @@
 make storybook    # classic app の story を http://127.0.0.1:6006 で待ち受け
 ```
 
-初回は `make setup-minigo` が自動で走り、`podhmo/minigo` を
-`third_party/` に clone する（`cmd/storybook` は nested module で
-ローカルの minigo に `replace` している）。
-
 Laravel Go 実験側と比較したいときは、2 server を立てずに unified library を使う。
 
 ```sh
@@ -80,14 +76,21 @@ JS を配信しない）。エラーで 500 になったページも watch 中�
 
 `http://127.0.0.1:6006` を開くと story 一覧が出る:
 
-- **フィルタ** — 上部の検索ボックスで name/doc/group/book を絞り込める
+- **gallery / all** — 初期表示は代表 story だけを集めた **gallery**
+  （`//storybook:gallery` が付いた story）。全バリアントを見るときは
+  `all` に切り替える。カテゴリー・グループの件数は gallery や検索で
+  絞られている間 `表示件数/全件数` になる。
+- **カテゴリー** — `//storybook:category <name>` で作る折りたたみ可能な
+  サイドバー分類。zatudan では `issues` / `discussions` /
+  `pull requests` / `shared` / `http` に分かれている。
+- **フィルタ** — 上部の検索ボックスで name/doc/group/category/book を絞り込める
   （入力中ライブ反映、URL は `?q=`）。`/` でフォーカス、Esc でクリア、
   Enter で先頭候補を開く、↑↓ で候補を移動。
 - **book lanes** — library では classic / Laravel が `<details>` lane に
   分かれる。lane 見出しで折りたたみでき、上部の jump link から各 lane へ
   飛べる。collapse した lane は ↑↓ の story 移動でも skip される。
 - **print stories** — `story_pages.go` の story 群。各 story は偽データで
-  `<html>` を 1 ページ描く。doc comment の `//storybook:group renderXxx`
+  `<html>` を 1 ページ描く。doc comment の `//storybook:rendergroup renderXxx`
   marker でグループ化される。クリックすると右のプレビューに
   開く（`?s=`、ページリロードなし）。
 - **⊞ grid ピル** — グループ見出しの右にあるボタン。**同じページの
@@ -113,12 +116,14 @@ JS を配信しない）。エラーで 500 になったページも watch 中�
    と `⊞ grid`（`?g=`）で全データ状態をまとめて確認。
 3. 新しいデータ状態（空・エラー・ページング等）を足したい →
    `story_pages.go` に story を追加し、doc comment に
-   `//storybook:group renderXxx` を書くと index に即座に現れ、同じグループに並ぶ。
+   `//storybook:category <name>` と `//storybook:rendergroup renderXxx`
+   を書くと index に即座に現れ、同じグループに並ぶ。代表状態なら
+   `//storybook:gallery` も付ける。
 4. 新しいページ/ハンドラ → `renderXxx` helper と `StoryXxx` を追加。
    ルート自体（status・ヘッダ）が重要なら `StoryHttpXxx` も。
 5. 狭幅が気になる → ツールバーの幅切替で 360px にする（grid 内では各セルがその幅になる）。
 6. 回帰確認 → `make test-storybook` が全 story の描画と
-   `//storybook:group` 明示、tag 付き test（storyStore contract、
+   `//storybook:rendergroup` 明示、tag 付き test（storyStore contract、
    `x/testkit` 経由）、app mount の疎通を検査する（story は実行時に
    解釈されるので `-count=1` 固定）。
 

@@ -13,20 +13,28 @@ import (
 
 const workspaceUsage = `usage: zatu workspace <action> [flags]
 
+Workspaces isolate independent projects inside one database. Most agent
+coordination should stay in the default workspace so every agent sees the
+same issues and discussions without extra flags.
+
 actions:
-  list     list workspaces
+  list     list workspaces and their issue/discussion counts
   create   create a workspace: SLUG [--name N] [--description D]
   delete   delete a workspace and its contents: SLUG
+
+These verbs are unscoped: they ignore --workspace because the workspace
+itself is the object being managed.
 
 "zatu workspace <action> --help" shows an action's flags.
 `
 
+//declscope:shared
 func workspaceCmd(ctx context.Context, o Options, args []string) error {
 	if len(args) == 0 {
 		return usageError{msg: "workspace requires a verb: list|create|delete"}
 	}
 	if isHelpArg(args[0]) {
-		fmt.Fprint(o.Stdout, workspaceUsage)
+		fmt.Fprint(o.stdout, workspaceUsage)
 		return nil
 	}
 	switch args[0] {
@@ -49,19 +57,20 @@ func workspaceList(ctx context.Context, o Options, args []string) error {
 		return err
 	}
 	_ = pos
-	b, closer, err := o.backendIn(ctx, bf, "")
+	bs, closer, err := o.backendIn(ctx, bf, "")
 	if err != nil {
 		return err
 	}
 	if closer != nil {
 		defer closer.Close()
 	}
+	b := bs.workspaces
 	wss, err := b.ListWorkspaces(ctx)
 	if err != nil {
 		return err
 	}
 	for _, ws := range wss {
-		fmt.Fprintf(o.Stdout, "%s\t%s\tissues=%d discussions=%d\n", ws.Slug, ws.Name, ws.IssueCount, ws.DiscussionCount)
+		fmt.Fprintf(o.stdout, "%s\t%s\tissues=%d discussions=%d\n", ws.Slug, ws.Name, ws.IssueCount, ws.DiscussionCount)
 	}
 	return nil
 }
@@ -91,21 +100,22 @@ func workspaceCreate(ctx context.Context, o Options, args []string) error {
 			}
 			return m
 		}() {
-			fmt.Fprintf(o.Stderr, "%s: %s\n", f, msg)
+			fmt.Fprintf(o.stderr, "%s: %s\n", f, msg)
 		}
 		return usageError{msg: "invalid workspace input"}
 	}
-	b, closer, err := o.backendIn(ctx, bf, "")
+	bs, closer, err := o.backendIn(ctx, bf, "")
 	if err != nil {
 		return err
 	}
 	if closer != nil {
 		defer closer.Close()
 	}
+	b := bs.workspaces
 	if _, err := b.CreateWorkspace(ctx, input); err != nil {
 		return err
 	}
-	fmt.Fprintf(o.Stdout, "workspace %q created\n", input.Slug)
+	fmt.Fprintf(o.stdout, "workspace %q created\n", input.Slug)
 	return nil
 }
 
@@ -120,16 +130,17 @@ func workspaceDelete(ctx context.Context, o Options, args []string) error {
 		return usageError{msg: "missing workspace slug"}
 	}
 	slug := pos[0]
-	b, closer, err := o.backendIn(ctx, bf, "")
+	bs, closer, err := o.backendIn(ctx, bf, "")
 	if err != nil {
 		return err
 	}
 	if closer != nil {
 		defer closer.Close()
 	}
+	b := bs.workspaces
 	if err := b.DeleteWorkspace(ctx, slug); err != nil {
 		return err
 	}
-	fmt.Fprintf(o.Stdout, "workspace %q deleted\n", slug)
+	fmt.Fprintf(o.stdout, "workspace %q deleted\n", slug)
 	return nil
 }

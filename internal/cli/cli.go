@@ -1,7 +1,8 @@
 // Package cli implements the gh-like command surface of the cmd/zatu
 // binary (docs/sketch/ja/cli-and-web-api.md, Phase 1 and 3). The commands
-// only know the Backend interface: locally it is *store.Store over -db,
-// remotely it is *client.Client over /api/v1 (--server/--token).
+// only know resource/role backend contracts: locally they are satisfied by
+// *store.ScopedStore over -db, remotely by *client.Client over /api/v1
+// (--server/--token).
 //
 // Command grammar (gh-style):
 //
@@ -21,29 +22,32 @@
 // and exits 0 (a leaf's flag list comes from flag.PrintDefaults).
 //
 // Exit codes: 0 success / 1 runtime error / 2 usage error.
+//
+//declscope:core
+
 package cli
 
 import (
 	"context"
 	"errors"
-	"flag"
 	"fmt"
 	"io"
-	"net/url"
 	"os"
-	"strconv"
-	"strings"
 
 	"github.com/podhmo/go-classic-mpa-sample/internal/client"
 	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 )
 
-// Backend is the persistence contract the CLI needs — the same "service
-// contract" web.Store and api.Store already are (the design memo's 同一契約
-// の 2 実装). *store.Store satisfies it directly; *client.Client satisfies
-// it over HTTP. Commands never learn which one they are talking to.
-type Backend interface {
+// The CLI's persistence contracts are split by resource/role. The same
+// scoped implementation usually satisfies several of them — locally
+// *store.ScopedStore, remotely *client.Client — but a command only depends
+// on the role it uses. Non-versioned comment updates are intentional here:
+// they are the CLI's service-level write contract, and the remote client
+// maps them onto the API's versioned endpoints without an If-Match
+// precondition.
+
+type issueBackend interface {
 	ListIssues(ctx context.Context, f store.ListFilter) ([]*store.Issue, int, error)
 	GetIssue(ctx context.Context, id int64) (*store.Issue, error)
 	CreateIssue(ctx context.Context, in store.IssueInput, authorID int64) (int64, error)
@@ -51,19 +55,45 @@ type Backend interface {
 	SetIssueStatus(ctx context.Context, id int64, status string) error
 	DeleteIssue(ctx context.Context, id int64) error
 	ListComments(ctx context.Context, issueID int64) ([]*store.Comment, error)
+}
+
+// issueCommentBackend is the narrower contract used by `zatu comment`:
+// the parent issue is needed for validation/rendering, while writes stay
+// confined to comments.
+type issueCommentBackend interface {
+	GetIssue(ctx context.Context, id int64) (*store.Issue, error)
+	ListComments(ctx context.Context, issueID int64) ([]*store.Comment, error)
 	CreateComment(ctx context.Context, issueID int64, body string, authorID int64) (int64, error)
 	UpdateComment(ctx context.Context, issueID, commentID int64, body string) error
 	DeleteComment(ctx context.Context, issueID, commentID int64) error
 	SetCommentHidden(ctx context.Context, issueID, commentID int64, reason string) error
+}
+
+//declscope:shared
+type labelCatalogBackend interface {
 	ListLabels(ctx context.Context, kind string) ([]*store.Label, error)
+}
+
+type labelBackend interface {
+	labelCatalogBackend
 	CreateLabel(ctx context.Context, kind string, in store.LabelInput, master bool) (int64, error)
 	ArchiveLabel(ctx context.Context, id int64, archived bool) error
+}
 
+type discussionBackend interface {
 	ListDiscussions(ctx context.Context, f store.DiscussionListFilter) ([]*store.Discussion, int, error)
 	GetDiscussion(ctx context.Context, id int64) (*store.Discussion, error)
 	CreateDiscussion(ctx context.Context, in store.DiscussionInput, authorID int64) (int64, error)
 	UpdateDiscussion(ctx context.Context, id int64, in store.DiscussionInput) error
 	DeleteDiscussion(ctx context.Context, id int64) error
+	ListDiscussionThreads(ctx context.Context, discussionID int64) ([]*store.DiscussionThread, error)
+}
+
+// discussionThreadBackend is the narrower contract used by thread/reply and
+// answer commands: the parent discussion is needed for validation/rendering,
+// while writes stay confined to the thread/reply resource.
+type discussionThreadBackend interface {
+	GetDiscussion(ctx context.Context, id int64) (*store.Discussion, error)
 	ListDiscussionThreads(ctx context.Context, discussionID int64) ([]*store.DiscussionThread, error)
 	CreateDiscussionThread(ctx context.Context, discussionID int64, body string, authorID int64) (int64, error)
 	CreateDiscussionComment(ctx context.Context, discussionID, threadID int64, body string, authorID int64) (int64, error)
@@ -74,12 +104,15 @@ type Backend interface {
 	UpdateDiscussionComment(ctx context.Context, discussionID, threadID, commentID int64, body string) error
 	DeleteDiscussionComment(ctx context.Context, discussionID, threadID, commentID int64) error
 	SetDiscussionCommentHidden(ctx context.Context, discussionID, threadID, commentID int64, reason string) error
-	ListDiscussionCategories(ctx context.Context) ([]*store.DiscussionCategory, error)
+}
 
-	// Pull requests — workspace-independent (docs/sketch/ja/
-	// pull-requests.md §7). `zatu pr` drives these; local mode does the
-	// git work itself and calls the store-level verbs, remote mode maps
-	// them onto /api/v1/pulls*.
+//declscope:shared
+type discussionCategoryBackend interface {
+	ListDiscussionCategories(ctx context.Context) ([]*store.DiscussionCategory, error)
+}
+
+//declscope:shared
+type pullRequestBackend interface {
 	ListPullRequests(ctx context.Context, f store.PRListFilter) ([]*store.PullRequest, int, error)
 	GetPullRequest(ctx context.Context, id int64) (*store.PullRequest, error)
 	CreatePullRequest(ctx context.Context, in store.PRInput, authorID int64, pin func(int64) error) (int64, error)
@@ -93,19 +126,174 @@ type Backend interface {
 	UpdatePRComment(ctx context.Context, prID, commentID int64, body string) error
 	DeletePRComment(ctx context.Context, prID, commentID int64) error
 	SetPRCommentHidden(ctx context.Context, prID, commentID int64, reason string) error
+}
 
-	// Workspace management is unscoped — the same backend serves them
-	// regardless of which workspace it was opened for.
+type workspaceBackend interface {
 	ListWorkspaces(ctx context.Context) ([]*store.Workspace, error)
 	CreateWorkspace(ctx context.Context, in store.WorkspaceInput) (int64, error)
 	DeleteWorkspace(ctx context.Context, slug string) error
 }
 
-// TokenStore is the extra contract "auth token" needs. Token management
+// pullRequestRemote is the remote service surface used by `zatu pr` for
+// operations that are not plain persistence: server-side diff/markdown
+// rendering, merge execution and pin repair. *client.Client satisfies it;
+// local mode does not.
+//
+//declscope:shared
+type pullRequestRemote interface {
+	PullView(ctx context.Context, id int64) (*client.PullView, error)
+	PullMarkdown(ctx context.Context, id int64) (string, error)
+	PullDiffWithTruncation(ctx context.Context, id int64) (string, bool, error)
+	CreatePullRequest(ctx context.Context, in store.PRInput, authorID int64, pin func(int64) error) (int64, error)
+	SetPullStatus(ctx context.Context, id int64, status string) error
+	MergePullRequest(ctx context.Context, id int64, method, message string) (*store.PullRequest, error)
+	RepairPullRequestPin(ctx context.Context, id int64) (*store.PullRequest, error)
+	CreatePRComment(ctx context.Context, prID int64, in store.PRCommentInput, authorID int64) (int64, error)
+}
+
+// backendSet is the composition product returned by backend factories. It is
+// a struct of narrow roles rather than one provider-shaped interface, so a
+// test or alternate implementation can supply only the resource a command
+// uses.
+//
+//declscope:shared
+type backendSet struct {
+	issues            issueBackend
+	issueComments     issueCommentBackend
+	labels            labelBackend
+	discussions       discussionBackend
+	discussionThreads discussionThreadBackend
+	categories        discussionCategoryBackend
+	pullRequests      pullRequestBackend
+	workspaces        workspaceBackend
+
+	// Remote is the remote service client for PR operations that are not
+	// plain backend persistence (diff, merge, repair).
+	// It is nil in local mode.
+	remote pullRequestRemote
+}
+
+// backendUnion expands one scoped implementation into the composition
+// product. The parameter is intentionally the union of the role interfaces:
+// it is used only by factories, never by command implementations.
+type backendUnion interface {
+	issueBackend
+	issueCommentBackend
+	labelBackend
+	discussionBackend
+	discussionThreadBackend
+	discussionCategoryBackend
+	pullRequestBackend
+	workspaceBackend
+}
+
+func newBackendSet(be backendUnion) backendSet {
+	return backendSet{
+		issues:            be,
+		issueComments:     be,
+		labels:            be,
+		discussions:       be,
+		discussionThreads: be,
+		categories:        be,
+		pullRequests:      be,
+		workspaces:        be,
+	}
+}
+
+// localBackendSet opens the workspace-scoped local backend and, when as is
+// non-empty, provisions that display user eagerly. Provisioning on backend
+// open keeps every write path uniform; the user row is created at most once
+// per shared database.
+//
+//declscope:shared(test)
+func localBackendSet(ctx context.Context, st *store.Store, ws, as string) (backendSet, error) {
+	scoped, err := st.In(ctx, ws)
+	if err != nil {
+		return backendSet{}, err
+	}
+	bs := newBackendSet(scoped)
+	if as == "" {
+		return bs, nil
+	}
+	u, err := st.EnsureDisplayUser(ctx, as)
+	if err != nil {
+		return backendSet{}, err
+	}
+	return bs.withAuthor(u.ID), nil
+}
+
+// withAuthor replaces the create-side roles with thin decorators that use
+// the local display user instead of the anonymous zero author passed by the
+// commands. Reads and moderation updates pass through unchanged.
+func (bs backendSet) withAuthor(authorID int64) backendSet {
+	bs.issues = issueBackendWithAuthor{bs.issues, authorID}
+	bs.issueComments = issueCommentBackendWithAuthor{bs.issueComments, authorID}
+	bs.discussions = discussionBackendWithAuthor{bs.discussions, authorID}
+	bs.discussionThreads = discussionThreadBackendWithAuthor{bs.discussionThreads, authorID}
+	bs.pullRequests = pullRequestBackendWithAuthor{bs.pullRequests, authorID}
+	return bs
+}
+
+type issueBackendWithAuthor struct {
+	issueBackend
+	authorID int64
+}
+
+func (b issueBackendWithAuthor) CreateIssue(ctx context.Context, in store.IssueInput, _ int64) (int64, error) {
+	return b.issueBackend.CreateIssue(ctx, in, b.authorID)
+}
+
+type issueCommentBackendWithAuthor struct {
+	issueCommentBackend
+	authorID int64
+}
+
+func (b issueCommentBackendWithAuthor) CreateComment(ctx context.Context, issueID int64, body string, _ int64) (int64, error) {
+	return b.issueCommentBackend.CreateComment(ctx, issueID, body, b.authorID)
+}
+
+type discussionBackendWithAuthor struct {
+	discussionBackend
+	authorID int64
+}
+
+func (b discussionBackendWithAuthor) CreateDiscussion(ctx context.Context, in store.DiscussionInput, _ int64) (int64, error) {
+	return b.discussionBackend.CreateDiscussion(ctx, in, b.authorID)
+}
+
+type discussionThreadBackendWithAuthor struct {
+	discussionThreadBackend
+	authorID int64
+}
+
+func (b discussionThreadBackendWithAuthor) CreateDiscussionThread(ctx context.Context, discussionID int64, body string, _ int64) (int64, error) {
+	return b.discussionThreadBackend.CreateDiscussionThread(ctx, discussionID, body, b.authorID)
+}
+
+func (b discussionThreadBackendWithAuthor) CreateDiscussionComment(ctx context.Context, discussionID, threadID int64, body string, _ int64) (int64, error) {
+	return b.discussionThreadBackend.CreateDiscussionComment(ctx, discussionID, threadID, body, b.authorID)
+}
+
+type pullRequestBackendWithAuthor struct {
+	pullRequestBackend
+	authorID int64
+}
+
+func (b pullRequestBackendWithAuthor) CreatePullRequest(ctx context.Context, in store.PRInput, _ int64, pin func(int64) error) (int64, error) {
+	return b.pullRequestBackend.CreatePullRequest(ctx, in, b.authorID, pin)
+}
+
+func (b pullRequestBackendWithAuthor) CreatePRComment(ctx context.Context, prID int64, in store.PRCommentInput, _ int64) (int64, error) {
+	return b.pullRequestBackend.CreatePRComment(ctx, prID, in, b.authorID)
+}
+
+// tokenStore is the extra contract "auth token" needs. Token management
 // is a local-mode operation: it reads and writes the api_tokens table
 // directly instead of going through HTTP, so it needs the concrete
-// store, not just Backend.
-type TokenStore interface {
+// store, not just the resource backends.
+//
+//declscope:shared
+type tokenStore interface {
 	UserByName(ctx context.Context, name string) (*store.User, error)
 	CreateAPIToken(ctx context.Context, userID int64) (string, error)
 	ListAPITokens(ctx context.Context) ([]*store.APIToken, error)
@@ -117,30 +305,34 @@ type TokenStore interface {
 // Options carries the invocation environment. The zero value is usable:
 // nil fields fall back to os.Stdout/os.Stderr/os.Stdin, os.Getenv, the real
 // store/client constructors, and the platform's browser opener.
+//
+//declscope:shared
 type Options struct {
 	Args   []string // argv after the program name; Args[0] is the resource group
-	Stdout io.Writer
-	Stderr io.Writer
-	Stdin  io.Reader
-	Getenv func(string) string
+	stdout io.Writer
+	stderr io.Writer
+	stdin  io.Reader
+	getenv func(string) string
 
 	// Factory seams for tests (and for keeping package cli independent of
 	// *store.Store's concrete type). Defaults hit the real implementations.
-	// ResolveRepo opens the git repo for local `pr` commands; nil (repo
+	// resolveRepo opens the git repo for local `pr` commands; nil (repo
 	// undetected) is the "not a git repository" exit path, an error only
 	// for an explicit --repo. Unused in remote mode.
-	ResolveRepo    func(ctx context.Context, dbPath, repoPath string) (*gitrepo.Repo, error)
-	OpenLocal      func(ctx context.Context, dbPath, ws string) (Backend, io.Closer, error)
-	OpenRemote     func(server, token, ws string) (Backend, error)
-	OpenTokenStore func(dbPath string) (TokenStore, error)
-	OpenBrowser    func(url string) error
+	resolveRepo        func(ctx context.Context, dbPath, repoPath string) (*gitrepo.Repo, error)
+	openLocal          func(ctx context.Context, dbPath, ws, as string) (backendSet, io.Closer, error)
+	openRemote         func(server, token, ws string) (backendSet, error)
+	openTokenStoreFunc func(dbPath string) (tokenStore, error)
+	openBrowser        func(url string) error
 }
 
 // Exit codes returned by Run.
+//
+//declscope:shared(test)
 const (
-	ExitOK    = 0
-	ExitError = 1
-	ExitUsage = 2
+	exitOK    = 0
+	exitError = 1
+	exitUsage = 2
 )
 
 // Run executes the CLI described by o and returns the process exit code.
@@ -148,8 +340,8 @@ func Run(ctx context.Context, o Options) int {
 	o = o.withDefaults()
 	args := o.Args
 	if len(args) == 0 || isHelpArg(args[0]) {
-		o.printUsage(o.Stdout)
-		return ExitOK
+		o.printUsage(o.stdout)
+		return exitOK
 	}
 	var err error
 	switch args[0] {
@@ -175,316 +367,131 @@ func Run(ctx context.Context, o Options) int {
 		err = usageError{msg: fmt.Sprintf("unknown command %q", args[0])}
 	}
 	if err == nil {
-		return ExitOK
+		return exitOK
 	}
 	if errors.Is(err, errHelp) {
-		return ExitOK
+		return exitOK
 	}
-	var ue usageError
-	if errors.As(err, &ue) {
-		fmt.Fprintf(o.Stderr, "Error: %v\n\n", ue.msg)
-		o.printUsage(o.Stderr)
-		return ExitUsage
+	if ue, ok := errors.AsType[usageError](err); ok {
+		fmt.Fprintf(o.stderr, "Error: %v\n\n", ue.msg)
+		if ue.usage != "" {
+			fmt.Fprint(o.stderr, ue.usage)
+		} else {
+			o.printUsage(o.stderr)
+		}
+		return exitUsage
 	}
-	fmt.Fprintf(o.Stderr, "Error: %v\n", err)
-	return ExitError
-}
-
-// usageError marks misuse (bad flags, missing args) — exit 2 with usage.
-type usageError struct{ msg string }
-
-func (e usageError) Error() string { return e.msg }
-
-// errHelp means -h/--help was passed and the relevant help text was
-// already printed; Run maps it to a clean exit rather than an error.
-var errHelp = errors.New("cli: help requested")
-
-// isHelpArg reports whether s asks for help at any command level.
-func isHelpArg(s string) bool {
-	return s == "help" || s == "--help" || s == "-h"
+	fmt.Fprintf(o.stderr, "Error: %v\n", err)
+	return exitError
 }
 
 func (o Options) withDefaults() Options {
-	if o.Stdout == nil {
-		o.Stdout = os.Stdout
+	if o.stdout == nil {
+		o.stdout = os.Stdout
 	}
-	if o.Stderr == nil {
-		o.Stderr = os.Stderr
+	if o.stderr == nil {
+		o.stderr = os.Stderr
 	}
-	if o.Stdin == nil {
-		o.Stdin = os.Stdin
+	if o.stdin == nil {
+		o.stdin = os.Stdin
 	}
-	if o.Getenv == nil {
-		o.Getenv = os.Getenv
+	if o.getenv == nil {
+		o.getenv = os.Getenv
 	}
-	if o.OpenLocal == nil {
-		o.OpenLocal = func(ctx context.Context, dbPath, ws string) (Backend, io.Closer, error) {
+	if o.openLocal == nil {
+		o.openLocal = func(ctx context.Context, dbPath, ws, as string) (backendSet, io.Closer, error) {
 			st, err := store.Open(dbPath)
 			if err != nil {
-				return nil, nil, err
+				return backendSet{}, nil, err
 			}
-			be, err := st.In(ctx, ws)
+			be, err := localBackendSet(ctx, st, ws, as)
 			if err != nil {
 				st.Close()
-				return nil, nil, err
+				return backendSet{}, nil, err
 			}
 			return be, st, nil
 		}
 	}
-	if o.ResolveRepo == nil {
-		o.ResolveRepo = func(ctx context.Context, dbPath, repoPath string) (*gitrepo.Repo, error) {
+	if o.resolveRepo == nil {
+		o.resolveRepo = func(ctx context.Context, dbPath, repoPath string) (*gitrepo.Repo, error) {
 			return gitrepo.Resolve(ctx, gitrepo.Options{
 				RepoPath: repoPath,
-				EnvRepo:  o.Getenv("ZATUDAN_REPO"),
+				EnvRepo:  o.getenv("ZATUDAN_REPO"),
 				DBPath:   dbPath,
 			})
 		}
 	}
-	if o.OpenRemote == nil {
-		o.OpenRemote = func(server, token, ws string) (Backend, error) {
-			return client.New(server, token).In(ws), nil
+	if o.openRemote == nil {
+		o.openRemote = func(server, token, ws string) (backendSet, error) {
+			c := client.New(server, token).In(ws)
+			be := newBackendSet(c)
+			be.remote = c
+			return be, nil
 		}
 	}
-	if o.OpenTokenStore == nil {
-		o.OpenTokenStore = func(dbPath string) (TokenStore, error) {
+	if o.openTokenStoreFunc == nil {
+		o.openTokenStoreFunc = func(dbPath string) (tokenStore, error) {
 			return store.Open(dbPath)
 		}
 	}
-	if o.OpenBrowser == nil {
-		o.OpenBrowser = openBrowser
+	if o.openBrowser == nil {
+		o.openBrowser = openBrowser
 	}
 	return o
 }
 
 func (o Options) printUsage(w io.Writer) {
-	fmt.Fprint(w, `Usage: zatu <command> [<flags>]
+	fmt.Fprint(w, `zatu — gh-style CLI for the zatudan tracker
 
-Commands:
-  issue list|view|create|edit|close|reopen|delete
-  pr list|view|diff|create|edit|close|reopen|merge|repair-pin|delete
-  pr comment create|edit|delete|hide|unhide
-  comment create|edit|delete|hide|unhide
-  label list [--kind issue|discussion]
-  label create NAME --color HEX [--kind K] [--shared]
-  label delete NAME [--kind K]   archives the label (still shown on existing issues)
-  discussion list|view|create|edit|delete
-  discussion comment create|edit|delete|hide|unhide
-  discussion answer N --thread T [--unmark]
-  discussion categories          list categories (--category slugs)
-  auth token --user NAME     issue a per-user API token (local mode only)
-  auth token list [--user NAME]      list issued tokens (local mode only)
-  auth token revoke (ID|--token T)   revoke a token (local mode only)
-  workspace list             list workspaces
-  workspace create SLUG      create a workspace [--name N] [--description D]
-  workspace delete SLUG      delete a workspace and its contents
-  api <path>                 raw call to /api/v1 (remote mode only)
-                             [-X METHOD] [-f name=value]... [-F name=value]...
-  completion bash|zsh|fish   print a shell completion script
-  help                       show this text
+Usage: zatu <command> [<flags>]
 
-Every level accepts -h/--help: "zatu issue --help" lists a group's actions,
-"zatu issue list --help" prints one action's arguments and flags.
+Core commands:
+  issue        actionable work: file, read, update, close and reopen issues
+  comment      progress notes and corrections on issues
+  discussion   questions and open-ended coordination, with threads and answers
+  pr           git-backed pull requests and review comments
+
+Supporting commands:
+  label        inspect and manage issue/discussion labels
+  workspace    inspect and manage isolated tracker workspaces
+  auth         issue, list and revoke per-user API tokens (local mode)
+  api          raw /api/v1 escape hatch (remote mode)
+  completion   print a shell completion script
+  help         show this text
+
+Start here:
+  zatu issue list --state open
+  zatu issue view N --comments
+  zatu issue create --title "Implement X" --body-file -
+  zatu discussion list --answered no
+  zatu discussion view N --comments
+
+Agent coordination:
+  Use issues for actionable work. Use discussions for questions and design
+  topics whose answer is not yet clear. Add comments for progress, blockers
+  and handoffs instead of rewriting history. Read context first with
+  "view ... --comments", then write a small explicit update.
+
+  Local mode uses ./zatudan.db by default. Agents coordinating across
+  directories should explicitly prepare and share one database, for example:
+    mkdir -p "$HOME/.config/zatudan"
+    export ZATUDAN_DB="$HOME/.config/zatudan/zatudan.db"
+    zatudan -db "$ZATUDAN_DB" init   # once; creates schema/master data
+  Pass --db or ZATUDAN_DB to choose another database; pass --workspace for
+  an isolated workspace. In local mode, pass --as or set ZATUDAN_AS to record
+  writes under a display name instead of anonymous.
 
 Backend selection:
   --server URL   remote mode via /api/v1 (env ZATUDAN_SERVER); requires --token
   --token T      Bearer token for remote mode (env ZATUDAN_TOKEN)
-  --db PATH      local mode, direct SQLite access (env ZATUDAN_DB, default zatudan.db)
+  --db PATH      local mode, direct SQLite access (env ZATUDAN_DB)
+  --as NAME      display name for local-mode writes (env ZATUDAN_AS)
   --workspace S  workspace for issue/discussion commands (env ZATUDAN_WORKSPACE, default "default")
+
+Help is hierarchical:
+  zatu issue --help             actions and coordination notes for issues
+  zatu issue list --help        arguments, flags, examples and notes for one action
 
 Exit codes: 0 ok, 1 error, 2 usage.
 `)
-}
-
-// backendFlags are the flags every resource command accepts. They are
-// defined per-leaf-command flagset because flag.Parse stops at the first
-// positional argument — `zatu issue list --db x` must parse --db itself.
-type backendFlags struct {
-	db     string
-	server string
-	token  string
-	ws     string
-}
-
-func (o Options) addBackendFlags(fs *flag.FlagSet) *backendFlags {
-	b := &backendFlags{}
-	fs.StringVar(&b.db, "db", o.Getenv("ZATUDAN_DB"), "SQLite database file for local mode (env ZATUDAN_DB, default zatudan.db)")
-	fs.StringVar(&b.server, "server", o.Getenv("ZATUDAN_SERVER"), "server base URL for remote mode (env ZATUDAN_SERVER)")
-	fs.StringVar(&b.token, "token", o.Getenv("ZATUDAN_TOKEN"), "Bearer token for remote mode (env ZATUDAN_TOKEN)")
-	fs.StringVar(&b.ws, "workspace", o.Getenv("ZATUDAN_WORKSPACE"), `workspace slug for issue/discussion commands (env ZATUDAN_WORKSPACE, default "default")`)
-	return b
-}
-
-// dbPath resolves the local database path, defaulting to zatudan.db like
-// the server's -db flag.
-// wsSlug resolves the workspace scope, defaulting to "default" — the one
-// every fresh database starts with.
-func (b *backendFlags) wsSlug() string {
-	if b.ws == "" {
-		return store.DefaultWorkspaceSlug
-	}
-	return b.ws
-}
-
-func (b *backendFlags) dbPath() string {
-	if b.db == "" {
-		return "zatudan.db"
-	}
-	return b.db
-}
-
-// backend opens the Backend for the given flags: --server/ZATUDAN_SERVER
-// selects remote mode, anything else opens the local database. The
-// returned io.Closer is nil for remote backends.
-func (o Options) backend(ctx context.Context, b *backendFlags) (Backend, io.Closer, error) {
-	return o.backendIn(ctx, b, b.wsSlug())
-}
-
-// backendIn opens the Backend scoped to an explicit workspace slug; ws==""
-// means unscoped (workspace management verbs must work even when no
-// workspace exists — e.g. after deleting default).
-func (o Options) backendIn(ctx context.Context, b *backendFlags, ws string) (Backend, io.Closer, error) {
-	if b.server != "" {
-		warnPlaintext(o.Stderr, b.server, b.token)
-		be, err := o.OpenRemote(b.server, b.token, ws)
-		return be, nil, err
-	}
-	return o.OpenLocal(ctx, b.dbPath(), ws)
-}
-
-// warnPlaintext warns when an API token is about to travel over
-// unencrypted HTTP to a non-loopback host — anyone on the path could
-// replay it. A warning rather than an error: http to loopback is the
-// normal case, and a hard refusal would also block exotic-but-valid
-// setups (a trusted LAN box, an SSH tunnel).
-func warnPlaintext(w io.Writer, server, token string) {
-	if token == "" {
-		return
-	}
-	u, err := url.Parse(server)
-	if err != nil || u.Scheme != "http" {
-		return
-	}
-	switch u.Hostname() {
-	case "localhost", "127.0.0.1", "::1":
-		return
-	}
-	fmt.Fprintf(w, "warning: %s is plaintext http; the API token will be sent unencrypted\n", server)
-}
-
-// nameFlag is a repeatable string flag (--label a --label b).
-type nameFlag []string
-
-func (n *nameFlag) String() string { return strings.Join(*n, ",") }
-func (n *nameFlag) Set(v string) error {
-	*n = append(*n, v)
-	return nil
-}
-
-// issueNumber parses a positional issue/comment id argument.
-func issueNumber(args []string, i int) (int64, error) {
-	return argNumber(args, i, "issue")
-}
-
-// argNumber parses a positional id argument; noun names the resource in
-// error messages ("issue", "discussion").
-func argNumber(args []string, i int, noun string) (int64, error) {
-	if len(args) <= i {
-		return 0, usageError{msg: "missing " + noun + " number"}
-	}
-	n, err := strconv.ParseInt(args[i], 10, 64)
-	if err != nil || n < 1 {
-		return 0, usageError{msg: fmt.Sprintf("invalid %s number %q", noun, args[i])}
-	}
-	return n, nil
-}
-
-// parseLeaf parses a leaf command's args, rejecting leftover positionals.
-// argHint is the leaf's argument synopsis for the --help usage line
-// ("N --body B"); every leaf implicitly accepts the backend flags, so
-// "[flags]" is appended unconditionally. flag.Parse stops at the first
-// positional, so it is re-run on the remainder — gh-style
-// `issue view 1 --json title` parses the same as `issue view --json title 1`.
-// -h/--help prints the leaf's usage and flag list, then bubbles up as
-// errHelp.
-func (o Options) parseLeaf(fs *flag.FlagSet, argHint string, args []string, allow int) ([]string, error) {
-	fs.SetOutput(io.Discard)
-	var positional []string
-	for {
-		if err := fs.Parse(args); err != nil {
-			if errors.Is(err, flag.ErrHelp) {
-				o.printLeafUsage(fs, argHint)
-				return nil, errHelp
-			}
-			return nil, usageError{msg: err.Error()}
-		}
-		rest := fs.Args()
-		if len(rest) == 0 {
-			break
-		}
-		positional = append(positional, rest[0])
-		if len(positional) > allow {
-			return nil, usageError{msg: fmt.Sprintf("unexpected arguments: %s", strings.Join(positional[allow:], " "))}
-		}
-		args = rest[1:]
-	}
-	return positional, nil
-}
-
-// printLeafUsage writes one leaf command's usage line plus its flag set
-// (the flag definitions are the source of truth — no duplicated flag
-// lists in help strings). The flag package's own "Usage of ..." header
-// stays on io.Discard; this replaces it.
-func (o Options) printLeafUsage(fs *flag.FlagSet, argHint string) {
-	fmt.Fprintf(o.Stdout, "usage: zatu %s", fs.Name())
-	if argHint != "" {
-		fmt.Fprintf(o.Stdout, " %s", argHint)
-	}
-	fmt.Fprint(o.Stdout, " [flags]\n\noptions:\n")
-	fs.SetOutput(o.Stdout)
-	fs.PrintDefaults()
-	fs.SetOutput(io.Discard)
-}
-
-// readBody resolves --body / --body-file ("-" means stdin), exactly like
-// gh's --body-file convention.
-func (o Options) readBody(body, bodyFile string) (string, error) {
-	if bodyFile == "" {
-		return body, nil
-	}
-	var data []byte
-	var err error
-	if bodyFile == "-" {
-		data, err = io.ReadAll(o.Stdin)
-	} else {
-		data, err = os.ReadFile(bodyFile)
-	}
-	if err != nil {
-		return "", fmt.Errorf("read body file: %w", err)
-	}
-	return string(data), nil
-}
-
-// resolveLabelIDs maps label names to ids through the backend's label list
-// (the CLI takes names like gh's --label, the store takes ids).
-func resolveLabelIDs(ctx context.Context, b Backend, kind string, names []string) ([]int64, error) {
-	if len(names) == 0 {
-		return nil, nil
-	}
-	all, err := b.ListLabels(ctx, kind)
-	if err != nil {
-		return nil, err
-	}
-	byName := map[string]int64{}
-	for _, l := range all {
-		byName[l.Name] = l.ID
-	}
-	var ids []int64
-	for _, n := range names {
-		id, ok := byName[n]
-		if !ok {
-			return nil, fmt.Errorf("unknown label: %s", n)
-		}
-		ids = append(ids, id)
-	}
-	return ids, nil
 }

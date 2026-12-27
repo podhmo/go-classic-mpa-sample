@@ -1,14 +1,13 @@
 # minigo で「sqlite を実行しない storybook 的プレビュー環境」を実現する
 
-調査＋スパイクの記録。`podhmo/minigo`（unstable・未 publish）をローカル clone して取り込み、
+調査＋スパイクの記録。`podhmo/minigo`（当時は unstable・未 publish）をローカル clone して取り込み、
 `examples/storybook` と `docs/sketch/ja/experiment-storybook.md` を参考に、本リポジトリの全ページを
 sqlite なし・モックデータのみで表示確認できる環境を作った。
 
 ## 動かし方
 
 ```sh
-make setup-minigo   # third_party/minigo に clone（gitignore 済み・1度だけ）
-make storybook      # classic only: http://127.0.0.1:6006 で storybook 的 UI が立つ
+make storybook          # classic only: http://127.0.0.1:6006 で storybook 的 UI が立つ
 make storybook-library  # classic + Laravel experiment を1つの index で見る場合
 ```
 
@@ -23,7 +22,7 @@ make storybook-library  # classic + Laravel experiment を1つの index で見�
 
 > 2026-11-23 更新: minigo 側でパッケージが **`github.com/podhmo/minigo/x/storybook`** に移動し、example 側が持っていた UI（index/grid/`Handler`/`Export`）もライブラリに取り込まれた（minigo#1418）。`cmd/storybook` の `page.go` は削除。アプリ mux のマウントは `Book.Fallback` に差し替え（`GET` の chrome ルート以外が fallback へ流れる）。残る独自分は `bindApp`・`appHandler`・flags のみ。
 
-> 2026-11-29 更新: minigo main（9fc8d93）で全 story の `Render`・app mount・export・watch endpoint を再確認した。`x/storybook` に fixture 生成と `//storybook:group` 明示指定が入ったが、consumer 側の取り込み方式は従来どおり third_party clone + nested module + replace を維持する。markdown cache key は `[32]byte` へ戻せたが、host-bound `sha256.Sum256` の array return だけは minigo 側の隙間（podhmo/minigo#1456）があるため explicit conversion を残す。
+> 2026-11-29 更新: minigo main（9fc8d93）で全 story の `Render`・app mount・export・watch endpoint を再確認した。`x/storybook` に fixture 生成と `//storybook:rendergroup` 明示指定が入ったが、consumer 側の取り込み方式は従来どおり third_party clone + nested module + replace を維持する。markdown cache key は `[32]byte` へ戻せたが、host-bound `sha256.Sum256` の array return だけは minigo 側の隙間（podhmo/minigo#1456）があるため explicit conversion を残す。
 
 > 2026-11-30 更新: minigo#1460 の `x/testkit` を consumer 側に取り込み、`internal/web/contract_story_test.go` の tag 付き `TestXxx` を `make test-storybook` 内で minigo interpreter 実行するようにした。story 描画 check は引き続き `x/storybook.Book.Check`、tag 付き `TestXxx` は `x/testkit` の分担。minigo の取り込み方式は third_party clone + nested module + replace のまま変えない。
 
@@ -31,18 +30,19 @@ make storybook-library  # classic + Laravel experiment を1つの index で見�
 
 > 2026-12-08 再更新: minigo#1502 で library index の ergonomics が改善された。book ごとの `<details>` lane、lane jump links、filter 時の lane 開閉、collapsed lane を skip する keyboard navigation、embedded grid で外側 toolbar だけに幅切替を残す挙動を consumer 側でも確認した。multi-book export は引き続き upstream 未実装。Laravel fixture page の live-update endpoint は、classic route と衝突しない list endpoint と Laravel fixture ID の detail endpoint に限定して fixture app へ proxy し、browser console の 404 noise を避ける。non-default fixture story では live endpoint URL に `__storybook_fixture` を残し、empty state などが初回 SSE 後の refetch で別 fixture に置き換わらないようにする。
 
+> 2026-12-21 更新: minigo v0.1.0 のリリースに伴い、third_party clone + replace をやめ、`cmd/storybook/go.mod` の通常依存 `github.com/podhmo/minigo v0.1.0` に切り替えた。`make setup-minigo` / `make ensure-minigo` は削除。以下の clone 前提の方式決定は当時の記録として残す。
+
 ## 何を作ったか
 
 ```
-cmd/storybook/          # ネストした Go module（go.mod に replace でローカル参照）
+cmd/storybook/          # ネストした Go module（minigo v0.1.0 を通常依存として参照）
   main.go               # CLI/HTTP エントリポイント（flags + single/multi-book + Book.Fallback 設定）
   book.go               # storybook.Book の薄いラッパ + bindApp(Setup hook)
   app.go                # アプリ mux を HTTP handler story 経由で返す appHandler + errorPage
   book_test.go          # appHandler 経由の mount・watch 契約の回帰テスト
 internal/web/
   story_pages.go        # `//go:build story` 付きの story 群（fixtures + StoryXxx 関数 + renderXxx helpers）
-Makefile                # setup-minigo / storybook ターゲット
-.gitignore              # /third_party/ を除外
+Makefile                # storybook ターゲット
 ```
 
 2026-11-15 の更新で **`render.go` の ParseFS 回避は元に戻した**（script 側 embed.FS が bound `template.ParseFS` に橋渡しされるようになったため）。

@@ -20,22 +20,29 @@ import (
 	"net/url"
 	"path"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/podhmo/go-classic-mpa-sample/internal/avatar"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 )
 
 // supportedLangs lists every locale with a messages value below. The first
 // entry is the fallback: what unrecognized requests get, and what
 // executeLang falls back to.
+//
+//declscope:shared
 var supportedLangs = []string{"en", "ja"}
 
 // langCookieName persists the explicit choice made via ?lang=<code>.
+//
+//declscope:shared
 const langCookieName = "lang"
 
+//declscope:shared
 func messagesFor(lang string) *messages {
 	switch lang {
 	case "ja":
@@ -49,8 +56,11 @@ func messagesFor(lang string) *messages {
 // template function named after the field ({{AppName}}, {{IssuesTitle}},
 // {{IssuesCount args...}}). Values are printf format strings: args are only
 // applied when the template passes them, so literal text needs no escaping.
-// Fields ending in HTML return template.HTML with every arg escaped — the
-// message itself is trusted markup, user data is not.
+// Fields ending in HTML return template.HTML: string args are escaped,
+// while typed template.HTML args are already trusted markup. The message
+// itself is trusted markup, user data is not.
+//
+//declscope:shared
 func messageFuncs(funcs template.FuncMap, lang string) {
 	v := reflect.ValueOf(*messagesFor(lang))
 	fallback := reflect.ValueOf(messagesEN)
@@ -91,12 +101,15 @@ func messageFuncs(funcs template.FuncMap, lang string) {
 	// Locale-bound helpers shared with funcMap names: fmtTime and
 	// authorName vary by locale, so parsePages overrides them after
 	// cloning the shared map.
-	funcs["fmtTime"] = func(t time.Time) string { return FmtTimeFor(lang, t) }
+	funcs["fmtTime"] = func(t time.Time) string { return fmtTimeFor(lang, t) }
 	funcs["authorName"] = func(u *store.User) string { return authorNameFor(lang, u) }
+	funcs["authorHTML"] = func(u *store.User) template.HTML { return authorHTMLFor(lang, u) }
 	funcs["hideReasonLabel"] = func(code string) string { return hideReasonLabelFor(lang, code) }
 	funcs["noun"] = func(key string) string { return nounFor(lang, key) }
 	funcs["nounTitle"] = func(key string) string { return nounTitleFor(lang, key) }
 	funcs["repliesClause"] = func(n int) string { return repliesClauseFor(lang, n) }
+	funcs["threadCount"] = func(n int) string { return threadCountFor(lang, n) }
+	funcs["replyCount"] = func(n int) string { return replyCountFor(lang, n) }
 	funcs["labelKind"] = func(kind string) string { return labelKindFor(lang, kind) }
 	funcs["labelScope"] = func(wsID int64) string { return labelScopeFor(lang, wsID) }
 }
@@ -162,8 +175,14 @@ func messageText(lang, name string) string {
 	return msg
 }
 
-// FmtTimeFor renders a timestamp in the locale's compact form.
+// FmtTimeFor renders a timestamp in the locale's compact form for renderers
+// outside the legacy template set.
 func FmtTimeFor(lang string, t time.Time) string {
+	return fmtTimeFor(lang, t)
+}
+
+// fmtTimeFor renders a timestamp in the locale's compact form.
+func fmtTimeFor(lang string, t time.Time) string {
 	if t.IsZero() {
 		return ""
 	}
@@ -173,18 +192,39 @@ func FmtTimeFor(lang string, t time.Time) string {
 	return t.Local().Format("Jan 2, 2006 15:04")
 }
 
-// AuthorNameFor renders a post's author for renderers outside the legacy
-// template set; a nil author is an anonymous post.
-func AuthorNameFor(lang string, u *store.User) string {
-	return authorNameFor(lang, u)
-}
-
 // authorNameFor renders a post's author; a nil author is an anonymous post.
 func authorNameFor(lang string, u *store.User) string {
 	if u == nil {
 		return messagesFor(lang).Anonymous
 	}
 	return u.Name
+}
+
+// authorHTMLFor renders the author with their persistent animal avatar.
+// The emoji is decorative because the adjacent name is the accessible text;
+// unknown keys deliberately degrade to the plain escaped name.
+func authorHTMLFor(lang string, u *store.User) template.HTML {
+	name := template.HTMLEscapeString(authorNameFor(lang, u))
+	if u == nil {
+		return template.HTML(name)
+	}
+	entry, ok := avatar.Lookup(u.AvatarKey)
+	if !ok {
+		return template.HTML(name)
+	}
+	return template.HTML(`<span class="post-author tone-` + entry.Tone + `"><span aria-hidden="true">` + entry.Emoji + `</span><span>` + name + `</span></span>`)
+}
+
+// AuthorNameFor renders a post's author for renderers outside the legacy
+// template set; a nil author is an anonymous post.
+func AuthorNameFor(lang string, u *store.User) string {
+	return authorNameFor(lang, u)
+}
+
+// AuthorHTMLFor renders a post's author with the persistent animal avatar
+// for renderers outside the legacy template set.
+func AuthorHTMLFor(lang string, u *store.User) template.HTML {
+	return authorHTMLFor(lang, u)
 }
 
 // HideReasonLabelFor renders a moderation hide-reason code for renderers
@@ -277,6 +317,28 @@ func repliesClauseFor(lang string, n int) string {
 	return fmt.Sprintf(" and its %d replies", n)
 }
 
+// threadCountFor renders the compact count in the thread index header.
+func threadCountFor(lang string, n int) string {
+	if lang == "ja" {
+		return fmt.Sprintf("%d 件", n)
+	}
+	if n == 1 {
+		return "1 thread"
+	}
+	return fmt.Sprintf("%d threads", n)
+}
+
+// replyCountFor renders one row's reply count in the thread index.
+func replyCountFor(lang string, n int) string {
+	if lang == "ja" {
+		return fmt.Sprintf("返信 %d 件", n)
+	}
+	if n == 1 {
+		return "1 reply"
+	}
+	return fmt.Sprintf("%d replies", n)
+}
+
 // RepliesClauseText exposes the locale-aware reply-count clause to the Laravel view layer.
 func RepliesClauseText(lang string, n int) string { return repliesClauseFor(lang, n) }
 
@@ -326,6 +388,8 @@ type localeContextKey struct{}
 // localeFromContext reports the locale withLocale stored on the request.
 // Requests that never passed the middleware (tests, fragments rendered
 // without it) default to the first supported language.
+//
+//declscope:shared
 func localeFromContext(ctx context.Context) string {
 	if lang, ok := ctx.Value(localeContextKey{}).(string); ok {
 		return lang
@@ -335,6 +399,8 @@ func localeFromContext(ctx context.Context) string {
 
 // msgFor returns the catalog for the request's locale, for handler-side
 // strings (page titles, headings) passed to templates via the view model.
+//
+//declscope:shared
 func msgFor(r *http.Request) *messages {
 	return messagesFor(localeFromContext(r.Context()))
 }
@@ -363,7 +429,7 @@ func ResolveLocale(r *http.Request) LocaleResolution {
 			target += "?" + q
 		}
 
-		return LocaleResolution{Lang: r.URL.Query().Get("lang"), RedirectTarget: target}
+		return LocaleResolution{Lang: q, RedirectTarget: target}
 	}
 
 	lang := supportedLangs[0]
@@ -391,6 +457,8 @@ func LangCookie(lang string) *http.Cookie {
 // ?lang=<code> persists to a cookie and redirects to the same URL without
 // the parameter (303, so every method ends on a clean GET); otherwise the
 // cookie wins, then Accept-Language, then the default locale.
+//
+//declscope:shared
 func withLocale(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		resolution := ResolveLocale(r)
@@ -415,6 +483,8 @@ func setLangCookie(w http.ResponseWriter, lang string) {
 // redirects back to the Referer so filters like ?q= survive the switch.
 // The Referer is sanitized to a same-origin absolute path — anything else
 // falls back to the root.
+//
+//declscope:shared
 func setLocale(w http.ResponseWriter, r *http.Request) {
 	lang := NormalizeLang(r.URL.Query().Get("lang"))
 	setLangCookie(w, lang)
@@ -438,17 +508,14 @@ func NormalizeLang(lang string) string {
 }
 
 func validLang(lang string) bool {
-	for _, l := range supportedLangs {
-		if l == lang {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(supportedLangs, lang)
 }
 
 // wantsJapanese reports whether Accept-Language prefers Japanese over
 // English. It is deliberately limited to the two supported locales; a real
 // multi-locale deployment should use golang.org/x/text/language.
+//
+//declscope:shared
 func wantsJapanese(header string) bool {
 	type preference struct {
 		q     float64
@@ -513,6 +580,8 @@ func parseAcceptLanguagePart(part string) (string, float64, bool) {
 // fieldErrText renders a store validation failure for the page's locale.
 // A zero FieldError yields "". Unknown codes fall back to the store's
 // English message (the JSON API keeps using it directly).
+//
+//declscope:shared
 func fieldErrText(lang, field string, fe store.FieldError) string {
 	if fe.Code == "" {
 		return ""
@@ -607,7 +676,9 @@ func JSDictFor(lang string) template.HTMLAttr {
 // jsDictFor marshals the JS-layer strings for lang into the JSON blob the
 // <html data-i18n> attribute carries; /static/i18n.js parses it. The
 // catalogs are immutable, so the JSON form is shared per locale instead of
-// being marshaled for every render or Renderer construction.
+// being marshaled for every render or renderer construction.
+//
+//declscope:shared
 func jsDictFor(lang string) template.HTMLAttr {
 	if cached, ok := jsDictCache.Load(lang); ok {
 		return cached.(template.HTMLAttr)

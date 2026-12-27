@@ -16,10 +16,21 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/podhmo/go-classic-mpa-sample/internal/api"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 )
 
-var _ Store = (*store.Store)(nil)
+var (
+	_ WorkspaceRegistry       = (*store.Store)(nil)
+	_ AuthStore               = (*store.Store)(nil)
+	_ ResourceLocator         = (*store.Store)(nil)
+	_ DiscussionCategoryStore = (*store.Store)(nil)
+	_ PullRequestStore        = (*store.Store)(nil)
+)
+
+func realDependencies(st *store.Store) Dependencies {
+	return Dependencies{Workspaces: st, Auth: st, Resources: st, Categories: st, PullRequest: st}
+}
 
 // newRealServer boots the full application against a fresh, empty SQLite
 // database (no SeedDemoData) and returns the server plus the store handle
@@ -31,7 +42,7 @@ func newRealServer(t *testing.T) (*httptest.Server, *store.Store) {
 		t.Fatalf("store.Open: %v", err)
 	}
 	t.Cleanup(func() { st.Close() })
-	srv := httptest.NewServer(New(st))
+	srv := httptest.NewServer(New(realDependencies(st), func(ws *store.Workspace) WorkspaceStore { return st.InID(ws.ID) }))
 	t.Cleanup(srv.Close)
 	return srv, st
 }
@@ -296,23 +307,6 @@ func newSeededServer(t *testing.T) (*httptest.Server, *store.Store) {
 // postFormWithHeaders is postForm plus explicit request headers — needed to
 // drive the CrossOriginProtection middleware (Sec-Fetch-Site, Origin),
 // which client.PostForm cannot set.
-func postFormWithHeaders(t *testing.T, rawurl string, form url.Values, headers map[string]string) *http.Response {
-	t.Helper()
-	req, err := http.NewRequest(http.MethodPost, rawurl, strings.NewReader(form.Encode()))
-	if err != nil {
-		t.Fatalf("POST %s: %v", rawurl, err)
-	}
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	for k, v := range headers {
-		req.Header.Set(k, v)
-	}
-	resp, err := noRedirectClient().Do(req)
-	if err != nil {
-		t.Fatalf("POST %s: %v", rawurl, err)
-	}
-	return resp
-}
-
 // TestE2EListInteractions drives every control on the issue list — status
 // tabs, keyword search, the label filter, sort order and pagination —
 // against the seeded database, asserting on the rendered rows.
@@ -592,12 +586,12 @@ func TestE2ESeededDataRenders(t *testing.T) {
 	}
 }
 
-// The JSON API only exists when a Bearer token is configured
-// (web.WithAPIToken); without one, /api/v1/* must fall through to the
-// app's ordinary 404 — there is no unauthenticated API surface at all.
+// The JSON API only exists when the composition root mounts a handler;
+// without one, /api/v1/* must fall through to the app's ordinary 404 —
+// there is no unauthenticated API surface at all.
 
 func TestAPINotMountedWithoutToken(t *testing.T) {
-	srv, _ := newRealServer(t) // New(st) — no WithAPIToken
+	srv, _ := newRealServer(t) // New(realDependencies(st), func(ws *store.Workspace) WorkspaceStore { return st.InID(ws.ID) }) — no API handler
 	status, _, body := e2eGet(t, srv, "/api/v1/w/default/issues")
 	if status != http.StatusNotFound {
 		t.Fatalf("GET /api/v1/issues without token = %d, want 404", status)
@@ -614,7 +608,7 @@ func TestAPIMountedWithToken(t *testing.T) {
 		t.Fatalf("store.Open: %v", err)
 	}
 	t.Cleanup(func() { st.Close() })
-	srv := httptest.NewServer(New(st, WithAPIToken("secret-token")))
+	srv := httptest.NewServer(New(realDependencies(st), func(ws *store.Workspace) WorkspaceStore { return st.InID(ws.ID) }, WithAPIHandler(api.New(api.Dependencies{Auth: st, Workspaces: st, Categories: st, PullRequest: st}, "secret-token", nil, func(ws *store.Workspace) api.WorkspaceStore { return st.InID(ws.ID) }))))
 	t.Cleanup(srv.Close)
 
 	resp, err := srv.Client().Get(srv.URL + "/api/v1/w/default/issues")
@@ -649,9 +643,9 @@ func TestAPIMountedWithToken(t *testing.T) {
 }
 
 // With only per-user api_tokens as credentials (no shared env token) the
-// API is still reachable via WithAPIEnabled, and requests resolve to the
-// token's user. Without it, /api/v1 stays unmounted even when tokens
-// exist in the database.
+// API is still reachable when the composition root mounts it, and requests
+// resolve to the token's user. Without a mounted handler, /api/v1 stays
+// absent even when tokens exist in the database.
 func TestAPIMountedWithUserTokensOnly(t *testing.T) {
 	st, err := store.Open(filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
@@ -669,14 +663,14 @@ func TestAPIMountedWithUserTokensOnly(t *testing.T) {
 	}
 
 	// Mount gated only on the env token would leave the API unreachable.
-	srv := httptest.NewServer(New(st))
+	srv := httptest.NewServer(New(realDependencies(st), func(ws *store.Workspace) WorkspaceStore { return st.InID(ws.ID) }))
 	t.Cleanup(srv.Close)
 	status, _, _ := e2eGet(t, srv, "/api/v1/w/default/labels")
 	if status != http.StatusNotFound {
 		t.Fatalf("GET /api/v1/labels unmounted = %d, want 404", status)
 	}
 
-	srv2 := httptest.NewServer(New(st, WithAPIEnabled(true)))
+	srv2 := httptest.NewServer(New(realDependencies(st), func(ws *store.Workspace) WorkspaceStore { return st.InID(ws.ID) }, WithAPIHandler(api.New(api.Dependencies{Auth: st, Workspaces: st, Categories: st, PullRequest: st}, "", nil, func(ws *store.Workspace) api.WorkspaceStore { return st.InID(ws.ID) }))))
 	t.Cleanup(srv2.Close)
 	req, _ := http.NewRequest("GET", srv2.URL+"/api/v1/w/default/labels", nil)
 	req.Header.Set("Authorization", "Bearer "+token)
@@ -720,5 +714,37 @@ func TestE2EStaleCommentEditConflicts(t *testing.T) {
 	body = getBody(t, resp)
 	if !strings.Contains(body, "Someone else updated this record.") {
 		t.Fatal("409 page missing conflict explanation")
+	}
+}
+
+func TestE2ECrossWorkspaceScopeEnforcement(t *testing.T) {
+	srv, st := newRealServer(t)
+	ctx := context.Background()
+	issueID, err := st.CreateIssue(ctx, 1, store.IssueInput{Title: "scoped", Body: "body"}, 0)
+	if err != nil {
+		t.Fatalf("CreateIssue: %v", err)
+	}
+	if _, err := st.CreateWorkspace(ctx, store.WorkspaceInput{Slug: "other"}); err != nil {
+		t.Fatalf("CreateWorkspace: %v", err)
+	}
+
+	client := noRedirectClient()
+	resp, err := client.Get(srv.URL + "/w/other/issues/" + strconv.FormatInt(issueID, 10))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusFound {
+		t.Fatalf("cross-workspace GET status = %d, want 302", resp.StatusCode)
+	}
+	want := "/w/default/issues/" + strconv.FormatInt(issueID, 10)
+	if loc := resp.Header.Get("Location"); loc != want {
+		t.Fatalf("cross-workspace GET Location = %q, want %q", loc, want)
+	}
+
+	resp = postForm(t, client, srv.URL+"/w/other/issues/"+strconv.FormatInt(issueID, 10)+"/status", url.Values{"status": {"closed"}})
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("cross-workspace POST status = %d, want 404", resp.StatusCode)
 	}
 }

@@ -12,16 +12,6 @@ import (
 	"time"
 )
 
-func newTestStore(t *testing.T) *Store {
-	t.Helper()
-	s, err := Open(":memory:")
-	if err != nil {
-		t.Fatalf("Open: %v", err)
-	}
-	t.Cleanup(func() { s.Close() })
-	return s
-}
-
 func TestSQLiteMemoryDSNRepeatedModeUsesLastValue(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -174,9 +164,7 @@ func TestConcurrentWritersDoNotBusy(t *testing.T) {
 	errs := make(chan error, workers*writesPerWorker)
 	var wg sync.WaitGroup
 	for i := range workers {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			<-start
 			s := stores[i%len(stores)]
 			for range writesPerWorker {
@@ -185,7 +173,7 @@ func TestConcurrentWritersDoNotBusy(t *testing.T) {
 				}, 0)
 				errs <- err
 			}
-		}()
+		})
 	}
 	close(start)
 	wg.Wait()
@@ -267,7 +255,7 @@ func TestMigrationFreshAndLegacyDB(t *testing.T) {
 	for _, q := range []string{
 		"SELECT workspace_id, author_id FROM issues LIMIT 0",
 		"SELECT author_id FROM comments LIMIT 0",
-		"SELECT id FROM users LIMIT 0",
+		"SELECT id, created_via, avatar_key FROM users LIMIT 0",
 		"SELECT id, expires_at FROM sessions LIMIT 0",
 		"SELECT id, user_id, created_at FROM api_tokens LIMIT 0",
 		"SELECT id, slug FROM workspaces LIMIT 0",

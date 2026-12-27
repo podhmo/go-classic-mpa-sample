@@ -17,18 +17,29 @@ import (
 
 const authUsage = `usage: zatu auth token [<action>] [flags]   (local mode only)
 
+API tokens give remote-mode writes an authenticated author. For local-mode
+writes, --as or ZATUDAN_AS records a display name without authentication.
+
 actions:
-  token --user NAME     issue a per-user API token
-  token list            list issued tokens [--user NAME]
+  token --user NAME     issue a per-user API token (plaintext shown once)
+  token list            list issued token ids and owners [--user NAME]
   token revoke          revoke a token (ID|--token T)
 
+typical flow:
+  token="$(zatu auth token --user alice)"
+  export ZATUDAN_SERVER=http://localhost:8080 ZATUDAN_TOKEN="$token"
+  zatu issue list
+
+These commands write the local database directly and reject --server.
 "zatu auth token <action> --help" shows an action's flags.
 `
 
 // zatu auth token --user NAME | token list [--user NAME] | token revoke (ID|--token T)
+//
+//declscope:shared
 func authCmd(ctx context.Context, o Options, args []string) error {
 	if len(args) > 0 && isHelpArg(args[0]) {
-		fmt.Fprint(o.Stdout, authUsage)
+		fmt.Fprint(o.stdout, authUsage)
 		return nil
 	}
 	if len(args) == 0 || args[0] != "token" {
@@ -47,11 +58,11 @@ func authCmd(ctx context.Context, o Options, args []string) error {
 }
 
 // openTokenStore rejects remote mode and opens the local token store.
-func (o Options) openTokenStore(bf *backendFlags) (TokenStore, error) {
+func (o Options) openTokenStore(bf *backendFlags) (tokenStore, error) {
 	if bf.server != "" {
 		return nil, usageError{msg: "auth token is a local-mode command; it writes the database directly and ignores --server"}
 	}
-	return o.OpenTokenStore(bf.dbPath())
+	return o.openTokenStoreFunc(bf.dbPath())
 }
 
 // zatu auth token --user NAME — issue a new token. The plaintext is
@@ -85,8 +96,8 @@ func authTokenCreate(ctx context.Context, o Options, args []string) error {
 	if err != nil {
 		return err
 	}
-	fmt.Fprintln(o.Stdout, token)
-	fmt.Fprintf(o.Stderr, "issued API token for user %q (shown once; store it safely)\n", u.Name)
+	fmt.Fprintln(o.stdout, token)
+	fmt.Fprintf(o.stderr, "issued API token for user %q (shown once; store it safely)\n", u.Name)
 	return nil
 }
 
@@ -126,13 +137,13 @@ func authTokenList(ctx context.Context, o Options, args []string) error {
 		tokens = filtered
 	}
 	if *jsonFields != "" {
-		return writeJSONFields(o.Stdout, apiTokenViews(tokens), *jsonFields)
+		return writeJSONFields(o.stdout, apiTokenViews(tokens), *jsonFields)
 	}
 	if *tmpl != "" {
-		return writeTemplate(o.Stdout, apiTokenViews(tokens), *tmpl)
+		return writeTemplate(o.stdout, apiTokenViews(tokens), *tmpl)
 	}
 	for _, t := range tokens {
-		fmt.Fprintf(o.Stdout, "%s\t%s\t%s\n",
+		fmt.Fprintf(o.stdout, "%s\t%s\t%s\n",
 			t.ID[:8], authorName(t.User), fmtTimeShort(t.CreatedAt))
 	}
 	return nil
@@ -175,7 +186,7 @@ func authTokenRevoke(ctx context.Context, o Options, args []string) error {
 		if err := st.DeleteAPIToken(ctx, bf.token); err != nil {
 			return err
 		}
-		fmt.Fprintln(o.Stdout, "revoked API token")
+		fmt.Fprintln(o.stdout, "revoked API token")
 		return nil
 	}
 
@@ -201,7 +212,7 @@ func authTokenRevoke(ctx context.Context, o Options, args []string) error {
 	if err := st.DeleteAPITokenByID(ctx, matches[0].ID); err != nil {
 		return err
 	}
-	fmt.Fprintf(o.Stdout, "revoked API token %s (user %s)\n",
+	fmt.Fprintf(o.stdout, "revoked API token %s (user %s)\n",
 		matches[0].ID[:8], authorName(matches[0].User))
 	return nil
 }

@@ -15,6 +15,11 @@ type pullPairCacheKey struct {
 	headSHA string
 }
 
+//declscope:shared
+func newPullPairCacheKey(baseSHA, headSHA string) pullPairCacheKey {
+	return pullPairCacheKey{baseSHA: baseSHA, headSHA: headSHA}
+}
+
 type pullPairCacheEntry struct {
 	key        pullPairCacheKey
 	commits    []Commit
@@ -22,10 +27,14 @@ type pullPairCacheEntry struct {
 	merge      *MergeCheck
 }
 
+//declscope:shared
 type pullPairCache struct {
-	mu      sync.Mutex
+	//declscope:private
+	mu sync.Mutex
+	//declscope:private
 	entries map[pullPairCacheKey]*list.Element
-	order   *list.List // front is most recently used
+	//declscope:private
+	order *list.List // front is most recently used
 }
 
 func cloneCommits(in []Commit) []Commit {
@@ -62,6 +71,7 @@ func (c *pullPairCache) entry(key pullPairCacheKey) *list.Element {
 	return el
 }
 
+//declscope:shared
 func (c *pullPairCache) cachedCommits(key pullPairCacheKey) ([]Commit, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -80,6 +90,7 @@ func (c *pullPairCache) cachedCommits(key pullPairCacheKey) ([]Commit, bool) {
 	return cloneCommits(e.commits), true
 }
 
+//declscope:shared
 func (c *pullPairCache) putCommits(key pullPairCacheKey, commits []Commit) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -88,6 +99,7 @@ func (c *pullPairCache) putCommits(key pullPairCacheKey, commits []Commit) {
 	e.hasCommits = true
 }
 
+//declscope:shared
 func (c *pullPairCache) cachedMergeCheck(key pullPairCacheKey) (*MergeCheck, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -106,6 +118,7 @@ func (c *pullPairCache) cachedMergeCheck(key pullPairCacheKey) (*MergeCheck, boo
 	return cloneMergeCheck(e.merge), true
 }
 
+//declscope:shared
 func (c *pullPairCache) putMergeCheck(key pullPairCacheKey, check *MergeCheck) {
 	c.mu.Lock()
 	defer c.mu.Unlock()

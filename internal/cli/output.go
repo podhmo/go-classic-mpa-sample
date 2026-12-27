@@ -1,3 +1,5 @@
+//declscope:shared
+
 // Output helpers: --json field selection, views shared by commands, and
 // the -w/--web browser opener.
 package cli
@@ -14,6 +16,7 @@ import (
 	"time"
 
 	"github.com/podhmo/go-classic-mpa-sample/internal/api"
+	"github.com/podhmo/go-classic-mpa-sample/internal/avatar"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 )
 
@@ -30,6 +33,9 @@ func authorName(u *store.User) string {
 	if u == nil {
 		return "anonymous"
 	}
+	if entry, ok := avatar.Lookup(u.AvatarKey); ok {
+		return entry.Emoji + " " + u.Name
+	}
 	return u.Name
 }
 
@@ -43,30 +49,37 @@ func issueViewJSON(i *store.Issue) api.Issue {
 		CreatedAt: i.CreatedAt.Format(time.RFC3339), UpdatedAt: i.UpdatedAt.Format(time.RFC3339),
 		Labels: []api.Label{},
 	}
-	for _, l := range i.Labels {
-		out.Labels = append(out.Labels, labelView(l))
+	for idx := range i.Labels {
+		out.Labels = append(out.Labels, labelView(&i.Labels[idx]))
 	}
 	return out
 }
 
 func issueViews(issues []*store.Issue) []api.Issue {
-	out := make([]api.Issue, 0, len(issues))
-	for _, i := range issues {
-		out = append(out, issueViewJSON(i))
+	return mapViews(issues, issueViewJSON)
+}
+
+// mapViews applies one wire-shape conversion to every item. Keeping the
+// loop here leaves the resource-specific helpers with only their mapping.
+func mapViews[T any, U any](items []T, view func(T) U) []U {
+	out := make([]U, 0, len(items))
+	for _, item := range items {
+		out = append(out, view(item))
 	}
 	return out
 }
 
-func commentViews(cs []*store.Comment) []api.Comment {
-	out := make([]api.Comment, 0, len(cs))
-	for _, c := range cs {
-		out = append(out, api.Comment{
-			ID: c.ID, Version: c.Version, Body: c.Body, Author: userView(c.Author),
-			CreatedAt:  c.CreatedAt.Format(time.RFC3339),
-			Moderation: moderationView(c.Moderation),
-		})
+//declscope:private
+func commentView(c *store.Comment) api.Comment {
+	return api.Comment{
+		ID: c.ID, Version: c.Version, Body: c.Body, Author: userView(c.Author),
+		CreatedAt:  c.CreatedAt.Format(time.RFC3339),
+		Moderation: moderationView(c.Moderation),
 	}
-	return out
+}
+
+func commentViews(cs []*store.Comment) []api.Comment {
+	return mapViews(cs, commentView)
 }
 
 // moderationView maps a store moderation triple onto the api wire
@@ -93,7 +106,8 @@ func moderationMarks(m store.Moderation) string {
 	return s
 }
 
-func labelView(l store.Label) api.Label {
+//declscope:private
+func labelView(l *store.Label) api.Label {
 	out := api.Label{ID: l.ID, Version: l.Version, Name: l.Name, Color: l.Color, Kind: l.Kind, Archived: l.Archived}
 	if l.WorkspaceID != 0 {
 		wsID := l.WorkspaceID
@@ -103,14 +117,11 @@ func labelView(l store.Label) api.Label {
 }
 
 func labelViews(labels []*store.Label) []api.Label {
-	out := make([]api.Label, 0, len(labels))
-	for _, l := range labels {
-		out = append(out, labelView(*l))
-	}
-	return out
+	return mapViews(labels, labelView)
 }
 
-func categoryView(c store.DiscussionCategory) api.DiscussionCategory {
+//declscope:private
+func categoryView(c *store.DiscussionCategory) api.DiscussionCategory {
 	return api.DiscussionCategory{
 		ID: c.ID, Name: c.Name, Slug: c.Slug,
 		Description: c.Description, Format: c.Format,
@@ -118,44 +129,33 @@ func categoryView(c store.DiscussionCategory) api.DiscussionCategory {
 }
 
 func categoryViews(cats []*store.DiscussionCategory) []api.DiscussionCategory {
-	out := make([]api.DiscussionCategory, 0, len(cats))
-	for _, c := range cats {
-		out = append(out, categoryView(*c))
-	}
-	return out
+	return mapViews(cats, categoryView)
 }
 
 func discussionViewJSON(d *store.Discussion) api.Discussion {
 	out := api.Discussion{
 		ID: d.ID, Version: d.Version, Title: d.Title, Body: d.Body,
-		Category:  categoryView(d.Category),
+		Category:  categoryView(&d.Category),
 		Labels:    []api.Label{},
 		Author:    userView(d.Author),
 		Answered:  d.Answered,
 		CreatedAt: d.CreatedAt.Format(time.RFC3339), UpdatedAt: d.UpdatedAt.Format(time.RFC3339),
 	}
-	for _, l := range d.Labels {
-		out.Labels = append(out.Labels, labelView(l))
+	for idx := range d.Labels {
+		out.Labels = append(out.Labels, labelView(&d.Labels[idx]))
 	}
 	return out
 }
 
 func discussionViews(ds []*store.Discussion) []api.Discussion {
-	out := make([]api.Discussion, 0, len(ds))
-	for _, d := range ds {
-		out = append(out, discussionViewJSON(d))
-	}
-	return out
+	return mapViews(ds, discussionViewJSON)
 }
 
 func discussionThreadViews(ts []*store.DiscussionThread) []api.DiscussionThread {
-	out := make([]api.DiscussionThread, 0, len(ts))
-	for _, t := range ts {
-		out = append(out, discussionThreadView(t))
-	}
-	return out
+	return mapViews(ts, discussionThreadView)
 }
 
+//declscope:private
 func discussionThreadView(t *store.DiscussionThread) api.DiscussionThread {
 	out := api.DiscussionThread{
 		ID: t.ID, Version: t.Version, IsAnswer: t.IsAnswer, Body: t.Body,
@@ -169,6 +169,7 @@ func discussionThreadView(t *store.DiscussionThread) api.DiscussionThread {
 	return out
 }
 
+//declscope:private
 func discussionCommentView(c *store.DiscussionComment) api.DiscussionComment {
 	return api.DiscussionComment{
 		ID: c.ID, Version: c.Version, Body: c.Body,
@@ -182,7 +183,7 @@ func userView(u *store.User) *api.User {
 	if u == nil {
 		return nil
 	}
-	return &api.User{ID: u.ID, Name: u.Name}
+	return &api.User{ID: u.ID, Name: u.Name, CreatedVia: u.CreatedVia, AvatarKey: u.AvatarKey}
 }
 
 // apiTokenViews is the --json shape of `auth token list`. The id is the
@@ -213,7 +214,7 @@ func writeJSONFields(w io.Writer, v any, fields string) error {
 		return err
 	}
 	want := map[string]bool{}
-	for _, f := range strings.Split(fields, ",") {
+	for f := range strings.SplitSeq(fields, ",") {
 		f = strings.TrimSpace(f)
 		if f != "" {
 			want[f] = true
@@ -255,6 +256,8 @@ func writeJSONFields(w io.Writer, v any, fields string) error {
 
 // decodeJSON re-marshals v through JSON so --template sees the same key
 // names as --json output (api DTO field names, snake_case).
+//
+//declscope:private
 func decodeJSON(v any) (any, error) {
 	raw, err := json.Marshal(v)
 	if err != nil {
@@ -286,11 +289,13 @@ func writeTemplate(w io.Writer, v any, tmpl string) error {
 // character device (terminal) and NO_COLOR must be unset
 // (https://no-color.org). Non-TTY consumers (pipes, files, tests) always
 // get plain output.
+//
+//declscope:private
 func (o Options) colorEnabled() bool {
-	if o.Getenv("NO_COLOR") != "" {
+	if o.getenv("NO_COLOR") != "" {
 		return false
 	}
-	f, ok := o.Stdout.(*os.File)
+	f, ok := o.stdout.(*os.File)
 	if !ok {
 		return false
 	}
@@ -349,4 +354,26 @@ func openBrowser(url string) error {
 		return fmt.Errorf("open browser (%s): %w", name, err)
 	}
 	return nil
+}
+
+// jsonObject re-marshals a DTO into a map so extra keys (like comments)
+// can be spliced in before field selection.
+func jsonObject(v any) (map[string]any, error) {
+	raw, err := json.Marshal(v)
+	if err != nil {
+		return nil, err
+	}
+	var m map[string]any
+	if err := json.Unmarshal(raw, &m); err != nil {
+		return nil, err
+	}
+	return m, nil
+}
+
+func labelNames(labels []store.Label) string {
+	names := make([]string, 0, len(labels))
+	for _, l := range labels {
+		names = append(names, l.Name)
+	}
+	return strings.Join(names, ", ")
 }

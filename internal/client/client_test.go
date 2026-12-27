@@ -9,23 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/podhmo/go-classic-mpa-sample/internal/api"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 )
-
-// newFixture stands up a real API (real store in a temp DB) behind httptest
-// and returns a client pointed at it — the remote mode path end to end.
-func newFixture(t *testing.T, token string) (*Client, *store.Store) {
-	t.Helper()
-	st, err := store.Open(t.TempDir() + "/test.db")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { st.Close() })
-	srv := httptest.NewServer(api.New(st, token, nil))
-	t.Cleanup(srv.Close)
-	return New(srv.URL, token).In("default"), st
-}
 
 func TestClientIssueLifecycle(t *testing.T) {
 	c, _ := newFixture(t, "env-tok")
@@ -247,7 +232,7 @@ func TestClientUpdateClearsLabels(t *testing.T) {
 // PerPage above the API cap must still honor Page semantics.
 func TestClientPaginationAboveCap(t *testing.T) {
 	c, st := newFixture(t, "env-tok")
-	for i := 0; i < 250; i++ {
+	for range 250 {
 		if _, err := st.CreateIssue(context.Background(), 1,
 			store.IssueInput{Title: "bulk"}, 0); err != nil {
 			t.Fatal(err)

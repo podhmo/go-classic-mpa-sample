@@ -48,9 +48,9 @@ func initTestGitRepo(t *testing.T) *gitrepo.Repo {
 func TestPullsNavStateIsPerHandler(t *testing.T) {
 	repo := initTestGitRepo(t)
 	f := newFakeStore()
-	withRepo := httptest.NewServer(New(f, WithRepo(repo)))
+	withRepo := httptest.NewServer(New(fakeDependencies(f), workspaceStoreAdapterFactory(f), WithRepo(repo)))
 	t.Cleanup(withRepo.Close)
-	withoutRepo := httptest.NewServer(New(f))
+	withoutRepo := httptest.NewServer(New(fakeDependencies(f), workspaceStoreAdapterFactory(f)))
 	t.Cleanup(withoutRepo.Close)
 
 	resp, err := withRepo.Client().Get(withRepo.URL + "/w/default/issues")
@@ -90,7 +90,7 @@ func TestPullsNavStateIsPerHandler(t *testing.T) {
 func TestNavWorkspacePrefersDefaultWorkspace(t *testing.T) {
 	f := newFakeStore()
 	f.workspaces["aaa"] = &store.Workspace{ID: 99, Slug: "aaa", Name: "aaa"}
-	h := &handler{store: f}
+	h := &handler{workspaces: f}
 	req := httptest.NewRequest(http.MethodGet, "/preview", nil)
 	if got := h.navWorkspace(req); got == nil || got.Slug != store.DefaultWorkspaceSlug {
 		t.Fatalf("navWorkspace = %+v, want default workspace", got)

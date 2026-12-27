@@ -4,6 +4,9 @@
 // records the final SHAs so the diff stays reproducible; the git side
 // pins refs/zatudan/pr/<id>/head to keep the commits reachable, and that
 // pin is applied through the create/close/merge calls below.
+//
+//declscope:namespace pull
+
 package store
 
 import (
@@ -133,7 +136,7 @@ type PRListFilter struct {
 const prColumns = `p.id, p.base_ref, p.head_ref, p.title, p.body, p.status,
 	p.base_sha, p.head_sha, p.merge_base_sha, p.merge_sha, p.merge_method,
 	p.created_at, p.updated_at, p.closed_at, p.version,
-	u.id, u.name, u.created_at`
+	u.id, u.name, u.created_at, u.created_via, u.avatar_key`
 
 // ListPullRequests returns the page matching f plus the total before
 // pagination. PRs are a top-level resource — no workspace filter.
@@ -222,7 +225,7 @@ func (s *Store) CreatePullRequest(ctx context.Context, in PRInput, authorID int6
 	res, err := tx.ExecContext(ctx,
 		`INSERT INTO pull_requests(base_ref, head_ref, title, body, base_sha, head_sha, author_id, created_at, updated_at)
 			VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		in.BaseRef, in.HeadRef, in.Title, in.Body, in.BaseSHA, in.HeadSHA, nullID(authorID), now, now)
+		in.BaseRef, in.HeadRef, in.Title, in.Body, in.BaseSHA, in.HeadSHA, nullZeroID(authorID), now, now)
 	if err != nil {
 		if isUniqueViolation(err) {
 			return 0, ErrDuplicatePR
@@ -533,7 +536,7 @@ func (s *Store) MarkMergedWithReservation(ctx context.Context, id int64, info PR
 // (moderation triple sits before the author columns like everywhere).
 const prCommentColumns = `c.id, c.pr_id, c.path, c.line, c.side, c.anchor_sha, c.diff_snippet, c.body,
 	c.edited_at, c.hidden_at, c.hidden_reason, c.created_at, c.version,
-	u.id, u.name, u.created_at`
+	u.id, u.name, u.created_at, u.created_via, u.avatar_key`
 
 // ListPRComments returns the PR's conversation in chronological order —
 // plain comments and anchored review comments share one timeline.
@@ -598,7 +601,7 @@ func (s *Store) CreatePRComment(ctx context.Context, prID int64, in PRCommentInp
 	res, err := tx.ExecContext(ctx,
 		`INSERT INTO pr_comments(pr_id, path, line, side, anchor_sha, diff_snippet, body, author_id, created_at)
 			VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		prID, nullStr(in.Path), nullInt(int64(in.Line)), side, nullStr(in.AnchorSHA), nullStr(in.DiffSnippet), in.Body, nullID(authorID), now)
+		prID, nullStr(in.Path), nullInt(int64(in.Line)), side, nullStr(in.AnchorSHA), nullStr(in.DiffSnippet), in.Body, nullZeroID(authorID), now)
 	if err != nil {
 		return 0, err
 	}
@@ -710,7 +713,7 @@ func nullInt(n int64) any {
 	return n
 }
 
-func scanPullRequest(s scanner) (*PullRequest, error) {
+func scanPullRequest(s rowScanner) (*PullRequest, error) {
 	var p PullRequest
 	var baseSHA, headSHA, mbaseSHA, mergeSHA, method sql.NullString
 	var created, updated int64
@@ -718,10 +721,12 @@ func scanPullRequest(s scanner) (*PullRequest, error) {
 	var aid sql.NullInt64
 	var aname sql.NullString
 	var acreated sql.NullInt64
+	var acreatedVia sql.NullString
+	var aavatar sql.NullString
 	if err := s.Scan(&p.ID, &p.BaseRef, &p.HeadRef, &p.Title, &p.Body, &p.Status,
 		&baseSHA, &headSHA, &mbaseSHA, &mergeSHA, &method,
 		&created, &updated, &closed, &p.Version,
-		&aid, &aname, &acreated); err != nil {
+		&aid, &aname, &acreated, &acreatedVia, &aavatar); err != nil {
 		return nil, err
 	}
 	p.BaseSHA, p.HeadSHA = baseSHA.String, headSHA.String
@@ -731,11 +736,11 @@ func scanPullRequest(s scanner) (*PullRequest, error) {
 		t := time.Unix(closed.Int64, 0).UTC()
 		p.ClosedAt = &t
 	}
-	p.Author = scanUser(aid, aname, acreated)
+	p.Author = scanAuthor(aid, aname, acreated, acreatedVia, aavatar)
 	return &p, nil
 }
 
-func scanPRComment(s scanner) (*PRComment, error) {
+func scanPRComment(s rowScanner) (*PRComment, error) {
 	var c PRComment
 	var path sql.NullString
 	var line sql.NullInt64
@@ -746,9 +751,11 @@ func scanPRComment(s scanner) (*PRComment, error) {
 	var aid sql.NullInt64
 	var aname sql.NullString
 	var acreated sql.NullInt64
+	var acreatedVia sql.NullString
+	var aavatar sql.NullString
 	if err := s.Scan(&c.ID, &c.PRID, &path, &line, &c.Side, &anchorSHA, &snippet, &c.Body,
 		&ed, &hid, &reason, &ts, &c.Version,
-		&aid, &aname, &acreated); err != nil {
+		&aid, &aname, &acreated, &acreatedVia, &aavatar); err != nil {
 		return nil, err
 	}
 	c.Path = path.String
@@ -757,6 +764,6 @@ func scanPRComment(s scanner) (*PRComment, error) {
 	c.DiffSnippet = snippet.String
 	c.CreatedAt = time.Unix(ts, 0).UTC()
 	c.Moderation = scanModeration(ed, hid, reason)
-	c.Author = scanUser(aid, aname, acreated)
+	c.Author = scanAuthor(aid, aname, acreated, acreatedVia, aavatar)
 	return &c, nil
 }

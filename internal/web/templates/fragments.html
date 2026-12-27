@@ -69,7 +69,7 @@
    tells the client's append mode to replaceWith the stale node by id
    instead of appending it to the list. */}}
 <p class="issue-meta" id="issue-meta" data-swap>
-  {{MetaOpenedBy (authorName .Author)}} <time datetime="{{.CreatedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{fmtTime .CreatedAt}}</time>
+  {{MetaOpenedByHTML (authorHTML .Author)}} <time datetime="{{.CreatedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{fmtTime .CreatedAt}}</time>
   · {{MetaLastUpdated}} <time datetime="{{.UpdatedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{fmtTime .UpdatedAt}}</time>
 </p>
 {{end}}
@@ -99,7 +99,7 @@
    client's replace swap. */}}
 <li class="card comment{{if .C.Hidden}} comment-hidden{{end}}" id="comment-{{.C.ID}}">
   <header class="comment-meta">
-    <span class="comment-author">{{Commented (authorName .C.Author)}}</span>
+    <span class="comment-author">{{CommentedHTML (authorHTML .C.Author)}}</span>
     <a class="comment-permalink" href="#comment-{{.C.ID}}"><time datetime="{{.C.CreatedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{fmtTime .C.CreatedAt}}</time> <span class="visually-hidden">{{PermalinkPost (noun "comment") .C.ID}}</span></a>
     {{if .C.Edited}}· <span class="comment-edited">{{Edited}}</span>{{end}}
     <span class="copy-wrap">
@@ -185,6 +185,8 @@
     {{template "discussion_meta" .Discussion}}
   </header>
 
+  {{template "discussion_thread_index" .}}
+
   {{if .Discussion.Body}}
   <div class="issue-body markdown-body">{{markdownWS .Workspace .Discussion.Body}}</div>
   {{else}}
@@ -212,6 +214,40 @@
 </article>
 {{end}}
 
+{{define "discussion_thread_index"}}
+{{/* Compact in-page navigation to each top-level thread. It renders even
+   when empty (hidden) so partial/live updates can replace it in place;
+   the list itself is server-rendered anchors and needs no JS. */}}
+<nav class="thread-index" id="thread-index" aria-labelledby="thread-index-heading" data-swap{{if not .Threads}} hidden{{end}}>
+  <div class="thread-index-header">
+    <h2 id="thread-index-heading">{{ThreadsHeading}}</h2>
+    <span class="thread-index-count">{{threadCount (len .Threads)}}</span>
+  </div>
+  <ol>
+    {{range .Threads}}
+    {{$title := threadIndexTitle .Body}}
+    <li>
+      <a class="thread-index-link" href="#thread-{{.ID}}">
+        <span class="thread-index-number">#{{.ID}}</span>
+        <span class="thread-index-content">
+          <span class="thread-index-title">{{if .Hidden}}{{nounTitle "thread"}} {{.ID}}{{else if $title}}{{$title}}{{else}}{{nounTitle "thread"}} {{.ID}}{{end}}</span>
+          <span class="thread-index-meta">{{authorHTML .Author}} · <time datetime="{{.CreatedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{fmtTime .CreatedAt}}</time> · {{replyCount (len .Comments)}}</span>
+        </span>
+      </a>
+    </li>
+    {{end}}
+  </ol>
+</nav>
+{{end}}
+
+{{define "discussion_thread_swap"}}
+{{/* Hide/unhide partial response: refresh the index alongside the whole
+   thread <li>, since a hidden opening post must not leak its extracted
+   title into the visible navigation row. */}}
+{{template "discussion_thread_index" .}}
+{{template "discussion_comment" (dict "Discussion" $.Discussion "Workspace" $.Workspace "C" .C)}}
+{{end}}
+
 {{define "discussion_comment"}}
 {{/* Threads get a thread-N anchor namespace: thread and reply ids come
    from separate tables, so sharing comment-N would collide. A hidden
@@ -220,7 +256,7 @@
 <li class="card comment{{if .C.IsAnswer}} comment-answer{{end}}{{if .C.Hidden}} comment-hidden{{end}}" id="thread-{{.C.ID}}">
   <header class="comment-meta">
     {{if .C.IsAnswer}}<span class="badge badge-answer">{{BadgeAnswer}}</span>{{end}}
-    <span class="comment-author">{{authorName .C.Author}}</span>
+    <span class="comment-author">{{authorHTML .C.Author}}</span>
     <a class="comment-permalink" href="#thread-{{.C.ID}}"><time datetime="{{.C.CreatedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{fmtTime .C.CreatedAt}}</time> <span class="visually-hidden">{{PermalinkPost (noun "thread") .C.ID}}</span></a>
     {{if .C.Edited}}· <span class="comment-edited">{{Edited}}</span>{{end}}
     <span class="copy-wrap">
@@ -271,22 +307,24 @@
    re-render this too. It self-targets by id in the client's replace
    mode; data-swap marks it for replaceWith in append mode. */}}
 <p class="issue-meta" id="discussion-meta" data-swap>
-  {{MetaOpenedBy (authorName .Author)}} <time datetime="{{.CreatedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{fmtTime .CreatedAt}}</time>
+  {{MetaOpenedByHTML (authorHTML .Author)}} <time datetime="{{.CreatedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{fmtTime .CreatedAt}}</time>
   · {{MetaLastUpdated}} <time datetime="{{.UpdatedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{fmtTime .UpdatedAt}}</time>
 </p>
 {{end}}
 
 {{define "discussion_comment_append"}}
-{{/* Append-mode fragment for a top-level comment POST: meta <p> as a
-   data-swap node plus the new comment <li>. */}}
+{{/* Append-mode fragment for a top-level comment POST: meta <p> and the
+   thread index as data-swap nodes plus the new comment <li>. */}}
 {{template "discussion_meta" .Discussion}}
+{{template "discussion_thread_index" .}}
 {{template "discussion_comment" (dict "Discussion" $.Discussion "Workspace" $.Workspace "C" .C)}}
 {{end}}
 
 {{define "discussion_reply_append"}}
-{{/* Append-mode fragment for a reply POST: meta <p> as a data-swap node
-   plus the new reply <li>. */}}
+{{/* Append-mode fragment for a reply POST: meta <p> and the thread index
+   as data-swap nodes plus the new reply <li>. */}}
 {{template "discussion_meta" .Discussion}}
+{{template "discussion_thread_index" .}}
 {{template "discussion_reply" .}}
 {{end}}
 
@@ -294,33 +332,36 @@
 {{/* Answer-mark swaps: marking a second comment moves the mark, so the
    response carries every changed <li> — the toggled comment and, when the
    mark moved, the previously-marked one — plus the header meta (the store
-   bumps discussion.updated_at). Each node self-targets by its id in the
-   client's replace mode. */}}
+   bumps discussion.updated_at) and thread index. Each node self-targets
+   by its id in the client's replace mode. */}}
 {{template "discussion_meta" .Discussion}}
+{{template "discussion_thread_index" .}}
 {{range .Comments}}{{template "discussion_comment" (dict "Discussion" $.Discussion "Workspace" $.Workspace "C" .)}}{{end}}
 {{end}}
 
 {{define "discussion_threads_update"}}
 {{/* Live-update GET /discussions/{id}/fragments/threads response: meta
-   swap node plus the thread <li>s to upsert (?ids= picks a subset — e.g.
-   an answer move fetches the two changed threads). */}}
+   and thread-index swap nodes plus the thread <li>s to upsert (?ids=
+   picks a subset — e.g. an answer move fetches the two changed threads). */}}
 {{template "discussion_meta" .Discussion}}
-{{range .Threads}}{{template "discussion_comment" (dict "Discussion" $.Discussion "Workspace" $.Workspace "C" .)}}{{end}}
+{{template "discussion_thread_index" .}}
+{{range .UpdateThreads}}{{template "discussion_comment" (dict "Discussion" $.Discussion "Workspace" $.Workspace "C" .)}}{{end}}
 {{end}}
 
 {{define "discussion_replies_update"}}
 {{/* Live-update GET /discussions/{id}/fragments/replies response: meta
-   swap node plus the reply <li>s of one thread, for appending pushed
-   replies without re-rendering (and clobbering) the thread's open reply
-   form. */}}
+   and thread-index swap nodes plus the reply <li>s of one thread, for
+   appending pushed replies without re-rendering (and clobbering) the
+   thread's open reply form. */}}
 {{template "discussion_meta" .Discussion}}
+{{template "discussion_thread_index" .}}
 {{range .Comments}}{{template "discussion_reply" (dict "Discussion" $.Discussion "Workspace" $.Workspace "C" .)}}{{end}}
 {{end}}
 
 {{define "discussion_reply"}}
 <li class="card comment comment-reply{{if .C.Hidden}} comment-hidden{{end}}" id="comment-{{.C.ID}}">
   <header class="comment-meta">
-    <span class="comment-author">{{Commented (authorName .C.Author)}}</span>
+    <span class="comment-author">{{CommentedHTML (authorHTML .C.Author)}}</span>
     <a class="comment-permalink" href="#comment-{{.C.ID}}"><time datetime="{{.C.CreatedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{fmtTime .C.CreatedAt}}</time> <span class="visually-hidden">{{PermalinkPost (noun "comment") .C.ID}}</span></a>
     {{if .C.Edited}}· <span class="comment-edited">{{Edited}}</span>{{end}}
     <span class="copy-wrap">

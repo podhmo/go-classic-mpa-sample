@@ -19,10 +19,12 @@
 ## スキル
 
 - `.agents/skills/todo-md/` — TODO.md / TODO-archive.md の運用ルール。タスクの追記・完了・部分完了時は必ず参照する
+- `.agents/skills/go-structure-maintenance/` — declscope を使った定期構造 maintenance。namespace/core/shared/qualify の判断基準と測定手順。大きな構造変更後や `make check-declscope` 失敗時に参照する
 - `.agents/skills/modern-web-guidance/` — HTML/CSS・クライアント側UIの実装・更新前に参照する
 - `.agents/skills/iterate-ui/` — UI 変更時の storybook 中心の反復チェックリスト。UI を触る作業では必ず参照する
 - `.agents/skills/verify-ui/` — UI 変更後に実サーバ + playwright-cli で動作確認へ広げるときのスキル
 - `.agents/skills/zatu-cli/` — issue/discussion を gh 風 CLI `zatu` で操作するスキル（使い方の正は `zatu --help`）
+- `.agents/skills/zatudan-agent-guide/` — 複数エージェントが共有 DB を明示し、issue/discussion/comment/thread で進捗・質問・決定をやり取りするスキル
 
 ## 主要コマンド
 
@@ -36,6 +38,7 @@ tools/demo-history.sh [DB]              # zatu のみでデモ履歴をリプレ
 tools/demo-pr-history.sh [DB] [REPO]    # 実 git repo + `zatu pr` で PR 履歴をリプレイ
 go test ./...               # 全テスト（unit + store + E2E）
 make test-storybook         # storybook の回帰テスト（-count=1 固定）
+make check-declscope        # declscope の exportedness / ownership 検査（v0.28.0 pin）
 go vet ./... && out="$(git ls-files '*.go' | xargs gofmt -l)" && test -z "$out"  # 静的解析・フォーマット確認（コミット前に。third_party を除外）
 go fix ./...                # モダナイズ（必要に応じて）
 make todo-gc                # TODO.md の [x] 項目を TODO-archive.md へ移す

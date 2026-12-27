@@ -24,6 +24,8 @@ import (
 // given). -f/-F fields become query parameters on GET and a JSON request
 // body on other methods. Non-2xx responses print the body to stderr and
 // exit 1.
+//
+//declscope:shared
 func apiCmd(ctx context.Context, o Options, args []string) error {
 	fs := flag.NewFlagSet("api", flag.ContinueOnError)
 	bf := o.addBackendFlags(fs)
@@ -46,7 +48,14 @@ func apiCmd(ctx context.Context, o Options, args []string) error {
 	if bf.server == "" {
 		return usageError{msg: "zatu api requires --server (or ZATUDAN_SERVER)"}
 	}
-	warnPlaintext(o.Stderr, bf.server, bf.token)
+	as, err := bf.authorName()
+	if err != nil {
+		return err
+	}
+	if as != "" {
+		return usageError{msg: "--as is local-mode only; remote writes use the --token user's name"}
+	}
+	warnPlaintext(o.stderr, bf.server, bf.token)
 
 	// Paths resolve under /api/v1 like gh api resolves under its API host,
 	// so both `api issues` and `api /issues` hit the JSON endpoint.
@@ -119,7 +128,7 @@ func apiCmd(ctx context.Context, o Options, args []string) error {
 		return err
 	}
 	if resp.StatusCode >= 400 {
-		fmt.Fprintf(o.Stderr, "%s %s → %s\n%s", req.Method, req.URL, resp.Status, respBody)
+		fmt.Fprintf(o.stderr, "%s %s → %s\n%s", req.Method, req.URL, resp.Status, respBody)
 		return fmt.Errorf("API returned %s", resp.Status)
 	}
 	if *tmpl != "" {
@@ -130,9 +139,9 @@ func apiCmd(ctx context.Context, o Options, args []string) error {
 		if err := json.Unmarshal(respBody, &v); err != nil {
 			return fmt.Errorf("response is not JSON (cannot apply --template): %w", err)
 		}
-		return writeTemplate(o.Stdout, v, *tmpl)
+		return writeTemplate(o.stdout, v, *tmpl)
 	}
-	fmt.Fprint(o.Stdout, string(respBody))
+	fmt.Fprint(o.stdout, string(respBody))
 	return nil
 }
 

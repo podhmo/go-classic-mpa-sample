@@ -1,5 +1,6 @@
 package web
 
+//declscope:shared
 var messagesJA = messages{
 	AppName: "Issue Tracker",
 
@@ -51,11 +52,11 @@ var messagesJA = messages{
 	EmptyTryPre:        "別のキーワードを試すか、",
 	EmptyClearLink:     "フィルタをクリア",
 	EmptyTryTail:       "してください。",
-	Commented:          "%s がコメント",
-	ByAuthor:           "%s",
+	CommentedHTML:      "%s がコメント",
+	ByAuthorHTML:       "%s",
 	Edited:             "編集済み",
 	Anonymous:          "匿名",
-	MetaOpenedBy:       "%s がオープン",
+	MetaOpenedByHTML:   "%s がオープン",
 	MetaLastUpdated:    "· 最終更新",
 	CopyLink:           "リンクをコピー",
 	AriaCopyLink:       "%s %d へのリンクをコピー",
@@ -80,6 +81,7 @@ var messagesJA = messages{
 	AnnounceAnswer:     "回答を更新しました。",
 	CommentsHeading:    "コメント",
 	CommentsEmpty:      "まだコメントはありません。",
+	ThreadsHeading:     "スレッド",
 	ThreadsEmpty:       "まだスレッドはありません。",
 	CommentFormLabel:   "コメントを追加",
 	ReplySummary:       "コメントを追加",

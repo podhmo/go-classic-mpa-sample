@@ -1,42 +1,73 @@
+//declscope:shared
+
 package web
 
 import (
 	"bytes"
+	"embed"
 	"fmt"
 	"html/template"
 	"log"
 	"maps"
 	"net/http"
+	"net/url"
+	"slices"
+	"strings"
 
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 )
 
-// Renderer renders each page template through the shared layout. Handlers call
+//go:embed templates/*.html
+var templateFS embed.FS
+
+var funcMap = template.FuncMap{
+	"fmtTime":          fmtTime,
+	"markdown":         renderMarkdown,
+	"markdownWS":       renderMarkdownForWorkspace,
+	"staticURL":        staticURL,
+	"modulePreloads":   modulePreloads,
+	"add":              func(a, b int) int { return a + b },
+	"sub":              func(a, b int) int { return a - b },
+	"isChecked":        isChecked,
+	"authorName":       authorName,
+	"listURL":          listURL,
+	"dListURL":         dListURL,
+	"statusURL":        statusURL,
+	"labelURL":         labelURL,
+	"maxTitleLen":      func() int { return store.MaxTitleRunes },
+	"hideReasons":      func() []string { return store.HideReasons },
+	"dict":             dict,
+	"threadIndexTitle": threadIndexTitle,
+	"shortRef":         shortRef,
+	"urlquery":         url.QueryEscape,
+}
+
+// renderer renders each page template through the shared layout. Handlers call
 // the typed renderXxx methods so page templates and their view models stay in
 // sync at compile time.
-type Renderer struct {
+type renderer struct {
 	// pagesByLang holds one parsed set per supported locale: each parse
 	// binds the message functions and {{lang}} to that locale so templates
 	// and the shared layout localize without the view model carrying it.
 	pagesByLang map[string]map[string]*template.Template
 }
 
-// NewRenderer parses the embedded page templates and returns a Renderer for
+// newRenderer parses the embedded page templates and returns a renderer for
 // a server without the pull-requests feature.
-func NewRenderer() *Renderer {
-	return NewRendererWithPulls(false)
+func newRenderer() *renderer {
+	return newRendererWithPulls(false)
 }
 
-// NewRendererWithPulls parses the embedded page templates with the nav's
-// pull-request link state bound to this Renderer. Keeping that state here
+// newRendererWithPulls parses the embedded page templates with the nav's
+// pull-request link state bound to this renderer. Keeping that state here
 // instead of in package state lets one process host repo-backed and repo-less
 // handlers at the same time.
-func NewRendererWithPulls(pullsOn bool) *Renderer {
+func newRendererWithPulls(pullsOn bool) *renderer {
 	pages := make(map[string]map[string]*template.Template, len(supportedLangs))
 	for _, lang := range supportedLangs {
 		pages[lang] = parsePages(lang, pullsOn)
 	}
-	return &Renderer{pagesByLang: pages}
+	return &renderer{pagesByLang: pages}
 }
 
 // parsePages builds one template set per page for the given locale. Each set
@@ -44,6 +75,8 @@ func NewRendererWithPulls(pullsOn bool) *Renderer {
 // "content" block. ParseFS works the same when this package is interpreted
 // (e.g. by minigo for the storybook preview): the bound template's ParseFS
 // proxies a script-side embed.FS through fs.FS.
+//
+//declscope:private
 func parsePages(lang string, pullsOn bool) map[string]*template.Template {
 	names := []string{"issues", "issue_detail", "issue_form", "issue_delete", "error", "auth_form",
 		"discussions", "discussion_detail", "discussion_form", "discussion_delete",
@@ -89,11 +122,14 @@ func parsePages(lang string, pullsOn bool) map[string]*template.Template {
 // layoutData separates layout-only request state from the page view model.
 // The content/head templates still receive Data unchanged, while the shared
 // layout can build auth links that return to the current path+query.
+//
+//declscope:private
 type layoutData struct {
 	Data        any
 	CurrentPath string
 }
 
+//declscope:private
 type renderPathProvider interface {
 	renderPath() string
 }
@@ -102,7 +138,9 @@ type renderPathProvider interface {
 // Unknown locales fall back to the default set so a half-localized page stays
 // renderable. The body is rendered into a buffer first so template failures
 // cannot produce a half-written response.
-func (r *Renderer) executeLang(w http.ResponseWriter, page, lang string, status int, data any) {
+//
+//declscope:private
+func (r *renderer) executeLang(w http.ResponseWriter, page, lang string, status int, data any) {
 	currentPath := "/issues"
 	if provider, ok := w.(renderPathProvider); ok {
 		currentPath = safeNext(provider.renderPath())
@@ -127,7 +165,7 @@ func (r *Renderer) executeLang(w http.ResponseWriter, page, lang string, status 
 // writes it as a standalone response — the partial-update fragment contract
 // (X-Partial request header; see docs/sketch/ja/partial-updates.md). Like
 // execute it buffers first so a template failure can't half-write a reply.
-func (r *Renderer) renderFragment(w http.ResponseWriter, page, name string, status int, data any, lang string) {
+func (r *renderer) renderFragment(w http.ResponseWriter, page, name string, status int, data any, lang string) {
 	pages := r.pagesByLang[lang]
 	if pages == nil {
 		pages = r.pagesByLang[supportedLangs[0]]
@@ -145,86 +183,87 @@ func (r *Renderer) renderFragment(w http.ResponseWriter, page, name string, stat
 
 // renderIssueList renders GET /issues. The one prototype-localized page
 // takes the request locale; every other page renders with the default set.
-func (r *Renderer) renderIssueList(w http.ResponseWriter, status int, data issueListPage, lang string) {
+func (r *renderer) renderIssueList(w http.ResponseWriter, status int, data issueListPage, lang string) {
 	r.executeLang(w, "issues", lang, status, data)
 }
 
 // renderIssueDetail renders GET /issues/{id}.
-func (r *Renderer) renderIssueDetail(w http.ResponseWriter, status int, data issueDetailPage, lang string) {
+func (r *renderer) renderIssueDetail(w http.ResponseWriter, status int, data issueDetailPage, lang string) {
 	r.executeLang(w, "issue_detail", lang, status, data)
 }
 
 // renderIssueForm renders the new-issue and edit-issue forms.
-func (r *Renderer) renderIssueForm(w http.ResponseWriter, status int, data issueFormPage, lang string) {
+func (r *renderer) renderIssueForm(w http.ResponseWriter, status int, data issueFormPage, lang string) {
 	r.executeLang(w, "issue_form", lang, status, data)
 }
 
 // renderIssueDelete renders the delete confirmation page.
-func (r *Renderer) renderIssueDelete(w http.ResponseWriter, status int, data issueDeletePage, lang string) {
+func (r *renderer) renderIssueDelete(w http.ResponseWriter, status int, data issueDeletePage, lang string) {
 	r.executeLang(w, "issue_delete", lang, status, data)
 }
 
 // renderAuthForm renders the register and login forms.
-func (r *Renderer) renderAuthForm(w http.ResponseWriter, status int, data authFormPage, lang string) {
+func (r *renderer) renderAuthForm(w http.ResponseWriter, status int, data authFormPage, lang string) {
 	r.executeLang(w, "auth_form", lang, status, data)
 }
 
 // renderDiscussionList renders GET /discussions.
-func (r *Renderer) renderDiscussionList(w http.ResponseWriter, status int, data discussionListPage, lang string) {
+func (r *renderer) renderDiscussionList(w http.ResponseWriter, status int, data discussionListPage, lang string) {
 	r.executeLang(w, "discussions", lang, status, data)
 }
 
 // renderDiscussionDetail renders GET /discussions/{id}.
-func (r *Renderer) renderDiscussionDetail(w http.ResponseWriter, status int, data discussionDetailPage, lang string) {
+func (r *renderer) renderDiscussionDetail(w http.ResponseWriter, status int, data discussionDetailPage, lang string) {
 	r.executeLang(w, "discussion_detail", lang, status, data)
 }
 
 // renderDiscussionForm renders the new-discussion and edit-discussion forms.
-func (r *Renderer) renderDiscussionForm(w http.ResponseWriter, status int, data discussionFormPage, lang string) {
+func (r *renderer) renderDiscussionForm(w http.ResponseWriter, status int, data discussionFormPage, lang string) {
 	r.executeLang(w, "discussion_form", lang, status, data)
 }
 
 // renderDiscussionDelete renders the delete confirmation page.
-func (r *Renderer) renderDiscussionDelete(w http.ResponseWriter, status int, data discussionDeletePage, lang string) {
+func (r *renderer) renderDiscussionDelete(w http.ResponseWriter, status int, data discussionDeletePage, lang string) {
 	r.executeLang(w, "discussion_delete", lang, status, data)
 }
 
 // renderWorkspaceList renders GET /workspaces.
-func (r *Renderer) renderWorkspaceList(w http.ResponseWriter, status int, data workspaceListPage, lang string) {
+func (r *renderer) renderWorkspaceList(w http.ResponseWriter, status int, data workspaceListPage, lang string) {
 	r.executeLang(w, "workspaces", lang, status, data)
 }
 
 // renderWorkspaceForm renders the new-workspace form.
-func (r *Renderer) renderWorkspaceForm(w http.ResponseWriter, status int, data workspaceFormPage, lang string) {
+func (r *renderer) renderWorkspaceForm(w http.ResponseWriter, status int, data workspaceFormPage, lang string) {
 	r.executeLang(w, "workspace_form", lang, status, data)
 }
 
 // renderLabels renders GET /w/{ws}/labels.
-func (r *Renderer) renderLabels(w http.ResponseWriter, status int, data labelsPage, lang string) {
+func (r *renderer) renderLabels(w http.ResponseWriter, status int, data labelsPage, lang string) {
 	r.executeLang(w, "labels", lang, status, data)
 }
 
 // renderLabelForm renders the label edit form.
-func (r *Renderer) renderLabelForm(w http.ResponseWriter, status int, data labelFormPage, lang string) {
+func (r *renderer) renderLabelForm(w http.ResponseWriter, status int, data labelFormPage, lang string) {
 	r.executeLang(w, "label_form", lang, status, data)
 }
 
 // renderWorkspaceDelete renders the workspace delete confirmation page.
-func (r *Renderer) renderWorkspaceDelete(w http.ResponseWriter, status int, data workspaceDeletePage, lang string) {
+func (r *renderer) renderWorkspaceDelete(w http.ResponseWriter, status int, data workspaceDeletePage, lang string) {
 	r.executeLang(w, "workspace_delete", lang, status, data)
 }
 
 // renderCommentEdit renders the shared comment edit page (issue
 // comments, threads and replies all use it).
-func (r *Renderer) renderCommentEdit(w http.ResponseWriter, status int, data commentEditPage, lang string) {
+func (r *renderer) renderCommentEdit(w http.ResponseWriter, status int, data commentEditPage, lang string) {
 	r.executeLang(w, "comment_edit", lang, status, data)
 }
 
 // renderCommentDelete renders the shared comment delete confirmation.
-func (r *Renderer) renderCommentDelete(w http.ResponseWriter, status int, data commentDeletePage, lang string) {
+func (r *renderer) renderCommentDelete(w http.ResponseWriter, status int, data commentDeletePage, lang string) {
 	r.executeLang(w, "comment_delete", lang, status, data)
 }
 
+//declscope:private
 type errorPageData struct {
 	Title     string
 	Code      int
@@ -238,11 +277,11 @@ type errorPageData struct {
 // renderError renders the error page with an anonymous header; callers
 // holding the request should use renderErrorFor so a logged-in user keeps
 // their logged-in header on error pages too.
-func (r *Renderer) renderError(w http.ResponseWriter, status int, heading, message string) {
+func (r *renderer) renderError(w http.ResponseWriter, status int, heading, message string) {
 	r.renderErrorFor(w, status, heading, message, nil, supportedLangs[0])
 }
 
-func (r *Renderer) renderErrorFor(w http.ResponseWriter, status int, heading, message string, user *store.User, lang string) {
+func (r *renderer) renderErrorFor(w http.ResponseWriter, status int, heading, message string, user *store.User, lang string) {
 	r.executeLang(w, "error", lang, status, errorPageData{
 		Title:   fmt.Sprintf("%d %s", status, heading),
 		Code:    status,
@@ -250,4 +289,21 @@ func (r *Renderer) renderErrorFor(w http.ResponseWriter, status int, heading, me
 		Message: message,
 		User:    user,
 	})
+}
+
+// excerpt bounds the delete-confirm preview to one short line — the
+// body itself stays in the store, the page only needs enough of it to
+// recognize the post.
+func excerpt(s string) string {
+	const max = 160
+	r := []rune(strings.Join(strings.Fields(s), " "))
+	if len(r) <= max {
+		return string(r)
+	}
+	return string(r[:max]) + "…"
+}
+
+// isChecked reports whether id is among the selected label IDs.
+func isChecked(id int64, ids []int64) bool {
+	return slices.Contains(ids, id)
 }

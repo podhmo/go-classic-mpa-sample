@@ -13,7 +13,6 @@ import (
 
 	"github.com/podhmo/go-classic-mpa-sample/internal/events"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
-	legacyweb "github.com/podhmo/go-classic-mpa-sample/internal/web"
 )
 
 func discussionCategoryID(t *testing.T, st *store.Store, format string) int64 {
@@ -610,7 +609,7 @@ func TestDiscussionMarkdownAndDetailEventsUseLaravelRoutes(t *testing.T) {
 		t.Fatal(err)
 	}
 	hub := events.NewHub()
-	legacy := legacyweb.New(st)
+	legacy := newLegacyTestHandler(st, "", nil)
 	app, err := New(st, legacy, nil, hub)
 	if err != nil {
 		t.Fatal(err)

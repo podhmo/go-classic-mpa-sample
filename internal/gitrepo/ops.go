@@ -2,6 +2,9 @@
 // always compute against live refs — "git is the truth" for anything
 // code-derived — while closed/merged PRs read the SHAs recorded at close
 // time (the pinned ref keeps them reachable).
+//
+//declscope:core
+
 package gitrepo
 
 import (
@@ -39,54 +42,10 @@ type RefName struct {
 	Short string
 }
 
-// checkRevArg rejects refs that are empty or could be read as an option
-// by a git subcommand. Everything else is proven by the git call itself.
-func checkRevArg(ref string) error {
-	if ref == "" || strings.HasPrefix(ref, "-") {
-		return ErrBadRef
-	}
-	return nil
-}
-
-// ValidatePath enforces the review-comment path rule: a plain
-// repo-relative path that cannot be read as a flag or pathspec magic
-// (docs/sketch/ja/pull-requests.md §9). Callers additionally check the
-// path against the changed-files set.
-func ValidatePath(p string) error {
-	switch {
-	case p == "":
-		return ErrBadPath
-	case strings.HasPrefix(p, "/"), strings.HasPrefix(p, "-"), strings.HasPrefix(p, ":"):
-		return ErrBadPath
-	case strings.HasPrefix(p, "./"), strings.Contains(p, ".."), strings.Contains(p, "::"):
-		return ErrBadPath
-	}
-	return nil
-}
-
-// isHex reports whether s looks like an object id.
-func isHex(s string) bool {
-	if len(s) < 4 || len(s) > 64 {
-		return false
-	}
-	for _, c := range s {
-		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
-			return false
-		}
-	}
-	return true
-}
-
-// isCommitSHA reports whether s is a full object id, the only form whose
-// log/merge result is safe to cache: branch names can move, object ids cannot.
-func isCommitSHA(s string) bool {
-	return (len(s) == 40 || len(s) == 64) && isHex(s)
-}
-
 // RevParse resolves ref to a commit SHA. ErrBadRef when it does not
 // resolve (missing branch, never-pushed head).
 func (r *Repo) RevParse(ctx context.Context, ref string) (string, error) {
-	if err := checkRevArg(ref); err != nil {
+	if err := validateRevArg(ref); err != nil {
 		return "", err
 	}
 	res, err := r.run(ctx, nil, "rev-parse", "--verify", ref+"^{commit}")
@@ -106,7 +65,7 @@ func (r *Repo) RevParseMany(ctx context.Context, refs ...string) ([]string, erro
 	args := make([]string, 0, len(refs)+1)
 	args = append(args, "rev-parse")
 	for _, ref := range refs {
-		if err := checkRevArg(ref); err != nil {
+		if err := validateRevArg(ref); err != nil {
 			return nil, err
 		}
 		args = append(args, ref+"^{commit}")
@@ -120,7 +79,7 @@ func (r *Repo) RevParseMany(ctx context.Context, refs ...string) ([]string, erro
 		return nil, ErrBadRef
 	}
 	for _, line := range lines {
-		if !isHex(line) {
+		if !isHexObjectID(line) {
 			return nil, ErrBadRef
 		}
 	}
@@ -142,7 +101,7 @@ func (r *Repo) RevParsePair(ctx context.Context, base, head string) (baseSHA, he
 // comparison (duplicate check, checked-out detection, merge gating) runs
 // on this form. ErrBadRef when nothing resolves.
 func (r *Repo) NormalizeRef(ctx context.Context, ref string) (string, error) {
-	if err := checkRevArg(ref); err != nil {
+	if err := validateRevArg(ref); err != nil {
 		return "", err
 	}
 	// --symbolic-full-name resolves and rewrites a ref spelling in one
@@ -187,17 +146,17 @@ func (r *Repo) CurrentBranch(ctx context.Context) (string, error) {
 }
 
 // MergeBase returns the merge-base commit of base and head — the point a
-// three-dot diff starts from. ErrUnrelated when the histories do not meet.
+// three-dot diff starts from. errUnrelated when the histories do not meet.
 func (r *Repo) MergeBase(ctx context.Context, base, head string) (string, error) {
-	if err := checkRevArg(base); err != nil {
+	if err := validateRevArg(base); err != nil {
 		return "", err
 	}
-	if err := checkRevArg(head); err != nil {
+	if err := validateRevArg(head); err != nil {
 		return "", err
 	}
 	res, err := r.run(ctx, nil, "merge-base", base, head)
 	if err != nil {
-		return "", ErrUnrelated
+		return "", errUnrelated
 	}
 	return strings.TrimSpace(res.stdout), nil
 }
@@ -205,7 +164,7 @@ func (r *Repo) MergeBase(ctx context.Context, base, head string) (string, error)
 // IsAncestor reports whether anc is an ancestor of desc — the cheap
 // approximation behind the "outdated" review-comment badge.
 func (r *Repo) IsAncestor(ctx context.Context, anc, desc string) (bool, error) {
-	if err := checkRevArg(anc); err != nil {
+	if err := validateRevArg(anc); err != nil {
 		return false, err
 	}
 	_, err := r.run(ctx, nil, "merge-base", "--is-ancestor", anc, desc)
@@ -225,15 +184,15 @@ func (r *Repo) IsAncestor(ctx context.Context, anc, desc string) (bool, error) {
 // history can later be deepened, and ref spellings are deliberately not used
 // as cache keys because refs can move.
 func (r *Repo) Log(ctx context.Context, base, head string) ([]Commit, error) {
-	if err := checkRevArg(base); err != nil {
+	if err := validateRevArg(base); err != nil {
 		return nil, err
 	}
-	if err := checkRevArg(head); err != nil {
+	if err := validateRevArg(head); err != nil {
 		return nil, err
 	}
-	key, cacheable := pullPairCacheKey{}, false
+	key, cacheable := newPullPairCacheKey("", ""), false
 	if !r.Shallow && isCommitSHA(base) && isCommitSHA(head) {
-		key = pullPairCacheKey{baseSHA: base, headSHA: head}
+		key = newPullPairCacheKey(base, head)
 		cacheable = true
 		if commits, ok := r.pairCache.cachedCommits(key); ok {
 			return commits, nil
@@ -341,7 +300,7 @@ type MergeCheck struct {
 // CheckMerge resolves base/head in one git invocation, finds the merge-base,
 // and asks merge-tree --write-tree whether a merge would be clean. Old gits
 // and shallow clones report MergeUnknown. ErrBadRef when either side is gone;
-// ErrUnrelated when no merge base exists.
+// errUnrelated when no merge base exists.
 func (r *Repo) CheckMerge(ctx context.Context, base, head string) (*MergeCheck, error) {
 	baseSHA, headSHA, err := r.RevParsePair(ctx, base, head)
 	if err != nil {
@@ -359,7 +318,7 @@ func (r *Repo) CheckMergeResolved(ctx context.Context, baseSHA, headSHA string) 
 	if !isCommitSHA(baseSHA) || !isCommitSHA(headSHA) {
 		return nil, ErrBadRef
 	}
-	key := pullPairCacheKey{baseSHA: baseSHA, headSHA: headSHA}
+	key := newPullPairCacheKey(baseSHA, headSHA)
 	if cached, ok := r.pairCache.cachedMergeCheck(key); ok {
 		return cached, nil
 	}
@@ -394,7 +353,7 @@ func (r *Repo) CheckMergeResolved(ctx context.Context, baseSHA, headSHA string) 
 
 // ShowFile returns the blob content of path at sha (`git show sha:path`).
 func (r *Repo) ShowFile(ctx context.Context, sha, path string) (string, error) {
-	if err := checkRevArg(sha); err != nil {
+	if err := validateRevArg(sha); err != nil {
 		return "", err
 	}
 	if err := ValidatePath(path); err != nil {
@@ -452,7 +411,7 @@ func (r *Repo) readPin(ctx context.Context, id int64) (string, error) {
 // nothing should exist yet). Creation is conditional so a close/merge pin
 // that won the race is never overwritten by the older create-time head.
 func (r *Repo) PinHead(ctx context.Context, id int64, sha string) error {
-	if err := checkRevArg(sha); err != nil {
+	if err := validateRevArg(sha); err != nil {
 		return err
 	}
 	// An empty old value asks update-ref to create the ref only when it is
@@ -473,7 +432,7 @@ func (r *Repo) PinHead(ctx context.Context, id int64, sha string) error {
 // lose. A missing pin is created; if a repair creates it first, the
 // close/merge update retries as CAS and still wins the final transition.
 func (r *Repo) UpdatePin(ctx context.Context, id int64, sha string) error {
-	if err := checkRevArg(sha); err != nil {
+	if err := validateRevArg(sha); err != nil {
 		return err
 	}
 	old, err := r.readPin(ctx, id)
@@ -490,6 +449,7 @@ func (r *Repo) UpdatePin(ctx context.Context, id int64, sha string) error {
 // to a repair that starts after the initial existence check; that pin is
 // only provisional, so close/merge retries as a compare-and-swap against
 // the value that appeared instead of leaving the provisional pin behind.
+// The concurrency seam is exercised directly by the white-box pin race test.
 func (r *Repo) createPinThenCAS(ctx context.Context, id int64, sha string) error {
 	err := r.PinHead(ctx, id, sha)
 	if err == nil {
@@ -555,7 +515,7 @@ func (r *Repo) PinNeedsRepair(ctx context.Context, id int64, expectedSHA string)
 // this makes the write compare-and-swap against a close/merge pin that
 // may have been written after the repair target was resolved.
 func (r *Repo) RepairPin(ctx context.Context, id int64, sha, oldSHA string) error {
-	if err := checkRevArg(sha); err != nil {
+	if err := validateRevArg(sha); err != nil {
 		return err
 	}
 	if oldSHA == "" {

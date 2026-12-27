@@ -92,7 +92,7 @@
 
 {{define "issue_meta"}}
 <p class="issue-meta" id="issue-meta" data-swap>
-  {{MetaOpenedBy (authorName .Author)}} <time datetime="{{.CreatedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{fmtTime .CreatedAt}}</time>
+  {{MetaOpenedByHTML (authorHTML .Author)}} <time datetime="{{.CreatedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{fmtTime .CreatedAt}}</time>
   · {{MetaLastUpdated}} <time datetime="{{.UpdatedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{fmtTime .UpdatedAt}}</time>
 </p>
 {{end}}
@@ -110,7 +110,7 @@
 {{define "issue_comment"}}
 <li class="card comment{{if .C.Hidden}} comment-hidden{{end}}" id="comment-{{.C.ID}}">
   <header class="comment-meta">
-    <span class="comment-author">{{Commented (authorName .C.Author)}}</span>
+    <span class="comment-author">{{CommentedHTML (authorHTML .C.Author)}}</span>
     <a class="comment-permalink" href="#comment-{{.C.ID}}"><time datetime="{{.C.CreatedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{fmtTime .C.CreatedAt}}</time> <span class="visually-hidden">{{PermalinkPost (noun "comment") .C.ID}}</span></a>
     {{if .C.Edited}}· <span class="comment-edited">{{Edited}}</span>{{end}}
     <span class="copy-wrap">

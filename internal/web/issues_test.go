@@ -1,3 +1,5 @@
+//declscope:namespace issue
+
 package web
 
 import (

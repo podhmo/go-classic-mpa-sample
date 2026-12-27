@@ -3,6 +3,9 @@
 // paths never carry a slug. Local mode resolves the git repo itself
 // (--repo / ZATUDAN_REPO / auto-detect from --db); remote mode drives
 // /api/v1/pulls* — a --repo flag there is meaningless and warned about.
+//
+//declscope:namespace pull
+
 package cli
 
 import (
@@ -18,36 +21,44 @@ import (
 
 	"github.com/podhmo/go-classic-mpa-sample/internal/api"
 
-	"github.com/podhmo/go-classic-mpa-sample/internal/client"
 	"github.com/podhmo/go-classic-mpa-sample/internal/export"
 	"github.com/podhmo/go-classic-mpa-sample/internal/gitrepo"
 	"github.com/podhmo/go-classic-mpa-sample/internal/store"
 )
 
-const prUsage = `zatu pr — pull requests (git-backed)
+const prUsage = `usage: zatu pr <action> [flags]
 
-  list     --state open|closed|merged|all [--search Q] [--sort newest|oldest]
-           [--limit N] [--page N] [--json F,...] [--template T]
-  view     N [--markdown] [--json F,...] [--template T] [-w]
-  diff     N                       unified diff (merge-base..head)
-  create   --base B [--head H] --title T [--body B|--body-file F]
-  edit     N [--title T] [--body B|--body-file F]
-  close    N / reopen N / delete N
-  merge    N --method merge|squash|rebase [-m MSG]
-  repair-pin N                 recreate a missing/stale protective pin
-  comment create|edit|delete|hide|unhide N ...
+Pull requests connect git refs with review discussion. They are workspace-
+independent: every agent sees the same PR list even when issues/discussions
+are scoped to a workspace.
 
-Local mode needs a git repository: --repo PATH, ZATUDAN_REPO, or
-auto-detect upward from --db. Remote mode uses /api/v1/pulls* and
-ignores --repo.
+actions:
+  list       find PRs (--state, --search, --sort, --limit, --page)
+  view       read one PR: N [--markdown] [--json F,...] [-w]
+  diff       print the unified diff: N
+  create     open a PR: --base B [--head H] --title T [--body B|--body-file F]
+  edit       correct canonical text: N [--title T] [--body B|--body-file F]
+  close      close without merging: N
+  reopen     reopen a closed PR: N
+  merge      merge a PR: N --method merge|squash|rebase [-m MSG]
+  repair-pin recreate a missing/stale protective pin: N
+  delete     delete a PR row: N
+  comment    review comments: create|edit|delete|hide|unhide
+
+Local mode needs a git repository: --repo PATH, ZATUDAN_REPO, or auto-detect
+upward from --db. With the shared default DB this usually means passing
+--repo explicitly. Remote mode uses /api/v1/pulls* and ignores --repo.
+
+"zatu pr <action> --help" shows one action's flags.
 `
 
+//declscope:shared
 func prCmd(ctx context.Context, o Options, args []string) error {
 	if len(args) == 0 {
 		return usageError{msg: "usage: zatu pr list|view|diff|create|edit|close|reopen|merge|repair-pin|delete|comment"}
 	}
 	if isHelpArg(args[0]) {
-		fmt.Fprint(o.Stdout, prUsage)
+		fmt.Fprint(o.stdout, prUsage)
 		return nil
 	}
 	switch args[0] {
@@ -83,23 +94,23 @@ func (o Options) addPRFlags(fs *flag.FlagSet) (*backendFlags, *string) {
 
 // prEnv opens the backend and, in local mode, resolves the git repo.
 // Remote mode needs no repo and ignores --repo with a warning.
-func (o Options) prEnv(ctx context.Context, bf *backendFlags, repoFlag string) (Backend, io.Closer, *gitrepo.Repo, *client.Client, error) {
-	b, closer, err := o.backend(ctx, bf)
+func (o Options) prEnv(ctx context.Context, bf *backendFlags, repoFlag string) (pullRequestBackend, io.Closer, *gitrepo.Repo, pullRequestRemote, error) {
+	bs, closer, err := o.backend(ctx, bf)
 	if err != nil {
 		return nil, nil, nil, nil, err
 	}
 	if bf.server != "" {
 		if repoFlag != "" {
-			fmt.Fprintln(o.Stderr, "warning: --repo is ignored in remote mode")
+			fmt.Fprintln(o.stderr, "warning: --repo is ignored in remote mode")
 		}
-		rc, ok := b.(*client.Client)
-		if !ok {
+		rc := bs.remote
+		if rc == nil {
 			closeQuietly(closer)
 			return nil, nil, nil, nil, errors.New("cli: remote pr commands need the HTTP client backend")
 		}
-		return b, closer, nil, rc, nil
+		return bs.pullRequests, closer, nil, rc, nil
 	}
-	repo, err := o.ResolveRepo(ctx, bf.dbPath(), repoFlag)
+	repo, err := o.resolveRepo(ctx, bf.dbPath(), repoFlag)
 	if err != nil {
 		closeQuietly(closer)
 		return nil, nil, nil, nil, err
@@ -108,11 +119,13 @@ func (o Options) prEnv(ctx context.Context, bf *backendFlags, repoFlag string) (
 		closeQuietly(closer)
 		return nil, nil, nil, nil, errors.New("cli: not a git repository — pass --repo or run where a repo resolves from --db")
 	}
-	return b, closer, repo, nil, nil
+	return bs.pullRequests, closer, repo, nil, nil
 }
 
 // prViewBundle is the assembled detail for view/markdown — the store row
 // plus live git data (local) or the API bundle (remote).
+//
+//declscope:ignore overexported // encoding/json and text/template read these fields by reflection
 type prViewBundle struct {
 	PR        *store.PullRequest
 	Comments  []*store.PRComment
@@ -121,7 +134,7 @@ type prViewBundle struct {
 	Conflicts []string
 }
 
-func (o Options) prViewData(ctx context.Context, b Backend, repo *gitrepo.Repo, rc *client.Client, id int64) (*prViewBundle, error) {
+func (o Options) prViewData(ctx context.Context, b pullRequestBackend, repo *gitrepo.Repo, rc pullRequestRemote, id int64) (*prViewBundle, error) {
 	out := &prViewBundle{}
 	if rc != nil {
 		v, err := rc.PullView(ctx, id)
@@ -225,13 +238,13 @@ func prList(ctx context.Context, o Options, args []string) error {
 		return err
 	}
 	if *jsonFields != "" {
-		return writeJSONFields(o.Stdout, prViews(pulls), *jsonFields)
+		return writeJSONFields(o.stdout, prViews(pulls), *jsonFields)
 	}
 	if *tmpl != "" {
-		return writeTemplate(o.Stdout, prViews(pulls), *tmpl)
+		return writeTemplate(o.stdout, prViews(pulls), *tmpl)
 	}
 	for _, p := range pulls {
-		fmt.Fprintf(o.Stdout, "%d\t%s\t%s\t%s\n", p.ID, o.statusText(p.Status), p.Title, fmtTimeShort(p.UpdatedAt))
+		fmt.Fprintf(o.stdout, "%d\t%s\t%s\t%s\n", p.ID, o.statusText(p.Status), p.Title, fmtTimeShort(p.UpdatedAt))
 	}
 	return nil
 }
@@ -278,7 +291,7 @@ func prView(ctx context.Context, o Options, args []string) error {
 		if err != nil {
 			return err
 		}
-		fmt.Fprint(o.Stdout, doc)
+		fmt.Fprint(o.stdout, doc)
 		return nil
 	}
 	v, err := o.prViewData(ctx, b, repo, rc, id)
@@ -286,15 +299,15 @@ func prView(ctx context.Context, o Options, args []string) error {
 		return err
 	}
 	if *markdown {
-		fmt.Fprint(o.Stdout, export.PullRequestMarkdown(export.PRMarkdownData{
+		fmt.Fprint(o.stdout, export.PullRequestMarkdown(export.PRMarkdownData{
 			PR: v.PR, Commits: v.Commits, Comments: v.Comments}))
 		return nil
 	}
 	out := func(x any) error {
 		if *tmpl != "" {
-			return writeTemplate(o.Stdout, x, *tmpl)
+			return writeTemplate(o.stdout, x, *tmpl)
 		}
-		return writeJSONFields(o.Stdout, x, *jsonFields)
+		return writeJSONFields(o.stdout, x, *jsonFields)
 	}
 	if *jsonFields != "" || *tmpl != "" {
 		m, err := jsonObject(prViewJSON(v.PR))
@@ -315,40 +328,40 @@ func prView(ctx context.Context, o Options, args []string) error {
 		}
 		return out(m)
 	}
-	fmt.Fprintf(o.Stdout, "title:\t%s\n", v.PR.Title)
-	fmt.Fprintf(o.Stdout, "status:\t%s\n", o.statusText(v.PR.Status))
-	fmt.Fprintf(o.Stdout, "base:\t%s\n", v.PR.BaseRef)
-	fmt.Fprintf(o.Stdout, "head:\t%s\n", v.PR.HeadRef)
-	fmt.Fprintf(o.Stdout, "author:\t%s\n", authorName(v.PR.Author))
+	fmt.Fprintf(o.stdout, "title:\t%s\n", v.PR.Title)
+	fmt.Fprintf(o.stdout, "status:\t%s\n", o.statusText(v.PR.Status))
+	fmt.Fprintf(o.stdout, "base:\t%s\n", v.PR.BaseRef)
+	fmt.Fprintf(o.stdout, "head:\t%s\n", v.PR.HeadRef)
+	fmt.Fprintf(o.stdout, "author:\t%s\n", authorName(v.PR.Author))
 	if v.Mergeable != "" {
-		fmt.Fprintf(o.Stdout, "mergeable:\t%s\n", v.Mergeable)
+		fmt.Fprintf(o.stdout, "mergeable:\t%s\n", v.Mergeable)
 		for _, f := range v.Conflicts {
-			fmt.Fprintf(o.Stdout, "  conflict: %s\n", f)
+			fmt.Fprintf(o.stdout, "  conflict: %s\n", f)
 		}
 	}
 	if v.PR.Status == store.PRStatusMerged {
-		fmt.Fprintf(o.Stdout, "merged:\t%s (%s)\n", v.PR.MergeSHA, v.PR.MergeMethod)
+		fmt.Fprintf(o.stdout, "merged:\t%s (%s)\n", v.PR.MergeSHA, v.PR.MergeMethod)
 	}
-	fmt.Fprintf(o.Stdout, "updated:\t%s\n", fmtTimeShort(v.PR.UpdatedAt))
-	fmt.Fprintf(o.Stdout, "--\n%s\n", v.PR.Body)
+	fmt.Fprintf(o.stdout, "updated:\t%s\n", fmtTimeShort(v.PR.UpdatedAt))
+	fmt.Fprintf(o.stdout, "--\n%s\n", v.PR.Body)
 	if len(v.Commits) > 0 {
-		fmt.Fprintln(o.Stdout, "\ncommits:")
+		fmt.Fprintln(o.stdout, "\ncommits:")
 		for _, c := range v.Commits {
 			sha := c.SHA
 			if len(sha) > 8 {
 				sha = sha[:8]
 			}
-			fmt.Fprintf(o.Stdout, "  %s %s — %s\n", sha, c.Subject, c.Author)
+			fmt.Fprintf(o.stdout, "  %s %s — %s\n", sha, c.Subject, c.Author)
 		}
 	}
 	if len(v.Comments) > 0 {
-		fmt.Fprintln(o.Stdout, "\ncomments:")
+		fmt.Fprintln(o.stdout, "\ncomments:")
 		for _, c := range v.Comments {
 			anchor := ""
 			if c.Anchored() {
 				anchor = fmt.Sprintf(" on %s:L%d (%s)", c.Path, c.Line, c.Side)
 			}
-			fmt.Fprintf(o.Stdout, "  #%d %s (%s)%s%s\n    %s\n",
+			fmt.Fprintf(o.stdout, "  #%d %s (%s)%s%s\n    %s\n",
 				c.ID, authorName(c.Author), fmtTimeShort(c.CreatedAt), moderationMarks(c.Moderation), anchor,
 				strings.ReplaceAll(c.Body, "\n", "\n    "))
 		}
@@ -382,9 +395,9 @@ func prDiff(ctx context.Context, o Options, args []string) error {
 			return err
 		}
 		if truncated {
-			fmt.Fprintln(o.Stderr, "warning: diff was truncated by the server; output is incomplete")
+			fmt.Fprintln(o.stderr, "warning: diff was truncated by the server; output is incomplete")
 		}
-		fmt.Fprint(o.Stdout, diff)
+		fmt.Fprint(o.stdout, diff)
 		return nil
 	}
 	pr, err := b.GetPullRequest(ctx, id)
@@ -409,7 +422,7 @@ func prDiff(ctx context.Context, o Options, args []string) error {
 	if err != nil {
 		return err
 	}
-	fmt.Fprint(o.Stdout, diff)
+	fmt.Fprint(o.stdout, diff)
 	return nil
 }
 
@@ -483,9 +496,9 @@ func prCreate(ctx context.Context, o Options, args []string) error {
 		if id == 0 || !errors.Is(err, store.ErrPinFailed) {
 			return err
 		}
-		fmt.Fprintf(o.Stderr, "warning: pull request #%d created but pinning its head failed: %v\n", id, err)
+		fmt.Fprintf(o.stderr, "warning: pull request #%d created but pinning its head failed: %v\n", id, err)
 	}
-	fmt.Fprintf(o.Stdout, "pull request #%d created\n", id)
+	fmt.Fprintf(o.stdout, "pull request #%d created\n", id)
 	return nil
 }
 
@@ -535,7 +548,7 @@ func prEdit(ctx context.Context, o Options, args []string) error {
 	if err := b.UpdatePullRequest(ctx, id, in); err != nil {
 		return err
 	}
-	fmt.Fprintf(o.Stdout, "pull request #%d updated\n", id)
+	fmt.Fprintf(o.stdout, "pull request #%d updated\n", id)
 	return nil
 }
 
@@ -595,7 +608,7 @@ func prStateChange(ctx context.Context, o Options, action string, args []string)
 	if action == "reopen" {
 		verb = "reopened"
 	}
-	fmt.Fprintf(o.Stdout, "pull request #%d %s\n", id, verb)
+	fmt.Fprintf(o.stdout, "pull request #%d %s\n", id, verb)
 	return nil
 }
 
@@ -629,7 +642,7 @@ func prMerge(ctx context.Context, o Options, args []string) error {
 		if err != nil {
 			return err
 		}
-		fmt.Fprintf(o.Stdout, "pull request #%d merged as %s (%s)\n", pr.ID, pr.MergeSHA, pr.MergeMethod)
+		fmt.Fprintf(o.stdout, "pull request #%d merged as %s (%s)\n", pr.ID, pr.MergeSHA, pr.MergeMethod)
 		return nil
 	}
 	pr, err := b.GetPullRequest(ctx, id)
@@ -660,7 +673,7 @@ func prMerge(ctx context.Context, o Options, args []string) error {
 		releaseCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		if err := reserver.ReleaseMerge(releaseCtx, id, token); err != nil {
-			fmt.Fprintf(o.Stderr, "warning: failed to release merge reservation for pull request #%d: %v\n", id, err)
+			fmt.Fprintf(o.stderr, "warning: failed to release merge reservation for pull request #%d: %v\n", id, err)
 		}
 	}()
 	mergeCtx, stopMerge := context.WithTimeout(ctx, store.MergeGitTimeout)
@@ -670,7 +683,7 @@ func prMerge(ctx context.Context, o Options, args []string) error {
 		return err
 	}
 	if err := repo.UpdatePin(ctx, id, res.HeadSHA); err != nil {
-		fmt.Fprintf(o.Stderr, "warning: merged but failed to pin head %s for pull request #%d: %v\n", res.HeadSHA, id, err)
+		fmt.Fprintf(o.stderr, "warning: merged but failed to pin head %s for pull request #%d: %v\n", res.HeadSHA, id, err)
 	}
 	if err := reserver.MarkMergedWithReservation(ctx, id, store.PRMergeInfo{
 		MergeSHA:     res.MergeSHA,
@@ -680,7 +693,7 @@ func prMerge(ctx context.Context, o Options, args []string) error {
 	}, token); err != nil {
 		return err
 	}
-	fmt.Fprintf(o.Stdout, "pull request #%d merged as %s (%s)\n", id, res.MergeSHA, res.Method)
+	fmt.Fprintf(o.stdout, "pull request #%d merged as %s (%s)\n", id, res.MergeSHA, res.Method)
 	return nil
 }
 
@@ -708,7 +721,7 @@ func prRepairPin(ctx context.Context, o Options, args []string) error {
 		if _, err := rc.RepairPullRequestPin(ctx, id); err != nil {
 			return err
 		}
-		fmt.Fprintf(o.Stdout, "pull request #%d pin repaired\n", id)
+		fmt.Fprintf(o.stdout, "pull request #%d pin repaired\n", id)
 		return nil
 	}
 	pr, err := b.GetPullRequest(ctx, id)
@@ -724,7 +737,7 @@ func prRepairPin(ctx context.Context, o Options, args []string) error {
 		return err
 	}
 	if !needs {
-		fmt.Fprintf(o.Stdout, "pull request #%d pin is already healthy\n", id)
+		fmt.Fprintf(o.stdout, "pull request #%d pin is already healthy\n", id)
 		return nil
 	}
 	target := expected
@@ -740,14 +753,14 @@ func prRepairPin(ctx context.Context, o Options, args []string) error {
 	if err := repo.RepairPin(ctx, id, target, current); err != nil {
 		return err
 	}
-	fmt.Fprintf(o.Stdout, "pull request #%d pin repaired\n", id)
+	fmt.Fprintf(o.stdout, "pull request #%d pin repaired\n", id)
 	return nil
 }
 
 // zatu pr comment create|edit|delete|hide|unhide
 func openInBrowser(o Options, url string) error {
-	fmt.Fprintln(o.Stdout, "Opening "+url)
-	return o.OpenBrowser(url)
+	fmt.Fprintln(o.stdout, "Opening "+url)
+	return o.openBrowser(url)
 }
 
 func prCommentCmd(ctx context.Context, o Options, args []string) error {
@@ -755,13 +768,19 @@ func prCommentCmd(ctx context.Context, o Options, args []string) error {
 		return usageError{msg: "usage: zatu pr comment create|edit|delete|hide|unhide"}
 	}
 	if isHelpArg(args[0]) {
-		fmt.Fprint(o.Stdout, `zatu pr comment — comments and review comments on a pull request
+		fmt.Fprint(o.stdout, `usage: zatu pr comment <action> [flags]
 
-  create  N --body B|--body-file F [--path P --line L [--side left]]
-  edit    N COMMENT_ID --body B|--body-file F
-  delete  N COMMENT_ID
-  hide    N COMMENT_ID --reason spam|abuse|off-topic|outdated|duplicate|resolved|low-quality
-  unhide  N COMMENT_ID
+Pull request comments are the shared review log. Add --path and --line when
+the comment belongs to a specific diff line; omit them for general discussion.
+
+actions:
+  create  add a general or line comment: N --body B|--body-file F [--path P --line L [--side left]]
+  edit    correct one comment: N COMMENT_ID --body B|--body-file F
+  delete  delete one comment: N COMMENT_ID
+  hide    hide one comment: N COMMENT_ID --reason R
+  unhide  restore one comment: N COMMENT_ID
+
+"zatu pr comment <action> --help" shows one action's flags.
 `)
 		return nil
 	}
@@ -823,7 +842,7 @@ func prCommentCreate(ctx context.Context, o Options, args []string) error {
 		if err != nil {
 			return err
 		}
-		fmt.Fprintf(o.Stdout, "comment #%d created\n", cid)
+		fmt.Fprintf(o.stdout, "comment #%d created\n", cid)
 		return nil
 	}
 	pr, err := b.GetPullRequest(ctx, id)
@@ -857,7 +876,7 @@ func prCommentCreate(ctx context.Context, o Options, args []string) error {
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(o.Stdout, "comment #%d created\n", cid)
+	fmt.Fprintf(o.stdout, "comment #%d created\n", cid)
 	return nil
 }
 
@@ -893,7 +912,7 @@ func prCommentEdit(ctx context.Context, o Options, args []string) error {
 	if err := b.UpdatePRComment(ctx, prID, cid, text); err != nil {
 		return err
 	}
-	fmt.Fprintf(o.Stdout, "comment #%d updated\n", cid)
+	fmt.Fprintf(o.stdout, "comment #%d updated\n", cid)
 	return nil
 }
 
@@ -919,7 +938,7 @@ func prCommentDelete(ctx context.Context, o Options, args []string) error {
 	if err := b.DeletePRComment(ctx, prID, cid); err != nil {
 		return err
 	}
-	fmt.Fprintf(o.Stdout, "comment #%d deleted\n", cid)
+	fmt.Fprintf(o.stdout, "comment #%d deleted\n", cid)
 	return nil
 }
 
@@ -954,7 +973,7 @@ func prCommentHide(ctx context.Context, o Options, action string, args []string)
 	if err := b.SetPRCommentHidden(ctx, prID, cid, *reason); err != nil {
 		return err
 	}
-	fmt.Fprintf(o.Stdout, "comment #%d %sd\n", cid, action)
+	fmt.Fprintf(o.stdout, "comment #%d %sd\n", cid, action)
 	return nil
 }
 
@@ -981,24 +1000,20 @@ func prViewJSON(p *store.PullRequest) api.PullRequest {
 }
 
 func prViews(ps []*store.PullRequest) []api.PullRequest {
-	out := make([]api.PullRequest, 0, len(ps))
-	for _, p := range ps {
-		out = append(out, prViewJSON(p))
+	return mapViews(ps, prViewJSON)
+}
+
+func prCommentView(c *store.PRComment) api.PRComment {
+	return api.PRComment{
+		ID: c.ID, Version: c.Version, Body: c.Body,
+		Path: c.Path, Line: c.Line, Side: c.Side,
+		AnchorSHA: c.AnchorSHA, DiffSnippet: c.DiffSnippet,
+		Author:     userView(c.Author),
+		CreatedAt:  c.CreatedAt.UTC().Format("2006-01-02T15:04:05Z07:00"),
+		Moderation: moderationView(c.Moderation),
 	}
-	return out
 }
 
 func prCommentViews(cs []*store.PRComment) []api.PRComment {
-	out := make([]api.PRComment, 0, len(cs))
-	for _, c := range cs {
-		out = append(out, api.PRComment{
-			ID: c.ID, Version: c.Version, Body: c.Body,
-			Path: c.Path, Line: c.Line, Side: c.Side,
-			AnchorSHA: c.AnchorSHA, DiffSnippet: c.DiffSnippet,
-			Author:     userView(c.Author),
-			CreatedAt:  c.CreatedAt.UTC().Format("2006-01-02T15:04:05Z07:00"),
-			Moderation: moderationView(c.Moderation),
-		})
-	}
-	return out
+	return mapViews(cs, prCommentView)
 }

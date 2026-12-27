@@ -11,6 +11,8 @@ import (
 
 // zatu completion bash|zsh|fish — print the completion script for the
 // shell; the user pipes it to their shell config.
+//
+//declscope:shared
 func completionCmd(ctx context.Context, o Options, args []string) error {
 	_ = ctx // completions are static; nothing to fetch
 	fs := flag.NewFlagSet("completion", flag.ContinueOnError)
@@ -23,11 +25,11 @@ func completionCmd(ctx context.Context, o Options, args []string) error {
 	}
 	switch rest[0] {
 	case "bash":
-		fmt.Fprint(o.Stdout, completionBash)
+		fmt.Fprint(o.stdout, completionBash)
 	case "zsh":
-		fmt.Fprint(o.Stdout, completionZsh)
+		fmt.Fprint(o.stdout, completionZsh)
 	case "fish":
-		fmt.Fprint(o.Stdout, completionFish)
+		fmt.Fprint(o.stdout, completionFish)
 	default:
 		return usageError{msg: fmt.Sprintf("unknown shell %q (bash|zsh|fish)", rest[0])}
 	}
@@ -49,7 +51,7 @@ _issues_completions() {
 	# Flag words complete anywhere; values of flags that take one are left
 	# to the shell's file completion.
 	if [[ "$cur" == -* ]]; then
-		COMPREPLY=( $(compgen -W "--db --server --token --repo --json --template --state --search --sort --limit --page --label --category --answered --title --body --body-file --comments --thread --comment --reason --unmark --user --method --field --raw-field --web" -- "$cur") )
+		COMPREPLY=( $(compgen -W "--db --server --token --as --repo --json --template --state --search --sort --limit --page --label --category --answered --title --body --body-file --comments --thread --comment --reason --unmark --user --method --field --raw-field --web" -- "$cur") )
 		return 0
 	fi
 

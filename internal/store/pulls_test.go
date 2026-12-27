@@ -1,3 +1,5 @@
+//declscope:namespace pull
+
 package store
 
 import (
@@ -7,13 +9,6 @@ import (
 	"testing"
 	"time"
 )
-
-func prInput() PRInput {
-	return PRInput{
-		BaseRef: "refs/heads/main", HeadRef: "refs/heads/feat",
-		BaseSHA: "aaa", HeadSHA: "bbb", Title: "test pr", Body: "body",
-	}
-}
 
 func TestPullRequestCRUD(t *testing.T) {
 	ctx := context.Background()

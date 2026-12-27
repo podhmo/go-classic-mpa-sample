@@ -1,4 +1,7 @@
 // Label endpoints → store domain types.
+//
+//declscope:namespace label
+
 package client
 
 import (
@@ -51,12 +54,4 @@ func (c *Client) ArchiveLabel(ctx context.Context, id int64, archived bool) erro
 		return fmt.Errorf("client: unarchiving is not supported; create the label again instead")
 	}
 	return c.doWorkspaceRecordEndpoint(ctx, "DELETE", c.wsPath("labels/")+fmt.Sprint(id), nil, nil)
-}
-
-func labelFromDTO(l api.Label) store.Label {
-	out := store.Label{ID: l.ID, Version: l.Version, Name: l.Name, Color: l.Color, Kind: l.Kind, Archived: l.Archived}
-	if l.WorkspaceID != nil {
-		out.WorkspaceID = *l.WorkspaceID
-	}
-	return out
 }

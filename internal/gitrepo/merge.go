@@ -60,10 +60,10 @@ func (r *Repo) Merge(ctx context.Context, base, head string, method MergeMethod,
 	if !method.Valid() {
 		return nil, fmt.Errorf("gitrepo: unknown merge method %q", method)
 	}
-	if err := checkRevArg(base); err != nil {
+	if err := validateRevArg(base); err != nil {
 		return nil, err
 	}
-	if err := checkRevArg(head); err != nil {
+	if err := validateRevArg(head); err != nil {
 		return nil, err
 	}
 
@@ -72,7 +72,7 @@ func (r *Repo) Merge(ctx context.Context, base, head string, method MergeMethod,
 		return nil, err
 	}
 	if !strings.HasPrefix(baseRef, "refs/heads/") {
-		return nil, fmt.Errorf("%w: merge target %q is not a local branch", ErrNotMergeable, base)
+		return nil, fmt.Errorf("%w: merge target %q is not a local branch", errNotMergeable, base)
 	}
 	res := &MergeResult{Method: method}
 	if res.MergeBaseSHA, err = r.MergeBase(ctx, base, head); err != nil {
@@ -90,7 +90,7 @@ func (r *Repo) Merge(ctx context.Context, base, head string, method MergeMethod,
 		return nil, err
 	}
 	if empty == 0 {
-		return nil, fmt.Errorf("%w: %s is already merged into %s", ErrNotMergeable, head, base)
+		return nil, fmt.Errorf("%w: %s is already merged into %s", errNotMergeable, head, base)
 	}
 
 	// Pre-flight the conflict before touching anything (git >= 2.38; on
@@ -137,23 +137,6 @@ func (r *Repo) checkConflict(ctx context.Context, baseSHA, headSHA string) error
 		return err
 	}
 	return &ConflictError{Files: files}
-}
-
-// parseMergeTreeNames reads the NUL-separated output of merge-tree
-// --name-only -z: first field is the result tree's OID, the rest are
-// conflicted paths (unquoted thanks to -z). ok=false means the output
-// was not in that shape — a different failure wearing exit 1.
-func parseMergeTreeNames(stdout string) (files []string, ok bool) {
-	fields := strings.Split(stdout, "\x00")
-	if len(fields) == 0 || !isHex(fields[0]) {
-		return nil, false
-	}
-	for _, f := range fields[1:] {
-		if f != "" {
-			files = append(files, f)
-		}
-	}
-	return files, true
 }
 
 // revListCount counts commits in from..to.
@@ -240,7 +223,7 @@ func (r *Repo) mergeInWorktree(ctx context.Context, dir, baseRef string, res *Me
 // compare-and-swap update-ref.
 func (r *Repo) mergePlumbing(ctx context.Context, baseRef, baseSHA string, res *MergeResult, msg string) (string, error) {
 	if !r.HasMergeTree() {
-		return "", ErrUnsupported
+		return "", errUnsupported
 	}
 	env := r.identityEnv(ctx)
 
