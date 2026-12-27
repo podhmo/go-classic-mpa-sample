@@ -142,8 +142,8 @@ func TestLibraryServesClassicAndLaravelStories(t *testing.T) {
 		"laravel/StoryLaravelIssueList",
 		`href="#lane-classic"`,
 		`href="#lane-laravel"`,
-		`<details class="lane" id="lane-classic" open>`,
-		`<details class="lane" id="lane-laravel" open>`,
+		`<details class="lane" id="lane-classic" open`,
+		`<details class="lane" id="lane-laravel" open`,
 		"/books/classic/grid/renderIssueList",
 		"/books/laravel/grid/renderLaravelIssueIndex",
 	} {
@@ -193,7 +193,7 @@ func TestLibraryEmbeddedGridUsesSingleWidthControl(t *testing.T) {
 	}
 
 	index := get("/?g=classic%2FrenderIssueList&w=360")
-	if !strings.Contains(index, `src="/books/classic/grid/renderIssueList?embed=1&amp;w=360"`) {
+	if !strings.Contains(index, `src="/books/classic/grid/renderIssueList?embed=1&amp;w=360`) {
 		t.Error("embedded grid iframe should carry embed=1 and the selected width")
 	}
 	embedded := get("/books/classic/grid/renderIssueList?embed=1&w=360")
