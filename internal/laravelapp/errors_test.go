@@ -120,17 +120,17 @@ func TestPullErrorPagesKeepLegacyDomainCopy(t *testing.T) {
 	}
 	token := csrfToken(t, readBody(t, res))
 
-	res = pullPost(t, client, srv.URL+"/pulls", pullFormValues(token, map[string]string{
-		"base":  "main",
-		"head":  "main",
+	res = pullPostWithHeaders(t, client, srv.URL+"/pulls", pullFormValues(token, map[string]string{
+		"base":  "refs/heads/main",
+		"head":  "refs/heads/main",
 		"title": "same refs",
-	}))
+	}), map[string]string{"X-Partial": "1"})
 	body := readBody(t, res)
 	if res.StatusCode != http.StatusUnprocessableEntity {
 		t.Fatalf("same-ref status = %d, want 422", res.StatusCode)
 	}
-	if !strings.Contains(body, "Same ref") || !strings.Contains(body, "Base and head must be different refs.") {
-		t.Errorf("same-ref error body missing legacy copy:\n%s", body)
+	if !strings.Contains(body, `id="f-refs-error"`) || !strings.Contains(body, "Base and head must be different refs.") {
+		t.Errorf("same-ref partial body missing inline copy:\n%s", body)
 	}
 
 	res = pullPost(t, client, srv.URL+"/pulls", pullFormValues(token, map[string]string{
@@ -142,17 +142,17 @@ func TestPullErrorPagesKeepLegacyDomainCopy(t *testing.T) {
 	if res.StatusCode != http.StatusSeeOther {
 		t.Fatalf("first pair status = %d, want 303", res.StatusCode)
 	}
-	res = pullPost(t, client, srv.URL+"/pulls", pullFormValues(token, map[string]string{
-		"base":  "main",
-		"head":  "feat",
+	res = pullPostWithHeaders(t, client, srv.URL+"/pulls", pullFormValues(token, map[string]string{
+		"base":  "refs/heads/main",
+		"head":  "refs/heads/feat",
 		"title": "duplicate pair",
-	}))
+	}), map[string]string{"X-Partial": "1"})
 	body = readBody(t, res)
 	if res.StatusCode != http.StatusConflict {
 		t.Fatalf("duplicate pair status = %d, want 409", res.StatusCode)
 	}
-	if !strings.Contains(body, "Duplicate pull request") || !strings.Contains(body, "An open pull request for the same base and head already exists.") {
-		t.Errorf("duplicate error body missing legacy copy:\n%s", body)
+	if !strings.Contains(body, `id="f-refs-error"`) || !strings.Contains(body, "An open pull request for the same base and head already exists.") {
+		t.Errorf("duplicate partial body missing inline copy:\n%s", body)
 	}
 }
 

@@ -314,9 +314,13 @@ func (h *Pulls) createFormInvalid(r *lweb.Request, invalid *lweb.InputError, for
 }
 
 func (h *Pulls) createRefsInvalid(r *lweb.Request, form pullInput) *lweb.Response {
-	invalid := inputError("refs", legacyweb.MessageText(form.lang, "ErrRefsInvalid"))
+	return h.createRefsError(r, form, legacyweb.MessageText(form.lang, "ErrRefsInvalid"), http.StatusUnprocessableEntity)
+}
+
+func (h *Pulls) createRefsError(r *lweb.Request, form pullInput, message string, status int) *lweb.Response {
+	invalid := inputError("refs", message)
 	if res := h.createFormInvalid(r, invalid, form); res != nil {
-		return res
+		return res.WithStatus(status)
 	}
 	return lweb.Redirect("/pulls/new").WithErrors(invalid).WithInput()
 }
@@ -367,6 +371,12 @@ func (h *Pulls) Store(r *lweb.Request) *lweb.Response {
 		return h.repo.PinHead(ctx, prID, headSHA)
 	})
 	if err != nil {
+		if errors.Is(err, store.ErrSameRef) {
+			return h.createRefsError(r, form, legacyweb.MessageText(form.lang, "ErrSameRefM"), http.StatusUnprocessableEntity)
+		}
+		if errors.Is(err, store.ErrDuplicatePR) {
+			return h.createRefsError(r, form, legacyweb.MessageText(form.lang, "ErrDupPRM"), http.StatusConflict)
+		}
 		if id == 0 || !errors.Is(err, store.ErrPinFailed) {
 			return pullError(err)
 		}
