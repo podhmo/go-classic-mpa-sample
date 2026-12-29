@@ -27,10 +27,12 @@ make storybook      # http://127.0.0.1:6006 で storybook 的 UI が立つ
 
 > 2026-12-21 更新: minigo v0.1.0 のリリースに伴い、third_party clone + replace をやめ、`cmd/storybook/go.mod` の通常依存 `github.com/podhmo/minigo v0.1.0` に切り替えた。`make setup-minigo` / `make ensure-minigo` は削除。以下の clone 前提の方式決定は当時の記録として残す。
 
+> 2026-12-30 更新: 公開 version ごとの更新手順に従い、通常依存を minigo v0.3.0 へ更新した。取り込み方式と nested module 構成は変えない。
+
 ## 何を作ったか
 
 ```
-cmd/storybook/          # ネストした Go module（minigo v0.1.0 を通常依存として参照）
+cmd/storybook/          # ネストした Go module（minigo v0.3.0 を通常依存として参照）
   main.go               # CLI/HTTP エントリポイント（flags + Book.Fallback 設定）
   book.go               # storybook.Book の薄いラッパ + bindApp(Setup hook)
   app.go                # アプリ mux を HTTP handler story 経由で返す appHandler + errorPage
