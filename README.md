@@ -130,7 +130,7 @@ The web and API layers are tested with `httptest` against in-memory
 
 `make storybook` serves every page at <http://localhost:6006> with fake
 data and replayed production headers (CSP included) — UI work needs no
-database. It uses `podhmo/minigo` v0.1.0 as a normal Go module
+database. It uses `podhmo/minigo` v0.3.0 as a normal Go module
 dependency of the nested `cmd/storybook` module. `make storybook-watch` adds live reload.
 See `docs/ja/for-ui-designer.md`.
 
