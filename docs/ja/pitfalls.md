@@ -6,6 +6,7 @@
 
 - **`prompts.md` はリポジトリルートではなく `docs/ja/prompts.md` にあった**。タスク仕様書の場所は先に `find` で確認する。
 - **Go 1.27 の確認**: 要求は Go 1.27+。環境は go1.27.3 で問題なし。`http.ServeMux` のメソッド付きパターン（Go 1.22+）と `http.NewCrossOriginProtection`（Go 1.25+）が使える。
+- **gom binary は module の Go toolchain に合わせて build する**: この module は auto toolchain で go1.27.3 を使うが、go1.27.1 で build された `gom` は stdlib export data を読めず `E0203`（export data version mismatch）になる。spike/導入時は `GOTOOLCHAIN=go1.27.3 go install github.com/podhmo/gom/cmd/gom@v0.2.0` のように、module が使う toolchain で compiler を作り直す。
 
 ## SQLite / database/sql
 
