@@ -1,0 +1,12 @@
+package diffparse
+
+type LineKind =
+  | Meta
+  | Hunk
+  | Context
+  | Add
+  | Del
+
+type DiffLine = { kind: LineKind, old_no: Int, new_no: Int, text: String }
+
+fn parse (diff: String) -> List DiffLine

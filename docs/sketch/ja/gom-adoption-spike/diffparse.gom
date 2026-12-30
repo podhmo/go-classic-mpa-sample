@@ -1,0 +1,101 @@
+package diffparse
+
+import "str"
+import go "strconv"
+import go "strings"
+
+type LineKind =
+  | Meta
+  | Hunk
+  | Context
+  | Add
+  | Del
+
+type DiffLine = { kind: LineKind, old_no: Int, new_no: Int, text: String }
+
+type ParseState = { old_no: Int, new_no: Int, in_hunks: Bool }
+
+fn logical_lines (text: String) -> List String = {
+  let lines = Go.Slice.to_list (strings.Split (text, "\n"))
+  match List.rev lines {
+    [last, ..rest] -> if last == "" { List.rev rest } else { lines }
+    [] -> lines
+  }
+}
+
+fn field_at (n: Int) (fields: List String) -> String = match List.get n fields {
+  Some s -> s
+  None -> ""
+}
+
+fn hunk_start (field: String) -> Int = {
+  let no_sign = str.slice 1 (str.length field) field
+  let comma = strings.Index (no_sign, ",")
+  let digits = if comma >= 0 { str.slice 0 comma no_sign } else { no_sign }
+  match strconv.Atoi digits {
+    Ok n -> n
+    Err _ -> 0
+  }
+}
+
+fn step (state: ParseState) (line: String) -> (ParseState, DiffLine) = if strings.HasPrefix (
+  line,
+  "@@",
+) {
+  let fields = strings.Fields line
+  let old_no = hunk_start (field_at 1 fields) - 1
+  let new_no = hunk_start (field_at 2 fields) - 1
+  (
+    { old_no = old_no, new_no = new_no, in_hunks = true },
+    { kind = Hunk, old_no = 0, new_no = 0, text = line },
+  )
+} else {
+  if not state.in_hunks { (state, { kind = Meta, old_no = 0, new_no = 0, text = line }) } else {
+    if strings.HasPrefix (line, "+") {
+      let new_no = state.new_no + 1
+      ({ state with new_no = new_no }, { kind = Add, old_no = 0, new_no = new_no, text = line })
+    } else {
+      if strings.HasPrefix (line, "-") {
+        let old_no = state.old_no + 1
+        ({ state with old_no = old_no }, { kind = Del, old_no = old_no, new_no = 0, text = line })
+      } else {
+        if strings.HasPrefix (line, "\\") {
+          (state, { kind = Meta, old_no = 0, new_no = 0, text = line })
+        } else {
+          let old_no = state.old_no + 1
+          let new_no = state.new_no + 1
+          (
+            { old_no = old_no, new_no = new_no, in_hunks = true },
+            { kind = Context, old_no = old_no, new_no = new_no, text = line },
+          )
+        }
+      }
+    }
+  }
+}
+
+fn parse_lines (lines: List String) (state: ParseState) (acc: List DiffLine) -> List DiffLine = match lines {
+  [] -> List.rev acc
+  [line, ..rest] -> { let (next, out) = step state line; parse_lines rest next [out, ..acc] }
+}
+
+fn parse (diff: String) -> List DiffLine =
+  parse_lines (logical_lines diff) { old_no = 0, new_no = 0, in_hunks = false } []
+
+test "parse numbers unified diff lines" {
+  let got =
+    parse "diff --git a/x b/x\n@@ -2,2 +2,2 @@\n ctx\n-del\n+add\n\\ No newline at end of file\n"
+  assert_eq (List.length got) 6
+  match List.get 2 got {
+    Some l -> { assert_eq l.kind Context; assert_eq l.old_no 2; assert_eq l.new_no 2 }
+    None -> assert false
+  }
+  match List.get 3 got {
+    Some l -> { assert_eq l.kind Del; assert_eq l.old_no 3; assert_eq l.new_no 0 }
+    None -> assert false
+  }
+  match List.get 4 got {
+    Some l -> { assert_eq l.kind Add; assert_eq l.old_no 0; assert_eq l.new_no 3 }
+    None -> assert false
+  }
+}
