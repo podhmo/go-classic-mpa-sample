@@ -83,7 +83,7 @@ fn parse (diff: String) -> List DiffLine
 
 | 対象 | 大きさ |
 | --- | ---: |
-| `diffparse.gom` | 3,103 bytes |
+| `diffparse.gom` | 3,062 bytes |
 | `diffparse.gomi` | 199 bytes |
 | generated `diffparse.go` | 11,122 bytes |
 | generated internal test `.go` | 4,492 bytes |
@@ -92,7 +92,8 @@ generated `.go` は読めないものではないが、かなり冗長で、`gom
 
 spike から見えた言語面の感触:
 
-- `else if` は書けず、`else { if ... }` にする必要がある。prefix 判定が多い diff parser ではネストが深くなり、手書き Go より読みやすいとは言いにくい。
+- `else if` は書けず、`else { if ... }` にする必要がある。ただし prefix 判定が多い diff parser は `if` chain より `match` + guard に寄せたほうが平坦に書けた。`step` は `_ if strings.HasPrefix ...` の arm を順に並べ、最後の unguarded `_` を context 行にしている。guard 付き arm は exhaustiveness の根拠にならないので、最後の catch-all が重要。単純な二値選択は `if` 式のほうが自然だった。
+- required labeled arguments は internal worker の `parse_lines` で `~state` / `~acc` に使った。再帰呼び出しで補助引数の役目が見え、この種の worker には合う。一方で Gom call では label 省略が error ではなく partial application になる点には注意が必要。また `str.slice lo hi s` のような同型引数が並ぶ stdlib API こそ label 欲しくなるが、consumer 側からは変えられない。
 - `strings.Split` の戻り値は Go slice でも boundary ではそのまま `List String` として扱えた。明示変換なしで `let lines = strings.Split (text, "\\n")` と書け、slice interop は意外と自然だった。
 - `strings.IndexByte` の第2引数は `Byte` で、Gom の `','` literal は `Char` なので型が合わない。今回は `strings.Index` に寄せた。
 - 逆に、再帰的な parse loop は self-tail-recursion が Go loop に lowering され、生成コードの構造は悪くなかった。
