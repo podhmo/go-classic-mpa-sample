@@ -16,7 +16,7 @@ type DiffLine = { kind: LineKind, old_no: Int, new_no: Int, text: String }
 type ParseState = { old_no: Int, new_no: Int, in_hunks: Bool }
 
 fn logical_lines (text: String) -> List String = {
-  let lines = Go.Slice.to_list (strings.Split (text, "\n"))
+  let lines = strings.Split (text, "\n")
   match List.rev lines {
     [last, ..rest] -> if last == "" { List.rev rest } else { lines }
     [] -> lines
